@@ -372,7 +372,7 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
 
         expect(res.status).to.equal(200);
         const fetchedUrls: string[] = [];
-        const { messagesEl } = await executeServedScript(
+        const { messagesEl, openBtnEl } = await executeServedScript(
             res.body,
             { search: '', hash: `#key=${keyUrlSafe}` },
             async (url) => {
@@ -387,6 +387,13 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
         expect(fetchedUrls).to.deep.equal([
             `https://firebasestorage.googleapis.com/v0/b/${BUCKET_NAME}/o/${encodeURIComponent(mediaPath)}?alt=media`,
         ]);
+        for (const url of fetchedUrls) {
+            expect(url).to.not.include(keyUrlSafe);
+        }
+        expect(openBtnEl.href).to.equal(
+            `enclave://shared/${VALID_SHARE_ID}#key=${encodeURIComponent(keyUrlSafe)}`,
+        );
+        expect(openBtnEl.href).to.not.include('?key=');
         expect(messagesEl.textContent).to.include('notes.txt');
         expect(messagesEl.textContent).to.include('Check bold and inline');
         const imgElements: FakeElement[] = [];
@@ -395,5 +402,49 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
         });
         expect(imgElements).to.have.length(1);
         expect(imgElements[0].src).to.match(/^blob:/);
+    });
+
+    it('adversarial (ENC-347): rejects ?key= in query string client-side and issues no server redirect or echo', async () => {
+        const key = crypto.randomBytes(32);
+        const keyUrlSafe = Buffer.from(key).toString('base64url');
+        const encryptedChat = await encryptAesGcmBase64(
+            Buffer.from(JSON.stringify({ id: VALID_SHARE_ID, messages: [{ role: 'user', content: 'secret' }] }), 'utf8'),
+            key,
+        );
+
+        const res = await handleShareHttpRequest(
+            { path: `/share/${VALID_SHARE_ID}`, query: { key: keyUrlSafe } },
+            {
+                getById: async () => ({
+                    id: VALID_SHARE_ID,
+                    expiresAt: Date.now() + 60_000,
+                    encryptedPayload: encryptedChat.cipherBase64,
+                    iv: encryptedChat.ivBase64,
+                }),
+            },
+            () => BUCKET_NAME,
+            { generateNonce: () => 'nonce-347' },
+        );
+
+        expect(res.status).to.equal(200);
+        expect(res.headers.Location).to.equal(undefined);
+        expect(res.headers.location).to.equal(undefined);
+        expect(res.headers['Referrer-Policy']).to.equal('no-referrer');
+        expect(res.body).to.not.include(keyUrlSafe);
+
+        const fetchedUrls: string[] = [];
+        const { messagesEl, openBtnEl } = await executeServedScript(
+            res.body,
+            { search: `?key=${keyUrlSafe}`, hash: '' },
+            async (url) => {
+                fetchedUrls.push(url);
+                return { ok: false, arrayBuffer: async () => new ArrayBuffer(0) };
+            },
+        );
+
+        expect(fetchedUrls).to.have.length(0);
+        expect(openBtnEl.href).to.equal('');
+        expect(messagesEl.textContent).to.include('Decryption Key Missing');
+        expect(messagesEl.textContent).to.not.include('secret');
     });
 });

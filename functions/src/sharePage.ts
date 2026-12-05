@@ -229,16 +229,32 @@ const CLIENT_SHARE_SCRIPT = `(() => {
         return bytes;
     }
 
+    function extractHashParam(hashStr, name) {
+        if (!hashStr || !hashStr.startsWith('#')) return null;
+        const parts = hashStr.slice(1).split('&');
+        for (const part of parts) {
+            const eqIdx = part.indexOf('=');
+            const k = eqIdx >= 0 ? part.slice(0, eqIdx) : part;
+            if (k === name) {
+                const v = eqIdx >= 0 ? part.slice(eqIdx + 1) : '';
+                return v ? decodeURIComponent(v) : null;
+            }
+        }
+        return null;
+    }
+
     async function run() {
         const bootstrap = JSON.parse(bootstrapEl.textContent);
-        const queryKey = new URLSearchParams(window.location.search).get('key');
-        const hash = window.location.hash || '';
-        const hashKey = hash.startsWith('#key=') ? hash.substring(5) : null;
-        const keyBase64 = queryKey || hashKey;
+        let keyBase64 = null;
+        try {
+            keyBase64 = extractHashParam(window.location.hash || '', 'key');
+        } catch (_err) {
+            keyBase64 = null;
+        }
 
         if (keyBase64) {
             const btn = document.getElementById('open-enclave-btn');
-            if (btn) btn.href = bootstrap.deepLinkScheme + '://shared/' + encodeURIComponent(bootstrap.shareId) + '?key=' + encodeURIComponent(keyBase64);
+            if (btn) btn.href = bootstrap.deepLinkScheme + '://shared/' + encodeURIComponent(bootstrap.shareId) + '#key=' + encodeURIComponent(keyBase64);
         }
         if (!keyBase64) {
             showErrorBox('Decryption Key Missing', 'This chat is end-to-end encrypted. You need the full link including the key to view it.');
@@ -274,7 +290,7 @@ const CLIENT_SHARE_SCRIPT = `(() => {
         }
 
         try {
-            const normalizedKey = decodeURIComponent(keyBase64).replace(/-/g, '+').replace(/_/g, '/');
+            const normalizedKey = keyBase64.replace(/-/g, '+').replace(/_/g, '/');
             const cryptoKey = await window.crypto.subtle.importKey('raw', base64ToUint8Array(normalizedKey), { name: 'AES-GCM' }, false, ['decrypt']);
             const decryptedBuffer = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToUint8Array(bootstrap.iv) }, cryptoKey, base64ToUint8Array(bootstrap.encryptedPayload));
             const sharedChat = JSON.parse(new TextDecoder().decode(decryptedBuffer));

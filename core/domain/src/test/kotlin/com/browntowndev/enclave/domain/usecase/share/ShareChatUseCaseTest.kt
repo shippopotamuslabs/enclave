@@ -236,7 +236,33 @@ class ShareChatUseCaseTest {
         }
 
     @Test
-    fun `getSharedChat should parse decryption key from shared url`() =
+    fun `getSharedChat should parse decryption key from shared url fragment`() =
+        runTest {
+            val sharedChat = SharedChat("share-1", emptyList(), createdAt = 0, expiresAt = 0, shareUrl = "")
+            shareRepository.getSharedChatResult = sharedChat
+
+            val result = shareChatUseCase.getSharedChat("https://enclave-app.com/share/share-1#key=abc-123")
+
+            assertTrue(result.isSuccess)
+            assertEquals(sharedChat, result.getOrNull())
+            assertEquals(listOf("share-1" to "abc-123"), shareRepository.getSharedChatCalls)
+        }
+
+    @Test
+    fun `getSharedChat should parse decryption key from enclave deep link fragment`() =
+        runTest {
+            val sharedChat = SharedChat("share-1", emptyList(), createdAt = 0, expiresAt = 0, shareUrl = "")
+            shareRepository.getSharedChatResult = sharedChat
+
+            val result = shareChatUseCase.getSharedChat("enclave://shared/share-1#key=abc-123")
+
+            assertTrue(result.isSuccess)
+            assertEquals(sharedChat, result.getOrNull())
+            assertEquals(listOf("share-1" to "abc-123"), shareRepository.getSharedChatCalls)
+        }
+
+    @Test
+    fun `adversarial getSharedChat rejects query string key parameter`() =
         runTest {
             val sharedChat = SharedChat("share-1", emptyList(), createdAt = 0, expiresAt = 0, shareUrl = "")
             shareRepository.getSharedChatResult = sharedChat
@@ -244,8 +270,7 @@ class ShareChatUseCaseTest {
             val result = shareChatUseCase.getSharedChat("https://enclave-app.com/share/share-1?key=abc-123")
 
             assertTrue(result.isSuccess)
-            assertEquals(sharedChat, result.getOrNull())
-            assertEquals(listOf("share-1" to "abc-123"), shareRepository.getSharedChatCalls)
+            assertEquals(listOf("share-1" to null), shareRepository.getSharedChatCalls)
         }
 
     private fun createMessage(

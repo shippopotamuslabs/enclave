@@ -76,8 +76,14 @@ fun EnclaveApp(
         val scope = rememberCoroutineScope()
 
         LaunchedEffect(navController, navigationIntent) {
-            if (navigationIntent?.action == Intent.ACTION_VIEW && navigationIntent.data != null) {
-                navController.handleDeepLink(navigationIntent)
+            val intentData = navigationIntent?.data
+            if (navigationIntent?.action == Intent.ACTION_VIEW && intentData != null) {
+                val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
+                if (sharedRoute != null) {
+                    navController.navigate(sharedRoute)
+                } else {
+                    navController.handleDeepLink(navigationIntent)
+                }
             }
         }
 

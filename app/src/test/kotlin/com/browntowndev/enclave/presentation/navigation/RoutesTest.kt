@@ -2,8 +2,15 @@ package com.browntowndev.enclave.presentation.navigation
 
 import com.browntowndev.enclave.feature.chat.service.ChatNotificationDeepLink
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.annotation.Config
+import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
+@ExtendWith(RobolectricExtension::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class RoutesTest {
     @Test
     fun `chat route declares notification deep link pattern`() {
@@ -18,5 +25,27 @@ class RoutesTest {
     @Test
     fun `studio route declares notification deep link pattern`() {
         assertEquals("enclave://studio", Routes.STUDIO_DEEP_LINK_PATTERN)
+    }
+
+    @Test
+    fun `shared chat deep link pattern uses fragment rather than query string`() {
+        assertTrue(Routes.SHARED_CHAT_DEEP_LINK_PATTERN.contains("#key={key}"))
+        assertFalse(Routes.SHARED_CHAT_DEEP_LINK_PATTERN.contains("?key="))
+    }
+
+    @Test
+    fun `parseSharedChatDeepLinkRoute reads key from fragment and ignores query key`() {
+        assertEquals(
+            "shared?shareId=550e8400-e29b-41d4-a716-446655440000&key=secret-key",
+            Routes.parseSharedChatDeepLinkRoute(
+                "enclave://shared/550e8400-e29b-41d4-a716-446655440000#key=secret-key",
+            ),
+        )
+        assertEquals(
+            "shared?shareId=550e8400-e29b-41d4-a716-446655440000",
+            Routes.parseSharedChatDeepLinkRoute(
+                "enclave://shared/550e8400-e29b-41d4-a716-446655440000?key=leaked-query-key",
+            ),
+        )
     }
 }
