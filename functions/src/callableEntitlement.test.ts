@@ -36,6 +36,34 @@ const wrappedRollup = testEnv.wrap(rebuildProviderDailyRollups);
 
 const authed = (uid: string): unknown => ({ auth: { uid } });
 
+// ENC-345: uploadSharedChat now validates UUIDv4/base64 inputs and saves via
+// createFirestoreSharedChatRepository's transaction (tx.get/tx.set/tx.create),
+// so entitled-caller stubs must model runTransaction, not doc().set().
+const VALID_SHARE_PAYLOAD = {
+    encryptedPayload: Buffer.from('valid-ciphertext').toString('base64'),
+    iv: Buffer.alloc(12, 9).toString('base64'),
+};
+
+function fakeTransactionalFirestore(
+    created?: Array<{ collection: string; id: string }>,
+): unknown {
+    return {
+        collection: (collection: string) => ({
+            doc: (id: string) => ({ collection, id }),
+        }),
+        runTransaction: async (fn: (tx: unknown) => Promise<void>) => {
+            const tx = {
+                get: async () => ({ exists: false, data: () => undefined }),
+                set: () => undefined,
+                create: (ref: { collection: string; id: string }) => {
+                    created?.push({ collection: ref.collection, id: ref.id });
+                },
+            };
+            await fn(tx);
+        },
+    };
+}
+
 async function expectUnauthenticated(call: () => Promise<unknown>): Promise<void> {
     try {
         await call();
@@ -115,41 +143,29 @@ describe('callable entitlement boundary (wrap)', () => {
             docId === 'stripe' ? { active: true } : undefined,
         );
         const saved: Array<{ collection: string; id: string }> = [];
-        stubAdminFirestore(() => ({
-            collection: (collection: string) => ({
-                doc: (id: string) => ({
-                    set: async () => {
-                        saved.push({ collection, id });
-                    },
-                }),
-            }),
-        }));
+        stubAdminFirestore(() => fakeTransactionalFirestore(saved));
 
+        const shareId = '550e8400-e29b-41d4-a716-446655440000';
         const result = (await wrappedUpload(
-            { shareId: 'share-1', encryptedPayload: 'p', iv: 'v' },
+            { shareId, ...VALID_SHARE_PAYLOAD },
             authed('alice') as never,
         )) as { shareId: string };
-        expect(result.shareId).to.equal('share-1');
-        expect(saved).to.deep.equal([{ collection: 'shared_chats', id: 'share-1' }]);
+        expect(result.shareId).to.equal(shareId);
+        expect(saved).to.deep.equal([{ collection: 'shared_chats', id: shareId }]);
     });
 
     it('uploadSharedChat proceeds for override-entitled callers', async () => {
         setEntitlementFirestoreGetter(async (_uid: string, docId: string) =>
             docId === 'override' ? { freeAccess: true } : undefined,
         );
-        stubAdminFirestore(() => ({
-            collection: () => ({
-                doc: () => ({
-                    set: async () => undefined,
-                }),
-            }),
-        }));
+        stubAdminFirestore(() => fakeTransactionalFirestore());
 
+        const shareId = '6ba7b810-9dad-41d1-80b4-00c04fd430c8';
         const result = (await wrappedUpload(
-            { shareId: 'share-2', encryptedPayload: 'p', iv: 'v' },
+            { shareId, ...VALID_SHARE_PAYLOAD },
             authed('alice') as never,
         )) as { shareId: string };
-        expect(result.shareId).to.equal('share-2');
+        expect(result.shareId).to.equal(shareId);
     });
 
     it('backfillSyncFeedCallable proceeds for stripe-entitled callers', async () => {

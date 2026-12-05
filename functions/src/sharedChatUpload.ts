@@ -1,15 +1,29 @@
 import * as functions from 'firebase-functions/v1';
+import type * as admin from 'firebase-admin';
 
 export const APP_DOMAIN = 'enclave-app.com';
 export const MAX_SHARED_CHAT_MEDIA = 50;
 export const SHARE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const MAX_ENCRYPTED_PAYLOAD_LENGTH = 1_000_000;
+export const MIN_IV_LENGTH = 16;
+export const MAX_IV_LENGTH = 32;
+export const MAX_SALT_LENGTH = 64;
+export const SHARE_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+export const MAX_SHARES_PER_WINDOW = 20;
+
+const UUID_V4_REGEX =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const STANDARD_BASE64_REGEX =
+    /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const MEDIA_FILENAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 export interface UploadSharedChatRequest {
-    shareId?: string;
-    encryptedPayload?: string;
-    iv?: string;
-    salt?: string;
-    mediaPaths?: string[];
+    shareId?: unknown;
+    encryptedPayload?: unknown;
+    iv?: unknown;
+    salt?: unknown;
+    mediaPaths?: unknown;
+    encryptionVersion?: unknown;
 }
 
 export interface SharedChatDocument {
@@ -25,23 +39,138 @@ export interface SharedChatDocument {
 }
 
 export interface SharedChatRepository {
-    save(document: SharedChatDocument): Promise<void>;
+    createAtomic(document: SharedChatDocument, nowMs: number): Promise<void>;
+}
+
+export function isValidShareId(value: unknown): value is string {
+    return typeof value === 'string' && UUID_V4_REGEX.test(value);
+}
+
+function isStrictBase64(value: unknown, minLength: number, maxLength: number): value is string {
+    return (
+        typeof value === 'string' &&
+        value.length >= minLength &&
+        value.length <= maxLength &&
+        value.length % 4 === 0 &&
+        STANDARD_BASE64_REGEX.test(value)
+    );
+}
+
+function pruneWindow(timestamps: unknown, nowMs: number): number[] {
+    if (!Array.isArray(timestamps)) {
+        return [];
+    }
+    return timestamps.filter(
+        (ts): ts is number =>
+            typeof ts === 'number' &&
+            Number.isFinite(ts) &&
+            ts <= nowMs + 60_000 &&
+            nowMs - ts < SHARE_RATE_LIMIT_WINDOW_MS,
+    );
 }
 
 export class InMemorySharedChatRepository implements SharedChatRepository {
-    saved: SharedChatDocument[] = [];
+    private readonly docs = new Map<string, SharedChatDocument>();
+    private readonly rateLimits = new Map<string, number[]>();
 
-    async save(document: SharedChatDocument): Promise<void> {
-        this.saved.push(document);
+    get saved(): SharedChatDocument[] {
+        return Array.from(this.docs.values());
+    }
+
+    getById(shareId: string): SharedChatDocument | undefined {
+        const doc = this.docs.get(shareId);
+        return doc ? { ...doc, mediaPaths: [...doc.mediaPaths] } : undefined;
+    }
+
+    async createAtomic(document: SharedChatDocument, nowMs: number): Promise<void> {
+        const recent = pruneWindow(this.rateLimits.get(document.ownerId), nowMs);
+        if (recent.length >= MAX_SHARES_PER_WINDOW) {
+            throw new functions.https.HttpsError(
+                'resource-exhausted',
+                'Share rate limit exceeded. Please try again later.',
+            );
+        }
+
+        if (this.docs.has(document.id)) {
+            throw new functions.https.HttpsError(
+                'already-exists',
+                'A shared chat with this ID already exists.',
+            );
+        }
+
+        this.rateLimits.set(document.ownerId, [...recent, nowMs]);
+        this.docs.set(document.id, {
+            ...document,
+            mediaPaths: [...document.mediaPaths],
+        });
     }
 }
 
-export function validateMediaPaths(shareId: string, mediaPaths: string[] | undefined): string[] {
-    return (mediaPaths || []).map((path: string) => {
-        if (!path.startsWith(`shared_chat_media/${shareId}/`)) {
-            throw new functions.https.HttpsError('invalid-argument', `Invalid media path: ${path}`);
+export function createFirestoreSharedChatRepository(
+    firestore: admin.firestore.Firestore,
+): SharedChatRepository {
+    return {
+        async createAtomic(document: SharedChatDocument, nowMs: number): Promise<void> {
+            const shareRef = firestore.collection('shared_chats').doc(document.id);
+            const rateLimitRef = firestore.collection('share_rate_limits').doc(document.ownerId);
+
+            await firestore.runTransaction(async (tx) => {
+                const rateLimitSnap = await tx.get(rateLimitRef);
+                const shareSnap = await tx.get(shareRef);
+
+                const rawTimestamps = rateLimitSnap.exists
+                    ? rateLimitSnap.data()?.recentTimestamps
+                    : undefined;
+                const recent = pruneWindow(rawTimestamps, nowMs);
+
+                if (recent.length >= MAX_SHARES_PER_WINDOW) {
+                    throw new functions.https.HttpsError(
+                        'resource-exhausted',
+                        'Share rate limit exceeded. Please try again later.',
+                    );
+                }
+
+                if (shareSnap.exists) {
+                    throw new functions.https.HttpsError(
+                        'already-exists',
+                        'A shared chat with this ID already exists.',
+                    );
+                }
+
+                tx.set(rateLimitRef, {
+                    recentTimestamps: [...recent, nowMs],
+                    updatedAt: nowMs,
+                });
+                tx.create(shareRef, document);
+            });
+        },
+    };
+}
+
+export function validateMediaPaths(shareId: string, mediaPaths: unknown): string[] {
+    if (mediaPaths === undefined) {
+        return [];
+    }
+    if (!Array.isArray(mediaPaths)) {
+        throw new functions.https.HttpsError('invalid-argument', 'mediaPaths must be an array.');
+    }
+    if (mediaPaths.length > MAX_SHARED_CHAT_MEDIA) {
+        throw new functions.https.HttpsError('invalid-argument', 'Too many media items (max 50).');
+    }
+
+    const expectedPrefix = `shared_chat_media/${shareId}/`;
+    return mediaPaths.map((entry: unknown) => {
+        if (typeof entry !== 'string' || entry.includes('..') || !entry.startsWith(expectedPrefix)) {
+            throw new functions.https.HttpsError(
+                'invalid-argument',
+                `Invalid media path: ${String(entry)}`,
+            );
         }
-        return path;
+        const mediaId = entry.slice(expectedPrefix.length);
+        if (!MEDIA_FILENAME_REGEX.test(mediaId)) {
+            throw new functions.https.HttpsError('invalid-argument', `Invalid media path: ${entry}`);
+        }
+        return entry;
     });
 }
 
@@ -51,12 +180,33 @@ export function buildSharedChatDocument(
     data: UploadSharedChatRequest,
     nowMs: number,
 ): SharedChatDocument {
-    const validatedMediaPaths = validateMediaPaths(shareId, data.mediaPaths);
-
-    if (validatedMediaPaths.length > MAX_SHARED_CHAT_MEDIA) {
-        throw new functions.https.HttpsError('invalid-argument', 'Too many media items (max 50).');
+    if (!isValidShareId(shareId)) {
+        throw new functions.https.HttpsError('invalid-argument', 'shareId must be a valid UUIDv4.');
+    }
+    if (!isStrictBase64(data.encryptedPayload, 1, MAX_ENCRYPTED_PAYLOAD_LENGTH)) {
+        throw new functions.https.HttpsError(
+            'invalid-argument',
+            'encryptedPayload must be a valid non-empty Base64 string within size limits.',
+        );
+    }
+    if (!isStrictBase64(data.iv, MIN_IV_LENGTH, MAX_IV_LENGTH)) {
+        throw new functions.https.HttpsError(
+            'invalid-argument',
+            'iv must be a valid Base64 string.',
+        );
+    }
+    let validatedSalt = '';
+    if (data.salt !== undefined && data.salt !== '') {
+        if (!isStrictBase64(data.salt, 1, MAX_SALT_LENGTH)) {
+            throw new functions.https.HttpsError(
+                'invalid-argument',
+                'salt must be a valid Base64 string.',
+            );
+        }
+        validatedSalt = data.salt;
     }
 
+    const validatedMediaPaths = validateMediaPaths(shareId, data.mediaPaths);
     const expiresAt = nowMs + SHARE_TTL_MS;
 
     return {
@@ -65,9 +215,9 @@ export function buildSharedChatDocument(
         createdAt: nowMs,
         expiresAt,
         shareUrl: `https://${APP_DOMAIN}/share/${shareId}`,
-        encryptedPayload: data.encryptedPayload!,
-        iv: data.iv!,
-        salt: data.salt || '',
+        encryptedPayload: data.encryptedPayload,
+        iv: data.iv,
+        salt: validatedSalt,
         mediaPaths: validatedMediaPaths,
     };
 }
@@ -78,17 +228,18 @@ export async function handleUploadSharedChat(
     repository: SharedChatRepository,
     options: { generateShareId?: () => string; nowMs?: number } = {},
 ): Promise<{ shareId: string; shareUrl: string }> {
-    if (!data.encryptedPayload || !data.iv) {
-        throw new functions.https.HttpsError('invalid-argument', 'encryptedPayload and iv must be provided.');
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+        throw new functions.https.HttpsError('invalid-argument', 'Request payload must be an object.');
     }
 
-    const shareId = data.shareId ?? options.generateShareId?.();
-    if (!shareId) {
-        throw new functions.https.HttpsError('invalid-argument', 'shareId must be provided.');
+    const shareId = data.shareId !== undefined ? data.shareId : options.generateShareId?.();
+    if (!isValidShareId(shareId)) {
+        throw new functions.https.HttpsError('invalid-argument', 'shareId must be a valid UUIDv4.');
     }
 
-    const sharedChat = buildSharedChatDocument(shareId, ownerId, data, options.nowMs ?? Date.now());
-    await repository.save(sharedChat);
+    const nowMs = options.nowMs ?? Date.now();
+    const sharedChat = buildSharedChatDocument(shareId, ownerId, data, nowMs);
+    await repository.createAtomic(sharedChat, nowMs);
 
     return {
         shareId,
