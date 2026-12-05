@@ -125,9 +125,11 @@ service cloud.firestore {
       }
     }
 
-    // Public/shared content remains readable; writes restricted to Cloud Functions.
+    // Single-document get by exact shareId only; collection listing is denied to prevent enumeration.
+    // Writes restricted to Cloud Functions (Admin SDK).
     match /shared_chats/{shareId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if false;
       allow write: if false;
     }
 
