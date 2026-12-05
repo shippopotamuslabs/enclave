@@ -224,11 +224,8 @@ class FirestoreShareRepository
 
         private fun String.withOneTimeKey(base64Key: String): String {
             val encodedKey = URLEncoder.encode(base64Key, StandardCharsets.UTF_8.name())
-            val fragmentIndex = indexOf('#')
-            val baseUrl = if (fragmentIndex >= 0) substring(0, fragmentIndex) else this
-            val fragment = if (fragmentIndex >= 0) substring(fragmentIndex) else ""
-            val separator = if (baseUrl.contains("?")) "&" else "?"
-            return "$baseUrl${separator}key=$encodedKey$fragment"
+            val baseUrl = substringBefore('#')
+            return "$baseUrl#key=$encodedKey"
         }
 
         override suspend fun getSharedChat(

@@ -86,15 +86,15 @@ open class ShareChatUseCase
                 private fun parseReference(reference: String): ShareReference {
                     val trimmed = reference.trim()
                     val uri = runCatching { URI(trimmed) }.getOrNull()
-                    val queryKey = uri?.rawQuery?.extractParameter(KEY_PARAMETER)
+                    val fragmentKey = uri?.rawFragment?.extractParameter(KEY_PARAMETER)
                     val shareId =
                         when {
-                            uri?.path?.isNotBlank() == true -> uri.path.substringAfterLast("/")
+                            uri?.path?.isNotBlank() == true -> uri.path.trimEnd('/').substringAfterLast("/")
                             else -> trimmed.substringBefore("?").substringBefore("#")
                         }
                     return ShareReference(
                         shareId = shareId,
-                        decryptionKey = queryKey,
+                        decryptionKey = fragmentKey,
                     )
                 }
 

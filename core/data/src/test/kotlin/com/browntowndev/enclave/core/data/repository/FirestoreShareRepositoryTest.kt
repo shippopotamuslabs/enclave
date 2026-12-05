@@ -205,9 +205,13 @@ class FirestoreShareRepositoryTest {
             every { result.getData() } returns serverResultData()
 
             val sharedChat = repository.shareChat(messages)
-            val oneTimeKey = sharedChat.shareUrl.substringAfter("key=")
+            val shareUri = java.net.URI(sharedChat.shareUrl)
+            val oneTimeKey = shareUri.rawFragment?.removePrefix("key=") ?: ""
 
-            assertTrue(sharedChat.shareUrl.startsWith("https://enclave-app.com/share/share123?key="))
+            assertTrue(sharedChat.shareUrl.startsWith("https://enclave-app.com/share/share123#key="))
+            assertEquals(null, shareUri.rawQuery)
+            assertTrue(!sharedChat.shareUrl.contains("?key="))
+            assertTrue(!sharedChat.shareUrl.contains("&key="))
             assertTrue(oneTimeKey.isNotBlank())
             assertEquals("aes-gcm-v1", uploadPayload.captured["encryptionVersion"])
             assertNotNull(uploadPayload.captured["encryptedPayload"])
@@ -284,7 +288,7 @@ class FirestoreShareRepositoryTest {
             every { result.getData() } returns serverResultData()
 
             val sharedChat = repository.shareChat(messages, sourceChatId)
-            val oneTimeKey = sharedChat.shareUrl.substringAfter("key=")
+            val oneTimeKey = sharedChat.shareUrl.substringAfter("#key=")
 
             val mockDoc = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
             val docRef = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)
@@ -324,7 +328,7 @@ class FirestoreShareRepositoryTest {
             every { result.getData() } returns serverResultData()
 
             val sharedChat = repository.shareChat(messages, null)
-            val oneTimeKey = sharedChat.shareUrl.substringAfter("key=")
+            val oneTimeKey = sharedChat.shareUrl.substringAfter("#key=")
 
             val mockDoc = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
             val docRef = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)

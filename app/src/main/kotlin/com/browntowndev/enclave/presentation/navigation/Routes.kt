@@ -28,7 +28,38 @@ object Routes {
     const val PROFILE_BUILDER_MAIN = "profile_builder_main"
 
     const val SHARED_CHAT = "shared?shareId={shareId}&key={key}"
-    const val SHARED_CHAT_DEEP_LINK_PATTERN = "enclave://shared/{shareId}?key={key}"
+    const val SHARED_CHAT_DEEP_LINK_PATTERN = "enclave://shared/{shareId}#key={key}"
+
+    fun sharedChat(
+        shareId: String,
+        decryptionKey: String? = null,
+    ): String {
+        val encodedShareId = android.net.Uri.encode(shareId)
+        val encodedKey = decryptionKey?.let { android.net.Uri.encode(it) }
+        return if (encodedKey != null) {
+            "shared?shareId=$encodedShareId&key=$encodedKey"
+        } else {
+            "shared?shareId=$encodedShareId"
+        }
+    }
+
+    fun parseSharedChatDeepLinkRoute(uriString: String): String? {
+        val uri = runCatching { java.net.URI(uriString.trim()) }.getOrNull() ?: return null
+        if (uri.scheme != "enclave" || uri.host != "shared") return null
+        val shareId = uri.path?.trim('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: return null
+        val fragmentKey =
+            uri.rawFragment
+                ?.split("&")
+                ?.firstOrNull { segment -> segment.substringBefore("=") == "key" }
+                ?.substringAfter("=", missingDelimiterValue = "")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { encoded ->
+                    runCatching {
+                        java.net.URLDecoder.decode(encoded, java.nio.charset.StandardCharsets.UTF_8.name())
+                    }.getOrNull()
+                }
+        return sharedChat(shareId, fragmentKey)
+    }
 
     fun studioWithEditAsset(assetId: String): String = "$STUDIO?editAssetId=$assetId"
 
