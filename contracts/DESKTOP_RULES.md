@@ -203,7 +203,7 @@ When modifying an existing screen, document the current state **before** proposi
 3. Unify muted text and surface colors within the locked palette.
 4. Hover/press feedback via existing neo button states — no decorative animation loops.
 
-### 7.3 Anti-Slop Pre-Flight (mandatory before TASK_STATUS: COMPLETE)
+### 7.3 Anti-Slop Pre-Flight (mandatory before declaring a task complete)
 
 Run every item for UI-generating desktop tasks. If any box fails, fix before completing.
 
@@ -224,7 +224,7 @@ Run every item for UI-generating desktop tasks. If any box fails, fix before com
 
 ---
 
-## 8. Executable Validation (Agent MUST run before TASK_STATUS: COMPLETE)
+## 8. Executable Validation (Agent MUST run before declaring a task complete)
 
 Whenever a desktop task is performed, the agent must run the following checks:
 1. **Compilation Check**: `cargo check --workspace`
@@ -246,7 +246,7 @@ Whenever a desktop task is performed, the agent must run the following checks:
    ./scripts/rustrover-inspect.sh --scope desktop --changes --fail-on WARNING
    ```
 
-   Reports land in `build/rustrover-inspections/`. Fix findings or document why a warning is intentionally accepted before `TASK_STATUS: COMPLETE`.
+   Reports land in `build/rustrover-inspections/`. Fix findings or document why a warning is intentionally accepted before declaring a task complete.
 
 ---
 

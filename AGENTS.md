@@ -94,7 +94,7 @@ For every Kotlin, XML, or Gradle code block generated:
 Whenever production code is added or modified (new classes, public functions, logic in `:core:domain`, `:core:data`, `:feature:inference`, ViewModels, repositories, mappers, use cases, or desktop screens and native crates):
 - **Android**: Canon: `contracts/gospel/TESTING-GOSPEL.md` §6 and `contracts/gospel/CODE-STYLE-GOSPEL.md` §8.1. Enclave instantiation, fakes catalogue and gates: `contracts/UNIT_TESTING.md`. Local exceptions kept here: MockK only at third-party SDK boundaries with `@Suppress` + one-line justification; never `verify`/`coVerify` in ViewModel tests; theme/preview-matrix changes are not styling-exempt (`contracts/UI_DESIGN_SPEC.md` §5.3).
 - **Desktop/Rust**: Write or extend cargo tests. Run using `cargo test --workspace`.
-- Tests must pass before `TASK_STATUS: COMPLETE`.
+- Tests must pass before declaring a task complete.
 - Trivial styling-only or preview-only changes are exempt (theme/preview matrix changes are not exempt — see `contracts/UI_DESIGN_SPEC.md`).
 
 ### 3.4 Schema Lock
@@ -110,22 +110,22 @@ Prioritize on-device inference via LiteRT 2.x/agent_core. Optional "BYOK" cloud 
 Enclave will **never** be released on Google Play (liability and Play AI-policy exposure). It is a personal project and portfolio item only.
 
 - Do **not** add Play Console, Play App Signing for distribution, bundle-for-Play, Play service-account, or Firebase Test Lab robo/store lanes to CI or release docs. Signed release APKs are manual/local for personal sideload or portfolio demo only.
-- CI is scoped accordingly (ENC-3): fast MR gates plus scheduled nightly confidence — not store-grade release automation. See §4 and `contracts/ARCHITECTURE_RULES.md`.
+- CI is scoped accordingly (ENC-3): fast PR gates plus scheduled nightly confidence — not store-grade release automation. See §4 and `contracts/ARCHITECTURE_RULES.md`.
 - Linear `Deployed` / `Partially Deployed` / `Released` states (§3.7) therefore mean manual sideload / personal-device distribution milestones on the **parent issue only**, never a Play rollout.
 
 ### 3.7 Linear Issue Tracking — Chunk-Based Trunk Workflow
 
-Single source of truth for work items is the Linear **Enclave** team (key `ENC`, workspace Browntown Development: https://linear.app/browntown-development/team/ENC/all), not GitLab issues. Adapted from Stratum `AGENTS.md` §4.8 (team `STR`).
+Single source of truth for work items is the Linear **Enclave** team (key `ENC`, workspace Browntown Development: https://linear.app/browntown-development/team/ENC/all), not GitHub issues. Adapted from Stratum `AGENTS.md` §4.8 (team `STR`).
 
-- **Chunk-based development:** one parent issue per feature; each chunk of work is a **sub-issue**; **one MR per sub-issue** — never batch multiple chunks into one MR.
+- **Chunk-based development:** one parent issue per feature; each chunk of work is a **sub-issue**; **one PR per sub-issue** — never batch multiple chunks into one PR.
 - **Ticket first:** ensure you have a Linear ticket to work from via the Linear MCP (`save_issue`, `get_issue`, `list_issues`; see §7). If you do not know the ticket, ask the user. If told it does not exist, create one with a `type::` label (`type::feature`, `type::bug`, `type::chore`, `type::polish`). Once you have the ticket, put it **In Progress** (`save_issue` with `state: "In Progress"`), then start working.
 - **Branch naming:** copy the git branch name from the Linear sub-issue (it contains the issue ID, e.g. `browntowndevelopment/enc-20-contracts-edit-agentsmd-linear-workflow-contracts`) — this auto-links the branch.
-- **Every MR description MUST contain a closing magic word + the sub-issue ID**, e.g. `Fixes ENC-20`. Linear's MR automations move the issue to **In Review** when the MR opens (review = the user plus any AI reviewer job) and to **Merged** when the MR merges. A merge is NOT a deploy. `In Progress` is manual: the agent sets it when work starts.
-- To link an MR without triggering the automatic status moves, use `Refs ENC-20` or `Contributes to ENC-20` instead of a closing magic word.
-- Commit messages and MR comments do **not** link issues — only branch name, MR title, and MR description.
+- **Every PR description MUST contain a closing magic word + the sub-issue ID**, e.g. `Fixes ENC-20`. Linear's PR automations move the issue to **In Review** when the PR opens (review = the user plus any AI reviewer job) and to **Merged** when the PR merges. A merge is NOT a deploy. `In Progress` is manual: the agent sets it when work starts.
+- To link a PR without triggering the automatic status moves, use `Refs ENC-20` or `Contributes to ENC-20` instead of a closing magic word.
+- Commit messages and PR comments do **not** link issues — only branch name, PR title, and PR description.
 - **Merge vs deploy vs release:** `Merged` = merged to main (trunk). `Deployed` / `Partially Deployed` / `Released` live on the **parent issue only** and are manual (developer sideloads/distributes, then updates Linear or asks the agent to) — there is no Play pipeline or feature-flag webhook into Linear (§3.6). Sub-issues stop at `Merged`.
 - Never close the parent manually while sub-issues are open.
-- Current programme parents: ENC-1 (theme families), ENC-2 (Detekt + layering), ENC-3 (CI MR/nightly, no Play), ENC-4 (fakes/screenshot testing), ENC-5 (contracts/Linear adoption; docs chunk ENC-20).
+- Current programme parents: ENC-1 (theme families), ENC-2 (Detekt + layering), ENC-3 (CI PR/nightly, no Play), ENC-4 (fakes/screenshot testing), ENC-5 (contracts/Linear adoption; docs chunk ENC-20).
 
 ---
 
@@ -162,7 +162,7 @@ Before merge or a large cross-module change, use the CI-aligned checks for the a
 - **Android**: `./gradlew ktlintCheck`, `./gradlew detekt`, `./gradlew assembleDebug`, and `./gradlew testDebugUnitTest`.
 - **Desktop**: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets`, and `cargo test --workspace`.
 
-CI target shape (ENC-3, personal/portfolio scope per §3.6): MR pipelines run only for MRs targeting the default branch, with independent jobs (`needs: []`) — combined static analysis, unit tests, debug + unsigned release (R8 gate) builds, changes-gated functions/Rust jobs, and changes-gated screenshot tests. Emulator/device and full re-verify jobs run on the scheduled nightly pipeline only (`allow_failure` until green, `interruptible: false`). No Play or Test Lab store lanes.
+CI target shape (ENC-3, personal/portfolio scope per §3.6): GitHub Actions workflows run only for PRs targeting the default branch, with independent jobs — combined static analysis, unit tests, debug + unsigned release (R8 gate) builds, changes-gated functions/Rust jobs, and changes-gated screenshot tests. Emulator/device and full re-verify jobs run on the scheduled nightly workflow only (non-blocking until green). No Play or Test Lab store lanes.
 
 ---
 
@@ -207,7 +207,7 @@ commands are available.
 | `mobile-mcp` | Install APKs, interact with a running emulator/device, take screenshots (Android only) |
 | `google-developer-knowledge` / `firebase-mcp-server` | Official Android/Firebase/Google API documentation lookup |
 | `github-mcp-server` | PR creation, branch management, code search across the repo |
-| `linear` (Linear MCP, `mcp__linear.*`) | **All work-item tracking for Enclave (team `ENC`)** — `list_issues`/`get_issue` to find tickets, `save_issue` to create/update (including `In Progress`), `save_comment` for MR notes. Accessible in-session; no separate login step for agents. See §3.7. Use before starting work, not GitLab issues |
+| `linear` (Linear MCP, `mcp__linear.*`) | **All work-item tracking for Enclave (team `ENC`)** — `list_issues`/`get_issue` to find tickets, `save_issue` to create/update (including `In Progress`), `save_comment` for PR notes. Accessible in-session; no separate login step for agents. See §3.7. Use before starting work, not GitHub issues |
 | `synthitect` | CFAW workflow phases when explicitly invoked by the user |
 
 For Desktop tasks, use Cargo, Clippy, and Rustfmt CLI commands directly.
@@ -267,7 +267,7 @@ Candidate future integrations, if maintainers choose to add them: Firebase proje
 
 ## 9. Executable Validation Before Completion
 
-Before declaring `TASK_STATUS: COMPLETE`, run the narrowest relevant validations based on the target project.
+Before declaring a task complete, run the narrowest relevant validations based on the target project.
 
 ### Android Validations (Android Tasks Only)
 - **Architecture / Domain:** `./gradlew :core:domain:assembleDebug`
@@ -305,14 +305,6 @@ Repo maintainers own this file. Review every 3-6 months:
 - Stale model-specific workarounds in active tool-specific rules.
 
 ---
-
-## 11. Autonomous Continuation Protocol
-
-After any file edit is accepted or tool result returns:
-- Continue to the next logical step without pausing for confirmation.
-- End every response with exactly one of:
-  - `TASK_STATUS: COMPLETE — Phase objectives achieved.`
-  - `TASK_STATUS: PARTIAL — Completed: [list]. Remaining: [list]. Continuing.`
 
 ## PR titles and commit messages
 

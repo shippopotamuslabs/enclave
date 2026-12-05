@@ -105,7 +105,7 @@ KV caches invalidate on history rewrite. **Policy:** compaction is allowed; tran
 - Engine emits `AgentEvent::KvCacheInvalidated { reason }` when any compaction occurs on a `kv_fixed` session
 - Transport adapter drops the `LlamaSession` / LiteRT context and rebuilds the prompt from compacted history
 - Summary tier (Tier 4) returns `NotApplicable` for `kv_fixed` sessions (round-trip too costly)
-- Perf cost accepted and documented in AGENT-033/034 MRs
+- Perf cost accepted and documented in AGENT-033/034
 
 ---
 

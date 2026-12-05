@@ -126,7 +126,7 @@ Canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §12.4 (Driving-Adapter Depende
 - Enforced by Detekt `enclave` rules `ForbiddenRepositoryInViewModel`, `ForbiddenPortInViewModel`, `ForbiddenDomainTypeInComposable`, `ForbiddenDomainTypeInUiState`, `ForbiddenUseCaseInFeatureMapper` (ENC-10). `./gradlew detekt` must pass at `maxIssues: 0`; do not add suppressions to hide layering debt — file an ENC sub-issue instead.
 
 ### 3.5 Linear Ticketing
-All implementation work follows `AGENTS.md` §3.7 (Linear team `ENC`, chunk-based trunk workflow, one MR per sub-issue, `Fixes ENC-xx` in the MR description). Architecture changes without a ticket are out of contract.
+All implementation work follows `AGENTS.md` §3.7 (Linear team `ENC`, chunk-based trunk workflow, one PR per sub-issue, `Fixes ENC-xx` in the PR description). Architecture changes without a ticket are out of contract.
 
 ---
 
@@ -186,14 +186,14 @@ Canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §14 (Accessibility & Previews)
 
 ---
 
-## 9. Executable Validation (Agent MUST run before TASK_STATUS: COMPLETE)
+## 9. Executable Validation (Agent MUST run before declaring a task complete)
 
 1. **Check Domain Module:** Run `./gradlew :core:domain:assembleDebug`.
 2. **Check App Compilation:** Run `./gradlew :app:assembleDebug`.
 3. **Verify Imports/Style:** Run `./gradlew ktlintCheck` for the changed modules, or the root task before merge.
 
 ### 9.1 Rigor Validation (Pre-Completion)
-Before declaring `TASK_STATUS: COMPLETE`, the agent must verify:
+Before declaring a task complete, the agent must verify:
 - **Zero-State Resilience:** Does the UI handle the exact moment of transition from `Status.IDLE` to `Status.CHECKING` without flickering?
 - **State Leakage:** Does the `StateFlow` properly survive Activity destruction while the Worker is active?
 - **Visual Purity:** Ensure M3 `LinearProgressIndicator` parameters (`gapSize`, `drawStopIndicator`) are explicitly set to avoid primary color leakage on the canvas.

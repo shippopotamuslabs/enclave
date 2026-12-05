@@ -40,7 +40,7 @@ Canon: `contracts/gospel/TESTING-GOSPEL.md` §6.2. Enclave's stack:
 
 
 - **JUnit 5:** The engine for all local unit tests.
-- **`:core:testing`:** Shared hand-written fakes (`Fake<Port>` per owned outbound port, with `seed`/`setShouldFail`/`clear` toggles), `MainDispatcherRule`, fixtures. A new outbound port must ship its fake in the same MR. Feature-local fakes only when single-use.
+- **`:core:testing`:** Shared hand-written fakes (`Fake<Port>` per owned outbound port, with `seed`/`setShouldFail`/`clear` toggles), `MainDispatcherRule`, fixtures. A new outbound port must ship its fake in the same PR. Feature-local fakes only when single-use.
 - **MockK:** Use only when a Fake is impractical (third-party SDK boundaries, static Android APIs). Requires `@file:Suppress("ForbiddenMockKInTests")` with a one-line justification comment. Never for Enclave-owned ports, never `verify` in ViewModel tests.
 - **Turbine:** For all Flow/StateFlow assertions.
 - **Robolectric:** For tests requiring Android framework APIs on the JVM.
@@ -183,8 +183,8 @@ Canon: `contracts/gospel/TESTING-GOSPEL.md` §6.5.1.
 
 ### 5.2 Screenshot & preview tests (ENC-4/ENC-19)
 - Shared `:core:ui` components carry `@Preview` covering **Tonal + Neo × Light + Dark** and Compose screenshot goldens (`validateDebugScreenshotTest`) once ENC-19 wiring lands; re-record only via the documented `screenshot-record` flow and review every regenerated PNG.
-- Screenshot tests run in CI only on UI-path changes (MR) and in full on the nightly pipeline (ENC-3). Device/emulator tests (`connectedDebugAndroidTest`) are nightly-only.
+- Screenshot tests run in CI only on UI-path changes (PR) and in full on the nightly workflow (ENC-3). Device/emulator tests (`connectedDebugAndroidTest`) are nightly-only.
 - Firestore sync tests are unchanged by this section — Enclave sync coverage is ahead of Stratum and must not be replaced by Stratum patterns.
 
 ### 5.3 Detekt & Linear gates
-`./gradlew detekt` must pass at `maxIssues: 0` including `ForbiddenMockKInTests` and `ForbiddenVerifyInViewModelTests`. Work follows `AGENTS.md` §3.7: one MR per Linear sub-issue with `Fixes ENC-xx` in the MR description.
+`./gradlew detekt` must pass at `maxIssues: 0` including `ForbiddenMockKInTests` and `ForbiddenVerifyInViewModelTests`. Work follows `AGENTS.md` §3.7: one PR per Linear sub-issue with `Fixes ENC-xx` in the PR description.
