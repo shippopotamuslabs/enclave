@@ -1,13 +1,12 @@
-# Composite equivalent of the GitLab `.gradle-base` before_script:
-# Java toolchain, SDK licenses, and the preview-channel platform the
-# app compiles against.
+# Shared Android job setup: Java toolchain, SDK licenses, and the
+# preview-channel platform the app compiles against.
 #
 # app/google-services.json is committed in the repo (ENC-224, the Stratum
 # STR-204 shape), so no secret materializes it here anymore. The old
 # GOOGLE_SERVICES_JSON secret held a wrong-package file and clobbering the
 # committed file with it broke :app:processNormalDebugGoogleServices.
 name: android-setup
-description: Shared Android job setup (port of .gradle-base before_script)
+description: Shared Android job setup
 
 inputs:
   java-version:
@@ -31,7 +30,7 @@ runs:
         chmod +x gradlew
 
     # GitHub-hosted runners ship the Android SDK with ANDROID_HOME set, so
-    # the GitLab docker image's bundled SDK is replaced by the runner's;
+    # a docker image's bundled SDK is replaced by the runner's;
     # the license + preview-platform steps install what Enclave pins.
     - name: Accept SDK licenses and install compile platform
       shell: bash

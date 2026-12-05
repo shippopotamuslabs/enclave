@@ -86,7 +86,7 @@ Minimum required tables for v1:
 
 ---
 
-## 6. Executable Validation (Agent MUST run before TASK_STATUS: COMPLETE)
+## 6. Executable Validation (Agent MUST run before declaring a task complete)
 
 1. **Verify Isolation:** Run `./gradlew :core:data:assembleDebug`. Ensure no compilation errors from bleeding Compose dependencies.
 2. **Compile Schema:** Run `./gradlew :app:kspDebugKotlin` to ensure the Room compiler generates schemas without errors or missing TypeConverters.

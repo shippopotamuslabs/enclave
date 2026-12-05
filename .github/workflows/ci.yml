@@ -1,4 +1,4 @@
-# Enclave CI — GitHub Actions port of .gitlab-ci.yml.
+# Enclave CI — GitHub Actions.
 #
 # Gate model (Sean's CI philosophy, applied org-wide 2026-10-24 after the
 # Stratum port proved it):
@@ -26,8 +26,8 @@
 #                           /  fetch-submodules (sibling repos are public and
 #                              anonymous HTTPS works; see that action)
 #
-# GitLab `workflow:rules` equivalence:
-#   - merge_request_event && target == default branch -> pull_request: [main]
+# Trigger model:
+#   - PR targeting the default branch                  -> pull_request: [main]
 #   - push to default branch                           -> push: [main]
 #   - schedule                                         -> schedule: cron below
 #   - manual jobs (assemble-release)                   -> workflow_dispatch
@@ -39,13 +39,13 @@ name: CI
   push:
     branches: [main]
   schedule:
-    # GitLab nightly was ~03:00 local; Actions cron is UTC-only with no
+    # The nightly ran at ~03:00 local; Actions cron is UTC-only with no
     # DST tracking. 07:00 UTC = 03:00 EDT (Mar-Nov) / 02:00 EST (winter).
     - cron: "0 7 * * *"
   workflow_dispatch:
     inputs:
       force_screenshot_tests:
-        description: "Run screenshot-tests even if no UI paths changed (GitLab manual fallback)"
+        description: "Run screenshot-tests even if no UI paths changed (manual fallback)"
         type: boolean
         default: false
       record_screenshots:
@@ -61,9 +61,8 @@ name: CI
         type: boolean
         default: false
 
-# GitLab `default: interruptible: true` -> cancel superseded PR/push runs.
-# Schedule runs are never cancelled (nightly jobs set interruptible: false
-# in GitLab, ENC-15); the event is part of the group so a push can never
+# Cancel superseded PR/push runs. Schedule runs are never cancelled
+# (ENC-15); the event is part of the group so a push can never
 # cancel a nightly run either.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
@@ -73,15 +72,14 @@ permissions:
   contents: read
 
 env:
-  # Same pattern as the GitLab cache stanza: GRADLE_USER_HOME stays
-  # in-tree so the cache step below captures it.
+  # GRADLE_USER_HOME stays in-tree so the cache step below captures it.
   GRADLE_USER_HOME: ${{ github.workspace }}/.ci-gradle-home
   ANDROID_USER_HOME: ${{ github.workspace }}/../ci-home/android-home
   GRADLE_OPTS: "-Dorg.gradle.caching=true"
 
 jobs:
   # ---------------------------------------------------------------------
-  # Path-filter detection (replaces GitLab per-job `changes:` rules).
+  # Path-filter detection (per-job path gating).
   # Runs on PR/dispatch only; filtered jobs treat a skipped `changes`
   # job via the !cancelled() pattern in their `if:` conditions.
   # ---------------------------------------------------------------------
@@ -128,16 +126,16 @@ jobs:
   # Shared Gradle job prelude (repeated per job; Actions has no YAML
   # anchors/extends):
   #   checkout -> app token -> fetch-submodules -> android-setup -> cache
-  # The GitLab `.gradle-base` before_script only injected
-  # google-services.json because the Katana workspace persisted submodule
-  # checkouts between runs; GitHub-hosted runners are ephemeral, so the
-  # submodule fetch is explicit (see .github/actions/fetch-submodules).
+  # An earlier shared setup only injected google-services.json because
+  # the Katana workspace persisted submodule checkouts between runs;
+  # GitHub-hosted runners are ephemeral, so the submodule fetch is
+  # explicit (see .github/actions/fetch-submodules).
   # ---------------------------------------------------------------------
 
-  # GitLab: static-analysis (stage check) ran `detekt lintDebug` in one
+  # static-analysis (stage check) ran `detekt lintDebug` in one
   # invocation. Split into detekt + lint jobs that run in PARALLEL; the
   # static-analysis job below aggregates them so the check keeps its
-  # name. ktlint was already its own GitLab job and stays standalone.
+  # name. ktlint was already its own job and stays standalone.
   detekt:
     name: detekt
     runs-on: ubuntu-latest
@@ -261,15 +259,15 @@ jobs:
           test "${{ needs.detekt.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
 
 
-  # GitLab: unit-tests (stage test) ran the root `testDebugUnitTest`,
+  # unit-tests (stage test) ran the root `testDebugUnitTest`,
   # which fans out to every Android module. Split into per-area matrix
   # legs that run in PARALLEL; the unit-tests job below aggregates them
   # so the check keeps its name. fail-fast is off so one red leg never
-  # hides the others' results. The nightly-unit-tests GitLab job ran the
-  # identical command on schedule; here the legs themselves run on
+  # hides the others' results. A nightly-unit-tests job previously ran
+  # the identical command on schedule; here the legs themselves run on
   # schedule, which is the same re-verify.
-  # :detekt-rules:test joins core-misc (JVM module; the GitLab root
-  # invocation silently skipped it) — additive, matches the Stratum port.
+  # :detekt-rules:test joins core-misc (JVM module; a root invocation
+  # silently skipped it) — additive, matches Stratum.
   unit-test-legs:
     name: unit-tests (${{ matrix.leg }})
     runs-on: ubuntu-latest
@@ -389,10 +387,10 @@ jobs:
           echo "unit-test legs: ${{ needs.unit-test-legs.result }}"
           test "${{ needs.unit-test-legs.result }}" = "success"
 
-  # GitLab: screenshot-tests (stage test, ENC-19/ENC-23) — MR-only,
+  # screenshot-tests (stage test, ENC-19/ENC-23) — PR-only,
   # changes-gated on UI paths; only :core:ui carries screenshotTest
   # source sets, so unlike Stratum there is nothing to split: a single
-  # job runs the root validate task, exactly like GitLab. Schedule runs
+  # job runs the root validate task. Schedule runs
   # it unconditionally (nightly safety net, per the gate model).
   screenshot-tests:
     name: screenshot-tests
@@ -404,7 +402,7 @@ jobs:
         (github.event_name == 'pull_request' && needs.changes.outputs.ui == 'true') ||
         (github.event_name == 'workflow_dispatch' && inputs.force_screenshot_tests)
       ) }}
-    # GitLab's manual fallback run had allow_failure: true.
+    # The manual fallback run is non-blocking.
     continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
@@ -439,7 +437,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # GitLab: screenshot-record — manual-only inside an MR pipeline.
+  # screenshot-record — manual-only inside an PR pipeline.
   # Actions equivalent: a workflow_dispatch run with record_screenshots.
   # The re-recorded goldens come back as an artifact for review; they
   # are never auto-committed.
@@ -481,7 +479,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # GitLab: rust-agent-core (stage check, image rust:1.84-bookworm) —
+  # rust-agent-core (stage check, image rust:1.84-bookworm) —
   # cargo test for third_party/agent_core plus the Kotlin<->Rust tool
   # catalog parity checks (ENC-16 gating preserved).
   rust-agent-core:
@@ -508,7 +506,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           whisper-android: "false"
           agent-core: "true"
-      - name: Install Rust 1.84 (GitLab image pin)
+      - name: Install Rust 1.84 (pinned toolchain)
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.84"
@@ -523,11 +521,11 @@ jobs:
           ./scripts/check-tool-catalog-sync.sh
           python3 scripts/check-catalog-schema-parity.py
 
-  # GitLab: core-agent-assemble (stage check) — NDK cross-compile of the
+  # core-agent-assemble (stage check) — NDK cross-compile of the
   # Rust agent core + :core:agent assemble smoke, changes-gated.
   # scripts/build-agent-bindings.sh hardcodes NDK 27.0.11718014 and the
   # aarch64-linux-android target; both are installed explicitly here
-  # (the GitLab docker image bundled them).
+  # (a docker image previously bundled them).
   core-agent-assemble:
     name: core-agent-assemble
     runs-on: ubuntu-latest
@@ -576,10 +574,10 @@ jobs:
           ./scripts/build-agent-bindings.sh
           ./gradlew :core:agent:assembleDebug
 
-  # GitLab: functions-tests (stage test, image node:20) — changes-gated
-  # on MRs. Node version follows functions/package.json engines (22);
-  # the GitLab image pin (20) predates the engines bump. `npm test`
-  # builds first (its script runs tsc), exactly as on GitLab.
+  # functions-tests (stage test, image node:20) — changes-gated
+  # on PRs. Node version follows functions/package.json engines (22);
+  # an older image pin (20) predates the engines bump. `npm test`
+  # builds first (its script runs tsc).
   functions-tests:
     name: functions-tests
     runs-on: ubuntu-latest
@@ -608,7 +606,7 @@ jobs:
   # run on main pushes (post-merge confidence), nightly, and dispatch.
   # ---------------------------------------------------------------------
 
-  # GitLab: assemble-debug (stage build) — debug APK artifact, 1 day.
+  # assemble-debug (stage build) — debug APK artifact, 1 day.
   assemble-debug:
     name: assemble-debug
     runs-on: ubuntu-latest
@@ -651,11 +649,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
-  # GitLab: assemble-release-gate (stage build) — proves the release
+  # assemble-release-gate (stage build) — proves the release
   # variant compiles/links, signed with an ephemeral in-job keystore so
-  # MR-era pipelines never needed production secrets. The keystore and
-  # local.properties die with the runner (GitLab's after_script cleanup
-  # is implicit here).
+  # PR-era pipelines never needed production secrets. The keystore and
+  # local.properties die with the runner (cleanup is implicit here).
   assemble-release-gate:
     name: assemble-release-gate
     runs-on: ubuntu-latest
@@ -688,7 +685,7 @@ jobs:
           sdkmanager "ndk;27.0.11718014" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
         run: ./scripts/fetch-native-deps.sh
-      - name: Ephemeral CI keystore (GitLab parity)
+      - name: Ephemeral CI keystore
         run: |
           mkdir -p .keystore
           keytool -genkeypair -keystore .keystore/enclave_keystore.jks -storepass ci-ephemeral -keypass ci-ephemeral -alias ci -keyalg RSA -keysize 2048 -validity 365 -dname "CN=CI Ephemeral"
@@ -696,7 +693,7 @@ jobs:
       - name: Assemble release (ephemeral signing)
         run: ./gradlew assembleRelease
 
-  # GitLab: assemble-release (stage package) — signed release APK,
+  # assemble-release (stage package) — signed release APK,
   # MANUAL on main only, for personal sideload. Never uploaded anywhere;
   # there is no Play pipeline (AGENTS.md §3.6). Actions has no manual
   # job inside a push run, so this lives in workflow_dispatch runs from
@@ -755,10 +752,10 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           retention-days: 30
 
-  # GitLab: nightly-emulator-tests (stage nightly; schedule only,
+  # nightly-emulator-tests (stage nightly; schedule only,
   # allow_failure, ENC-15). RUNNER NOTE: this job needs /dev/kvm.
   # ubuntu-latest exposes KVM after the udev step below; the job fails
-  # fast with a clear message when KVM is unavailable, as on GitLab.
+  # fast with a clear message when KVM is unavailable.
   nightly-emulator-tests:
     name: nightly-emulator-tests
     runs-on: ubuntu-latest
@@ -830,6 +827,6 @@ jobs:
   # run before any job executes. The forge-review job returns once
   # shippopotamuslabs/forge-reviewer hosts the reusable workflow (T-7).
   #
-  # OSV scanning: Enclave's GitLab pipeline had no scanning jobs, so
-  # none are ported.
+  # OSV scanning: Enclave's CI previously had no scanning jobs, so
+  # none are included.
   # ---------------------------------------------------------------------

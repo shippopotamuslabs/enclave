@@ -182,7 +182,7 @@ When modifying an existing screen or component, document the current state **bef
 4. Color recalibration within the locked palette (unify muted text, keep peach accent).
 5. Functional motion (FAB fade, button press) — only if it improves feedback without harming IME or list performance.
 
-### 5.3 Anti-Slop Pre-Flight (mandatory before TASK_STATUS: COMPLETE)
+### 5.3 Anti-Slop Pre-Flight (mandatory before declaring a task complete)
 
 Run every item for UI-generating tasks. If any box fails, fix before completing.
 
@@ -205,7 +205,7 @@ Run every item for UI-generating tasks. If any box fails, fix before completing.
 
 ---
 
-## 6. Executable Validation (Agent MUST run before TASK_STATUS: COMPLETE)
+## 6. Executable Validation (Agent MUST run before declaring a task complete)
 
 1. **Compile UI App:** Run `./gradlew :app:assembleDebug`.
 2. **Verify Compose Constraints:** Run `./gradlew ktlintCheck` or the affected module's ktlint task to ensure Compose formatting and modifier ordering rules are respected.

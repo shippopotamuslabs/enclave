@@ -82,7 +82,7 @@ Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §8 (JUnit 5 + Turbine + hand-wri
 
 - Unit tests: JUnit 5 + Turbine for Flow testing + **fakes from `:core:testing`** for Enclave-owned ports (see `UNIT_TESTING.md`). MockK only for third-party SDK boundaries with `@Suppress` + justification; no `verify` in ViewModel tests.
 - Architecture/style is machine-enforced by the `enclave` Detekt rule set (`:detekt-rules`, ENC-2): ViewModels use-case-only, no domain types in composables/UiState, no raw Material/hex in features. `./gradlew detekt` must pass at `maxIssues: 0`.
-- All work is ticketed in Linear (team `ENC`) per `AGENTS.md` §3.7 — one MR per sub-issue, `Fixes ENC-xx` in the MR description.
+- All work is ticketed in Linear (team `ENC`) per `AGENTS.md` §3.7 — one PR per sub-issue, `Fixes ENC-xx` in the PR description.
 
 ### 8.1 Test Coverage Discipline (Agent Mandate)
 
@@ -92,7 +92,7 @@ Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §8.1. Enclave's mandate applies 
 
 ---
 
-## 9. Executable Validation (Agent MUST run before TASK_STATUS: COMPLETE)
+## 9. Executable Validation (Agent MUST run before declaring a task complete)
 
 1. **Check Formatting:** Run `./gradlew ktlintCheck` or a module-scoped ktlint task when iterating. Fix any reported styling errors.
 2. **Run Tests:** Run the narrowest affected test task, e.g. `./gradlew :feature:inference:testDebugUnitTest --tests "*ChangedClass*"`, then broaden to `./gradlew testDebugUnitTest` before merge-sized changes.
