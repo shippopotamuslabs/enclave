@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -40,6 +41,7 @@ class FirestoreShareRepository
         private companion object {
             private const val TAG = "FirestoreShareRepo"
             const val ENCRYPTION_VERSION = "aes-gcm-v1"
+            const val ENCRYPTED_MEDIA_CONTENT_TYPE = "application/octet-stream"
             const val KEY_LENGTH_BYTES = 32
             const val IV_LENGTH_BYTES = 12
         }
@@ -51,10 +53,15 @@ class FirestoreShareRepository
             if (entitlementPort.entitlementState.value is EntitlementState.NotEntitled) {
                 throw SubscriptionRequiredException()
             }
-            val shareId =
-                java.util.UUID
-                    .randomUUID()
-                    .toString()
+            val initResult =
+                functions
+                    .getHttpsCallable("initSharedChatUpload")
+                    .call(emptyMap<String, Any>())
+                    .await()
+
+            @Suppress("UNCHECKED_CAST")
+            val initData = initResult.data as Map<String, Any>
+            val shareId = initData["shareId"] as String
             val mediaList = mutableListOf<com.browntowndev.enclave.domain.model.share.SharedMedia>()
             val mediaPaths = mutableListOf<String>()
 
@@ -69,58 +76,21 @@ class FirestoreShareRepository
             val sharedMessages =
                 messages.map { message ->
                     val attachedImageMediaIds =
-                        message.content.imageUris
-                            .map { uri ->
-                                val mediaId =
-                                    java.util.UUID
-                                        .randomUUID()
-                                        .toString()
-                                val bytes = studioRepository.readMediaBytes(uri)
-                                if (bytes != null) {
-                                    val encryptedBytes = encryptBytes(bytes, secretKey)
-                                    val storagePath = "shared_chat_media/$shareId/$mediaId"
-                                    storage.getReference(storagePath).putBytes(encryptedBytes).await()
-                                    mediaPaths.add(storagePath)
-                                    mediaList.add(
-                                        com.browntowndev.enclave.domain.model.share.SharedMedia(
-                                            id = mediaId,
-                                            mediaType = "IMAGE",
-                                            storagePath = storagePath,
-                                            originalMime = "image/jpeg",
-                                        ),
-                                    )
-                                    mediaId
-                                } else {
-                                    ""
-                                }
-                            }.filter { it.isNotEmpty() }
-
+                        uploadEncryptedMedia(
+                            uris = message.content.imageUris,
+                            shareId = shareId,
+                            secretKey = secretKey,
+                            mediaPaths = mediaPaths,
+                            mediaList = mediaList,
+                        )
                     val generatedMediaIds =
-                        message.content.generatedMediaUris
-                            .map { uri ->
-                                val mediaId =
-                                    java.util.UUID
-                                        .randomUUID()
-                                        .toString()
-                                val bytes = studioRepository.readMediaBytes(uri)
-                                if (bytes != null) {
-                                    val encryptedBytes = encryptBytes(bytes, secretKey)
-                                    val storagePath = "shared_chat_media/$shareId/$mediaId"
-                                    storage.getReference(storagePath).putBytes(encryptedBytes).await()
-                                    mediaPaths.add(storagePath)
-                                    mediaList.add(
-                                        com.browntowndev.enclave.domain.model.share.SharedMedia(
-                                            id = mediaId,
-                                            mediaType = "IMAGE",
-                                            storagePath = storagePath,
-                                            originalMime = "image/jpeg",
-                                        ),
-                                    )
-                                    mediaId
-                                } else {
-                                    ""
-                                }
-                            }.filter { it.isNotEmpty() }
+                        uploadEncryptedMedia(
+                            uris = message.content.generatedMediaUris,
+                            shareId = shareId,
+                            secretKey = secretKey,
+                            mediaPaths = mediaPaths,
+                            mediaList = mediaList,
+                        )
 
                     val fileAttachments =
                         message.content.fileAttachments.map { attachment ->
@@ -184,6 +154,39 @@ class FirestoreShareRepository
 
             return payload.copy(id = finalShareId, shareUrl = shareUrl)
         }
+
+        private suspend fun uploadEncryptedMedia(
+            uris: List<String>,
+            shareId: String,
+            secretKey: SecretKeySpec,
+            mediaPaths: MutableList<String>,
+            mediaList: MutableList<com.browntowndev.enclave.domain.model.share.SharedMedia>,
+        ): List<String> =
+            uris.mapNotNull { uri ->
+                val mediaId =
+                    java.util.UUID
+                        .randomUUID()
+                        .toString()
+                val bytes = studioRepository.readMediaBytes(uri) ?: return@mapNotNull null
+                val encryptedBytes = encryptBytes(bytes, secretKey)
+                val storagePath = "shared_chat_media/$shareId/$mediaId"
+                val metadata =
+                    StorageMetadata
+                        .Builder()
+                        .setContentType(ENCRYPTED_MEDIA_CONTENT_TYPE)
+                        .build()
+                storage.getReference(storagePath).putBytes(encryptedBytes, metadata).await()
+                mediaPaths.add(storagePath)
+                mediaList.add(
+                    com.browntowndev.enclave.domain.model.share.SharedMedia(
+                        id = mediaId,
+                        mediaType = "IMAGE",
+                        storagePath = storagePath,
+                        originalMime = "image/jpeg",
+                    ),
+                )
+                mediaId
+            }
 
         private fun encryptBytes(
             data: ByteArray,

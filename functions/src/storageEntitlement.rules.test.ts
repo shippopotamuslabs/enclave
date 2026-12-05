@@ -132,9 +132,28 @@ describe('storage entitlement gate (security rules)', function () {
         await assertFails(storage.ref('shared_chat_media/fresh-share/blob').putString('hello').then(() => 'ok'));
     });
 
-    it('entitled write to shared_chat_media succeeds with no shared_chats doc', async () => {
+    it('entitled write to shared_chat_media denied with no shared_chats doc (ENC-348: init-first)', async () => {
         const storage = rulesEnv.authenticatedContext('ent').storage();
-        await assertSucceeds(storage.ref('shared_chat_media/fresh-share/blob').putString('hello').then(() => 'ok'));
+        await assertFails(
+            storage
+                .ref('shared_chat_media/fresh-share/blob')
+                .put(new Uint8Array([1, 2, 3]), { contentType: 'application/octet-stream' })
+                .then(() => 'ok'),
+        );
+    });
+
+    it('entitled owner write to shared_chat_media succeeds for own pending share (ENC-348)', async () => {
+        await rulesEnv.withSecurityRulesDisabled(async (ctx) => {
+            const db = ctx.firestore();
+            await setDoc(doc(db, 'shared_chats/pending-ent'), { ownerId: 'ent', status: 'pending' });
+        });
+        const storage = rulesEnv.authenticatedContext('ent').storage();
+        await assertSucceeds(
+            storage
+                .ref('shared_chat_media/pending-ent/blob')
+                .put(new Uint8Array([1, 2, 3]), { contentType: 'application/octet-stream' })
+                .then(() => 'ok'),
+        );
     });
 
     it('entitled write to shared_chat_media denied when shared_chats doc has different owner', async () => {

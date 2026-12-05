@@ -25,12 +25,13 @@ import {
     resetEntitlementFirestoreGetter,
     setEntitlementFirestoreGetter,
 } from './entitlement/assertEntitled';
-import { uploadSharedChat } from './index';
+import { initSharedChatUpload, uploadSharedChat } from './index';
 import { backfillSyncFeedCallable } from './syncEventFeed';
 import { rebuildProviderDailyRollups } from './telemetry/providerDailyRollup';
 
 const testEnv = functionsTest();
 const wrappedUpload = testEnv.wrap(uploadSharedChat);
+const wrappedInit = testEnv.wrap(initSharedChatUpload);
 const wrappedBackfill = testEnv.wrap(backfillSyncFeedCallable);
 const wrappedRollup = testEnv.wrap(rebuildProviderDailyRollups);
 
@@ -102,6 +103,29 @@ describe('callable entitlement boundary (wrap)', () => {
         await expectUnauthenticated(() =>
             wrappedUpload({ shareId: 's', encryptedPayload: 'p', iv: 'v' }, {} as never),
         );
+    });
+
+    it('initSharedChatUpload rejects unauthenticated callers', async () => {
+        await expectUnauthenticated(() => wrappedInit({}, {} as never));
+    });
+
+    it('initSharedChatUpload rejects authenticated callers without entitlement', async () => {
+        setEntitlementFirestoreGetter(async () => undefined);
+        await expectSubscriptionRequired(() => wrappedInit({}, authed('alice') as never));
+    });
+
+    it('initSharedChatUpload proceeds for entitled callers and creates a pending doc with a server UUIDv4', async () => {
+        setEntitlementFirestoreGetter(async (_uid: string, docId: string) =>
+            docId === 'override' ? { freeAccess: true } : undefined,
+        );
+        const saved: Array<{ collection: string; id: string }> = [];
+        stubAdminFirestore(() => fakeTransactionalFirestore(saved));
+
+        const result = (await wrappedInit({}, authed('alice') as never)) as { shareId: string };
+        expect(result.shareId).to.match(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+        );
+        expect(saved).to.deep.equal([{ collection: 'shared_chats', id: result.shareId }]);
     });
 
     it('backfillSyncFeedCallable rejects unauthenticated callers', async () => {

@@ -19,9 +19,11 @@ import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.HttpsCallableReference
 import com.google.firebase.functions.HttpsCallableResult
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verifyOrder
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -48,10 +50,17 @@ class FirestoreShareRepositoryTest {
         val uploadTask = mockk<com.google.firebase.storage.UploadTask>(relaxed = true)
         every { storage.getReference(any<String>()) } returns storageRef
         every { storageRef.putBytes(any<ByteArray>()) } returns uploadTask
+        every { storageRef.putBytes(any<ByteArray>(), any<StorageMetadata>()) } returns uploadTask
         every { uploadTask.isComplete } returns true
         every { uploadTask.isSuccessful } returns true
         every { uploadTask.exception } returns null
         every { uploadTask.result } returns mockk(relaxed = true)
+
+        val initCallable = mockk<HttpsCallableReference>(relaxed = true)
+        val initResult = mockk<HttpsCallableResult>(relaxed = true)
+        every { functions.getHttpsCallable("initSharedChatUpload") } returns initCallable
+        every { initCallable.call(any()) } returns Tasks.forResult(initResult)
+        every { initResult.getData() } returns serverResultData()
 
         repository =
             FirestoreShareRepository(
@@ -80,6 +89,17 @@ class FirestoreShareRepositoryTest {
             val imageBytes = ByteArray(100)
             studioRepository.mediaBytes["file://image.jpg"] = imageBytes
 
+            val storageRef = storage.getReference("shared_chat_media/share123/media")
+            val metadataSlot = slot<StorageMetadata>()
+            every { storageRef.putBytes(any<ByteArray>(), capture(metadataSlot)) } returns
+                mockk<com.google.firebase.storage.UploadTask>(relaxed = true).apply {
+                    every { isComplete } returns true
+                    every { isSuccessful } returns true
+                    every { exception } returns null
+                    every { result } returns mockk(relaxed = true)
+                }
+
+            val initCallable = functions.getHttpsCallable("initSharedChatUpload")
             val callable = mockk<HttpsCallableReference>(relaxed = true)
             val result = mockk<HttpsCallableResult>(relaxed = true)
             every { functions.getHttpsCallable("uploadSharedChat") } returns callable
@@ -89,6 +109,13 @@ class FirestoreShareRepositoryTest {
             val sharedChat = repository.shareChat(messages)
 
             assertEquals("share123", sharedChat.id)
+            assertEquals("application/octet-stream", metadataSlot.captured.contentType)
+            verifyOrder {
+                initCallable.call(any())
+                storage.getReference(match { it.startsWith("shared_chat_media/share123/") })
+                storageRef.putBytes(any<ByteArray>(), any<StorageMetadata>())
+                callable.call(any())
+            }
             assertTrue(
                 sharedChat.messages
                     .first()

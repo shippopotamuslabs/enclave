@@ -1,11 +1,14 @@
 import { expect } from 'chai';
 import 'mocha';
 import {
+    handleInitSharedChatUpload,
     handleUploadSharedChat,
     InMemorySharedChatRepository,
     MAX_ENCRYPTED_PAYLOAD_LENGTH,
     MAX_SHARES_PER_WINDOW,
+    PENDING_SHARE_TTL_MS,
     SHARE_RATE_LIMIT_WINDOW_MS,
+    SHARE_TTL_MS,
 } from './sharedChatUpload';
 
 const VALID_SHARE_ID = '550e8400-e29b-41d4-a716-446655440000';
@@ -31,26 +34,52 @@ async function expectHttpsError(
     }
 }
 
-describe('handleUploadSharedChat', () => {
-    it('saves validated encryptedPayload, iv, salt, and mediaPaths atomically', async () => {
+describe('handleUploadSharedChat & handleInitSharedChatUpload', () => {
+    it('initSharedChatUpload creates pending doc with server-generated UUIDv4 and short TTL', async () => {
         const repository = new InMemorySharedChatRepository();
-        const data = {
-            shareId: VALID_SHARE_ID,
-            encryptedPayload: VALID_PAYLOAD,
-            iv: VALID_IV,
-            salt: VALID_SALT,
-            mediaPaths: [`shared_chat_media/${VALID_SHARE_ID}/media-1.bin`],
-        };
+        const now = 1_700_000_000_000;
 
-        const result = await handleUploadSharedChat(data, 'owner-uid', repository, {
-            nowMs: 1_700_000_000_000,
+        const initRes = await handleInitSharedChatUpload('owner-uid', repository, {
+            generateShareId: () => VALID_SHARE_ID,
+            nowMs: now,
         });
+
+        expect(initRes.shareId).to.equal(VALID_SHARE_ID);
+        expect(initRes.shareUrl).to.equal(`https://enclave-app.com/share/${VALID_SHARE_ID}`);
+        const doc = repository.getById(VALID_SHARE_ID)!;
+        expect(doc.status).to.equal('pending');
+        expect(doc.ownerId).to.equal('owner-uid');
+        expect(doc.expiresAt).to.equal(now + PENDING_SHARE_TTL_MS);
+    });
+
+    it('finalizes owner pending share with mediaPaths into ready state with 7-day TTL', async () => {
+        const repository = new InMemorySharedChatRepository();
+        const t0 = 1_700_000_000_000;
+        await handleInitSharedChatUpload('owner-uid', repository, {
+            generateShareId: () => VALID_SHARE_ID,
+            nowMs: t0,
+        });
+
+        const t1 = t0 + 5_000;
+        const result = await handleUploadSharedChat(
+            {
+                shareId: VALID_SHARE_ID,
+                encryptedPayload: VALID_PAYLOAD,
+                iv: VALID_IV,
+                salt: VALID_SALT,
+                mediaPaths: [`shared_chat_media/${VALID_SHARE_ID}/media-1.bin`],
+            },
+            'owner-uid',
+            repository,
+            { nowMs: t1 },
+        );
 
         expect(result.shareId).to.equal(VALID_SHARE_ID);
         expect(result.shareUrl).to.equal(`https://enclave-app.com/share/${VALID_SHARE_ID}`);
         expect(repository.saved).to.have.length(1);
 
         const savedData = repository.getById(VALID_SHARE_ID)!;
+        expect(savedData.status).to.equal('ready');
         expect(savedData.mediaPaths).to.deep.equal([
             `shared_chat_media/${VALID_SHARE_ID}/media-1.bin`,
         ]);
@@ -58,12 +87,43 @@ describe('handleUploadSharedChat', () => {
         expect(savedData.encryptedPayload).to.equal(VALID_PAYLOAD);
         expect(savedData.iv).to.equal(VALID_IV);
         expect(savedData.salt).to.equal(VALID_SALT);
-        expect(savedData.createdAt).to.equal(1_700_000_000_000);
-        expect(savedData.expiresAt).to.equal(1_700_000_000_000 + 7 * 24 * 60 * 60 * 1000);
+        expect(savedData.createdAt).to.equal(t0);
+        expect(savedData.expiresAt).to.equal(t1 + SHARE_TTL_MS);
     });
 
-    it('adversarial: non-owner overwrite of existing shareId fails and leaves original byte-identical', async () => {
+    it('adversarial: non-owner cannot finalize victim pending share and doc stays byte-identical', async () => {
         const repository = new InMemorySharedChatRepository();
+        await handleInitSharedChatUpload('victim-uid', repository, {
+            generateShareId: () => VALID_SHARE_ID,
+            nowMs: 1_700_000_000_000,
+        });
+        const beforeSnapshot = JSON.stringify(repository.getById(VALID_SHARE_ID));
+
+        await expectHttpsError(
+            () =>
+                handleUploadSharedChat(
+                    {
+                        shareId: VALID_SHARE_ID,
+                        encryptedPayload: VALID_PAYLOAD,
+                        iv: VALID_IV,
+                        mediaPaths: [`shared_chat_media/${VALID_SHARE_ID}/evil.bin`],
+                    },
+                    'attacker-uid',
+                    repository,
+                    { nowMs: 1_700_000_005_000 },
+                ),
+            'permission-denied',
+        );
+
+        expect(JSON.stringify(repository.getById(VALID_SHARE_ID))).to.equal(beforeSnapshot);
+    });
+
+    it('adversarial: non-owner and owner overwrite of already-ready share fails and leaves original byte-identical', async () => {
+        const repository = new InMemorySharedChatRepository();
+        await handleInitSharedChatUpload('victim-uid', repository, {
+            generateShareId: () => VALID_SHARE_ID,
+            nowMs: 1_700_000_000_000,
+        });
         await handleUploadSharedChat(
             {
                 shareId: VALID_SHARE_ID,
@@ -74,7 +134,7 @@ describe('handleUploadSharedChat', () => {
             },
             'victim-uid',
             repository,
-            { nowMs: 1_700_000_000_000 },
+            { nowMs: 1_700_000_001_000 },
         );
         const beforeSnapshot = JSON.stringify(repository.getById(VALID_SHARE_ID));
 
@@ -92,11 +152,70 @@ describe('handleUploadSharedChat', () => {
                     repository,
                     { nowMs: 1_700_000_005_000 },
                 ),
+            'permission-denied',
+        );
+
+        await expectHttpsError(
+            () =>
+                handleUploadSharedChat(
+                    {
+                        shareId: VALID_SHARE_ID,
+                        encryptedPayload: attackerPayload,
+                        iv: VALID_IV,
+                        mediaPaths: [],
+                    },
+                    'victim-uid',
+                    repository,
+                    { nowMs: 1_700_000_006_000 },
+                ),
             'already-exists',
         );
 
-        const afterSnapshot = JSON.stringify(repository.getById(VALID_SHARE_ID));
-        expect(afterSnapshot).to.equal(beforeSnapshot);
+        expect(JSON.stringify(repository.getById(VALID_SHARE_ID))).to.equal(beforeSnapshot);
+    });
+
+    it('adversarial: rejects upload with mediaPaths when no pending session exists', async () => {
+        const repository = new InMemorySharedChatRepository();
+        await expectHttpsError(
+            () =>
+                handleUploadSharedChat(
+                    {
+                        shareId: VALID_SHARE_ID,
+                        encryptedPayload: VALID_PAYLOAD,
+                        iv: VALID_IV,
+                        mediaPaths: [`shared_chat_media/${VALID_SHARE_ID}/media1`],
+                    },
+                    'attacker-uid',
+                    repository,
+                    { nowMs: 1_700_000_000_000 },
+                ),
+            'failed-precondition',
+        );
+        expect(repository.saved).to.have.length(0);
+    });
+
+    it('rejects finalizing an expired pending upload session', async () => {
+        const repository = new InMemorySharedChatRepository();
+        const t0 = 1_700_000_000_000;
+        await handleInitSharedChatUpload('owner-uid', repository, {
+            generateShareId: () => VALID_SHARE_ID,
+            nowMs: t0,
+        });
+
+        await expectHttpsError(
+            () =>
+                handleUploadSharedChat(
+                    {
+                        shareId: VALID_SHARE_ID,
+                        encryptedPayload: VALID_PAYLOAD,
+                        iv: VALID_IV,
+                    },
+                    'owner-uid',
+                    repository,
+                    { nowMs: t0 + PENDING_SHARE_TTL_MS + 1 },
+                ),
+            'deadline-exceeded',
+        );
     });
 
     it('rejects invalid or non-UUIDv4 shareId values', async () => {
@@ -104,8 +223,8 @@ describe('handleUploadSharedChat', () => {
         const badIds = [
             'temp-id',
             '../users/victim',
-            '550e8400-e29b-11d4-a716-446655440000', // UUIDv1, not v4
-            '550E8400-E29B-41D4-A716-446655440000', // uppercase
+            '550e8400-e29b-11d4-a716-446655440000',
+            '550E8400-E29B-41D4-A716-446655440000',
             '550e8400-e29b-41d4-a716-446655440000";alert(1);//',
             12345,
         ];
@@ -277,51 +396,32 @@ describe('handleUploadSharedChat', () => {
         );
     });
 
-    it('enforces per-user hourly share rate limit', async () => {
+    it('enforces per-user hourly share rate limit across initSharedChatUpload', async () => {
         const repository = new InMemorySharedChatRepository();
         const baseNow = 1_700_000_000_000;
 
         for (let i = 0; i < MAX_SHARES_PER_WINDOW; i += 1) {
             const hex = i.toString(16).padStart(12, '0');
             const id = `550e8400-e29b-41d4-a716-${hex}`;
-            await handleUploadSharedChat(
-                {
-                    shareId: id,
-                    encryptedPayload: VALID_PAYLOAD,
-                    iv: VALID_IV,
-                },
-                'rate-limited-user',
-                repository,
-                { nowMs: baseNow + i * 1000 },
-            );
+            await handleInitSharedChatUpload('rate-limited-user', repository, {
+                generateShareId: () => id,
+                nowMs: baseNow + i * 1000,
+            });
         }
 
         await expectHttpsError(
             () =>
-                handleUploadSharedChat(
-                    {
-                        shareId: VALID_SHARE_ID_2,
-                        encryptedPayload: VALID_PAYLOAD,
-                        iv: VALID_IV,
-                    },
-                    'rate-limited-user',
-                    repository,
-                    { nowMs: baseNow + MAX_SHARES_PER_WINDOW * 1000 },
-                ),
+                handleInitSharedChatUpload('rate-limited-user', repository, {
+                    generateShareId: () => VALID_SHARE_ID_2,
+                    nowMs: baseNow + MAX_SHARES_PER_WINDOW * 1000,
+                }),
             'resource-exhausted',
         );
 
-        // Once the window expires, the user can share again
-        await handleUploadSharedChat(
-            {
-                shareId: VALID_SHARE_ID_2,
-                encryptedPayload: VALID_PAYLOAD,
-                iv: VALID_IV,
-            },
-            'rate-limited-user',
-            repository,
-            { nowMs: baseNow + SHARE_RATE_LIMIT_WINDOW_MS + 1 },
-        );
-        expect(repository.getById(VALID_SHARE_ID_2)).to.not.equal(undefined);
+        await handleInitSharedChatUpload('rate-limited-user', repository, {
+            generateShareId: () => VALID_SHARE_ID_2,
+            nowMs: baseNow + SHARE_RATE_LIMIT_WINDOW_MS + 1,
+        });
+        expect(repository.getById(VALID_SHARE_ID_2)?.status).to.equal('pending');
     });
 });

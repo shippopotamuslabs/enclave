@@ -1,28 +1,150 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 
-export const cleanupExpiredShares = functions.pubsub.schedule('every 24 hours').onRun(async (context) => {
-    const now = Date.now();
-    const expiredShares = await admin.firestore().collection('shared_chats')
-        .where('expiresAt', '<', now)
-        .get();
+export const ORPHAN_GRACE_MS = 60 * 60 * 1000;
+const SHARED_MEDIA_PREFIX = 'shared_chat_media/';
 
-    const bucket = admin.storage().bucket();
+export interface CleanupStorageFile {
+    name: string;
+    metadata?: {
+        timeCreated?: string;
+        updated?: string;
+    };
+    delete(): Promise<unknown>;
+}
 
-    for (const doc of expiredShares.docs) {
-        const shareId = doc.id;
+export interface CleanupDeps {
+    listExpiredShareIds(nowMs: number): Promise<string[]>;
+    deleteShareDoc(shareId: string): Promise<void>;
+    shareDocExists(shareId: string): Promise<boolean>;
+    deletePrefix(prefix: string): Promise<void>;
+    listMediaFilesPage(pageToken?: string): Promise<{
+        files: CleanupStorageFile[];
+        nextPageToken?: string;
+    }>;
+}
 
-        // Delete media from Storage
-        // We delete the entire prefix for the shareId to be safe
+export interface CleanupResult {
+    expiredSharesDeleted: number;
+    orphanedFilesDeleted: number;
+}
+
+export function extractShareIdFromMediaPath(objectPath: string): string | null {
+    if (!objectPath.startsWith(SHARED_MEDIA_PREFIX)) return null;
+    const remainder = objectPath.slice(SHARED_MEDIA_PREFIX.length);
+    const slashIndex = remainder.indexOf('/');
+    if (slashIndex <= 0) return null;
+    const shareId = remainder.slice(0, slashIndex);
+    const mediaId = remainder.slice(slashIndex + 1);
+    return shareId.length > 0 && mediaId.length > 0 ? shareId : null;
+}
+
+function resolveFileTimestampMs(file: CleanupStorageFile): number | null {
+    const raw = file.metadata?.timeCreated ?? file.metadata?.updated;
+    if (typeof raw !== 'string') return null;
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+export async function runCleanupExpiredShares(
+    deps: CleanupDeps,
+    options: { nowMs?: number; orphanGraceMs?: number } = {},
+): Promise<CleanupResult> {
+    const nowMs = options.nowMs ?? Date.now();
+    const orphanGraceMs = options.orphanGraceMs ?? ORPHAN_GRACE_MS;
+
+    const expiredIds = await deps.listExpiredShareIds(nowMs);
+    for (const shareId of expiredIds) {
         try {
-            await bucket.deleteFiles({ prefix: `shared_chat_media/${shareId}/` });
+            await deps.deletePrefix(`${SHARED_MEDIA_PREFIX}${shareId}/`);
         } catch (e) {
             console.error(`Failed to delete media for share ${shareId}`, e);
         }
-
-        // Delete doc from Firestore
-        await doc.ref.delete();
+        await deps.deleteShareDoc(shareId);
     }
-    
-    console.log(`Cleaned up ${expiredShares.size} expired shares.`);
+
+    const existsCache = new Map<string, boolean>();
+    let orphanedFilesDeleted = 0;
+    let pageToken: string | undefined;
+
+    do {
+        const page = await deps.listMediaFilesPage(pageToken);
+        for (const file of page.files) {
+            const shareId = extractShareIdFromMediaPath(file.name);
+            let hasLiveDoc = false;
+            if (shareId !== null) {
+                const cached = existsCache.get(shareId);
+                if (cached !== undefined) {
+                    hasLiveDoc = cached;
+                } else {
+                    hasLiveDoc = await deps.shareDocExists(shareId);
+                    existsCache.set(shareId, hasLiveDoc);
+                }
+            }
+            if (hasLiveDoc) continue;
+
+            const createdMs = resolveFileTimestampMs(file);
+            if (createdMs === null || nowMs - createdMs < orphanGraceMs) continue;
+
+            try {
+                await file.delete();
+                orphanedFilesDeleted += 1;
+            } catch (e) {
+                console.error(`Failed to delete orphaned media ${file.name}`, e);
+            }
+        }
+        pageToken = page.nextPageToken;
+    } while (pageToken);
+
+    console.log(
+        `Cleaned up ${expiredIds.length} expired shares and ${orphanedFilesDeleted} orphaned media files.`,
+    );
+    return {
+        expiredSharesDeleted: expiredIds.length,
+        orphanedFilesDeleted,
+    };
+}
+
+export const cleanupExpiredShares = functions.pubsub.schedule('every 24 hours').onRun(async () => {
+    const firestore = admin.firestore();
+    const bucket = admin.storage().bucket();
+
+    await runCleanupExpiredShares({
+        listExpiredShareIds: async (nowMs) => {
+            const snap = await firestore
+                .collection('shared_chats')
+                .where('expiresAt', '<', nowMs)
+                .get();
+            return snap.docs.map((doc) => doc.id);
+        },
+        deleteShareDoc: async (shareId) => {
+            await firestore.collection('shared_chats').doc(shareId).delete();
+        },
+        shareDocExists: async (shareId) => {
+            const snap = await firestore.collection('shared_chats').doc(shareId).get();
+            return snap.exists;
+        },
+        deletePrefix: async (prefix) => {
+            await bucket.deleteFiles({ prefix });
+        },
+        listMediaFilesPage: async (pageToken) => {
+            const [files, nextQuery] = await bucket.getFiles({
+                prefix: SHARED_MEDIA_PREFIX,
+                autoPaginate: false,
+                pageToken,
+            });
+            const nextToken =
+                nextQuery && typeof (nextQuery as { pageToken?: unknown }).pageToken === 'string'
+                    ? (nextQuery as { pageToken: string }).pageToken
+                    : undefined;
+            return {
+                files: files.map((file) => ({
+                    name: file.name,
+                    metadata: file.metadata as { timeCreated?: string; updated?: string } | undefined,
+                    delete: () => file.delete(),
+                })),
+                nextPageToken: nextToken,
+            };
+        },
+    });
 });
