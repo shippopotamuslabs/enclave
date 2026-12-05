@@ -404,7 +404,11 @@ export async function handleShareHttpRequest(
     const headers = buildShareSecurityHeaders(nonce);
     const nowMs = options.nowMs ?? Date.now();
     const data = await lookup.getById(shareId);
-    if (!data || (typeof data.expiresAt === 'number' && data.expiresAt <= nowMs)) {
+    if (
+        !data ||
+        data.status === 'pending' ||
+        (typeof data.expiresAt === 'number' && data.expiresAt <= nowMs)
+    ) {
         return { status: 404, headers, body: renderShareNotFoundPage(nonce) };
     }
     if (

@@ -3,6 +3,7 @@ import * as admin from 'firebase-admin';
 import { v4 as uuidv4 } from 'uuid';
 import {
     createFirestoreSharedChatRepository,
+    handleInitSharedChatUpload,
     handleUploadSharedChat,
 } from './sharedChatUpload';
 import { handleShareHttpRequest } from './sharePage';
@@ -28,6 +29,19 @@ export function buildPublicStorageMediaUrl(bucketName: string, storagePath: stri
 function resolveDefaultStorageBucketName(): string {
     return admin.storage().bucket().name;
 }
+
+export const initSharedChatUpload = functions.https.onCall(async (_data, context) => {
+    if (!context.auth) {
+        throw new functions.https.HttpsError('unauthenticated', 'User must be logged in to share chats.');
+    }
+    await assertUserEntitled(context.auth.uid);
+
+    return handleInitSharedChatUpload(
+        context.auth.uid,
+        createFirestoreSharedChatRepository(admin.firestore()),
+        { generateShareId: () => uuidv4() },
+    );
+});
 
 export const uploadSharedChat = functions.https.onCall(async (data, context) => {
     if (!context.auth) {

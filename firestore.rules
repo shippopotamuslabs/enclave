@@ -125,10 +125,10 @@ service cloud.firestore {
       }
     }
 
-    // Single-document get by exact shareId only; collection listing is denied to prevent enumeration.
+    // Single-document get by exact shareId only for non-pending shares; collection listing is denied.
     // Writes restricted to Cloud Functions (Admin SDK).
     match /shared_chats/{shareId} {
-      allow get: if true;
+      allow get: if resource == null || !('status' in resource.data) || resource.data.status != 'pending';
       allow list: if false;
       allow write: if false;
     }

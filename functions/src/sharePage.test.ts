@@ -3,7 +3,11 @@ import * as crypto from 'crypto';
 import 'mocha';
 import * as vm from 'vm';
 import { handleShareHttpRequest, renderSharePageHtml } from './sharePage';
-import { handleUploadSharedChat, InMemorySharedChatRepository } from './sharedChatUpload';
+import {
+    handleInitSharedChatUpload,
+    handleUploadSharedChat,
+    InMemorySharedChatRepository,
+} from './sharedChatUpload';
 
 const VALID_SHARE_ID = '550e8400-e29b-41d4-a716-446655440000';
 const BUCKET_NAME = 'enclave-497101.firebasestorage.app';
@@ -228,6 +232,26 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
         expect(res.headers['X-Frame-Options']).to.equal('DENY');
     });
 
+    it('returns 404 for pending unfinalized share docs (ENC-348)', async () => {
+        const res = await handleShareHttpRequest(
+            { path: `/share/${VALID_SHARE_ID}`, query: {} },
+            {
+                getById: async () => ({
+                    id: VALID_SHARE_ID,
+                    status: 'pending',
+                    expiresAt: Date.now() + 60_000,
+                    encryptedPayload: '',
+                    iv: '',
+                }),
+            },
+            () => BUCKET_NAME,
+            { generateNonce: () => 'nonce-pending' },
+        );
+
+        expect(res.status).to.equal(404);
+        expect(res.body).to.include('Shared chat not found');
+    });
+
     it('emits strict CSP, no CDN scripts, and escapes script breakout sequences in JSON bootstrap', () => {
         const html = renderSharePageHtml(
             {
@@ -350,6 +374,10 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
         });
         const encryptedChat = await encryptAesGcmBase64(Buffer.from(chatJson, 'utf8'), key);
 
+        await handleInitSharedChatUpload('owner-uid', repository, {
+            generateShareId: () => VALID_SHARE_ID,
+            nowMs: 1_700_000_000_000,
+        });
         await handleUploadSharedChat(
             {
                 shareId: VALID_SHARE_ID,
@@ -359,7 +387,7 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
             },
             'owner-uid',
             repository,
-            { nowMs: 1_700_000_000_000 },
+            { nowMs: 1_700_000_001_000 },
         );
 
         const storedDoc = repository.getById(VALID_SHARE_ID)!;
