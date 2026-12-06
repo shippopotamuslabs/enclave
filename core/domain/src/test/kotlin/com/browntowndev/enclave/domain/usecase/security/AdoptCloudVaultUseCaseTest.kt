@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.usecase.security
 
+import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.domain.port.repository.CleanupRepository
 import com.browntowndev.enclave.domain.port.security.BiometricPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
@@ -19,6 +20,7 @@ class AdoptCloudVaultUseCaseTest {
     private lateinit var metadata: FakeMetadata
     private lateinit var cleanup: FakeCleanup
     private lateinit var biometric: FakeBiometric
+    private lateinit var cloudSyncPort: FakeCloudSyncPort
     private lateinit var useCase: AdoptCloudVaultUseCase
 
     private val payload =
@@ -35,8 +37,18 @@ class AdoptCloudVaultUseCaseTest {
         metadata = FakeMetadata()
         cleanup = FakeCleanup()
         biometric = FakeBiometric()
-        useCase = AdoptCloudVaultUseCase(crypto, metadata, cleanup, biometric)
+        cloudSyncPort = FakeCloudSyncPort()
+        useCase = AdoptCloudVaultUseCase(crypto, metadata, cleanup, biometric, cloudSyncPort)
     }
+
+    @Test
+    fun `adoption stops cloud sync listener before clearing Room`() =
+        runTest {
+            useCase(payload).getOrThrow()
+
+            assertEquals(1, cloudSyncPort.count("stopListeningAndAwait"))
+            assertEquals(1, cleanup.clearCallCount)
+        }
 
     @Test
     fun `adoption clears Room exactly once`() =

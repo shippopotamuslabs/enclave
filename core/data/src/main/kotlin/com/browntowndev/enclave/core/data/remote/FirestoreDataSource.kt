@@ -113,6 +113,21 @@ class FirestoreDataSource
             listenerCoordinator.stopListening()
         }
 
+        override suspend fun stopListeningAndAwait() {
+            listenerCoordinator.detachAllListeners()
+        }
+
+        override suspend fun clearLocalPersistence(): Result<Unit> =
+            syncMutex.withLock {
+                runCatching {
+                    listenerCoordinator.detachAllListeners()
+                    val fs = syncContext.firestore
+                    fs.terminate().await()
+                    fs.clearPersistence().await()
+                    Unit
+                }
+            }
+
         override suspend fun syncRemoteChangesFromCloud(): Result<CloudSyncEventReplayResult> =
             runCatching {
                 val userId = syncContext.userIdProvider() ?: throw IllegalStateException("Not signed in")
@@ -124,6 +139,13 @@ class FirestoreDataSource
 
         private suspend fun replayRemoteChangesPage(userId: String): CloudSyncEventReplayResult =
             eventApplyMutex.withLock {
+                val activeOwner = syncStateStore.activeOwnerUid()
+                if (activeOwner != null && activeOwner != userId) {
+                    throw IllegalStateException("Remote sync owner mismatch: local sync state belongs to another account")
+                }
+                if (activeOwner == null) {
+                    syncStateStore.setActiveOwnerUid(userId)
+                }
                 hydrationRecovery.resetStaleCursorIfLocalStoreEmpty(userId)
                 feedIntegrityRecovery.ensureFeedBootstrapped(userId)
                 feedIntegrityRecovery.recoverIfFeedEpochChanged(userId)
@@ -288,7 +310,7 @@ class FirestoreDataSource
 @Singleton
 class FirestoreSyncDependenciesFacade
     private constructor(
-        private val firestore: FirebaseFirestore,
+        private val firestoreProvider: () -> FirebaseFirestore,
         private val chatSyncDaos: ChatSyncDaos,
         private val configSyncDaos: ConfigSyncDaos,
         private val studioSyncDaos: StudioSyncDaos,
@@ -311,7 +333,7 @@ class FirestoreSyncDependenciesFacade
         @Inject
         @Suppress("LongParameterList")
         constructor(
-            firestore: FirebaseFirestore,
+            firestoreProvider: javax.inject.Provider<FirebaseFirestore>,
             chatSyncDaos: ChatSyncDaos,
             configSyncDaos: ConfigSyncDaos,
             studioSyncDaos: StudioSyncDaos,
@@ -329,7 +351,7 @@ class FirestoreSyncDependenciesFacade
             cloudSyncTrigger: com.browntowndev.enclave.core.data.sync.CloudSyncTrigger,
             firebaseFunctions: FirebaseFunctions,
         ) : this(
-            firestore = firestore,
+            firestoreProvider = { firestoreProvider.get() },
             chatSyncDaos = chatSyncDaos,
             configSyncDaos = configSyncDaos,
             studioSyncDaos = studioSyncDaos,
@@ -350,7 +372,7 @@ class FirestoreSyncDependenciesFacade
         )
 
         private constructor(
-            firestore: FirebaseFirestore,
+            firestoreProvider: () -> FirebaseFirestore,
             chatSyncDaos: ChatSyncDaos,
             configSyncDaos: ConfigSyncDaos,
             studioSyncDaos: StudioSyncDaos,
@@ -369,10 +391,10 @@ class FirestoreSyncDependenciesFacade
             mediaDownloadTrigger: () -> Unit = {},
             cache: com.browntowndev.enclave.core.data.remote.firestore.FirestoreSyncDocumentCache =
                 com.browntowndev.enclave.core.data.remote.firestore
-                    .FirestoreSyncDocumentCache(firestore),
+                    .FirestoreSyncDocumentCache(firestoreProvider),
             firebaseFunctions: FirebaseFunctions,
         ) : this(
-            firestore = firestore,
+            firestoreProvider = firestoreProvider,
             chatSyncDaos = chatSyncDaos,
             configSyncDaos = configSyncDaos,
             studioSyncDaos = studioSyncDaos,
@@ -387,10 +409,10 @@ class FirestoreSyncDependenciesFacade
             searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             settingsRepository = settingsRepository,
             syncEventFeedClient =
-                buildProductionFeedClient(firestore, externalScope, loggingPort),
+                buildProductionFeedClient(firestoreProvider, externalScope, loggingPort),
             syncEventApplier =
                 buildProductionApplier(
-                    firestore = firestore,
+                    firestoreProvider = firestoreProvider,
                     chatSyncDaos = chatSyncDaos,
                     configSyncDaos = configSyncDaos,
                     studioSyncDaos = studioSyncDaos,
@@ -411,7 +433,7 @@ class FirestoreSyncDependenciesFacade
             documentCache = cache,
             feedIntegrityRecovery =
                 buildProductionIntegrityRecovery(
-                    firestore = firestore,
+                    firestoreProvider = firestoreProvider,
                     firebaseFunctions = firebaseFunctions,
                     chatSyncDaos = chatSyncDaos,
                     configSyncDaos = configSyncDaos,
@@ -433,7 +455,7 @@ class FirestoreSyncDependenciesFacade
 
         internal fun toSyncDependencies(): FirestoreSyncDependencies =
             FirestoreSyncDependencies(
-                firestore = firestore,
+                firestoreProvider = firestoreProvider,
                 daos = FirestoreSyncDaos.from(chatSyncDaos, configSyncDaos, studioSyncDaos),
                 localEncryption = localEncryption,
                 sensitiveSelfHealer = sensitiveSelfHealer,
@@ -454,7 +476,7 @@ class FirestoreSyncDependenciesFacade
 
         internal companion object {
             private fun buildProductionFeedClient(
-                firestore: FirebaseFirestore,
+                firestoreProvider: () -> FirebaseFirestore,
                 externalScope: CoroutineScope,
                 loggingPort: LoggingPort,
             ): FirestoreSyncEventFeedClient =
@@ -462,7 +484,7 @@ class FirestoreSyncDependenciesFacade
                     gateway =
                         com.browntowndev.enclave.core.data.remote.firestore
                             .FirestoreBackedSyncEventQueryGateway(
-                                firestore = firestore,
+                                firestoreProvider = firestoreProvider,
                                 externalScope = externalScope,
                                 loggingPort = loggingPort,
                             ),
@@ -470,7 +492,7 @@ class FirestoreSyncDependenciesFacade
 
             @Suppress("LongParameterList")
             private fun buildProductionApplier(
-                firestore: FirebaseFirestore,
+                firestoreProvider: () -> FirebaseFirestore,
                 chatSyncDaos: ChatSyncDaos,
                 configSyncDaos: ConfigSyncDaos,
                 studioSyncDaos: StudioSyncDaos,
@@ -495,7 +517,7 @@ class FirestoreSyncDependenciesFacade
                     )
                 val syncContext =
                     FirestoreSyncDependencies(
-                        firestore = firestore,
+                        firestoreProvider = firestoreProvider,
                         daos = FirestoreSyncDaos.from(chatSyncDaos, configSyncDaos, studioSyncDaos),
                         localEncryption = localEncryption,
                         sensitiveSelfHealer = healer,
@@ -514,7 +536,7 @@ class FirestoreSyncDependenciesFacade
                     com.browntowndev.enclave.core.data.remote.firestore
                         .RoomFirestoreSyncLocalStore(
                             database = database,
-                            firestore = firestore,
+                            firestoreProvider = firestoreProvider,
                             userIdProvider = userIdProvider,
                             adapterLookup = adapterLookup,
                             repairer = repairer,
@@ -529,7 +551,7 @@ class FirestoreSyncDependenciesFacade
                         )
                 val sourceDocStore =
                     com.browntowndev.enclave.core.data.remote.firestore
-                        .FirestoreBackedSyncSourceDocumentStore(firestore, cache)
+                        .FirestoreBackedSyncSourceDocumentStore(firestoreProvider, cache)
                 return FirestoreSyncEventApplier(
                     sourceDocuments = sourceDocStore,
                     localStore = localStore,
@@ -539,7 +561,7 @@ class FirestoreSyncDependenciesFacade
 
             @Suppress("LongParameterList")
             private fun buildProductionIntegrityRecovery(
-                firestore: FirebaseFirestore,
+                firestoreProvider: () -> FirebaseFirestore,
                 firebaseFunctions: FirebaseFunctions,
                 chatSyncDaos: ChatSyncDaos,
                 configSyncDaos: ConfigSyncDaos,
@@ -565,7 +587,7 @@ class FirestoreSyncDependenciesFacade
                     )
                 val syncContext =
                     FirestoreSyncDependencies(
-                        firestore = firestore,
+                        firestoreProvider = firestoreProvider,
                         daos = FirestoreSyncDaos.from(chatSyncDaos, configSyncDaos, studioSyncDaos),
                         localEncryption = localEncryption,
                         sensitiveSelfHealer = healer,
@@ -586,7 +608,7 @@ class FirestoreSyncDependenciesFacade
                     com.browntowndev.enclave.core.data.remote.firestore
                         .RoomFirestoreSyncLocalStore(
                             database = database,
-                            firestore = firestore,
+                            firestoreProvider = firestoreProvider,
                             userIdProvider = userIdProvider,
                             adapterLookup = adapterLookup,
                             repairer = repairer,
@@ -601,7 +623,7 @@ class FirestoreSyncDependenciesFacade
                         )
                 val entityReconciler =
                     FirestoreSyncEntityReconciler(
-                        firestore = firestore,
+                        firestoreProvider = firestoreProvider,
                         ctx = syncContext,
                         adapterLookup = adapterLookup,
                         localStore = localStore,
@@ -611,7 +633,7 @@ class FirestoreSyncDependenciesFacade
                         loggingPort = loggingPort,
                     )
                 return FirestoreSyncFeedIntegrityRecovery(
-                    metaClient = FirestoreSyncFeedMetaClient(firestore),
+                    metaClient = FirestoreSyncFeedMetaClient(firestoreProvider),
                     callableClient = FirestoreSyncFeedCallableClient(firebaseFunctions, loggingPort),
                     entityReconciler = entityReconciler,
                     syncStateStore = stateStore,
@@ -644,7 +666,7 @@ class FirestoreSyncDependenciesFacade
                 feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery,
             ): FirestoreSyncDependenciesFacade =
                 FirestoreSyncDependenciesFacade(
-                    firestore = firestore,
+                    firestoreProvider = { firestore },
                     chatSyncDaos = chatSyncDaos,
                     configSyncDaos = configSyncDaos,
                     studioSyncDaos = studioSyncDaos,

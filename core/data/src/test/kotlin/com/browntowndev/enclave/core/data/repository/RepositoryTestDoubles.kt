@@ -35,7 +35,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class RecordingCloudSyncTrigger(
     workManager: WorkManager = inertWorkManager(),
     loggingPort: FakeLoggingPort = FakeLoggingPort(),
-) : CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort()) {
+    userIdProvider: () -> String? = { "test-user" },
+) : CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), userIdProvider) {
     var triggerCalls = 0
         private set
     var triggerMetadataCalls = 0
@@ -45,6 +46,8 @@ class RecordingCloudSyncTrigger(
     var triggerMediaDownloadCalls = 0
         private set
     var triggerFilesCalls = 0
+        private set
+    var cancelAllSyncWorkCalls = 0
         private set
     var triggerCloudChatsPurgeCalls = 0
         private set
@@ -73,6 +76,10 @@ class RecordingCloudSyncTrigger(
 
     override fun triggerFiles() {
         triggerFilesCalls++
+    }
+
+    override fun cancelAllSyncWork() {
+        cancelAllSyncWorkCalls++
     }
 
     override fun triggerCloudChatsPurge() {

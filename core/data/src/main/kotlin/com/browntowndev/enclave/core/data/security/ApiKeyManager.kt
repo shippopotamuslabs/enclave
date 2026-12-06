@@ -18,6 +18,7 @@ open class ApiKeyManager
         private val prefsProvider: () -> SharedPreferences,
         private val dataStore: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>,
         private val syncScope: CoroutineScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
+        private val userIdProvider: () -> String? = { null },
     ) {
         companion object {
             const val TAVILY_SEARCH_ALIAS = "tavily_web_search"
@@ -36,12 +37,16 @@ open class ApiKeyManager
             private val CLAIMED_DELETE_KEY =
                 androidx.datastore.preferences.core
                     .stringSetPreferencesKey("byok_api_keys_claimed_delete")
+            private val ORIGIN_UID_KEY =
+                androidx.datastore.preferences.core
+                    .stringPreferencesKey("byok_api_keys_origin_uid")
         }
 
         @Inject
         constructor(
             @ApplicationContext context: Context,
             dataStore: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>,
+            userIdProvider: () -> String?,
         ) : this({
             EncryptedSharedPreferences.create(
                 context,
@@ -53,7 +58,7 @@ open class ApiKeyManager
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
             )
-        }, dataStore)
+        }, dataStore, userIdProvider = userIdProvider)
 
         private val prefs: SharedPreferences by lazy { prefsProvider() }
 
@@ -84,6 +89,7 @@ open class ApiKeyManager
         private fun normalizedAlias(alias: String): String? = alias.trim().takeIf { it.isNotEmpty() }
 
         private fun markPendingSync(alias: String) {
+            val originUid = userIdProvider()?.takeIf { it.isNotBlank() }
             syncScope.launch {
                 dataStore.edit { preferences ->
                     val current = preferences[PENDING_SYNC_KEY] ?: emptySet()
@@ -96,11 +102,15 @@ open class ApiKeyManager
                     preferences[CLAIMED_SYNC_KEY] = claimedSync - alias
                     val claimedDelete = preferences[CLAIMED_DELETE_KEY] ?: emptySet()
                     preferences[CLAIMED_DELETE_KEY] = claimedDelete - alias
+                    if (originUid != null) {
+                        preferences[ORIGIN_UID_KEY] = originUid
+                    }
                 }
             }
         }
 
         private fun markPendingDelete(alias: String) {
+            val originUid = userIdProvider()?.takeIf { it.isNotBlank() }
             syncScope.launch {
                 dataStore.edit { preferences ->
                     val current = preferences[PENDING_DELETE_KEY] ?: emptySet()
@@ -113,6 +123,9 @@ open class ApiKeyManager
                     preferences[CLAIMED_SYNC_KEY] = claimedSync - alias
                     val claimedDelete = preferences[CLAIMED_DELETE_KEY] ?: emptySet()
                     preferences[CLAIMED_DELETE_KEY] = claimedDelete - alias
+                    if (originUid != null) {
+                        preferences[ORIGIN_UID_KEY] = originUid
+                    }
                 }
             }
         }
@@ -137,10 +150,13 @@ open class ApiKeyManager
 
         open suspend fun getClaimedDeleteAliases(): Set<String> = dataStore.data.first()[CLAIMED_DELETE_KEY] ?: emptySet()
 
+        open suspend fun getPendingOriginUid(): String? = dataStore.data.first()[ORIGIN_UID_KEY]
+
         open suspend fun clearClaimedSync(aliases: Collection<String>) {
             dataStore.edit { preferences ->
                 val current = preferences[CLAIMED_SYNC_KEY] ?: emptySet()
                 preferences[CLAIMED_SYNC_KEY] = current - aliases.toSet()
+                clearOriginUidIfEmpty(preferences)
             }
         }
 
@@ -148,16 +164,38 @@ open class ApiKeyManager
             dataStore.edit { preferences ->
                 val current = preferences[CLAIMED_DELETE_KEY] ?: emptySet()
                 preferences[CLAIMED_DELETE_KEY] = current - aliases.toSet()
+                clearOriginUidIfEmpty(preferences)
             }
         }
 
-        suspend fun clearAllPending() {
+        private fun clearOriginUidIfEmpty(preferences: androidx.datastore.preferences.core.MutablePreferences) {
+            val empty =
+                (preferences[PENDING_SYNC_KEY].isNullOrEmpty()) &&
+                    (preferences[PENDING_DELETE_KEY].isNullOrEmpty()) &&
+                    (preferences[CLAIMED_SYNC_KEY].isNullOrEmpty()) &&
+                    (preferences[CLAIMED_DELETE_KEY].isNullOrEmpty())
+            if (empty) {
+                preferences.remove(ORIGIN_UID_KEY)
+            }
+        }
+
+        open suspend fun clearAllPending() {
             dataStore.edit { preferences ->
                 preferences.remove(PENDING_SYNC_KEY)
                 preferences.remove(PENDING_DELETE_KEY)
                 preferences.remove(CLAIMED_SYNC_KEY)
                 preferences.remove(CLAIMED_DELETE_KEY)
+                preferences.remove(ORIGIN_UID_KEY)
             }
+        }
+
+        /**
+         * Wipes every stored BYOK entry in `byok_api_keys` and all pending/claimed sync markers
+         * without enqueueing remote deletes. Used on sign-out and full account teardown.
+         */
+        open suspend fun clearAll() {
+            prefs.edit().clear().commit()
+            clearAllPending()
         }
 
         /**

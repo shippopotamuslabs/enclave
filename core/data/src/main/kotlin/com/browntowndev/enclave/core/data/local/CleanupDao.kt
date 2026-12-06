@@ -13,7 +13,7 @@ interface CleanupDao {
     @Transaction
     suspend fun clearUserData() {
         clearUserContent()
-        // default_models RESTRICT-deletes to local/api configs and tts/media providers — wipe first.
+        // default_models RESTRICT-deletes to local/api configs and tts/media/live_voice providers — wipe first.
         deleteAllDefaultModels()
         deleteApiCredentials()
         deleteApiModelConfigurations()
@@ -21,17 +21,19 @@ interface CleanupDao {
         deleteLocalModels()
         deleteUtilityModels()
         deleteTtsProviders()
+        deleteLiveVoiceProviders()
         deleteMediaProviders()
     }
 
     /**
-     * Wipes user-generated content (chats, messages, memories, studio, embeddings, web search)
-     * but preserves model/provider configuration so a fresh logout leaves the app usable for
-     * guest mode. Use [clearUserData] for account deletion.
+     * Wipes user-generated content (chats, messages, memories, studio, embeddings, web search,
+     * profile corpus, telemetry) while preserving model/provider configuration. Use [clearUserData]
+     * for full account wipe / sign-out.
      */
     @Transaction
     suspend fun clearUserContent() {
         deleteChats()
+        deleteMessageCommittedInferencePrompts()
         deleteMessages()
         deleteMessageTranscriptSegments()
         deleteMessageInferenceTelemetry()
@@ -53,10 +55,18 @@ interface CleanupDao {
             deleteArtifactBlockEmbeddings(SimpleSQLiteQuery("DELETE FROM artifact_block_embeddings"))
         }
         deleteWebSearchSources()
+        deleteProfileCorpusMessages()
+        deleteProfileCorpusConversations()
+        deleteProfileCorpusFindings()
+        deleteProfileAnalysisRuns()
+        deleteTelemetryEvents()
     }
 
     @Query("DELETE FROM chat")
     suspend fun deleteChats()
+
+    @Query("DELETE FROM message_committed_inference_prompt")
+    suspend fun deleteMessageCommittedInferencePrompts()
 
     @Query("DELETE FROM message")
     suspend fun deleteMessages()
@@ -109,6 +119,9 @@ interface CleanupDao {
     @Query("DELETE FROM tts_providers")
     suspend fun deleteTtsProviders()
 
+    @Query("DELETE FROM live_voice_providers")
+    suspend fun deleteLiveVoiceProviders()
+
     @Query("DELETE FROM media_providers")
     suspend fun deleteMediaProviders()
 
@@ -126,4 +139,19 @@ interface CleanupDao {
 
     @Query("DELETE FROM web_search_source")
     suspend fun deleteWebSearchSources()
+
+    @Query("DELETE FROM profile_corpus_messages")
+    suspend fun deleteProfileCorpusMessages()
+
+    @Query("DELETE FROM profile_corpus_conversations")
+    suspend fun deleteProfileCorpusConversations()
+
+    @Query("DELETE FROM profile_corpus_findings")
+    suspend fun deleteProfileCorpusFindings()
+
+    @Query("DELETE FROM profile_analysis_runs")
+    suspend fun deleteProfileAnalysisRuns()
+
+    @Query("DELETE FROM telemetry_events")
+    suspend fun deleteTelemetryEvents()
 }

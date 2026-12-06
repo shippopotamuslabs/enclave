@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.workDataOf
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -22,10 +23,14 @@ class SyncWorkerTest {
     private lateinit var context: Context
     private val cloudSyncPort = FakeCloudSyncPort()
     private val loggingPort = FakeLoggingPort()
+    private var currentUid: String? = "user-1"
+
+    private fun originInput(uid: String = "user-1") = workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to uid)
 
     @BeforeEach
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
+        currentUid = "user-1"
     }
 
     @Test
@@ -35,6 +40,7 @@ class SyncWorkerTest {
 
             val worker =
                 TestListenableWorkerBuilder<SyncWorker>(context)
+                    .setInputData(originInput())
                     .setWorkerFactory(SyncWorkerFactory())
                     .build()
 
@@ -45,12 +51,44 @@ class SyncWorkerTest {
         }
 
     @Test
+    fun `doWork returns failure when origin UID mismatches current user`() =
+        runTest {
+            currentUid = "user-2"
+
+            val worker =
+                TestListenableWorkerBuilder<SyncWorker>(context)
+                    .setInputData(originInput("user-1"))
+                    .setWorkerFactory(SyncWorkerFactory())
+                    .build()
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.failure(), result)
+            assertEquals(0, cloudSyncPort.count("syncPending"))
+        }
+
+    @Test
+    fun `doWork returns failure when origin UID is missing`() =
+        runTest {
+            val worker =
+                TestListenableWorkerBuilder<SyncWorker>(context)
+                    .setWorkerFactory(SyncWorkerFactory())
+                    .build()
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.failure(), result)
+            assertEquals(0, cloudSyncPort.count("syncPending"))
+        }
+
+    @Test
     fun `doWork returns retry when syncPendingChanges returns failure`() =
         runTest {
             cloudSyncPort.syncPendingResult = Result.failure(RuntimeException("Vault locked"))
 
             val worker =
                 TestListenableWorkerBuilder<SyncWorker>(context)
+                    .setInputData(originInput())
                     .setWorkerFactory(SyncWorkerFactory())
                     .build()
 
@@ -66,6 +104,7 @@ class SyncWorkerTest {
 
             val worker =
                 TestListenableWorkerBuilder<SyncWorker>(context)
+                    .setInputData(originInput())
                     .setWorkerFactory(SyncWorkerFactory())
                     .build()
 
@@ -87,6 +126,7 @@ class SyncWorkerTest {
 
             val worker =
                 TestListenableWorkerBuilder<SyncWorker>(context)
+                    .setInputData(originInput())
                     .setWorkerFactory(SyncWorkerFactory())
                     .build()
 
@@ -106,6 +146,7 @@ class SyncWorkerTest {
 
             val worker =
                 TestListenableWorkerBuilder<SyncWorker>(context)
+                    .setInputData(originInput())
                     .setWorkerFactory(SyncWorkerFactory())
                     .build()
 
@@ -130,6 +171,7 @@ class SyncWorkerTest {
 
             val worker =
                 TestListenableWorkerBuilder<SyncWorker>(context)
+                    .setInputData(originInput())
                     .setWorkerFactory(SyncWorkerFactory())
                     .build()
 
@@ -143,6 +185,6 @@ class SyncWorkerTest {
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker? = SyncWorker(appContext, workerParameters, cloudSyncPort, loggingPort)
+        ): ListenableWorker? = SyncWorker(appContext, workerParameters, cloudSyncPort, loggingPort) { currentUid }
     }
 }

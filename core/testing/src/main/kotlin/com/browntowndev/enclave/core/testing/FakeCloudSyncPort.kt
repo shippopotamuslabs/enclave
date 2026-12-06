@@ -61,6 +61,17 @@ class FakeCloudSyncPort : CloudSyncPort {
         record("stopListening")
     }
 
+    override suspend fun stopListeningAndAwait() {
+        record("stopListeningAndAwait")
+    }
+
+    var clearLocalPersistenceResult: Result<Unit> = Result.success(Unit)
+
+    override suspend fun clearLocalPersistence(): Result<Unit> {
+        record("clearLocalPersistence")
+        return clearLocalPersistenceResult
+    }
+
     override suspend fun syncAllLocalDataToCloud(): Result<Unit> {
         record("syncAll")
         return syncAllResult

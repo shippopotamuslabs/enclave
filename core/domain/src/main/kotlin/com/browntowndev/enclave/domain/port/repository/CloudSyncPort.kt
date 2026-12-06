@@ -20,6 +20,19 @@ interface CloudSyncPort {
     fun stopListening()
 
     /**
+     * Stops listening to cloud changes and suspends until any active listener is detached and
+     * buffered live events are cleared.
+     */
+    suspend fun stopListeningAndAwait() {
+        stopListening()
+    }
+
+    /**
+     * Terminates the local Firestore client instance and clears its on-disk persistence cache.
+     */
+    suspend fun clearLocalPersistence(): Result<Unit> = Result.success(Unit)
+
+    /**
      * Pushes all local unsynced data to the cloud.
      * This is useful during the initial sign-in process to merge anonymous data.
      */

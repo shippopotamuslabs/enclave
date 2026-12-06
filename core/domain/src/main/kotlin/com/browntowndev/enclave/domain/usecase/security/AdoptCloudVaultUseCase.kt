@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.usecase.security
 
 import com.browntowndev.enclave.domain.port.repository.CleanupRepository
+import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.security.BiometricPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
@@ -24,9 +25,11 @@ open class AdoptCloudVaultUseCase
         private val vaultMetadataPort: VaultMetadataPort,
         private val cleanupRepository: CleanupRepository,
         private val biometricPort: BiometricPort,
+        private val cloudSyncPort: CloudSyncPort,
     ) {
         open suspend operator fun invoke(payload: VaultReconciliationOutcome.MismatchRequiresClobber): Result<Unit> =
             runCatching {
+                cloudSyncPort.stopListeningAndAwait()
                 cleanupRepository.clearAllData()
                 cryptoManager.cacheDek(payload.cloudDek).getOrThrow()
                 vaultMetadataPort.saveVaultSalt(payload.cloudSalt)

@@ -32,15 +32,49 @@ import javax.inject.Singleton
  */
 @Singleton
 class FirebaseEntitlementPort
-    @Inject
-    constructor(
+    private constructor(
         private val firebaseAuth: FirebaseAuth,
-        private val firestore: FirebaseFirestore,
+        private val firestoreProvider: () -> FirebaseFirestore,
         @ApplicationContext private val context: Context,
         @ApplicationScope private val externalScope: CoroutineScope,
         private val clock: Clock,
         @param:InternalTelemetryLogging private val loggingPort: LoggingPort,
     ) : EntitlementPort {
+        @Inject
+        constructor(
+            firebaseAuth: FirebaseAuth,
+            firestoreProvider: javax.inject.Provider<FirebaseFirestore>,
+            @ApplicationContext context: Context,
+            @ApplicationScope externalScope: CoroutineScope,
+            clock: Clock,
+            @InternalTelemetryLogging loggingPort: LoggingPort,
+        ) : this(
+            firebaseAuth = firebaseAuth,
+            firestoreProvider = { firestoreProvider.get() },
+            context = context,
+            externalScope = externalScope,
+            clock = clock,
+            loggingPort = loggingPort,
+        )
+
+        constructor(
+            firebaseAuth: FirebaseAuth,
+            firestore: FirebaseFirestore,
+            context: Context,
+            externalScope: CoroutineScope,
+            clock: Clock,
+            loggingPort: LoggingPort,
+        ) : this(
+            firebaseAuth = firebaseAuth,
+            firestoreProvider = { firestore },
+            context = context,
+            externalScope = externalScope,
+            clock = clock,
+            loggingPort = loggingPort,
+        )
+
+        private val firestore: FirebaseFirestore
+            get() = firestoreProvider()
         companion object {
             private const val TAG = "EntitlementPort"
         }

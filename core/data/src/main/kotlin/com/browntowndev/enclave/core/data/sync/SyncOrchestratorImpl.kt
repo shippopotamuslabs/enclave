@@ -18,9 +18,10 @@ class SyncOrchestratorImpl
     @Inject
     constructor(
         private val workManager: WorkManager,
+        private val userIdProvider: () -> String?,
     ) : SyncOrchestrator {
         companion object {
-            private const val UNIQUE_WORK_NAME = "initial_sync_work"
+            private const val UNIQUE_WORK_NAME = CloudSyncTrigger.WORK_INITIAL_SYNC
             private const val WORK_TAG = "initial_sync"
         }
 
@@ -38,11 +39,15 @@ class SyncOrchestratorImpl
                 }
 
         override suspend fun startInitialSync(uploadLocalFirst: Boolean): Result<Unit> {
+            val originUid =
+                userIdProvider()?.takeIf { it.isNotBlank() }
+                    ?: return Result.failure(IllegalStateException("Not signed in"))
             val workRequest =
                 OneTimeWorkRequestBuilder<InitialSyncWorker>()
                     .setInputData(
                         workDataOf(
                             InitialSyncWorker.KEY_UPLOAD_LOCAL_FIRST to uploadLocalFirst,
+                            CloudSyncTrigger.KEY_ORIGIN_UID to originUid,
                         ),
                     ).addTag(WORK_TAG)
                     .build()

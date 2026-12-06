@@ -33,19 +33,52 @@ class MessageFileCloudSyncWorker
             private const val TAG = "MessageFileSyncWorker"
         }
 
-        @Suppress("LoopWithTooManyJumpStatements", "MaxLineLength")
-        override suspend fun doWork(): Result {
-            val userId = userIdProvider() ?: return Result.failure()
+        private fun isSessionValid(expectedUid: String): Boolean =
+            userIdProvider() == expectedUid && cryptoManager.hasCachedKey()
 
-            val pendingUploads = messageFileDao.getPendingUploads()
-            if (pendingUploads.isEmpty()) {
-                val pendingDeletions = messageFileDao.getPendingDeletions()
-                if (pendingDeletions.isEmpty()) return Result.success()
+        override suspend fun doWork(): Result {
+            val userId =
+                verifySyncOriginUid(
+                    originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
+                    currentUid = userIdProvider(),
+                    loggingPort = loggingPort,
+                    tag = TAG,
+                ) ?: return Result.failure()
+            if (!cryptoManager.hasCachedKey()) {
+                loggingPort.debug(TAG, "Vault locked; deferring file sync")
+                return Result.retry()
             }
 
-            val failures = mutableListOf<Throwable>()
+            val pendingUploads = messageFileDao.getPendingUploads()
+            val pendingDeletions = messageFileDao.getPendingDeletions()
+            if (pendingUploads.isEmpty() && pendingDeletions.isEmpty()) return Result.success()
 
+            val failures = mutableListOf<Throwable>()
+            if (!uploadPendingFiles(userId, pendingUploads, failures) ||
+                !deletePendingFiles(userId, pendingDeletions, failures)
+            ) {
+                return Result.failure()
+            }
+
+            // Trigger metadata sync once at the end if we made progress
+            if (failures.isEmpty()) {
+                syncTrigger.triggerMetadata()
+            }
+
+            return failures.toWorkerResult()
+        }
+
+        @Suppress("LoopWithTooManyJumpStatements", "MaxLineLength")
+        private suspend fun uploadPendingFiles(
+            userId: String,
+            pendingUploads: List<com.browntowndev.enclave.core.data.local.MessageFileEntity>,
+            failures: MutableList<Throwable>,
+        ): Boolean {
             for (file in pendingUploads) {
+                if (!isSessionValid(userId)) {
+                    loggingPort.warning(TAG, "Aborting file upload: auth or vault state changed")
+                    return false
+                }
                 try {
                     val content =
                         file.content
@@ -133,9 +166,19 @@ class MessageFileCloudSyncWorker
                     failures += e
                 }
             }
+            return true
+        }
 
-            val pendingDeletions = messageFileDao.getPendingDeletions()
+        private suspend fun deletePendingFiles(
+            userId: String,
+            pendingDeletions: List<com.browntowndev.enclave.core.data.local.MessageFileEntity>,
+            failures: MutableList<Throwable>,
+        ): Boolean {
             for (file in pendingDeletions) {
+                if (!isSessionValid(userId)) {
+                    loggingPort.warning(TAG, "Aborting file deletion: auth or vault state changed")
+                    return false
+                }
                 try {
                     loggingPort.debug(TAG, "Deleting cloud file for ${file.id}")
                     val storageRef = storage.reference.child("users/$userId/files/${file.id}")
@@ -151,12 +194,6 @@ class MessageFileCloudSyncWorker
                     failures += e
                 }
             }
-
-            // Trigger metadata sync once at the end if we made progress
-            if (failures.isEmpty()) {
-                syncTrigger.triggerMetadata()
-            }
-
-            return failures.toWorkerResult()
+            return true
         }
     }

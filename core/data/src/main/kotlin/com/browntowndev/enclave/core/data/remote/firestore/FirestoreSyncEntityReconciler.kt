@@ -9,13 +9,31 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
 internal open class FirestoreSyncEntityReconciler(
-    private val firestore: FirebaseFirestore,
+    private val firestoreProvider: () -> FirebaseFirestore,
     private val ctx: FirestoreSyncContext,
     private val adapterLookup: Map<String, EntitySyncAdapter<*>>,
     private val localStore: FirestoreSyncLocalStore,
     private val pendingSyncLookup: FirestoreSyncPendingSyncLookup,
     private val loggingPort: LoggingPort,
 ) {
+    constructor(
+        firestore: FirebaseFirestore,
+        ctx: FirestoreSyncContext,
+        adapterLookup: Map<String, EntitySyncAdapter<*>>,
+        localStore: FirestoreSyncLocalStore,
+        pendingSyncLookup: FirestoreSyncPendingSyncLookup,
+        loggingPort: LoggingPort,
+    ) : this(
+        firestoreProvider = { firestore },
+        ctx = ctx,
+        adapterLookup = adapterLookup,
+        localStore = localStore,
+        pendingSyncLookup = pendingSyncLookup,
+        loggingPort = loggingPort,
+    )
+
+    private val firestore: FirebaseFirestore
+        get() = firestoreProvider()
     data class ReconcileResult(
         val upsertsApplied: Int,
         val tombstonesApplied: Int,

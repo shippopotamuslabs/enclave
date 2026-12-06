@@ -387,7 +387,6 @@ object DataModule {
     }
 
     @Provides
-    @Singleton
     fun provideFirebaseFirestore(
         @ApplicationContext context: Context,
     ): FirebaseFirestore {
@@ -495,10 +494,12 @@ object DataModule {
     internal fun provideSearchToolSettingsSyncQueue(
         dataStore: DataStore<Preferences>,
         @ApplicationScope externalScope: CoroutineScope,
+        userIdProvider: () -> String?,
     ): com.browntowndev.enclave.core.data.sync.SearchToolSettingsSyncQueue =
         com.browntowndev.enclave.core.data.sync.SearchToolSettingsSyncQueue(
             dataStore = dataStore,
             syncScope = externalScope,
+            userIdProvider = userIdProvider,
         )
 }
 

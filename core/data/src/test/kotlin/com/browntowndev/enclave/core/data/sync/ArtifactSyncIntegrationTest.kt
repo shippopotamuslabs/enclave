@@ -213,6 +213,7 @@ class ArtifactSyncIntegrationTest {
 
         worker =
             TestListenableWorkerBuilder<MessageFileCloudSyncWorker>(context)
+                .setInputData(androidx.work.workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "test-user"))
                 .setWorkerFactory(MessageFileWorkerFactory())
                 .build()
 

@@ -233,6 +233,8 @@ class FakeApiKeyManager :
     ) {
     var claimedSyncAliases: Set<String> = emptySet()
     var claimedDeleteAliases: Set<String> = emptySet()
+    var pendingOriginUid: String? = null
+    var clearAllPendingCallCount = 0
     val storedValues = mutableMapOf<String, String?>()
     val clearClaimedSyncCalls = mutableListOf<Collection<String>>()
     val clearClaimedDeleteCalls = mutableListOf<Collection<String>>()
@@ -242,6 +244,15 @@ class FakeApiKeyManager :
     override suspend fun getClaimedSyncAliases(): Set<String> = claimedSyncAliases
 
     override suspend fun getClaimedDeleteAliases(): Set<String> = claimedDeleteAliases
+
+    override suspend fun getPendingOriginUid(): String? = pendingOriginUid
+
+    override suspend fun clearAllPending() {
+        clearAllPendingCallCount++
+        claimedSyncAliases = emptySet()
+        claimedDeleteAliases = emptySet()
+        pendingOriginUid = null
+    }
 
     override suspend fun clearClaimedSync(aliases: Collection<String>) {
         clearClaimedSyncCalls += aliases
@@ -1468,6 +1479,8 @@ class FakeTelemetryEventDao : TelemetryEventDao() {
 class FakeCleanupDao : CleanupDao {
     override suspend fun deleteChats() = Unit
 
+    override suspend fun deleteMessageCommittedInferencePrompts() = Unit
+
     override suspend fun deleteMessages() = Unit
 
     override suspend fun deleteMessageTranscriptSegments() = Unit
@@ -1502,6 +1515,8 @@ class FakeCleanupDao : CleanupDao {
 
     override suspend fun deleteTtsProviders() = Unit
 
+    override suspend fun deleteLiveVoiceProviders() = Unit
+
     override suspend fun deleteMediaProviders() = Unit
 
     override suspend fun deleteEmbeddings() = Unit
@@ -1513,6 +1528,16 @@ class FakeCleanupDao : CleanupDao {
     override suspend fun deleteArtifactBlockEmbeddings(query: androidx.sqlite.db.SupportSQLiteQuery): Long = 0L
 
     override suspend fun deleteWebSearchSources() = Unit
+
+    override suspend fun deleteProfileCorpusMessages() = Unit
+
+    override suspend fun deleteProfileCorpusConversations() = Unit
+
+    override suspend fun deleteProfileCorpusFindings() = Unit
+
+    override suspend fun deleteProfileAnalysisRuns() = Unit
+
+    override suspend fun deleteTelemetryEvents() = Unit
 }
 
 class FakeMessageCommittedInferencePromptDao : MessageCommittedInferencePromptDao {

@@ -55,7 +55,7 @@ class StudioRepositoryImpl
         private val generationError = MutableStateFlow<String?>(null)
         private val generationProgress = MutableStateFlow<ImageGenerationProgress?>(null)
         private val activeGeneration = MutableStateFlow<ActiveStudioGeneration?>(null)
-        private val decryptedMediaCache = mutableMapOf<String, Pair<Long, StudioMediaAsset>>()
+        private val decryptedMediaCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, StudioMediaAsset>>()
 
         init {
             repositoryScope.launch {
@@ -304,6 +304,14 @@ class StudioRepositoryImpl
             ephemeralMedia.value = emptyList()
             generationError.value = null
             generationProgress.update { null }
+        }
+
+        override suspend fun clearInMemoryCaches() {
+            decryptedMediaCache.clear()
+            ephemeralMedia.value = emptyList()
+            generationError.value = null
+            generationProgress.value = null
+            clearActiveGeneration()
         }
 
         override suspend fun deleteMedia(id: String) {

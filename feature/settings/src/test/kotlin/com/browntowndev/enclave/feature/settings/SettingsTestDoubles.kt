@@ -873,6 +873,9 @@ class FakeLogoutUseCase :
             GetMediaProvidersUseCase(FakeMediaProviderRepository()),
             FakeLocalImageGenerationCapability(),
         ),
+        FakeCryptoManagerPort(),
+        com.browntowndev.enclave.core.testing.FakeBiometricPort(),
+        FakeVaultMetadataPort(),
     ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
@@ -937,6 +940,7 @@ class FakeAdoptCloudVaultUseCase :
         FakeVaultMetadataPort(),
         FakeCleanupRepository(),
         com.browntowndev.enclave.core.testing.FakeBiometricPort(),
+        FakeCloudSyncPort(),
     ) {
     val calls =
         mutableListOf<com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber>()

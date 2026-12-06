@@ -126,4 +126,19 @@ class ApiKeyManagerSyncAdapterTest {
             assertTrue(result.isFailure)
             verify(exactly = 0) { firestore.runBatch(any()) }
         }
+
+    @Test
+    fun `syncPendingChanges drops stale pending keys from a different origin UID`() =
+        runTest {
+            apiKeyManager.pendingOriginUid = "other-user-id"
+            apiKeyManager.claimedSyncAliases = setOf("tavily_web_search")
+            apiKeyManager.storedValues["tavily_web_search"] = "sk-other-user"
+
+            val result = dataSource.syncPendingChanges()
+
+            assertTrue(result.isSuccess)
+            verify(exactly = 0) { firestore.runBatch(any()) }
+            assertEquals(1, apiKeyManager.clearAllPendingCallCount)
+            assertTrue(apiKeyManager.claimedSyncAliases.isEmpty())
+        }
 }

@@ -24,18 +24,21 @@ import java.io.File
 class ApiKeyManagerTest {
     private lateinit var apiKeyManager: ApiKeyManager
     private lateinit var testScope: CoroutineScope
+    private var currentUid: String? = "user-a"
 
     @BeforeEach
     fun setup() {
+        currentUid = "user-a"
         testScope = CoroutineScope(UnconfinedTestDispatcher())
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("test_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
         val dataStore =
             PreferenceDataStoreFactory.create(
                 scope = testScope,
-                produceFile = { File(context.cacheDir, "test_datastore.preferences_pb") },
+                produceFile = { File(context.cacheDir, "test_datastore_${System.nanoTime()}.preferences_pb") },
             )
-        apiKeyManager = ApiKeyManager({ prefs }, dataStore, testScope)
+        apiKeyManager = ApiKeyManager({ prefs }, dataStore, testScope) { currentUid }
     }
 
     @AfterEach
@@ -149,5 +152,22 @@ class ApiKeyManagerTest {
             val claimed = apiKeyManager.getClaimedSyncAliases()
             assertFalse(claimed.contains("key1"))
             assertTrue(claimed.contains("key2"))
+        }
+
+    @Test
+    fun `save records origin uid and clearAll wipes all entries without enqueueing deletes`() =
+        runTest {
+            apiKeyManager.save("api-openai", "sk-openai")
+            apiKeyManager.save(ApiKeyManager.TAVILY_SEARCH_ALIAS, "tavily-key")
+            assertEquals("user-a", apiKeyManager.getPendingOriginUid())
+
+            apiKeyManager.clearAll()
+            apiKeyManager.claimPending()
+
+            assertNull(apiKeyManager.get("api-openai"))
+            assertNull(apiKeyManager.get(ApiKeyManager.TAVILY_SEARCH_ALIAS))
+            assertNull(apiKeyManager.getPendingOriginUid())
+            assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+            assertTrue(apiKeyManager.getClaimedDeleteAliases().isEmpty())
         }
 }

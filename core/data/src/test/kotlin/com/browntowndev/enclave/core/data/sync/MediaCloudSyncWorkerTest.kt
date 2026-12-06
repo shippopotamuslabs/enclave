@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
@@ -67,14 +68,17 @@ class MediaCloudSyncWorkerTest {
                 WorkManager.getInstance(context),
                 loggingPort,
                 FakeEntitlementPort(EntitlementState.Entitled()),
+                userIdProvider,
             )
         database =
             Room
                 .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
+        cryptoManager.hasCachedKeyValue = true
         worker =
             TestListenableWorkerBuilder<MediaCloudSyncWorker>(context)
+                .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user123"))
                 .setWorkerFactory(MediaCloudSyncWorkerFactory())
                 .build()
     }
@@ -177,6 +181,54 @@ class MediaCloudSyncWorkerTest {
 
             // Assert: transient errors keep the retry behavior.
             assertEquals(ListenableWorker.Result.retry(), result)
+        }
+
+    @Test
+    fun `doWork returns failure when origin UID mismatches current user`() =
+        runBlocking {
+            val mediaId = "media-mismatch"
+            database.studioMediaDao().insertMedia(
+                StudioMediaEntity(
+                    id = mediaId,
+                    prompt = "test",
+                    mediaUri = "file:///tmp/media.jpg",
+                    mediaType = "IMAGE",
+                    deleted = true,
+                    pendingSync = 1,
+                ),
+            )
+            val mismatchedWorker =
+                TestListenableWorkerBuilder<MediaCloudSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "other-user"))
+                    .setWorkerFactory(MediaCloudSyncWorkerFactory())
+                    .build()
+
+            val result = mismatchedWorker.doWork()
+
+            assertEquals(ListenableWorker.Result.failure(), result)
+            verify(exactly = 0) { storage.reference }
+        }
+
+    @Test
+    fun `doWork retries without deleting cloud media when vault is locked`() =
+        runBlocking {
+            cryptoManager.hasCachedKeyValue = false
+            val mediaId = "media-locked-del"
+            database.studioMediaDao().insertMedia(
+                StudioMediaEntity(
+                    id = mediaId,
+                    prompt = "test",
+                    mediaUri = "file:///tmp/media.jpg",
+                    mediaType = "IMAGE",
+                    deleted = true,
+                    pendingSync = 1,
+                ),
+            )
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
+            verify(exactly = 0) { storage.reference }
         }
 
     private fun storageNotAuthorized(): StorageException {

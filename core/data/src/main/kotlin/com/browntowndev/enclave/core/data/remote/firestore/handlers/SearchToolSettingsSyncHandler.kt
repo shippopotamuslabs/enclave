@@ -36,7 +36,18 @@ internal class SearchToolSettingsSyncHandler(
     }
 
     override suspend fun getClaimedForSync(): List<SearchToolSettingsRecord> {
-        val updatedAt = ctx.searchToolSettingsSyncQueue?.getClaimedAtMillis() ?: return emptyList()
+        val queue = ctx.searchToolSettingsSyncQueue ?: return emptyList()
+        val originUid = queue.getOriginUid()
+        val currentUid = ctx.userIdProvider()
+        if (originUid != null && originUid != currentUid) {
+            ctx.loggingPort.warning(
+                FirestoreSyncContext.TAG,
+                "SearchToolSettingsSyncHandler: clearing stale pending settings from different UID",
+            )
+            queue.clearAll()
+            return emptyList()
+        }
+        val updatedAt = queue.getClaimedAtMillis() ?: return emptyList()
         val repository = ctx.settingsRepository ?: return emptyList()
         val settings = repository.settingsFlow.first()
         return listOf(

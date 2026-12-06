@@ -33,10 +33,12 @@ class InitialSyncWorkerTest {
     private val loggingPort = FakeLoggingPort()
     private lateinit var startCloudSyncListeningUseCase: StartCloudSyncListeningUseCase
     private lateinit var cloudSyncTrigger: CloudSyncTrigger
+    private var currentUid: String? = "user-1"
 
     @BeforeEach
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
+        currentUid = "user-1"
         // Holding background executor: triggered work stays ENQUEUED and observable.
         val config =
             Configuration
@@ -48,7 +50,10 @@ class InitialSyncWorkerTest {
         workManager = WorkManager.getInstance(context)
         val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
         startCloudSyncListeningUseCase = StartCloudSyncListeningUseCase(cloudSyncPort, entitlementPort)
-        cloudSyncTrigger = CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(EntitlementState.Entitled()))
+        cloudSyncTrigger =
+            CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(EntitlementState.Entitled())) {
+                currentUid
+            }
     }
 
     private fun mediaDownloadWorkCount(): Int = workManager.getWorkInfosForUniqueWork("enclave_media_download").get().size
@@ -60,6 +65,7 @@ class InitialSyncWorkerTest {
 
             val worker =
                 TestListenableWorkerBuilder<InitialSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"))
                     .setWorkerFactory(InitialSyncWorkerFactory())
                     .build()
 
@@ -78,8 +84,12 @@ class InitialSyncWorkerTest {
 
             val worker =
                 TestListenableWorkerBuilder<InitialSyncWorker>(context)
-                    .setInputData(workDataOf(InitialSyncWorker.KEY_UPLOAD_LOCAL_FIRST to false))
-                    .setWorkerFactory(InitialSyncWorkerFactory())
+                    .setInputData(
+                        workDataOf(
+                            InitialSyncWorker.KEY_UPLOAD_LOCAL_FIRST to false,
+                            CloudSyncTrigger.KEY_ORIGIN_UID to "user-1",
+                        ),
+                    ).setWorkerFactory(InitialSyncWorkerFactory())
                     .build()
 
             val result = worker.doWork()
@@ -97,6 +107,7 @@ class InitialSyncWorkerTest {
 
             val worker =
                 TestListenableWorkerBuilder<InitialSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"))
                     .setWorkerFactory(InitialSyncWorkerFactory())
                     .build()
 
@@ -117,6 +128,7 @@ class InitialSyncWorkerTest {
 
             val worker =
                 TestListenableWorkerBuilder<InitialSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"))
                     .setWorkerFactory(InitialSyncWorkerFactory())
                     .build()
 
@@ -125,6 +137,24 @@ class InitialSyncWorkerTest {
             assertEquals(ListenableWorker.Result.success(), result)
             assertEquals(0, cloudSyncPort.count("syncAll"))
             assertEquals(0, mediaDownloadWorkCount())
+        }
+
+    @Test
+    fun `doWork returns failure when origin UID mismatches current user`() =
+        runTest {
+            currentUid = "user-2"
+
+            val worker =
+                TestListenableWorkerBuilder<InitialSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"))
+                    .setWorkerFactory(InitialSyncWorkerFactory())
+                    .build()
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.failure(), result)
+            assertEquals(0, cloudSyncPort.count("syncAll"))
+            assertEquals(0, cloudSyncPort.count("startListening"))
         }
 
     private var workerUseCase: StartCloudSyncListeningUseCase? = null
@@ -141,6 +171,6 @@ class InitialSyncWorkerTest {
                 workerUseCase ?: startCloudSyncListeningUseCase,
                 loggingPort,
                 cloudSyncTrigger,
-            )
+            ) { currentUid }
     }
 }

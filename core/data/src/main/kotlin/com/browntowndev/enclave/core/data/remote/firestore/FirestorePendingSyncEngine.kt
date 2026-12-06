@@ -19,8 +19,22 @@ internal class FirestorePendingSyncEngine(
             "_sync_written_at" to syncStateStore.currentTimeMillis(),
         )
 
+    private suspend fun assertSyncOwnerMatches(userId: String) {
+        if (ctx.userIdProvider() != userId) {
+            throw IllegalStateException("Signed-in user changed before sync")
+        }
+        val activeOwner = syncStateStore.activeOwnerUid()
+        if (activeOwner != null && activeOwner != userId) {
+            throw IllegalStateException("Pending sync owner mismatch: local sync state belongs to another account")
+        }
+        if (activeOwner == null) {
+            syncStateStore.setActiveOwnerUid(userId)
+        }
+    }
+
     suspend fun syncAllLocalDataToCloud(userId: String): Result<Unit> =
         runCatching {
+            assertSyncOwnerMatches(userId)
             adapters.forEach { it.claimPending() }
             syncPendingChangesInternal(userId).getOrThrow()
         }
@@ -33,6 +47,7 @@ internal class FirestorePendingSyncEngine(
         messages: List<Message>,
     ): Result<Unit> =
         runCatching {
+            assertSyncOwnerMatches(userId)
             val metadata = syncMetadata()
             val allEntities = mutableListOf<Pair<String, Map<String, Any?>>>()
             chats.forEach { chat ->
@@ -92,6 +107,9 @@ internal class FirestorePendingSyncEngine(
 
             if (allEntities.isNotEmpty()) {
                 allEntities.chunked(500).forEach { batchItems ->
+                    if (ctx.userIdProvider() != userId) {
+                        throw IllegalStateException("Signed-in user changed during syncEntitiesToCloud")
+                    }
                     ctx.firestore
                         .runBatch { batch ->
                             batchItems.forEach { (path, data) ->
@@ -110,6 +128,7 @@ internal class FirestorePendingSyncEngine(
 
     private suspend fun syncPendingChangesInternal(userId: String): Result<Unit> =
         runCatching {
+            assertSyncOwnerMatches(userId)
             for (adapter in adapters) {
                 syncAdapterPendingChanges(adapter, userId)
             }
@@ -165,6 +184,9 @@ internal class FirestorePendingSyncEngine(
                     adapter.getEntityId(entity).isNotBlank()
                 }
 
+            if (ctx.userIdProvider() != userId) {
+                throw IllegalStateException("Signed-in user changed during syncAdapterPendingChanges")
+            }
             ctx.firestore
                 .runBatch { batch ->
                     upserts.forEach { (entity, data) ->

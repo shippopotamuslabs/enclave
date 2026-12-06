@@ -33,17 +33,52 @@ class MediaCloudSyncWorker
             private const val TAG = "MediaCloudSyncWorker"
         }
 
-        @Suppress("LoopWithTooManyJumpStatements", "MaxLineLength")
+        private fun isSessionValid(expectedUid: String): Boolean =
+            userIdProvider() == expectedUid && cryptoManager.hasCachedKey()
+
         override suspend fun doWork(): Result {
-            val userId = userIdProvider() ?: return Result.failure()
+            val userId =
+                verifySyncOriginUid(
+                    originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
+                    currentUid = userIdProvider(),
+                    loggingPort = loggingPort,
+                    tag = TAG,
+                ) ?: return Result.failure()
+            if (!cryptoManager.hasCachedKey()) {
+                loggingPort.debug(TAG, "Vault locked; deferring media sync")
+                return Result.retry()
+            }
 
             val pendingUploads = studioMediaDao.getPendingUploads()
             val pendingDeletions = studioMediaDao.getPendingDeletions()
             if (pendingUploads.isEmpty() && pendingDeletions.isEmpty()) return Result.success()
 
             val failures = mutableListOf<Throwable>()
+            if (!uploadPendingMedia(userId, pendingUploads, failures) ||
+                !deletePendingMedia(userId, pendingDeletions, failures)
+            ) {
+                return Result.failure()
+            }
 
+            // Trigger metadata sync once at the end if we made progress
+            if (failures.isEmpty()) {
+                syncTrigger.triggerMetadata()
+            }
+
+            return failures.toWorkerResult()
+        }
+
+        @Suppress("LoopWithTooManyJumpStatements", "MaxLineLength")
+        private suspend fun uploadPendingMedia(
+            userId: String,
+            pendingUploads: List<com.browntowndev.enclave.core.data.local.StudioMediaEntity>,
+            failures: MutableList<Throwable>,
+        ): Boolean {
             for (media in pendingUploads) {
+                if (!isSessionValid(userId)) {
+                    loggingPort.warning(TAG, "Aborting media upload: auth or vault state changed")
+                    return false
+                }
                 try {
                     val storageRef = storage.reference.child("users/$userId/media/${media.id}")
                     var downloadUrl: String? = null
@@ -119,8 +154,19 @@ class MediaCloudSyncWorker
                     failures += e
                 }
             }
+            return true
+        }
 
+        private suspend fun deletePendingMedia(
+            userId: String,
+            pendingDeletions: List<com.browntowndev.enclave.core.data.local.StudioMediaEntity>,
+            failures: MutableList<Throwable>,
+        ): Boolean {
             for (media in pendingDeletions) {
+                if (!isSessionValid(userId)) {
+                    loggingPort.warning(TAG, "Aborting media deletion: auth or vault state changed")
+                    return false
+                }
                 try {
                     loggingPort.debug(TAG, "Deleting cloud media for ${media.id}")
                     val storageRef = storage.reference.child("users/$userId/media/${media.id}")
@@ -136,12 +182,6 @@ class MediaCloudSyncWorker
                     failures += e
                 }
             }
-
-            // Trigger metadata sync once at the end if we made progress
-            if (failures.isEmpty()) {
-                syncTrigger.triggerMetadata()
-            }
-
-            return failures.toWorkerResult()
+            return true
         }
     }

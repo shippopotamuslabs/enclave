@@ -17,13 +17,21 @@ class SyncWorker
         @Assisted params: WorkerParameters,
         private val cloudSyncPort: CloudSyncPort,
         private val loggingPort: LoggingPort,
+        private val userIdProvider: () -> String?,
     ) : CoroutineWorker(context, params) {
         companion object {
             private const val TAG = "SyncWorker"
         }
 
-        override suspend fun doWork(): Result =
-            try {
+        override suspend fun doWork(): Result {
+            verifySyncOriginUid(
+                originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
+                currentUid = userIdProvider(),
+                loggingPort = loggingPort,
+                tag = TAG,
+            ) ?: return Result.failure()
+
+            return try {
                 val result = cloudSyncPort.syncPendingChanges()
                 if (result.isSuccess) {
                     loggingPort.debug(TAG, "Sync completed successfully")
@@ -37,4 +45,5 @@ class SyncWorker
                 loggingPort.error(TAG, "Sync threw exception", e)
                 if (e.isPermissionDenied()) Result.failure() else Result.retry()
             }
+        }
     }

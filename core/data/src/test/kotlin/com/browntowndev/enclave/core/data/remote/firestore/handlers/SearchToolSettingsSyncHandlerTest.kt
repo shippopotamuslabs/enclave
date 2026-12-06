@@ -520,6 +520,25 @@ class SearchToolSettingsSyncHandlerTest {
             )
         }
 
+    @Test
+    fun `getClaimedForSync clears queue and returns empty when origin UID mismatches`() =
+        runTest {
+            val queue =
+                SearchToolSettingsSyncQueue(
+                    dataStore = createDataStore(backgroundScope),
+                    userIdProvider = { "other-user-id" },
+                )
+            queue.markPendingSync()
+            queue.claimPending()
+            val handler = SearchToolSettingsSyncHandler(createContext(queue))
+
+            val claimed = handler.getClaimedForSync()
+
+            assertTrue(claimed.isEmpty())
+            assertFalse(queue.hasInFlightLocalEdit())
+            assertNull(queue.getOriginUid())
+        }
+
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------

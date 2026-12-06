@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.ui.component.vault.toVaultAuthUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.update.LatestRelease
+import com.browntowndev.enclave.domain.port.auth.AuthState
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase
@@ -31,7 +32,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.crypto.Cipher
@@ -108,6 +108,7 @@ class MainViewModel
 
         private var pendingVaultReconciliationPayload: VaultReconciliationOutcome.MismatchRequiresClobber? = null
         private var pendingUpdateRelease: LatestRelease? = null
+        private var lastAuthenticatedUid: String? = null
         private val _startupState = MutableStateFlow<AppStartupState>(AppStartupState.Loading)
         val startupState: StateFlow<AppStartupState> = _startupState.asStateFlow()
 
@@ -211,6 +212,9 @@ class MainViewModel
         ) {
             val onboardingCompleted = vaultSession.onboardingCompleted()
             getAuthStateUseCase().collect { authState ->
+                if (authState is AuthState.Authenticated) {
+                    lastAuthenticatedUid = authState.user.uid
+                }
                 val vaultAuthUiState = authState.toVaultAuthUiState()
                 val dekCached = !vaultSession.isVaultLocked()
                 val vaultLockedNow = !dekCached
@@ -251,12 +255,18 @@ class MainViewModel
 
         fun loginWithGoogle() {
             viewModelScope.launch(errorHandler.coroutineExceptionHandler(TAG, "Failed to sign in with Google", "Failed to sign in")) {
-                loginWithGoogleUseCase().getOrThrow()
+                val previousUid =
+                    ((startupState.value as? AppStartupState.Ready)?.authState as? VaultAuthUiState.Authenticated)
+                        ?.user
+                        ?.uid
+                        ?: lastAuthenticatedUid
+                val signedInProfile = loginWithGoogleUseCase().getOrThrow()
+                val uidChanged = previousUid != signedInProfile.uid
+                lastAuthenticatedUid = signedInProfile.uid
                 pendingVaultReconciliationPayload = null
-                if (!vaultSession.isVaultLocked()) {
-                    // Sign-in can finish after the user already unlocked locally (slow OAuth). Do not
-                    // wipe the session or return to the unlock gate.
-                    loggingPort.debug(TAG, "loginWithGoogle: vault already unlocked, preserving session")
+                if (!uidChanged && !vaultSession.isVaultLocked()) {
+                    // Same-user sign-in finished after local unlock (slow OAuth). Preserve session.
+                    loggingPort.debug(TAG, "loginWithGoogle: same user vault already unlocked, preserving session")
                     commitVaultUnlocked()
                     _startupState.update {
                         if (it is AppStartupState.Ready) {
@@ -272,14 +282,7 @@ class MainViewModel
                     startCloudListenerIfEligible()
                     return@launch
                 }
-                // Locked vault: drop cached DEK and defer cloud sync until password unlock + reconcile.
-                // Re-check after the slow OAuth hop — unlock may have finished while the browser was open.
-                if (!vaultSession.isVaultLocked()) {
-                    loggingPort.debug(TAG, "loginWithGoogle: vault unlocked during OAuth, preserving session")
-                    commitVaultUnlocked()
-                    startCloudListenerIfEligible()
-                    return@launch
-                }
+                // UID changed or vault locked: drop any cached DEK and require password unlock + vault reconciliation.
                 vaultSession.clearCachedKey()
                 vaultSession.stopCloudListening()
                 _startupState.update {

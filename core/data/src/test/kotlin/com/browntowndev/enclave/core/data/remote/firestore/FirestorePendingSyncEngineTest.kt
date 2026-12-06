@@ -29,7 +29,7 @@ class FirestorePendingSyncEngineTest {
             every { firestore.runBatch(any()) } returns Tasks.forResult(null)
             // Identity outbound repair, matching the previous `answers { thirdArg() }` stub.
             val repairer = FakeFirestoreSensitiveFieldRepairer()
-            val ctx = testSyncContext(firestore = firestore, repairer = repairer)
+            val ctx = testSyncContext(firestore = firestore, repairer = repairer, userId = "alice")
             val engine =
                 FirestorePendingSyncEngine(
                     ctx = ctx,
@@ -42,6 +42,32 @@ class FirestorePendingSyncEngineTest {
             assertTrue(result.isSuccess)
             assertEquals(listOf("child-1"), adapter.claimed)
             assertEquals(emptyList<String>(), adapter.markedSynced)
+        }
+
+    @Test
+    fun `syncPendingChanges aborts when activeOwnerUid belongs to another account`() =
+        runTest {
+            val adapter = EmptyPayloadAdapter()
+            val firestore = mockk<FirebaseFirestore>(relaxed = true)
+            val stateStore = DeterministicPendingSyncStateStore()
+            stateStore.setActiveOwnerUid("alice")
+            val ctx =
+                testSyncContext(
+                    firestore = firestore,
+                    repairer = FakeFirestoreSensitiveFieldRepairer(),
+                    userId = "bob",
+                )
+            val engine =
+                FirestorePendingSyncEngine(
+                    ctx = ctx,
+                    adapters = listOf(adapter),
+                    syncStateStore = stateStore,
+                )
+
+            val result = engine.syncPendingChanges(userId = "bob")
+
+            assertTrue(result.isFailure)
+            assertTrue(adapter.claimed.isEmpty())
         }
 }
 

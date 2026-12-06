@@ -29,15 +29,49 @@ import javax.inject.Singleton
 
 @Singleton
 class FirestoreShareRepository
-    @Inject
-    constructor(
-        private val firestore: FirebaseFirestore,
+    private constructor(
+        private val firestoreProvider: () -> FirebaseFirestore,
         private val functions: FirebaseFunctions,
         private val storage: FirebaseStorage,
         private val studioRepository: StudioRepositoryPort,
         private val loggingPort: LoggingPort,
         private val entitlementPort: EntitlementPort,
     ) : ShareRepositoryPort {
+        @Inject
+        constructor(
+            firestoreProvider: javax.inject.Provider<FirebaseFirestore>,
+            functions: FirebaseFunctions,
+            storage: FirebaseStorage,
+            studioRepository: StudioRepositoryPort,
+            loggingPort: LoggingPort,
+            entitlementPort: EntitlementPort,
+        ) : this(
+            firestoreProvider = { firestoreProvider.get() },
+            functions = functions,
+            storage = storage,
+            studioRepository = studioRepository,
+            loggingPort = loggingPort,
+            entitlementPort = entitlementPort,
+        )
+
+        constructor(
+            firestore: FirebaseFirestore,
+            functions: FirebaseFunctions,
+            storage: FirebaseStorage,
+            studioRepository: StudioRepositoryPort,
+            loggingPort: LoggingPort,
+            entitlementPort: EntitlementPort,
+        ) : this(
+            firestoreProvider = { firestore },
+            functions = functions,
+            storage = storage,
+            studioRepository = studioRepository,
+            loggingPort = loggingPort,
+            entitlementPort = entitlementPort,
+        )
+
+        private val firestore: FirebaseFirestore
+            get() = firestoreProvider()
         private companion object {
             private const val TAG = "FirestoreShareRepo"
             const val ENCRYPTION_VERSION = "aes-gcm-v1"

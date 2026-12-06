@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.workDataOf
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
@@ -46,9 +47,25 @@ class MediaCloudDownloadWorkerTest {
         cryptoManager.hasCachedKeyValue = true
         worker =
             TestListenableWorkerBuilder<MediaCloudDownloadWorker>(context)
+                .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user123"))
                 .setWorkerFactory(MediaCloudDownloadWorkerFactory())
                 .build()
     }
+
+    @Test
+    fun `doWork returns failure when origin UID mismatches current user`() =
+        runBlocking {
+            val mismatchedWorker =
+                TestListenableWorkerBuilder<MediaCloudDownloadWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "other-user"))
+                    .setWorkerFactory(MediaCloudDownloadWorkerFactory())
+                    .build()
+
+            val result = mismatchedWorker.doWork()
+
+            assertEquals(ListenableWorker.Result.failure(), result)
+            verify(exactly = 0) { storage.reference }
+        }
 
     private fun pendingAsset(id: String) =
         StudioMediaAsset(

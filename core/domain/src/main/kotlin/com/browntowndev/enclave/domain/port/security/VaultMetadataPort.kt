@@ -25,4 +25,12 @@ interface VaultMetadataPort {
      * Pass `null` to clear the local entry (e.g. clobber-on-mismatch flow).
      */
     suspend fun saveWrappedDek(wrappedDek: String?)
+
+    /**
+     * Clears all locally persisted vault metadata (salt, verification ciphertext, wrapped DEK).
+     */
+    suspend fun clear() {
+        saveVaultVerificationData(null)
+        saveWrappedDek(null)
+    }
 }

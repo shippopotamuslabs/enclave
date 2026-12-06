@@ -15,6 +15,16 @@ internal class ApiKeySyncHandler(
     }
 
     override suspend fun getClaimedForSync(): List<Pair<String, String>> {
+        val originUid = ctx.apiKeyManager.getPendingOriginUid()
+        val currentUid = ctx.userIdProvider()
+        if (originUid != null && originUid != currentUid) {
+            ctx.loggingPort.warning(
+                FirestoreSyncContext.TAG,
+                "ApiKeySyncHandler: clearing stale pending keys from different UID",
+            )
+            ctx.apiKeyManager.clearAllPending()
+            return emptyList()
+        }
         val syncAliases = ctx.apiKeyManager.getClaimedSyncAliases()
         val deleteAliases = ctx.apiKeyManager.getClaimedDeleteAliases()
         val invalidSyncAliases = syncAliases.filter { it.trim().isEmpty() || it != it.trim() }
