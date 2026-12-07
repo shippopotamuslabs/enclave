@@ -14,10 +14,11 @@ internal class FalQueueStatusStream(
         apiKey: String,
         statusUrl: String,
     ): JsonObject {
+        val validatedStatusUrl = FalUrlValidator.requireAllowedFalQueueUrl(statusUrl, "fal status_url")
         val request =
             Request
                 .Builder()
-                .url(statusStreamUrl(statusUrl))
+                .url(statusStreamUrl(validatedStatusUrl))
                 .header("Authorization", "Key ${apiKey.trim()}")
                 .header("Accept", "text/event-stream")
                 .get()

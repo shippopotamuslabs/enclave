@@ -64,9 +64,15 @@ open class FalService
                 )
             return FalRequest(
                 requestId = response.optionalString("request_id"),
-                statusUrl = response.requiredString("status_url"),
-                responseUrl = response.optionalString("response_url"),
-                cancelUrl = response.optionalString("cancel_url"),
+                statusUrl = FalUrlValidator.requireAllowedFalQueueUrl(response.requiredString("status_url"), "fal status_url"),
+                responseUrl =
+                    response.optionalString("response_url")?.let {
+                        FalUrlValidator.requireAllowedFalQueueUrl(it, "fal response_url")
+                    },
+                cancelUrl =
+                    response.optionalString("cancel_url")?.let {
+                        FalUrlValidator.requireAllowedFalQueueUrl(it, "fal cancel_url")
+                    },
             )
         }
 
@@ -74,16 +80,20 @@ open class FalService
         open fun awaitStatusStream(
             apiKey: String,
             statusUrl: String,
-        ): JsonObject = queueStatusStream.awaitTerminalStatus(apiKey = apiKey, statusUrl = statusUrl)
+        ): JsonObject {
+            val validatedStatusUrl = FalUrlValidator.requireAllowedFalQueueUrl(statusUrl, "fal status_url")
+            return queueStatusStream.awaitTerminalStatus(apiKey = apiKey, statusUrl = validatedStatusUrl)
+        }
 
         open fun status(
             apiKey: String,
             statusUrl: String,
-        ): JsonObject =
-            executeJson(
+        ): JsonObject {
+            val validatedStatusUrl = FalUrlValidator.requireAllowedFalQueueUrl(statusUrl, "fal status_url")
+            return executeJson(
                 Request
                     .Builder()
-                    .url(statusUrl)
+                    .url(validatedStatusUrl)
                     .header("Authorization", "Key ${apiKey.trim()}")
                     .header("Accept", "application/json")
                     .get()
@@ -91,15 +101,17 @@ open class FalService
                 failurePrefix = "fal queue status failed",
                 retryOnTransient = true,
             )
+        }
 
         open fun result(
             apiKey: String,
             responseUrl: String,
-        ): JsonObject =
-            executeJson(
+        ): JsonObject {
+            val validatedResponseUrl = FalUrlValidator.requireAllowedFalQueueUrl(responseUrl, "fal response_url")
+            return executeJson(
                 Request
                     .Builder()
-                    .url(responseUrl)
+                    .url(validatedResponseUrl)
                     .header("Authorization", "Key ${apiKey.trim()}")
                     .header("Accept", "application/json")
                     .get()
@@ -107,15 +119,17 @@ open class FalService
                 failurePrefix = "fal queue result failed",
                 retryOnTransient = true,
             )
+        }
 
         open fun cancel(
             apiKey: String,
             statusUrl: String,
         ) {
+            val validatedUrl = FalUrlValidator.requireAllowedFalQueueUrl(statusUrl, "fal cancel_url")
             executeBytes(
                 Request
                     .Builder()
-                    .url(statusUrl)
+                    .url(validatedUrl)
                     .header("Authorization", "Key ${apiKey.trim()}")
                     .delete()
                     .build(),
@@ -125,19 +139,20 @@ open class FalService
 
         open fun downloadBytes(
             url: String,
+            @Suppress("UNUSED_PARAMETER")
             apiKey: String? = null,
-        ): ByteArray = downloadBytesWithRetry(url, apiKey)
+        ): ByteArray = downloadBytesWithRetry(url)
 
-        private fun downloadBytesWithRetry(
-            url: String,
-            apiKey: String? = null,
-        ): ByteArray {
-            val builder = Request.Builder().url(url.normalizeMediaUrl()).get()
-            if (!apiKey.isNullOrBlank()) {
-                builder.header("Authorization", "Key ${apiKey.trim()}")
-            }
+        private fun downloadBytesWithRetry(url: String): ByteArray {
+            val validatedUrl = FalUrlValidator.requireHttpsUrl(url.normalizeMediaUrl(), "fal media URL")
+            val request =
+                Request
+                    .Builder()
+                    .url(validatedUrl)
+                    .get()
+                    .build()
             return executeBytes(
-                builder.build(),
+                request,
                 failurePrefix = "fal media download failed",
                 retryOnTransient = true,
             )
@@ -145,6 +160,7 @@ open class FalService
 
         open fun resolveMediaBytes(
             url: String,
+            @Suppress("UNUSED_PARAMETER")
             apiKey: String? = null,
         ): ByteArray =
             if (url.startsWith(DATA_URI_PREFIX)) {
@@ -166,7 +182,7 @@ open class FalService
                     throw IllegalStateException("Malformed data URI: invalid base64 payload", e)
                 }
             } else {
-                downloadBytesWithRetry(url, apiKey)
+                downloadBytesWithRetry(url)
             }
 
         open fun mediaUrls(
@@ -318,12 +334,16 @@ open class FalService
         private fun syncBaseUrl(baseUrl: String?): String =
             when (val trimmed = baseUrl?.trim()?.trimEnd('/')) {
                 null, "", DEFAULT_QUEUE_BASE_URL -> DEFAULT_SYNC_BASE_URL
-                else -> trimmed
+                else -> FalUrlValidator.requireHttpsUrl(trimmed, "fal baseUrl")
             }
 
         private fun queueBaseUrl(baseUrl: String?): String {
             val trimmed = baseUrl?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return DEFAULT_QUEUE_BASE_URL
-            return if (trimmed.equals(DEFAULT_SYNC_BASE_URL, ignoreCase = true)) DEFAULT_QUEUE_BASE_URL else trimmed
+            return if (trimmed.equals(DEFAULT_SYNC_BASE_URL, ignoreCase = true)) {
+                DEFAULT_QUEUE_BASE_URL
+            } else {
+                FalUrlValidator.requireHttpsUrl(trimmed, "fal baseUrl")
+            }
         }
 
         private fun String.normalizeMediaUrl(): String = if (startsWith("//")) "https:$this" else this

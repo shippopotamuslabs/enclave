@@ -6,6 +6,8 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
+import com.browntowndev.enclave.feature.inference.OutboundUrlSecurity
+import com.browntowndev.enclave.feature.inference.withRedirectsDisabled
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -30,6 +32,7 @@ class OpenAiRealtimeSession(
             .Builder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
+            .withRedirectsDisabled()
 
     @Volatile
     private var webSocket: WebSocket? = null
@@ -139,13 +142,13 @@ class OpenAiRealtimeSession(
         httpClient.connectionPool.evictAll()
     }
 
-    private fun buildRealtimeWebSocketUrl(): String {
-        val baseUrl = asset.baseUrl ?: asset.provider.defaultBaseUrl() ?: DEFAULT_OPENAI_BASE_URL
-        val wsBase =
-            baseUrl
-                .removeSuffix("/")
-                .replaceFirst("https://", "wss://")
-                .replaceFirst("http://", "ws://")
+    @VisibleForTesting
+    internal fun httpClientForTest(): OkHttpClient = httpClient
+
+    @VisibleForTesting
+    internal fun buildRealtimeWebSocketUrl(): String {
+        val rawBaseUrl = asset.baseUrl ?: asset.provider.defaultBaseUrl() ?: DEFAULT_OPENAI_BASE_URL
+        val wsBase = OutboundUrlSecurity.toWebSocketUrl(rawBaseUrl, "Realtime voice base URL")
         val model =
             asset.modelName ?: when (asset.provider) {
                 ApiProvider.XAI -> DEFAULT_XAI_MODEL

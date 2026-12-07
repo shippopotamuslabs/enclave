@@ -15,6 +15,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -85,9 +86,9 @@ class FalServiceTest {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, jsonResponse("""{"queue_status":"IN_PROGRESS"}"""))
 
-        val response = service.status(" key ", "https://queue.test/status/request-1")
+        val response = service.status(" key ", "https://queue.fal.run/status/request-1")
 
-        assertEquals("https://queue.test/status/request-1", requests.single().url.toString())
+        assertEquals("https://queue.fal.run/status/request-1", requests.single().url.toString())
         assertEquals("GET", requests.single().method)
         assertEquals("Key key", requests.single().header("Authorization"))
         assertEquals("IN_PROGRESS", service.statusValue(response))
@@ -98,9 +99,9 @@ class FalServiceTest {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, bytesResponse(ByteArray(0)))
 
-        service.cancel("key", "https://queue.test/status/request-1")
+        service.cancel("key", "https://queue.fal.run/status/request-1")
 
-        assertEquals("https://queue.test/status/request-1", requests.single().url.toString())
+        assertEquals("https://queue.fal.run/status/request-1", requests.single().url.toString())
         assertEquals("DELETE", requests.single().method)
         assertEquals("Key key", requests.single().header("Authorization"))
     }
@@ -337,14 +338,96 @@ class FalServiceTest {
     }
 
     @Test
-    fun downloadBytes_withApiKey_sendsAuthorizationHeader() {
+    fun downloadBytes_withApiKey_omitsAuthorizationHeader() {
         val requests = mutableListOf<Request>()
         everyResponses(requests = requests, bytesResponse("media".toByteArray()))
 
         service.downloadBytes("https://cdn.test/media.mp3", apiKey = "my-key")
 
         assertEquals("https://cdn.test/media.mp3", requests.single().url.toString())
-        assertEquals("Key my-key", requests.single().header("Authorization"))
+        assertNull(requests.single().header("Authorization"))
+    }
+
+    @Test
+    fun resolveMediaBytes_withApiKey_omitsAuthorizationHeaderAndRejectsHttp() {
+        val requests = mutableListOf<Request>()
+        everyResponses(requests = requests, bytesResponse("media".toByteArray()))
+
+        service.resolveMediaBytes("//cdn.test/media.png", apiKey = "my-key")
+
+        assertEquals("https://cdn.test/media.png", requests.single().url.toString())
+        assertNull(requests.single().header("Authorization"))
+        assertThrows(IllegalArgumentException::class.java) {
+            service.resolveMediaBytes("http://cdn.test/media.png", apiKey = "my-key")
+        }
+    }
+
+    @Test
+    fun submitQueue_rejectsUntrustedControlUrls() {
+        everyResponses(
+            requests = mutableListOf(),
+            jsonResponse("""{"request_id":"req-1","status_url":"https://evil.example/status"}"""),
+            jsonResponse(
+                """{"request_id":"req-1","status_url":"https://queue.fal.run/status","response_url":"https://evilfal.ai/res"}""",
+            ),
+            jsonResponse(
+                """{"request_id":"req-1","status_url":"https://queue.fal.run/status","cancel_url":"http://queue.fal.run/cancel"}""",
+            ),
+            jsonResponse("""{"request_id":"req-1","status_url":"https://user:pass@queue.fal.run/status"}"""),
+        )
+
+        repeat(4) {
+            assertThrows(IllegalArgumentException::class.java) {
+                service.submitQueue("key", "fal-ai/video", kotlinx.serialization.json.buildJsonObject {}, null)
+            }
+        }
+    }
+
+    @Test
+    fun queueMethods_acceptFalSubdomainsAndRejectUntrustedOrInsecureUrls() {
+        val requests = mutableListOf<Request>()
+        everyResponses(
+            requests = requests,
+            jsonResponse("""{"status":"COMPLETED"}"""),
+            jsonResponse("""{"images":[]}"""),
+            bytesResponse(ByteArray(0)),
+        )
+
+        service.status("key", "https://api.fal.ai/v1/status")
+        service.result("key", "https://fal.run/v1/result")
+        service.cancel("key", "https://queue.fal.run/v1/cancel")
+        assertEquals(3, requests.size)
+
+        listOf(
+            "https://evil.example/status",
+            "https://evilfal.ai/status",
+            "http://queue.fal.run/status",
+            "https://user:pass@queue.fal.run/status",
+        ).forEach { badUrl ->
+            assertThrows(IllegalArgumentException::class.java) {
+                service.status("key", badUrl)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                service.result("key", badUrl)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                service.cancel("key", badUrl)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                service.awaitStatusStream("key", badUrl)
+            }
+        }
+        assertEquals(3, requests.size)
+    }
+
+    @Test
+    fun runSyncAndSubmitQueue_rejectNonHttpsBaseUrl() {
+        assertThrows(IllegalArgumentException::class.java) {
+            service.runSync("key", "fal-ai/test", kotlinx.serialization.json.buildJsonObject {}, "http://queue.fal.run")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            service.submitQueue("key", "fal-ai/test", kotlinx.serialization.json.buildJsonObject {}, "http://fal.run")
+        }
     }
 
     @Test
@@ -368,7 +451,7 @@ class FalServiceTest {
         everyResponses(
             requests = requests,
             jsonResponse("""{"images":[]}"""),
-            jsonResponse("""{"request_id":"req-1","status_url":"https://custom.run/status/req-1"}"""),
+            jsonResponse("""{"request_id":"req-1","status_url":"https://queue.fal.run/status/req-1"}"""),
         )
 
         // Test custom sync mapping
@@ -399,7 +482,7 @@ class FalServiceTest {
             jsonResponse("""{"status":"COMPLETED"}"""),
         )
 
-        val response = service.status("key", "https://queue.test/status/request-1")
+        val response = service.status("key", "https://queue.fal.run/status/request-1")
 
         assertEquals("COMPLETED", service.statusValue(response))
         assertEquals(2, requests.size)

@@ -4,6 +4,8 @@ import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.feature.inference.GoogleGenAiClientProviderPort
+import com.browntowndev.enclave.feature.inference.OutboundUrlSecurity
+import com.browntowndev.enclave.feature.inference.withSafeRedirects
 import com.google.genai.Client
 import com.google.genai.types.*
 import kotlinx.coroutines.Dispatchers
@@ -136,15 +138,17 @@ open class GoogleVideoGenerationAdapter(
         url: String,
         apiKey: String,
     ): ByteArray {
+        val initialUrl = OutboundUrlSecurity.requireHttpsHttpUrl(url, "Google video download URL")
+        val client = okHttpClient.withSafeRedirects()
         val request =
             Request
                 .Builder()
-                .url(url)
+                .url(initialUrl)
                 .header("x-goog-api-key", apiKey)
                 .get()
                 .build()
 
-        okHttpClient.newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IllegalStateException("Google video download failed: ${response.code}")
             }

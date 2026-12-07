@@ -1,15 +1,16 @@
 package com.browntowndev.enclave.feature.inference.repository
 
-import android.util.Log
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.feature.inference.OutboundUrlSecurity
 import com.browntowndev.enclave.feature.inference.anthropic.AnthropicSdkBaseUrl
+import com.browntowndev.enclave.feature.inference.withRedirectsDisabled
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import okhttp3.Call
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.Request
 
 @Serializable
@@ -71,7 +72,14 @@ internal object AnthropicModelCatalogSupport {
                 .header("Accept", "application/json")
                 .build()
 
-        httpClient.newCall(request).execute().use { response ->
+        val effectiveClient =
+            if (httpClient is OkHttpClient) {
+                httpClient.withRedirectsDisabled()
+            } else {
+                httpClient
+            }
+
+        effectiveClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 val errorBody = response.body.string()
                 error("Anthropic model discovery failed with HTTP ${response.code}: $errorBody")
@@ -107,7 +115,8 @@ internal object AnthropicModelCatalogSupport {
     }
 
     private fun buildModelsUrl(baseUrl: String?): HttpUrl {
-        val httpUrl = (AnthropicSdkBaseUrl.normalize(baseUrl) ?: "https://api.anthropic.com").toHttpUrl()
+        val rawUrl = AnthropicSdkBaseUrl.normalize(baseUrl) ?: "https://api.anthropic.com"
+        val httpUrl = OutboundUrlSecurity.requireHttpsHttpUrl(rawUrl, "Anthropic base URL")
         val segments = httpUrl.pathSegments
         val lastSegment = segments.lastOrNull()
         val penultimateSegment = segments.dropLast(1).lastOrNull()

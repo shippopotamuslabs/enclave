@@ -13,13 +13,16 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Timeout
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -699,6 +702,51 @@ class ApiModelCatalogRepositoryImplTest {
             assertEquals(0.25, endpoint.latency30m)
             assertEquals(45.0, endpoint.throughput30m)
         }
+
+    @Test
+    fun `anthropic model catalog rejects non-https baseUrl and disables cross-host redirects`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AnthropicModelCatalogSupport.fetchModels(
+                httpClient = httpClient,
+                apiKey = "anthropic-secret",
+                baseUrl = "http://custom.anthropic.example/v1",
+            )
+        }
+
+        val recordedRequests = mutableListOf<Request>()
+        val redirectingClient =
+            OkHttpClient
+                .Builder()
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .addInterceptor(
+                    Interceptor { chain ->
+                        val req = chain.request()
+                        recordedRequests += req
+                        Response
+                            .Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(302)
+                            .message("Found")
+                            .header("Location", "https://attacker.example/steal")
+                            .body("redirect".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    },
+                ).build()
+
+        val error =
+            assertThrows(IllegalStateException::class.java) {
+                AnthropicModelCatalogSupport.fetchModels(
+                    httpClient = redirectingClient,
+                    apiKey = "anthropic-secret",
+                    baseUrl = "https://custom.anthropic.example",
+                )
+            }
+        assertTrue(error.message?.contains("HTTP 302") == true)
+        assertEquals(1, recordedRequests.size)
+        assertEquals("https://custom.anthropic.example/v1/models", recordedRequests.single().url.toString())
+    }
 
     private fun jsonResponse(
         request: Request,
