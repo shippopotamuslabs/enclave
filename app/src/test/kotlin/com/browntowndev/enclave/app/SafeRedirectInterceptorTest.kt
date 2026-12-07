@@ -1,10 +1,12 @@
 package com.browntowndev.enclave.app
 
+import com.browntowndev.enclave.feature.inference.SafeRedirectInterceptor
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -150,6 +152,38 @@ class SafeRedirectInterceptorTest {
 
         assertEquals(302, response.code)
         assertEquals(1, recordedRequests.size)
+    }
+
+    @Test
+    fun `307 redirect preserves POST method and body while stripping auth headers cross-origin`() {
+        val recordedRequests = mutableListOf<Request>()
+        val client =
+            clientWithTerminal { request ->
+                recordedRequests += request
+                when (request.url.host) {
+                    "api.example.com" ->
+                        redirectResponse(request, code = 307, location = "https://other.example.com/ingest")
+                    else -> okResponse(request, "accepted")
+                }
+            }
+
+        val response =
+            client
+                .newCall(
+                    Request
+                        .Builder()
+                        .url("https://api.example.com/ingest")
+                        .header("x-api-key", "secret-key")
+                        .post("""{"ok":true}""".toRequestBody("application/json".toMediaType()))
+                        .build(),
+                ).execute()
+
+        assertEquals(200, response.code)
+        assertEquals(2, recordedRequests.size)
+        val redirected = recordedRequests[1]
+        assertEquals("POST", redirected.method)
+        assertEquals("application/json; charset=utf-8", redirected.body?.contentType().toString())
+        assertNull(redirected.header("x-api-key"))
     }
 
     @Test

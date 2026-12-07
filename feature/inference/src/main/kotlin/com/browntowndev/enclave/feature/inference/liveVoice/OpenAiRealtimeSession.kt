@@ -6,12 +6,13 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
+import com.browntowndev.enclave.feature.inference.OutboundUrlSecurity
+import com.browntowndev.enclave.feature.inference.withRedirectsDisabled
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -30,9 +31,8 @@ class OpenAiRealtimeSession(
         OkHttpClient
             .Builder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
             .build()
+            .withRedirectsDisabled()
 
     @Volatile
     private var webSocket: WebSocket? = null
@@ -148,18 +148,7 @@ class OpenAiRealtimeSession(
     @VisibleForTesting
     internal fun buildRealtimeWebSocketUrl(): String {
         val rawBaseUrl = asset.baseUrl ?: asset.provider.defaultBaseUrl() ?: DEFAULT_OPENAI_BASE_URL
-        val parsedBaseUrl = rawBaseUrl.trim().toHttpUrlOrNull()
-        require(parsedBaseUrl != null && parsedBaseUrl.isHttps) {
-            "Realtime voice base URL must use https://"
-        }
-        require(parsedBaseUrl.username.isEmpty() && parsedBaseUrl.password.isEmpty()) {
-            "Realtime voice base URL must not embed credentials"
-        }
-        val wsBase =
-            parsedBaseUrl
-                .toString()
-                .trimEnd('/')
-                .replaceFirst("https://", "wss://")
+        val wsBase = OutboundUrlSecurity.toWebSocketUrl(rawBaseUrl, "Realtime voice base URL")
         val model =
             asset.modelName ?: when (asset.provider) {
                 ApiProvider.XAI -> DEFAULT_XAI_MODEL

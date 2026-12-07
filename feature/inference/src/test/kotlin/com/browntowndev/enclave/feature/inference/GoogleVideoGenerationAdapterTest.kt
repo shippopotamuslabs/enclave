@@ -222,9 +222,11 @@ class GoogleVideoGenerationAdapterTest {
 
             try {
                 adapter.download("https://generativelanguage.googleapis.com/downgrade", "secret-google-key")
-                fail("Expected IllegalArgumentException for HTTPS->HTTP redirect")
-            } catch (_: IllegalArgumentException) {
+                fail("Expected IllegalStateException when SafeRedirectInterceptor refuses HTTPS->HTTP redirect")
+            } catch (e: IllegalStateException) {
+                assertTrue(e.message?.contains("302") == true)
             }
+            assertTrue(recordedRequests.all { it.url.isHttps })
         }
 
     private class TestableDownloadAdapter(

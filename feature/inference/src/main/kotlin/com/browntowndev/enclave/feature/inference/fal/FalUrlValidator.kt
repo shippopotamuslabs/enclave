@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.inference.fal
 
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.browntowndev.enclave.feature.inference.OutboundUrlSecurity
 import java.util.Locale
 
 internal object FalUrlValidator {
@@ -10,24 +10,13 @@ internal object FalUrlValidator {
     fun requireHttpsUrl(
         url: String,
         label: String,
-    ): String {
-        val trimmed = url.trim()
-        val parsed = trimmed.toHttpUrlOrNull()
-        require(parsed != null && parsed.isHttps) {
-            "Invalid $label: HTTPS URL required"
-        }
-        require(parsed.username.isEmpty() && parsed.password.isEmpty()) {
-            "Invalid $label: embedded URL credentials are not allowed"
-        }
-        return trimmed
-    }
+    ): String = OutboundUrlSecurity.requireHttpsUrl(url, label)
 
     fun requireAllowedFalQueueUrl(
         url: String,
         label: String,
     ): String {
-        val trimmed = requireHttpsUrl(url, label)
-        val parsed = checkNotNull(trimmed.toHttpUrlOrNull())
+        val parsed = OutboundUrlSecurity.requireHttpsHttpUrl(url, label)
         val normalizedHost = parsed.host.trimEnd('.').lowercase(Locale.ROOT)
         val isAllowedHost =
             normalizedHost in ALLOWED_EXACT_HOSTS ||
@@ -35,6 +24,6 @@ internal object FalUrlValidator {
         require(isAllowedHost) {
             "Invalid $label: host '${parsed.host}' is not an allowlisted Fal endpoint"
         }
-        return trimmed
+        return url.trim()
     }
 }

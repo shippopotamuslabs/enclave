@@ -1,15 +1,15 @@
 package com.browntowndev.enclave.feature.inference.repository
 
-import android.util.Log
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.feature.inference.OutboundUrlSecurity
 import com.browntowndev.enclave.feature.inference.anthropic.AnthropicSdkBaseUrl
+import com.browntowndev.enclave.feature.inference.withRedirectsDisabled
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import okhttp3.Call
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -73,12 +73,8 @@ internal object AnthropicModelCatalogSupport {
                 .build()
 
         val effectiveClient =
-            if (httpClient is OkHttpClient && (httpClient.followRedirects || httpClient.followSslRedirects)) {
-                httpClient
-                    .newBuilder()
-                    .followRedirects(false)
-                    .followSslRedirects(false)
-                    .build()
+            if (httpClient is OkHttpClient) {
+                httpClient.withRedirectsDisabled()
             } else {
                 httpClient
             }
@@ -119,13 +115,8 @@ internal object AnthropicModelCatalogSupport {
     }
 
     private fun buildModelsUrl(baseUrl: String?): HttpUrl {
-        val httpUrl = (AnthropicSdkBaseUrl.normalize(baseUrl) ?: "https://api.anthropic.com").toHttpUrl()
-        require(httpUrl.isHttps) {
-            "Anthropic base URL must use https://"
-        }
-        require(httpUrl.username.isEmpty() && httpUrl.password.isEmpty()) {
-            "Anthropic base URL must not embed credentials"
-        }
+        val rawUrl = AnthropicSdkBaseUrl.normalize(baseUrl) ?: "https://api.anthropic.com"
+        val httpUrl = OutboundUrlSecurity.requireHttpsHttpUrl(rawUrl, "Anthropic base URL")
         val segments = httpUrl.pathSegments
         val lastSegment = segments.lastOrNull()
         val penultimateSegment = segments.dropLast(1).lastOrNull()

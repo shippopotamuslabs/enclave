@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.app
 
-import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
+import com.browntowndev.enclave.feature.inference.withSafeRedirects
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -26,10 +26,8 @@ object NetworkModule {
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .addInterceptor(SafeRedirectInterceptor())
             .build()
+            .withSafeRedirects()
 
     @Provides
     @Singleton
