@@ -1027,7 +1027,24 @@ class FakeDeleteAllArtifactsUseCase : DeleteAllArtifactsUseCase(FakeCleanupRepos
 }
 
 /** Recording [DeleteAccountUseCase] fake (ENC-28). */
-class FakeDeleteAccountUseCase : DeleteAccountUseCase(FakeCloudSyncPort(), FakeAuthManager()) {
+class FakeDeleteAccountUseCase :
+    DeleteAccountUseCase(
+        FakeCloudSyncPort(),
+        FakeAuthManager(),
+        FakeCleanupRepository(),
+        FakeCryptoManagerPort(),
+        com.browntowndev.enclave.core.testing.FakeBiometricPort(),
+        FakeVaultMetadataPort(),
+        com.browntowndev.enclave.domain.usecase.settings.AutoAssignLocalModelsUseCase(
+            com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository()),
+            com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCaseImpl(FakeDefaultModelRepository()),
+            FakeSetDefaultModelUseCase(),
+            com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
+            GetTtsProvidersUseCase(FakeTtsProviderRepository()),
+            GetMediaProvidersUseCase(FakeMediaProviderRepository()),
+            FakeLocalImageGenerationCapability(),
+        ),
+    ) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
 

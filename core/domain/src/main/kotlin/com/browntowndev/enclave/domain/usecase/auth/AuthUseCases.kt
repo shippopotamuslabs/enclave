@@ -31,7 +31,6 @@ import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.security.BiometricPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import com.browntowndev.enclave.domain.usecase.settings.AutoAssignLocalModelsUseCase
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
@@ -76,15 +75,14 @@ open class LogoutUseCase
         open suspend operator fun invoke(): Result<Unit> {
             val result = authManager.signOut()
             if (result.isSuccess) {
-                // Run each teardown step independently so an error in one store never skips wiping
-                // the cached DEK, biometric key, vault metadata, BYOK keys, or Room data.
-                runCatching { cryptoManager.clearKey() }
-                runCatching { biometricPort.clearSecureValue(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY) }
-                runCatching { vaultMetadataPort.clear() }
-                runCatching { cloudSyncPort.stopListeningAndAwait() }
-                runCatching { cleanupRepository.clearAllData() }
-                runCatching { cloudSyncPort.clearLocalPersistence() }
-                runCatching { autoAssignLocalModelsUseCase() }
+                clearLocalAccountState(
+                    cleanupRepository = cleanupRepository,
+                    cloudSyncPort = cloudSyncPort,
+                    autoAssignLocalModelsUseCase = autoAssignLocalModelsUseCase,
+                    cryptoManager = cryptoManager,
+                    biometricPort = biometricPort,
+                    vaultMetadataPort = vaultMetadataPort,
+                )
             }
             return result
         }

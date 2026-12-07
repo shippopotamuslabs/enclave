@@ -94,9 +94,9 @@ class FirestoreDataSource
         private val cloudPurgeClient =
             FirestoreCloudPurgeClient(
                 ctx = syncContext,
-                adapters = adapterRegistry.adapters,
                 listenerCoordinator = listenerCoordinator,
                 syncMutex = syncMutex,
+                deleteAccountCallable = dependencies.deleteAccountCallable,
             )
         private val hydrationRecovery =
             FirestoreSyncHydrationRecovery(
@@ -281,10 +281,7 @@ class FirestoreDataSource
 
         override suspend fun fetchVaultMetadata(): Result<VaultMetadata?> = vaultClient.fetchVaultMetadata()
 
-        override suspend fun deleteUserAccount(): Result<Unit> {
-            listenerCoordinator.detachAllListeners()
-            return cloudPurgeClient.deleteUserAccount()
-        }
+        override suspend fun deleteUserAccount(): Result<Unit> = cloudPurgeClient.deleteUserAccount()
 
         override suspend fun deleteAllChatsFromCloud(): Result<Unit> = cloudPurgeClient.deleteAllChatsFromCloud()
 
@@ -309,6 +306,7 @@ class FirestoreDataSource
  */
 @Singleton
 class FirestoreSyncDependenciesFacade
+    @Suppress("LongParameterList")
     private constructor(
         private val firestoreProvider: () -> FirebaseFirestore,
         private val chatSyncDaos: ChatSyncDaos,
@@ -329,6 +327,7 @@ class FirestoreSyncDependenciesFacade
         internal val syncStateStore: FirestoreSyncStateStore,
         internal val documentCache: com.browntowndev.enclave.core.data.remote.firestore.FirestoreSyncDocumentCache,
         internal val feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery,
+        internal val deleteAccountCallable: suspend () -> Unit,
     ) {
         @Inject
         @Suppress("LongParameterList")
@@ -451,6 +450,9 @@ class FirestoreSyncDependenciesFacade
                     cache = cache,
                     mediaDownloadTrigger = mediaDownloadTrigger,
                 ),
+            deleteAccountCallable = {
+                firebaseFunctions.getHttpsCallable(DELETE_USER_ACCOUNT_CALLABLE).call().await()
+            },
         )
 
         internal fun toSyncDependencies(): FirestoreSyncDependencies =
@@ -664,6 +666,7 @@ class FirestoreSyncDependenciesFacade
                     com.browntowndev.enclave.core.data.remote.firestore
                         .FirestoreSyncDocumentCache(firestore),
                 feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery,
+                deleteAccountCallable: suspend () -> Unit = {},
             ): FirestoreSyncDependenciesFacade =
                 FirestoreSyncDependenciesFacade(
                     firestoreProvider = { firestore },
@@ -685,6 +688,9 @@ class FirestoreSyncDependenciesFacade
                     syncStateStore = syncStateStore,
                     documentCache = documentCache,
                     feedIntegrityRecovery = feedIntegrityRecovery,
+                    deleteAccountCallable = deleteAccountCallable,
                 )
+
+            private const val DELETE_USER_ACCOUNT_CALLABLE = "deleteUserAccount"
         }
     }

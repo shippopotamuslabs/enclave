@@ -1099,8 +1099,34 @@ class FirestoreDataSourceTest {
                 val result = harness.dataSource.deleteUserAccount()
 
                 assertTrue(result.isSuccess)
+                assertEquals(1, harness.deleteAccountCallCount)
                 assertEquals(1, harness.feedGateway.removeCallCount)
                 assertEquals(0, harness.feedGateway.activeListenerCount)
+            }
+
+        @Test
+        fun `SCN-PURGE-002 deleteUserAccount failure preserves event listener`() =
+            runTest {
+                val harness =
+                    EventFeedHarness(
+                        userId = "alice",
+                        vaultUnlocked = true,
+                        lastAppliedSequence = 0,
+                        chatDao = FakeChatDao().also { it.countActiveChatsResult = 1 },
+                        eventDispatcher = RecordOnlyDispatcher(),
+                        syncStateStore = FakeFirestoreSyncStateStore(sequence = 0),
+                        externalScope = testScope,
+                    )
+                harness.deleteAccountFailure = IllegalStateException("cloud purge failed")
+
+                harness.dataSource.startListening()
+                advanceUntilIdle()
+                val result = harness.dataSource.deleteUserAccount()
+
+                assertTrue(result.isFailure)
+                assertEquals(1, harness.deleteAccountCallCount)
+                assertEquals(0, harness.feedGateway.removeCallCount)
+                assertEquals(1, harness.feedGateway.activeListenerCount)
             }
 
         private fun eventFeedDataSource(
@@ -1160,6 +1186,8 @@ class FirestoreDataSourceTest {
             val recordOnlyDispatcher: RecordOnlyDispatcher
                 get() = applierDelegate as RecordOnlyDispatcher
             val stateStore = syncStateStore
+            var deleteAccountCallCount = 0
+            var deleteAccountFailure: Throwable? = null
             val dataSource: FirestoreDataSource
 
             init {
@@ -1186,19 +1214,15 @@ class FirestoreDataSourceTest {
                                         java.io.File.createTempFile("search-settings-", ".preferences_pb")
                                     },
                             ),
+                        deleteAccountCallable = {
+                            deleteAccountCallCount++
+                            deleteAccountFailure?.let { throw it }
+                        },
                     )
             }
 
             fun stubSuccessfulUserDelete() {
-                val userDoc = mockk<DocumentReference>(relaxed = true)
-                val collection = mockk<CollectionReference>(relaxed = true)
-                val emptySnapshot = mockk<QuerySnapshot>(relaxed = true)
-                every { emptySnapshot.documents } returns emptyList()
-                every { firestore.document("users/alice") } returns userDoc
-                every { userDoc.delete() } returns Tasks.forResult(null)
-                every { firestore.collection(match { it.startsWith("users/alice/") }) } returns collection
-                every { collection.limit(any()) } returns collection
-                every { collection.get() } returns Tasks.forResult(emptySnapshot)
+                deleteAccountFailure = null
             }
         }
 

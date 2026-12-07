@@ -234,6 +234,7 @@ internal fun createTestFirestoreDataSource(
     settingsRepository: SettingsRepositoryImpl? = null,
     syncTrigger: CloudSyncTrigger = FakeCloudSyncTrigger(),
     feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery? = null,
+    deleteAccountCallable: suspend () -> Unit = {},
 ): FirestoreDataSource {
     val healer = sensitiveSelfHealer ?: SensitivePersistenceSelfHealer(localEncryption, loggingPort)
     val resolvedSettingsRepository =
@@ -349,6 +350,7 @@ internal fun createTestFirestoreDataSource(
             searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             settingsRepository = resolvedSettingsRepository,
             feedIntegrityRecovery = resolvedFeedIntegrityRecovery,
+            deleteAccountCallable = deleteAccountCallable,
         )
     return FirestoreDataSource(facade, externalScope, syncTrigger)
 }
