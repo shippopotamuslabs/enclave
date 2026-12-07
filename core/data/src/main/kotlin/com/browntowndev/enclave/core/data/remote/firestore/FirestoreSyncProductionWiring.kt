@@ -23,10 +23,18 @@ import kotlinx.coroutines.tasks.await
  * of the data layer never sees Firestore types.
  */
 internal class FirestoreBackedSyncEventQueryGateway(
-    private val firestore: FirebaseFirestore,
+    private val firestoreProvider: () -> FirebaseFirestore,
     private val externalScope: CoroutineScope,
     private val loggingPort: LoggingPort,
 ) : FirestoreSyncEventQueryGateway {
+    constructor(
+        firestore: FirebaseFirestore,
+        externalScope: CoroutineScope,
+        loggingPort: LoggingPort,
+    ) : this({ firestore }, externalScope, loggingPort)
+
+    private val firestore: FirebaseFirestore
+        get() = firestoreProvider()
     override suspend fun fetchEvents(queryShape: FirestoreSyncEventFeedClient.QueryShape): List<FirestoreSyncEvent> {
         val snapshot = buildQuery(queryShape).get().await()
         return snapshot.documents.map { doc ->
@@ -100,9 +108,16 @@ internal class FirestoreBackedSyncEventQueryGateway(
  * dependencies recursively without each handler reaching into Firestore directly.
  */
 internal class FirestoreBackedSyncSourceDocumentStore(
-    private val firestore: FirebaseFirestore,
+    private val firestoreProvider: () -> FirebaseFirestore,
     private val cache: FirestoreSyncDocumentCache? = null,
 ) : FirestoreSyncSourceDocumentStore {
+    constructor(
+        firestore: FirebaseFirestore,
+        cache: FirestoreSyncDocumentCache? = null,
+    ) : this({ firestore }, cache)
+
+    private val firestore: FirebaseFirestore
+        get() = firestoreProvider()
     override suspend fun getDocument(path: String): Map<String, Any?>? {
         val cached = cache?.getCachedSnapshot(path)
         if (cached != null) {
@@ -130,7 +145,7 @@ internal class FirestoreBackedSyncSourceDocumentStore(
  */
 internal class RoomFirestoreSyncLocalStore(
     private val database: EnclaveDatabase,
-    private val firestore: FirebaseFirestore,
+    private val firestoreProvider: () -> FirebaseFirestore,
     private val userIdProvider: () -> String?,
     private val adapterLookup: Map<String, EntitySyncAdapter<*>>,
     private val repairer: FirestoreSensitiveFieldRepairer,
@@ -143,6 +158,34 @@ internal class RoomFirestoreSyncLocalStore(
     // decrypt the bytes for media that arrived as metadata-only (remote URL, no local file).
     private val mediaDownloadTrigger: () -> Unit = {},
 ) : FirestoreSyncLocalStore {
+    constructor(
+        database: EnclaveDatabase,
+        firestore: FirebaseFirestore,
+        userIdProvider: () -> String?,
+        adapterLookup: Map<String, EntitySyncAdapter<*>>,
+        repairer: FirestoreSensitiveFieldRepairer,
+        embeddingCoordinator: EmbeddingRegenerationCoordinator,
+        loggingPort: LoggingPort,
+        syncStateStore: FirestoreSyncStateStore,
+        pendingSyncLookup: FirestoreSyncPendingSyncLookup,
+        cache: FirestoreSyncDocumentCache? = null,
+        mediaDownloadTrigger: () -> Unit = {},
+    ) : this(
+        database = database,
+        firestoreProvider = { firestore },
+        userIdProvider = userIdProvider,
+        adapterLookup = adapterLookup,
+        repairer = repairer,
+        embeddingCoordinator = embeddingCoordinator,
+        loggingPort = loggingPort,
+        syncStateStore = syncStateStore,
+        pendingSyncLookup = pendingSyncLookup,
+        cache = cache,
+        mediaDownloadTrigger = mediaDownloadTrigger,
+    )
+
+    private val firestore: FirebaseFirestore
+        get() = firestoreProvider()
     override suspend fun upsert(
         collectionPath: String,
         entityId: String,

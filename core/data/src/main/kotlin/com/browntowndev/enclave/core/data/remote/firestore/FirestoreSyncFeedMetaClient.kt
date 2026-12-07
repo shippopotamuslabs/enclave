@@ -5,8 +5,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 
 internal open class FirestoreSyncFeedMetaClient(
-    private val firestore: FirebaseFirestore,
+    private val firestoreProvider: () -> FirebaseFirestore,
 ) {
+    constructor(firestore: FirebaseFirestore) : this({ firestore })
+
+    private val firestore: FirebaseFirestore
+        get() = firestoreProvider()
     open suspend fun readFeedStatus(userId: String): FirestoreSyncFeedStatus? {
         val snapshot =
             firestore

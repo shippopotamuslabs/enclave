@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,10 +35,15 @@ class SearchToolSettingsSyncQueue
     constructor(
         private val dataStore: DataStore<Preferences>,
         @ApplicationScope @Suppress("unused") private val syncScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        private val userIdProvider: () -> String? = { null },
     ) {
         suspend fun markPendingSync() {
+            val originUid = userIdProvider()?.takeIf { it.isNotBlank() }
             dataStore.edit { preferences ->
                 preferences[PENDING_SYNC_KEY] = System.currentTimeMillis()
+                if (originUid != null) {
+                    preferences[ORIGIN_UID_KEY] = originUid
+                }
             }
         }
 
@@ -79,6 +85,19 @@ class SearchToolSettingsSyncQueue
         suspend fun clearClaimedSync() {
             dataStore.edit { preferences ->
                 preferences.remove(CLAIMED_AT_KEY)
+                if (preferences[PENDING_SYNC_KEY] == null) {
+                    preferences.remove(ORIGIN_UID_KEY)
+                }
+            }
+        }
+
+        suspend fun getOriginUid(): String? = dataStore.data.first()[ORIGIN_UID_KEY]
+
+        suspend fun clearAll() {
+            dataStore.edit { preferences ->
+                preferences.remove(PENDING_SYNC_KEY)
+                preferences.remove(CLAIMED_AT_KEY)
+                preferences.remove(ORIGIN_UID_KEY)
             }
         }
 
@@ -99,5 +118,6 @@ class SearchToolSettingsSyncQueue
         private companion object {
             private val PENDING_SYNC_KEY = longPreferencesKey("search_tool_settings_pending_sync")
             private val CLAIMED_AT_KEY = longPreferencesKey("search_tool_settings_claimed_at")
+            private val ORIGIN_UID_KEY = stringPreferencesKey("search_tool_settings_origin_uid")
         }
     }

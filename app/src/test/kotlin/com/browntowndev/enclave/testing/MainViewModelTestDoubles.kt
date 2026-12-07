@@ -156,6 +156,7 @@ class FakeAdoptCloudVaultUseCase(
         FakeVaultMetadataPort(),
         FakeCleanupRepository(),
         FakeBiometricPort(),
+        FakeCloudSyncPort(),
     ) {
     val calls = mutableListOf<VaultReconciliationOutcome.MismatchRequiresClobber>()
     var result: Result<Unit> = Result.success(Unit)

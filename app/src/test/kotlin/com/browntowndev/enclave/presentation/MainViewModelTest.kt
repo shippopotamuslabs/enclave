@@ -726,6 +726,53 @@ class MainViewModelTest {
         }
 
     @Test
+    fun `loginWithGoogle drops cached dek and requires reconciliation when uid changes from Account A to Account B`() =
+        runTest(testDispatcher) {
+            cryptoManager.hasCachedKeyValue = true
+            authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            syncOrchestrator.syncProgressFlow = flowOf(null)
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+
+            assertTrue(cryptoManager.clearKeyCallCount >= 1)
+            assertTrue(cloudSyncPort.count("stopListening") >= 1)
+            assertEquals(0, cloudSyncPort.count("startListening"))
+            val state = viewModel.startupState.value as AppStartupState.Ready
+            assertTrue(state.isVaultLocked)
+            assertTrue(state.cloudSyncDeferred)
+            assertFalse(state.isBiometricUnlockPossible)
+        }
+
+    @Test
+    fun `loginWithGoogle drops cached dek when signing in from unlocked guest session`() =
+        runTest(testDispatcher) {
+            cryptoManager.hasCachedKeyValue = true
+            authManager.setAuthState(AuthState.Unauthenticated)
+            authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            syncOrchestrator.syncProgressFlow = flowOf(null)
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+
+            assertTrue(cryptoManager.clearKeyCallCount >= 1)
+            assertTrue(cloudSyncPort.count("stopListening") >= 1)
+            assertEquals(0, cloudSyncPort.count("startListening"))
+            val state = viewModel.startupState.value as AppStartupState.Ready
+            assertTrue(state.isVaultLocked)
+            assertTrue(state.cloudSyncDeferred)
+        }
+
+    @Test
     fun `unlockVault opens app only after model initialization completes`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()

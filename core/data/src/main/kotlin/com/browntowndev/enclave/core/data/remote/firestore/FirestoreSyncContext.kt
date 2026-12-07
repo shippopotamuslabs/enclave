@@ -20,7 +20,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal class FirestoreSyncContext(
-    val firestore: FirebaseFirestore,
+    private val firestoreProvider: () -> FirebaseFirestore,
     val daos: FirestoreSyncDaos,
     val localEncryption: LocalDataEncryptionService,
     val sensitiveSelfHealer: SensitivePersistenceSelfHealer,
@@ -37,6 +37,38 @@ internal class FirestoreSyncContext(
     val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     val settingsRepository: SettingsRepositoryImpl? = null,
 ) {
+    constructor(
+        firestore: FirebaseFirestore,
+        daos: FirestoreSyncDaos,
+        localEncryption: LocalDataEncryptionService,
+        sensitiveSelfHealer: SensitivePersistenceSelfHealer,
+        firestoreSensitiveFieldRepairer: FirestoreSensitiveFieldRepairer,
+        cryptoManager: CryptoManagerPort,
+        loggingPort: LoggingPort,
+        apiKeyManager: ApiKeyManager,
+        embeddingCoordinator: EmbeddingRegenerationCoordinator,
+        userIdProvider: () -> String?,
+        purgeInProgress: AtomicBoolean,
+        searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
+        settingsRepository: SettingsRepositoryImpl? = null,
+    ) : this(
+        firestoreProvider = { firestore },
+        daos = daos,
+        localEncryption = localEncryption,
+        sensitiveSelfHealer = sensitiveSelfHealer,
+        firestoreSensitiveFieldRepairer = firestoreSensitiveFieldRepairer,
+        cryptoManager = cryptoManager,
+        loggingPort = loggingPort,
+        apiKeyManager = apiKeyManager,
+        embeddingCoordinator = embeddingCoordinator,
+        userIdProvider = userIdProvider,
+        purgeInProgress = purgeInProgress,
+        searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
+        settingsRepository = settingsRepository,
+    )
+
+    val firestore: FirebaseFirestore
+        get() = firestoreProvider()
     companion object {
         const val TAG = "FirestoreDataSource"
         const val FIRESTORE_DELETE_PAGE_SIZE = 400L

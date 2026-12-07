@@ -133,6 +133,18 @@ class EmbeddingRegenerationCoordinator
                 if (work.fullScanPending) fullScanPending = true
             }
         }
+
+        suspend fun clearPending() {
+            debounceJob?.cancel()
+            debounceJob = null
+            mutex.withLock {
+                pendingMessageIds.clear()
+                pendingMemoryIds.clear()
+                pendingDocumentIds.clear()
+                fullScanPending = false
+                workScheduled = false
+            }
+        }
     }
 
 data class PendingWork(

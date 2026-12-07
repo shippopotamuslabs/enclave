@@ -12,8 +12,8 @@ import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal data class FirestoreSyncDependencies(
-    val firestore: FirebaseFirestore,
+internal class FirestoreSyncDependencies(
+    private val firestoreProvider: () -> FirebaseFirestore,
     val daos: FirestoreSyncDaos,
     val localEncryption: LocalDataEncryptionService,
     val sensitiveSelfHealer: SensitivePersistenceSelfHealer,
@@ -27,9 +27,42 @@ internal data class FirestoreSyncDependencies(
     val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     val settingsRepository: SettingsRepositoryImpl? = null,
 ) {
+    constructor(
+        firestore: FirebaseFirestore,
+        daos: FirestoreSyncDaos,
+        localEncryption: LocalDataEncryptionService,
+        sensitiveSelfHealer: SensitivePersistenceSelfHealer,
+        firestoreSensitiveFieldRepairer: FirestoreSensitiveFieldRepairer,
+        cryptoManager: CryptoManagerPort,
+        loggingPort: LoggingPort,
+        apiKeyManager: ApiKeyManager,
+        embeddingCoordinator: EmbeddingRegenerationCoordinator,
+        userIdProvider: () -> String?,
+        purgeInProgress: AtomicBoolean = AtomicBoolean(false),
+        searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
+        settingsRepository: SettingsRepositoryImpl? = null,
+    ) : this(
+        firestoreProvider = { firestore },
+        daos = daos,
+        localEncryption = localEncryption,
+        sensitiveSelfHealer = sensitiveSelfHealer,
+        firestoreSensitiveFieldRepairer = firestoreSensitiveFieldRepairer,
+        cryptoManager = cryptoManager,
+        loggingPort = loggingPort,
+        apiKeyManager = apiKeyManager,
+        embeddingCoordinator = embeddingCoordinator,
+        userIdProvider = userIdProvider,
+        purgeInProgress = purgeInProgress,
+        searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
+        settingsRepository = settingsRepository,
+    )
+
+    val firestore: FirebaseFirestore
+        get() = firestoreProvider()
+
     fun toContext(): FirestoreSyncContext =
         FirestoreSyncContext(
-            firestore = firestore,
+            firestoreProvider = firestoreProvider,
             daos = daos,
             localEncryption = localEncryption,
             sensitiveSelfHealer = sensitiveSelfHealer,

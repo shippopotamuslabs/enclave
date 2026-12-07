@@ -22,6 +22,7 @@ class InitialSyncWorker
         private val startCloudSyncListeningUseCase: StartCloudSyncListeningUseCase,
         private val loggingPort: LoggingPort,
         private val cloudSyncTrigger: CloudSyncTrigger,
+        private val userIdProvider: () -> String?,
     ) : CoroutineWorker(context, params) {
         companion object {
             private const val TAG = "InitialSyncWorker"
@@ -32,8 +33,15 @@ class InitialSyncWorker
             const val KEY_TOTAL_ESTIMATE = "total_estimate"
         }
 
-        override suspend fun doWork(): Result =
-            try {
+        override suspend fun doWork(): Result {
+            verifySyncOriginUid(
+                originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
+                currentUid = userIdProvider(),
+                loggingPort = loggingPort,
+                tag = TAG,
+            ) ?: return Result.failure()
+
+            return try {
                 val uploadLocalFirst = inputData.getBoolean(KEY_UPLOAD_LOCAL_FIRST, true)
                 loggingPort.debug(TAG, "Starting initial sync worker, uploadLocalFirst=$uploadLocalFirst")
 
@@ -88,4 +96,5 @@ class InitialSyncWorker
                     )
                 }
             }
+        }
     }

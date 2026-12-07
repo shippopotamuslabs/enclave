@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.MessageEntity
@@ -72,14 +73,17 @@ class MessageFileCloudSyncWorkerTest {
                 WorkManager.getInstance(context),
                 loggingPort,
                 FakeEntitlementPort(EntitlementState.Entitled()),
+                userIdProvider,
             )
         database =
             Room
                 .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
+        cryptoManager.hasCachedKeyValue = true
         worker =
             TestListenableWorkerBuilder<MessageFileCloudSyncWorker>(context)
+                .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user123"))
                 .setWorkerFactory(MessageFileCloudSyncWorkerFactory())
                 .build()
     }
@@ -162,6 +166,50 @@ class MessageFileCloudSyncWorkerTest {
 
             // Assert: transient errors keep the retry behavior.
             assertEquals(ListenableWorker.Result.retry(), result)
+        }
+
+    @Test
+    fun `doWork returns failure when origin UID mismatches current user`() =
+        runTest {
+            seedPendingFile("file-mismatch", "msg-mismatch")
+            val mismatchedWorker =
+                TestListenableWorkerBuilder<MessageFileCloudSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "other-user"))
+                    .setWorkerFactory(MessageFileCloudSyncWorkerFactory())
+                    .build()
+
+            val result = mismatchedWorker.doWork()
+
+            assertEquals(ListenableWorker.Result.failure(), result)
+            io.mockk.verify(exactly = 0) { storage.reference }
+        }
+
+    @Test
+    fun `doWork retries without deleting cloud files when vault is locked`() =
+        runTest {
+            cryptoManager.hasCachedKeyValue = false
+            database.chatDao().insertIfAbsent(
+                ChatEntity(id = ChatId("chat-del"), name = "Chat", created = Date(0), lastModified = Date(0), pinned = false),
+            )
+            database.messageCommandDao().insertIfAbsent(
+                MessageEntity(id = MessageId("msg-del"), chatId = ChatId("chat-del"), content = "seed", role = Role.USER),
+            )
+            database.messageFileDao().insert(
+                MessageFileEntity(
+                    id = "file-del",
+                    messageId = "msg-del",
+                    name = "test.txt",
+                    mimeType = MimeType.PLAIN_TEXT,
+                    content = "test content",
+                    deleted = true,
+                    pendingSync = 1,
+                ),
+            )
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
+            io.mockk.verify(exactly = 0) { storage.reference }
         }
 
     private suspend fun seedPendingFile(

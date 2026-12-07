@@ -38,7 +38,13 @@ class MediaCloudDownloadWorker
 
         @Suppress("LoopWithTooManyJumpStatements")
         override suspend fun doWork(): Result {
-            val userId = userIdProvider() ?: return Result.failure()
+            val userId =
+                verifySyncOriginUid(
+                    originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
+                    currentUid = userIdProvider(),
+                    loggingPort = loggingPort,
+                    tag = TAG,
+                ) ?: return Result.failure()
             if (!cryptoManager.hasCachedKey()) {
                 loggingPort.debug(TAG, "Vault locked; deferring media download")
                 return Result.retry()
@@ -49,6 +55,10 @@ class MediaCloudDownloadWorker
 
             val failures = mutableListOf<Throwable>()
             for (media in pending) {
+                if (userIdProvider() != userId || !cryptoManager.hasCachedKey()) {
+                    loggingPort.warning(TAG, "Aborting media download: auth or vault state changed")
+                    return Result.failure()
+                }
                 try {
                     val storageRef = storage.reference.child("users/$userId/media/${media.id}")
                     val encryptedBytes = storageRef.getBytes(MAX_DOWNLOAD_BYTES).await()

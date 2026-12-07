@@ -9,10 +9,18 @@ import javax.inject.Singleton
 
 @Singleton
 class ModerationReportRepositoryImpl
-    @Inject
-    constructor(
-        private val firestore: FirebaseFirestore,
+    private constructor(
+        private val firestoreProvider: () -> FirebaseFirestore,
     ) : ModerationReportRepositoryPort {
+        @Inject
+        constructor(
+            firestoreProvider: javax.inject.Provider<FirebaseFirestore>,
+        ) : this(firestoreProvider = { firestoreProvider.get() })
+
+        constructor(firestore: FirebaseFirestore) : this(firestoreProvider = { firestore })
+
+        private val firestore: FirebaseFirestore
+            get() = firestoreProvider()
         override suspend fun submitReport(
             prompt: String,
             outcome: String,

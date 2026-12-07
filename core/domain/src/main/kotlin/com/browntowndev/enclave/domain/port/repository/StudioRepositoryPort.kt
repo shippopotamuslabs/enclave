@@ -142,4 +142,7 @@ interface StudioRepositoryPort {
     )
 
     suspend fun readMediaBytes(localUri: String): ByteArray?
+
+    /** Clears any in-memory decrypted media or generation caches (used on sign-out / account wipe). */
+    suspend fun clearInMemoryCaches() {}
 }

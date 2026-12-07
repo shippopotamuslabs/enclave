@@ -17,6 +17,7 @@ class CloudPurgeWorker
         @Assisted params: WorkerParameters,
         private val cloudSyncPort: CloudSyncPort,
         private val loggingPort: LoggingPort,
+        private val userIdProvider: () -> String?,
     ) : CoroutineWorker(context, params) {
         companion object {
             private const val TAG = "CloudPurgeWorker"
@@ -29,6 +30,13 @@ class CloudPurgeWorker
         }
 
         override suspend fun doWork(): Result {
+            verifySyncOriginUid(
+                originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
+                currentUid = userIdProvider(),
+                loggingPort = loggingPort,
+                tag = TAG,
+            ) ?: return Result.failure()
+
             val purgeType = inputData.getString(KEY_PURGE_TYPE) ?: return Result.failure()
             loggingPort.debug(TAG, "Starting cloud purge for type: $purgeType")
 

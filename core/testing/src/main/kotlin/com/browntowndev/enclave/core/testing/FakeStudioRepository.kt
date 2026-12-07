@@ -29,6 +29,7 @@ class FakeStudioRepository : StudioRepositoryPort {
     val clearActiveGenerationIfOwnedCalls = mutableListOf<String>()
     val clearGenerationProgressIfOwnedCalls = mutableListOf<String>()
     var clearActiveGenerationCount = 0
+    var clearInMemoryCachesCallCount = 0
     val addEphemeralMediaCalls = mutableListOf<StudioMediaAsset>()
     val promoteEphemeralMediaCalls = mutableListOf<Pair<String, String?>>()
     val saveMediaCalls = mutableListOf<String>()
@@ -269,4 +270,14 @@ class FakeStudioRepository : StudioRepositoryPort {
     }
 
     override suspend fun readMediaBytes(localUri: String): ByteArray? = mediaBytes[localUri]
+
+    override suspend fun clearInMemoryCaches() {
+        clearInMemoryCachesCallCount++
+        mediaState.value = emptyList()
+        ephemeralState.value = emptyList()
+        albumsState.value = emptyList()
+        generationErrorState.value = null
+        generationProgressState.value = null
+        activeGenerationState.value = null
+    }
 }

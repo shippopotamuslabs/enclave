@@ -9,6 +9,7 @@ class FakeVaultMetadataPort : VaultMetadataPort {
     var wrappedDek: String? = null
 
     var getVerificationDataCallCount = 0
+    var clearCallCount = 0
     val savedVerificationData = mutableListOf<String?>()
     val savedSalts = mutableListOf<String>()
     val savedWrappedDeks = mutableListOf<String?>()
@@ -39,5 +40,12 @@ class FakeVaultMetadataPort : VaultMetadataPort {
     override suspend fun saveWrappedDek(wrappedDek: String?) {
         savedWrappedDeks += wrappedDek
         this.wrappedDek = wrappedDek
+    }
+
+    override suspend fun clear() {
+        clearCallCount++
+        salt = null
+        verificationData = null
+        wrappedDek = null
     }
 }

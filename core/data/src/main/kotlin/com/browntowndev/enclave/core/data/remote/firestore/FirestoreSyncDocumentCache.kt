@@ -10,9 +10,16 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.tasks.await
 
 internal open class FirestoreSyncDocumentCache(
-    private val firestore: FirebaseFirestore,
+    private val firestoreProvider: () -> FirebaseFirestore,
     private val maxConcurrency: Int = 4,
 ) : FirestoreSyncSourceDocumentStore {
+    constructor(
+        firestore: FirebaseFirestore,
+        maxConcurrency: Int = 4,
+    ) : this({ firestore }, maxConcurrency)
+
+    private val firestore: FirebaseFirestore
+        get() = firestoreProvider()
     private val cache = mutableMapOf<String, DocumentSnapshot>()
     private val semaphore = Semaphore(maxConcurrency)
 

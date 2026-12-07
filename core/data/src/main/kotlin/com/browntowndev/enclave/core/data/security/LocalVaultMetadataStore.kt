@@ -47,6 +47,14 @@ class LocalVaultMetadataStore
             }
         }
 
+        override suspend fun clear() {
+            dataStore.edit { preferences ->
+                preferences.remove(VAULT_SALT_KEY)
+                preferences.remove(VAULT_VERIFICATION_KEY)
+                preferences.remove(VAULT_WRAPPED_DEK_KEY)
+            }
+        }
+
         companion object {
             private val VAULT_SALT_KEY = stringPreferencesKey("vault_local_salt")
             private val VAULT_VERIFICATION_KEY = stringPreferencesKey("vault_local_verification")

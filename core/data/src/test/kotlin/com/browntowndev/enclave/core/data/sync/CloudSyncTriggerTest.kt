@@ -25,9 +25,11 @@ class CloudSyncTriggerTest {
     private lateinit var workManager: WorkManager
     private lateinit var entitlementPort: FakeEntitlementPort
     private lateinit var trigger: CloudSyncTrigger
+    private var currentUid: String? = "user-1"
 
     @BeforeEach
     fun setup() {
+        currentUid = "user-1"
         val context = ApplicationProvider.getApplicationContext<Context>()
         // Real WorkManager with BOTH executors synchronous (the DownloadWorkScheduler /
         // TestDoubles house pattern): constraint-bearing work stays ENQUEUED under the
@@ -46,7 +48,7 @@ class CloudSyncTriggerTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
         entitlementPort = FakeEntitlementPort()
-        trigger = CloudSyncTrigger(workManager, FakeLoggingPort(), entitlementPort)
+        trigger = CloudSyncTrigger(workManager, FakeLoggingPort(), entitlementPort) { currentUid }
     }
 
     private fun uniqueWork(name: String): List<WorkInfo> = workManager.getWorkInfosForUniqueWork(name).get()
@@ -178,5 +180,35 @@ class CloudSyncTriggerTest {
             assertEquals(1, uniqueWork("cloud_purge_MEMORIES").size)
             assertEquals(1, uniqueWork("cloud_purge_ARTIFACTS").size)
         }
+    }
+
+    @Test
+    @DisplayName("skips enqueue when no signed-in user")
+    fun skipsEnqueueWhenSignedOut() {
+        currentUid = null
+
+        trigger.trigger()
+        trigger.triggerCloudChatsPurge()
+
+        assertTrue(uniqueWork(CloudSyncTrigger.WORK_SYNC).isEmpty())
+        assertTrue(uniqueWork(CloudSyncTrigger.WORK_MEDIA_SYNC).isEmpty())
+        assertTrue(uniqueWork(CloudSyncTrigger.WORK_MEDIA_DOWNLOAD).isEmpty())
+        assertTrue(uniqueWork(CloudSyncTrigger.WORK_FILE_SYNC).isEmpty())
+        assertTrue(uniqueWork("cloud_purge_CHATS").isEmpty())
+    }
+
+    @Test
+    @DisplayName("cancelAllSyncWork cancels all sync unique work queues")
+    fun cancelAllSyncWorkCancelsAllQueues() {
+        trigger.trigger()
+        trigger.triggerCloudChatsPurge()
+
+        trigger.cancelAllSyncWork()
+
+        assertTrue(uniqueWork(CloudSyncTrigger.WORK_SYNC).all { it.state == WorkInfo.State.CANCELLED })
+        assertTrue(uniqueWork(CloudSyncTrigger.WORK_MEDIA_SYNC).all { it.state == WorkInfo.State.CANCELLED })
+        assertTrue(uniqueWork(CloudSyncTrigger.WORK_MEDIA_DOWNLOAD).all { it.state == WorkInfo.State.CANCELLED })
+        assertTrue(uniqueWork(CloudSyncTrigger.WORK_FILE_SYNC).all { it.state == WorkInfo.State.CANCELLED })
+        assertTrue(uniqueWork("cloud_purge_CHATS").all { it.state == WorkInfo.State.CANCELLED })
     }
 }
