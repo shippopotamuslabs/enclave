@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -29,6 +30,8 @@ class GeminiLiveSession(
         OkHttpClient
             .Builder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
 
     @Volatile
@@ -143,13 +146,24 @@ class GeminiLiveSession(
         httpClient.connectionPool.evictAll()
     }
 
-    private fun buildGeminiLiveWebSocketUrl(): String {
-        val baseUrl = asset.baseUrl ?: ApiProvider.GOOGLE.defaultBaseUrl() ?: DEFAULT_GOOGLE_BASE_URL
+    @VisibleForTesting
+    internal fun httpClientForTest(): OkHttpClient = httpClient
+
+    @VisibleForTesting
+    internal fun buildGeminiLiveWebSocketUrl(): String {
+        val rawBaseUrl = asset.baseUrl ?: ApiProvider.GOOGLE.defaultBaseUrl() ?: DEFAULT_GOOGLE_BASE_URL
+        val parsedBaseUrl = rawBaseUrl.trim().toHttpUrlOrNull()
+        require(parsedBaseUrl != null && parsedBaseUrl.isHttps) {
+            "Gemini Live base URL must use https://"
+        }
+        require(parsedBaseUrl.username.isEmpty() && parsedBaseUrl.password.isEmpty()) {
+            "Gemini Live base URL must not embed credentials"
+        }
         val wsBase =
-            baseUrl
-                .removeSuffix("/")
+            parsedBaseUrl
+                .toString()
+                .trimEnd('/')
                 .replaceFirst("https://", "wss://")
-                .replaceFirst("http://", "ws://")
         val model = asset.modelName ?: DEFAULT_GEMINI_MODEL
         return "$wsBase/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?model=$model"
     }

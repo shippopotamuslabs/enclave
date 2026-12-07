@@ -10,6 +10,7 @@ import kotlinx.serialization.decodeFromString
 import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.Request
 
 @Serializable
@@ -71,7 +72,18 @@ internal object AnthropicModelCatalogSupport {
                 .header("Accept", "application/json")
                 .build()
 
-        httpClient.newCall(request).execute().use { response ->
+        val effectiveClient =
+            if (httpClient is OkHttpClient && (httpClient.followRedirects || httpClient.followSslRedirects)) {
+                httpClient
+                    .newBuilder()
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .build()
+            } else {
+                httpClient
+            }
+
+        effectiveClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 val errorBody = response.body.string()
                 error("Anthropic model discovery failed with HTTP ${response.code}: $errorBody")
@@ -108,6 +120,12 @@ internal object AnthropicModelCatalogSupport {
 
     private fun buildModelsUrl(baseUrl: String?): HttpUrl {
         val httpUrl = (AnthropicSdkBaseUrl.normalize(baseUrl) ?: "https://api.anthropic.com").toHttpUrl()
+        require(httpUrl.isHttps) {
+            "Anthropic base URL must use https://"
+        }
+        require(httpUrl.username.isEmpty() && httpUrl.password.isEmpty()) {
+            "Anthropic base URL must not embed credentials"
+        }
         val segments = httpUrl.pathSegments
         val lastSegment = segments.lastOrNull()
         val penultimateSegment = segments.dropLast(1).lastOrNull()
