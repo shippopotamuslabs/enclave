@@ -33,7 +33,7 @@ class TogglePinChatUseCaseTest {
      * Then: The repository's togglePinStatus method is called with the correct ID
      */
     @Test
-    fun `toggling pin status delegates to repository`() =
+    fun `toggling pin status flips the chat pinned state in the repository`() =
         runTest {
             // Given
             val chatId = ChatId("123")
@@ -43,8 +43,12 @@ class TogglePinChatUseCaseTest {
             // When
             useCase(chatId)
 
-            // Then
-            assertEquals(listOf(chatId), repository.togglePinCalls)
+            // Then: the stored chat is now pinned
+            assertEquals(true, repository.getChatsByIds(listOf(chatId))[chatId]?.pinned)
+
+            // And toggling again unpins it
+            useCase(chatId)
+            assertEquals(false, repository.getChatsByIds(listOf(chatId))[chatId]?.pinned)
         }
 
     /**

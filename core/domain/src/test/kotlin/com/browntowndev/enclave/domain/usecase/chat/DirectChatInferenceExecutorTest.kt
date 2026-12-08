@@ -31,6 +31,7 @@ import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseC
 import com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -468,8 +469,8 @@ class DirectChatInferenceExecutorTest {
     fun `stop is a no-op`() {
         val factory = FakeInferenceFactory()
         val executor = createExecutor(factory)
-        // Should not throw
-        executor.stop()
+        // Stopping an idle executor is a no-op and must not throw.
+        assertDoesNotThrow { executor.stop() }
     }
 
     @Test
