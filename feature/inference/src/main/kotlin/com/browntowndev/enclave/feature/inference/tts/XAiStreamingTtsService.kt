@@ -41,13 +41,13 @@ class XAiStreamingTtsService
             }
 
         @Serializable
-        private data class ClientMessage(
+        internal data class ClientMessage(
             val type: String,
             val delta: String? = null,
         )
 
         @Serializable
-        private data class ServerMessage(
+        internal data class ServerMessage(
             val type: String,
             val delta: String? = null,
             val message: String? = null,

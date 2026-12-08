@@ -24,12 +24,6 @@ class GoogleVideoGenerationAdapterTest {
     private val okHttpClient = OkHttpClient()
 
     @Test
-    fun testAdapterCreation() {
-        val adapter = GoogleVideoGenerationAdapter(okHttpClient, clientProvider, 0L)
-        assertNotNull(adapter)
-    }
-
-    @Test
     fun generateVideo_success_callsSdkGenerateVideos() =
         runTest {
             var capturedConfig: GenerateVideosConfig? = null

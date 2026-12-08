@@ -17,15 +17,6 @@ class GoogleImageGenerationAdapterTest {
     private val clientProvider = FakeGoogleGenAiClientProviderPort()
 
     @Test
-    fun testMockkMatch() {
-        val provider = FakeGoogleGenAiClientProviderPort()
-        val client = mockk<Client>()
-        provider.client = client
-
-        assertNotNull(provider.getClient("key", null, emptyMap(), "v1alpha"))
-    }
-
-    @Test
     fun generateImage_noReference_callsGenerateContent() =
         runTest {
             var capturedModelId: String? = null

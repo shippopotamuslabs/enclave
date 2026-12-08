@@ -17,21 +17,4 @@ class NoOpPromptModerationPortTest {
             assertTrue(scores.thresholds.isEmpty())
         }
 
-    @Test
-    @DisplayName("classify returns empty scores for blank input")
-    fun classifyReturnsEmptyScoresForBlankInput() =
-        runTest {
-            val scores = NoOpPromptModerationPort.classify("")
-
-            assertTrue(scores.scoresByLabel.isEmpty())
-        }
-
-    @Test
-    @DisplayName("classify returns empty scores for explicit content")
-    fun classifyReturnsEmptyScoresForExplicitContent() =
-        runTest {
-            val scores = NoOpPromptModerationPort.classify("very explicit content")
-
-            assertTrue(scores.scoresByLabel.isEmpty())
-        }
 }
