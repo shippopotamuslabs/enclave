@@ -73,8 +73,9 @@ fun VideoPlayer(
     var videoAspectRatio by remember { mutableStateOf(1f) }
 
     if (LocalInspectionMode.current) {
-        VideoPreviewPlaceholder(
+        MediaPreviewPlaceholder(
             contentDescription = contentDescription,
+            icon = Icons.Default.Movie,
             modifier = modifier,
         )
         return
@@ -130,7 +131,7 @@ fun VideoPlayer(
     Box(
         modifier =
             modifier
-                .background(EnclaveThemeAccessor.spec.colors.mediaStage)
+                .background(EnclaveThemeAccessor.colors.mediaStage)
                 .then(
                     if (controlsEnabled) {
                         Modifier.clickable(
@@ -171,12 +172,12 @@ fun VideoPlayer(
                         modifier =
                             Modifier
                                 .size(64.dp)
-                                .background(EnclaveThemeAccessor.spec.colors.mediaStage.copy(alpha = 0.52f), CircleShape),
+                                .background(EnclaveThemeAccessor.colors.mediaStage.copy(alpha = 0.52f), CircleShape),
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause video" else "Play video",
-                            tint = EnclaveThemeAccessor.spec.colors.onMedia,
+                            tint = EnclaveThemeAccessor.colors.onMedia,
                             modifier = Modifier.size(38.dp),
                         )
                     }
@@ -195,7 +196,7 @@ fun VideoPlayer(
                     Icon(
                         imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                         contentDescription = if (isMuted) "Unmute video" else "Mute video",
-                        tint = EnclaveThemeAccessor.spec.colors.onMedia,
+                        tint = EnclaveThemeAccessor.colors.onMedia,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -210,7 +211,7 @@ private fun DefaultVideoPlayerContent(
     player: Player,
     modifier: Modifier = Modifier,
 ) {
-    val shutterColor = EnclaveThemeAccessor.spec.colors.mediaStage.toArgb()
+    val shutterColor = EnclaveThemeAccessor.colors.mediaStage.toArgb()
     AndroidView(
         factory = { viewContext ->
             PlayerView(viewContext).apply {
@@ -284,27 +285,6 @@ private class ExoVideoPlaybackHandle(
 
     override fun release() {
         player.release()
-    }
-}
-
-@Composable
-private fun VideoPreviewPlaceholder(
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier =
-            modifier
-                .background(EnclaveThemeAccessor.spec.colors.mediaStage)
-                .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Default.Movie,
-            contentDescription = null,
-            tint = EnclaveThemeAccessor.spec.colors.onMedia,
-            modifier = Modifier.size(56.dp),
-        )
     }
 }
 

@@ -70,8 +70,9 @@ fun AudioPlayer(
     var isDraggingSlider by remember { mutableStateOf(false) }
 
     if (LocalInspectionMode.current) {
-        AudioPreviewPlaceholder(
+        MediaPreviewPlaceholder(
             contentDescription = contentDescription,
+            icon = Icons.Default.MusicNote,
             modifier = modifier,
         )
         return
@@ -255,7 +256,7 @@ private fun AudioVisualizerBackground(
                     Brush.radialGradient(
                         colors =
                             listOf(
-                                EnclaveThemeAccessor.spec.colors.accent.copy(alpha = 0.15f * pulse),
+                                EnclaveThemeAccessor.colors.accent.copy(alpha = 0.15f * pulse),
                                 Color.Transparent,
                             ),
                     ),
@@ -302,23 +303,3 @@ private class ExoAudioPlaybackHandle(
     }
 }
 
-@Composable
-private fun AudioPreviewPlaceholder(
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier =
-            modifier
-                .background(EnclaveThemeAccessor.spec.colors.mediaStage)
-                .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Default.MusicNote,
-            contentDescription = null,
-            tint = EnclaveThemeAccessor.spec.colors.onMedia,
-            modifier = Modifier.size(56.dp),
-        )
-    }
-}
