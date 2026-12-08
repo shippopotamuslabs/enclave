@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,23 +46,36 @@ fun OssLicensesBottomSheet(
         sheetState = sheetState,
         modifier = modifier,
     ) {
-        EnclaveSheetHeader(
-            title = "Licenses & Attributions",
-            subtitle =
-                "Open-source libraries, bundled AI model terms, and third-party runtime notices " +
-                    "used by Enclave.",
-            onDismiss = onDismiss,
-        )
-        LazyColumn(
-            modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
-        ) {
-            items(
-                items = OssLicenses.entries,
-                key = { it.name },
-            ) { entry ->
-                OssLicenseCard(entry = entry)
-            }
+        OssLicensesContent(onDismiss = onDismiss)
+    }
+}
+
+/**
+ * Inner content of [OssLicensesBottomSheet], split out so screenshot tests
+ * can stage it inside the exact ENC-443 spec sheet chrome (the live
+ * `EnclaveModalBottomSheet` records blank in the preview harness). The
+ * [ColumnScope] receiver preserves the former inline layout semantics:
+ * the list carries the sheet column's weighted height in both the live
+ * sheet and the staged harness. Behavior is otherwise identical.
+ */
+@Composable
+internal fun ColumnScope.OssLicensesContent(onDismiss: () -> Unit) {
+    EnclaveSheetHeader(
+        title = "Licenses & Attributions",
+        subtitle =
+            "Open-source libraries, bundled AI model terms, and third-party runtime notices " +
+                "used by Enclave.",
+        onDismiss = onDismiss,
+    )
+    LazyColumn(
+        modifier = Modifier.weight(1f, fill = false),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+    ) {
+        items(
+            items = OssLicenses.entries,
+            key = { it.name },
+        ) { entry ->
+            OssLicenseCard(entry = entry)
         }
     }
 }
