@@ -27,6 +27,10 @@ android {
         }
     }
 
+    testFixtures {
+        enable = true
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -85,6 +89,13 @@ dependencies {
     testImplementation(project(":core:testing"))
     testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(libs.junit.vintage.engine)
+
+    // TestFixtures (ENC-444): shared staged-sheet harness for screenshot
+    // tests in this module and downstream feature modules.
+    testFixturesImplementation(platform(libs.androidx.compose.bom))
+    testFixturesImplementation(libs.androidx.compose.ui)
+    testFixturesImplementation(libs.androidx.compose.material3)
+    testFixturesImplementation(libs.androidx.compose.foundation)
 }
 
 tasks.withType<Test> {

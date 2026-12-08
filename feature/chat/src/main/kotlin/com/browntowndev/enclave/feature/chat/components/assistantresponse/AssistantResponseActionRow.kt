@@ -40,8 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveButtonShadowOffset
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -193,37 +192,14 @@ internal fun AssistantResponseActionRow(
                     DropdownMenu(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },
-                        modifier =
-                            Modifier.enclaveSurface(
-                                backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                                borderColor = enclaveBorderColor(),
-                                withShadow = true,
-                                shadowColor = enclaveShadowColor(),
-                                shadowOffset = enclaveButtonShadowOffset(),
-                                shape = EnclaveThemeAccessor.shapes.panel,
-                            ),
+                        modifier = Modifier.enclaveMenuSurface(),
                     ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "Stats",
-                                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                                    color = EnclaveThemeAccessor.colors.textPrimary,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.BarChart,
-                                    contentDescription = null,
-                                    tint = EnclaveThemeAccessor.colors.textMuted,
-                                )
-                            },
-                            onClick = {
+                        AssistantResponseMenuContent(
+                            onStatsClick = {
                                 overflowExpanded = false
                                 onStatsClick(message.id)
                             },
                         )
-
                     }
                 }
             }
@@ -239,4 +215,33 @@ internal fun AssistantResponseActionRow(
             )
         }
     }
+}
+
+/**
+ * Overflow-menu item content for [AssistantResponseActionRow] (ENC-444):
+ * the single definition of the items, shared by the production
+ * `DropdownMenu` and the screenshot staging so the goldens pin
+ * production content.
+ */
+@Composable
+internal fun AssistantResponseMenuContent(
+    onStatsClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = "Stats",
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Outlined.BarChart,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted,
+            )
+        },
+        onClick = onStatsClick,
+    )
 }
