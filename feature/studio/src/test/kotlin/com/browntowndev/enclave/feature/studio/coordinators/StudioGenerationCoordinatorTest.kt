@@ -10,7 +10,6 @@ import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.feature.studio.ModerationEvent
-import com.browntowndev.enclave.feature.studio.StudioGenerationErrorMessages
 import com.browntowndev.enclave.feature.studio.VideoGenerationState
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import app.cash.turbine.test
@@ -289,8 +288,10 @@ class StudioGenerationCoordinatorTest {
             generationErrorFlow.value = "fal image generation failed: timeout"
             advanceUntilIdle()
 
-            val expected = StudioGenerationErrorMessages.toSnackbarMessage("fal image generation failed: timeout")
-            assertEquals(expected, coordinator.error.value)
+            // Literal expected message: the mapper extracts "timeout" from the
+            // fal failure prefix. Computing it via the production mapper would
+            // track any mapper change automatically and pin nothing.
+            assertEquals("timeout", coordinator.error.value)
 
             coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
         }

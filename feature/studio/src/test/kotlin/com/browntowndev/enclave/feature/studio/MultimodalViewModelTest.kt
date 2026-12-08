@@ -1141,30 +1141,6 @@ class MultimodalViewModelTest {
         }
 
     @Test
-    fun `MUT-001 hardcoded dual resolution fails SD15 exact resolution check`() =
-        runTest {
-            // Mutation defense reuses the STU-001 assigned-model capability path; a lazy dual-resolution
-            // implementation must fail this exact-resolution assertion for SD15_QNN.
-            val localConfigId = LocalModelConfigurationId("sd15-local-config")
-            val localImageAssignment =
-                DefaultModelAssignment(
-                    modelType = ModelType.IMAGE_GENERATION,
-                    localConfigId = localConfigId,
-                )
-            defaultModelRepository.emitDefaults(listOf(localImageAssignment))
-            viewModel = createViewModel()
-            val job =
-                backgroundScope.launch(testDispatcher) {
-                    viewModel.uiState.collect {}
-                }
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertEquals(listOf("512x512"), state.capabilities?.supportedImageResolutions)
-            job.cancel()
-        }
-
-    @Test
     fun `STU-002 active SDXL exposes exactly 1024x1024`() =
         runTest {
             val localConfigId = LocalModelConfigurationId("sdxl-local-config")

@@ -153,6 +153,7 @@ internal fun ReferenceImageAction(
     if (shouldShow) {
         EnclaveIconButton(
             onClick = onReferenceImageClick,
+            enabled = isEnabled,
             icon = if (hasReferenceImage) Icons.Default.Edit else Icons.Default.AddPhotoAlternate,
             contentDescription = "Reference image",
             iconTint = if (isEnabled) {
