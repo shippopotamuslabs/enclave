@@ -332,12 +332,13 @@ jobs:
       # CI-only test configuration, kept in the workflow so module build
       # files stay free of runner-specific concerns:
       # - Heap, fork count, and how many Test tasks may run at once are Gradle
-      #   properties (ENC-399). The root build defaults to processors/2 forks,
-      #   a 1g heap, and one Test task at a time: on a 4-core machine whose
-      #   cgroup limit is 14.63 GiB, several modules testing together were
-      #   SIGKILL'd. This runner keeps one fork, a 3g heap, and up to 4 Test
-      #   tasks so a multi-module leg stays parallel. Local runs do not pass
-      #   these properties.
+      #   properties (ENC-399). The root build defaults to a 1g test heap, one
+      #   Test task at a time, and a fork count that fits the cgroup (a
+      #   Robolectric worker peaked at 9.6 GiB RSS on a 1g heap, so this
+      #   14.63 GiB limit gets one fork; a larger limit keeps up to
+      #   processors/2). This runner keeps one fork, a 3g heap, and up to 4
+      #   Test tasks so a multi-module leg stays parallel. Local runs do not
+      #   pass these properties.
       # - forkEvery=1 for :core:data only (ENC-253): Robolectric's native
       #   SQLite loader can poison a shared sandbox on first load; a fresh
       #   JVM per test class confines a failure to one class.
