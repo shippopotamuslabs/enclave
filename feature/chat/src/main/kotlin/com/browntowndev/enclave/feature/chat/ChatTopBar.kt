@@ -186,16 +186,37 @@ fun ChatTopBar(
             DropdownMenu(
                 expanded = overflowExpanded,
                 onDismissRequest = { overflowExpanded = false },
+                modifier =
+                    Modifier.enclaveSurface(
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                        borderColor = enclaveBorderColor(),
+                        withShadow = true,
+                        shadowColor = enclaveShadowColor(),
+                        shadowOffset = enclaveButtonShadowOffset(),
+                        shape = EnclaveThemeAccessor.shapes.panel,
+                    ),
             ) {
                 DropdownMenuItem(
-                    text = { Text("New chat") },
+                    text = {
+                        Text(
+                            text = "New chat",
+                            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                            color = EnclaveThemeAccessor.colors.textPrimary,
+                        )
+                    },
                     onClick = {
                         overflowExpanded = false
                         onNewChatClick()
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("View chat stats") },
+                    text = {
+                        Text(
+                            text = "View chat stats",
+                            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                            color = EnclaveThemeAccessor.colors.textPrimary,
+                        )
+                    },
                     onClick = {
                         overflowExpanded = false
                         onViewChatStatsClick()
