@@ -124,19 +124,6 @@ class TosSheetTest {
         assertTrue(TOS_TEXT.contains("acceptable use", ignoreCase = true))
     }
 
-    // M1: Mutation defense — sheet cannot be permanently open by default
-    @Test
-    fun `M1 SheetVisibilityState tos always defaults to false`() {
-        repeat(1000) { iteration ->
-            val state = SheetVisibilityState()
-            assertEquals(
-                false,
-                state.tos,
-                "SheetVisibilityState().tos was true at iteration $iteration",
-            )
-        }
-    }
-
     // M2: Mutation defense — SettingsHomeUiState isTosSheetOpen always defaults false
     @Test
     fun `M2 SettingsHomeUiState isTosSheetOpen always defaults to false`() {

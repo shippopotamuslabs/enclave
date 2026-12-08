@@ -506,6 +506,7 @@ class SettingsViewModelTest {
                 listOf(FakeSetDefaultModelUseCase.Args(ModelType.TTS, null, null, ttsId, null, null)),
                 setDefaultModelCalls,
             )
+            assertEquals(true, viewModel.uiState.value.ttsProviderEditor.assetDraft?.useAsDefault)
         }
 
     @Test
@@ -527,6 +528,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(ModelType.TTS), clearDefaultModelCalls)
+            assertEquals(false, viewModel.uiState.value.ttsProviderEditor.assetDraft?.useAsDefault)
         }
 
     @Test
@@ -580,6 +582,8 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(draft.category to draft.text), insertMemoryCalls)
+            assertFalse(viewModel.uiState.value.memories.isEditing)
+            assertEquals(null, viewModel.uiState.value.memories.memoryDraft)
         }
 
     @Test
@@ -595,6 +599,8 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(Triple(updatedDraft.id, updatedDraft.text, updatedDraft.category)), updateMemoryCalls)
+            assertFalse(viewModel.uiState.value.memories.isEditing)
+            assertEquals(null, viewModel.uiState.value.memories.memoryDraft)
         }
 
     @Test
@@ -635,12 +641,14 @@ class SettingsViewModelTest {
             val asset = MockSettingsData.localModels.first()
             val config = LocalModelConfigUi(displayName = "Config 1")
 
+            var successCalls = 0
             viewModel.onSelectLocalModelAsset(asset)
             viewModel.onSelectLocalModelConfig(config)
-            viewModel.onSaveLocalModelConfig(onSuccess = {})
+            viewModel.onSaveLocalModelConfig(onSuccess = { successCalls++ })
             advanceUntilIdle()
 
             assertEquals(listOf(asset.metadataId), saveLocalModelPresetCalls)
+            assertEquals(1, successCalls)
         }
 
     @Test
@@ -722,10 +730,12 @@ class SettingsViewModelTest {
             viewModel.onSelectLocalModelConfig(config)
             viewModel.onShowModelConfigSheet(false)
 
-            viewModel.onSaveLocalModelConfig(onSuccess = {})
+            var successCalls = 0
+            viewModel.onSaveLocalModelConfig(onSuccess = { successCalls++ })
             advanceUntilIdle()
 
             assertEquals(listOf(asset.metadataId), saveLocalModelPresetCalls)
+            assertEquals(1, successCalls)
         }
 
     @Test
@@ -794,6 +804,7 @@ class SettingsViewModelTest {
             // Trigger deletion prep
             viewModel.onDeleteLocalModelAsset(target.id)
             advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.deletion.pendingTarget != null)
 
             // Confirm deletion
             val replacementConfigId =
@@ -814,6 +825,8 @@ class SettingsViewModelTest {
                 ),
                 executeDeletionCalls,
             )
+            // The deletion flow is complete: no pending target remains.
+            assertEquals(null, viewModel.uiState.value.deletion.pendingTarget)
         }
 
     @Test
@@ -996,8 +1009,8 @@ class SettingsViewModelTest {
                 ApiModelDiscoveryResult(
                     models =
                         listOf(
-                            DiscoveredApiModel(id = "dall-e-3"),
-                            DiscoveredApiModel(id = "gpt-4o"), // Should be filtered out if not image capable
+                            DiscoveredApiModel(id = "dall-e-3", isImageGenerationCapable = true),
+                            DiscoveredApiModel(id = "gpt-4o"), // Filtered out: not image capable
                         ),
                     scope =
                         ApiModelDiscoveryScope(
@@ -1015,6 +1028,11 @@ class SettingsViewModelTest {
                 discoverModelsCalls.any {
                     it.provider == ApiProvider.OPENAI && it.credentialAlias == "media-alias"
                 },
+            )
+            // Only the image-capable model survives the media discovery filter.
+            assertEquals(
+                listOf("dall-e-3"),
+                viewModel.uiState.value.mediaProviderEditor.discovery.models.map { it.modelId },
             )
         }
 

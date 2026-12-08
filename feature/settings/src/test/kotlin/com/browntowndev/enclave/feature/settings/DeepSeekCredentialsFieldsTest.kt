@@ -24,29 +24,6 @@ class DeepSeekCredentialsFieldsTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun `SCN-MUT-005 editable DeepSeek base URL field fails read-only requirement`() {
-        composeTestRule.setContent {
-            EnclaveTheme {
-                DeepSeekBaseUrlField(
-                    asset = deepSeekAsset(baseUrl = DeepSeekEndpoint.OFFICIAL.baseUrl),
-                    onAssetChange = {},
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText(DeepSeekEndpoint.OFFICIAL.baseUrl, useUnmergedTree = true)
-            .assertIsDisplayed()
-        assertEquals(
-            false,
-            composeTestRule
-                .onNodeWithText(DeepSeekEndpoint.OFFICIAL.baseUrl, useUnmergedTree = true)
-                .fetchSemanticsNode()
-                .config
-                .contains(SemanticsActions.SetText),
-        )
-    }
-
-    @Test
     fun `SCN-UI-002 DeepSeek base URL field is read-only official endpoint`() {
         composeTestRule.setContent {
             EnclaveTheme {
