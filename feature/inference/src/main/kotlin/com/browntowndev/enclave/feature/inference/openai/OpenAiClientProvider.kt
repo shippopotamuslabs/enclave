@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.inference.openai
 
-import android.util.LruCache
 import com.openai.client.OpenAIClient
 import com.openai.client.okhttp.OpenAIOkHttpClient
+import com.browntowndev.enclave.feature.inference.ApiClientCache
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,19 +11,7 @@ import javax.inject.Singleton
 open class OpenAiClientProvider
     @Inject
     constructor() {
-        private val clientCache =
-            object : LruCache<String, OpenAIClient>(8) {
-                override fun entryRemoved(
-                    evicted: Boolean,
-                    key: String,
-                    oldValue: OpenAIClient,
-                    newValue: OpenAIClient?,
-                ) {
-                    // Explicitly close the evicted client to free wrapper resources,
-                    // which also shuts down its internal OkHttpClient dispatcher and connection pool.
-                    oldValue.close()
-                }
-            }
+        private val clientCache = ApiClientCache(onEvicted = OpenAIClient::close)
 
         open fun getClient(
             apiKey: String,
@@ -40,37 +28,29 @@ open class OpenAiClientProvider
                     .joinToString(separator = "|") { (name, value) -> "$name=$value" }
             val key = "${apiKey.sha256Hex()}_${baseUrl}_${organizationId}_${projectId}_$normalizedHeaders"
 
-            var client = clientCache.get(key)
-            if (client == null) {
-                synchronized(this) {
-                    client = clientCache.get(key)
-                    if (client == null) {
-                        val builder =
-                            OpenAIOkHttpClient
-                                .builder()
-                                .apiKey(apiKey)
-                                .apply {
-                                    if (!baseUrl.isNullOrBlank()) {
-                                        baseUrl(baseUrl)
-                                    }
-                                    if (!organizationId.isNullOrBlank()) {
-                                        organization(organizationId)
-                                    }
-                                    if (!projectId.isNullOrBlank()) {
-                                        project(projectId)
-                                    }
-                                }
-                        headers
-                            .filterValues { it.isNotBlank() }
-                            .forEach { (name, value) ->
-                                builder.putHeader(name, value)
+            return clientCache.getOrCreate(key) {
+                val builder =
+                    OpenAIOkHttpClient
+                        .builder()
+                        .apiKey(apiKey)
+                        .apply {
+                            if (!baseUrl.isNullOrBlank()) {
+                                baseUrl(baseUrl)
                             }
-                        client = builder.build()
-                        clientCache.put(key, client)
+                            if (!organizationId.isNullOrBlank()) {
+                                organization(organizationId)
+                            }
+                            if (!projectId.isNullOrBlank()) {
+                                project(projectId)
+                            }
+                        }
+                headers
+                    .filterValues { it.isNotBlank() }
+                    .forEach { (name, value) ->
+                        builder.putHeader(name, value)
                     }
-                }
+                builder.build()
             }
-            return client!!
         }
 
         private fun String.sha256Hex(): String {

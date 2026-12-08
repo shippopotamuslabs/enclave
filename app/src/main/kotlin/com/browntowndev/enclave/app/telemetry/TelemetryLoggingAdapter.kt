@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
-import com.browntowndev.enclave.feature.inference.AndroidLoggingAdapter
+import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -12,13 +12,13 @@ import javax.inject.Singleton
 
 /**
  * Forwards [LoggingPort.error] throwables to [TelemetryEventPort.emitException] while preserving
- * Crashlytics reporting via [AndroidLoggingAdapter] when the user has opted in.
+ * Crashlytics reporting through the internal logging port when the user has opted in.
  */
 @Singleton
 class TelemetryLoggingAdapter
     @Inject
     constructor(
-        private val delegate: AndroidLoggingAdapter,
+        @param:InternalTelemetryLogging private val delegate: LoggingPort,
         private val telemetryEventPort: TelemetryEventPort,
         private val errorTrackingGate: AutomaticErrorTrackingGate,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
@@ -42,6 +42,14 @@ class TelemetryLoggingAdapter
             message: String,
         ) {
             delegate.warning(tag, message)
+        }
+
+        override fun warning(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+        ) {
+            delegate.warning(tag, message, throwable)
         }
 
         override fun error(

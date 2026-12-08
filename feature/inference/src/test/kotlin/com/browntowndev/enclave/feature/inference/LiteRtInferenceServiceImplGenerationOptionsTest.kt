@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
@@ -32,7 +33,14 @@ class LiteRtInferenceServiceImplGenerationOptionsTest {
         runTest {
             conversation.responseFlow = flowOf(ConversationResponse(text = "response"))
 
-            val service = LiteRtInferenceServiceImpl(conversationManager, processThinkingTokens, FakeToolExecutionEventPort(), ModelType.FAST)
+            val service =
+                LiteRtInferenceServiceImpl(
+                    conversationManager = conversationManager,
+                    processThinkingTokens = processThinkingTokens,
+                    toolExecutionEventPort = FakeToolExecutionEventPort(),
+                    modelType = ModelType.FAST,
+                    loggingPort = FakeLoggingPort(),
+                )
             val options = GenerationOptions(reasoningBudget = 2048)
             // Actually collect the flow to exercise the implementation
             val events = service.sendPrompt("hello", options, closeConversation = false).toList()
@@ -50,7 +58,13 @@ class LiteRtInferenceServiceImplGenerationOptionsTest {
             conversation.responseFlow = flowOf(ConversationResponse(text = "response"))
 
             val service =
-                LiteRtInferenceServiceImpl(conversationManager, processThinkingTokens, FakeToolExecutionEventPort(), ModelType.VISION)
+                LiteRtInferenceServiceImpl(
+                    conversationManager = conversationManager,
+                    processThinkingTokens = processThinkingTokens,
+                    toolExecutionEventPort = FakeToolExecutionEventPort(),
+                    modelType = ModelType.VISION,
+                    loggingPort = FakeLoggingPort(),
+                )
             service.sendPrompt("describe", options, closeConversation = false).toList()
 
             assertEquals(listOf("file:///tmp/test-image.jpg"), conversation.sendMessageCalls.single().second?.imageUris)

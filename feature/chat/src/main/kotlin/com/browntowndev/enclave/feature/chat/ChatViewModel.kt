@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat
 
-import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -354,7 +353,7 @@ class ChatViewModel
                         ?.value
                         ?.take(4)
                 if (BuildConfig.DEBUG) {
-                    Log.d(
+                    loggingPort.debug(
                         "ObserveKeyCompute",
                         "chatId=${chatId?.value} dbMsgs=${messages.size}/$incompleteAssistantId " +
                             "req=${requestedTurnKey?.assistantMessageId?.value?.take(4)}" +
@@ -570,7 +569,7 @@ class ChatViewModel
                 activeTurnSnapshotObserveKeyFlow.collectLatest { key ->
                     if (key == null) {
                         if (BuildConfig.DEBUG) {
-                            Log.d(
+                            loggingPort.debug(
                                 "ChatVM",
                                 "snapshotFlow key=null snapshot=null",
                             )
@@ -591,7 +590,7 @@ class ChatViewModel
                             .distinctUntilChanged()
                             .collect { snapshot ->
                                 if (BuildConfig.DEBUG) {
-                                    Log.d(
+                                    loggingPort.debug(
                                         "ChatVM",
                                         "snapshotFlow key=${key.assistantMessageId.value} " +
                                             "snapshot=${snapshot?.messages?.values?.firstOrNull()?.messageState} " +

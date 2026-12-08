@@ -1,18 +1,15 @@
 package com.browntowndev.enclave.feature.moa.service
 
-import android.content.Context
+import android.content.ContextWrapper
 import android.os.PowerManager
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowPowerManager
 
 /**
- * Recording [InferenceServiceStarter] fake (ENC-28). The production class is
- * `open` for exactly this seam; the fake never touches the real Context.
+ * Records the pipeline executor's start and stop calls, which require no backing application context.
  */
-class FakeInferenceServiceStarter(
-    context: Context,
-) : InferenceServiceStarter(context) {
+class FakeInferenceServiceStarter : InferenceServiceStarter(ContextWrapper(null)) {
     data class StartCall(
         val chatId: String,
         val userMessage: String,

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -34,7 +35,14 @@ class LiteRtInferenceServiceImplTest {
             FakeConversationManager().also { it.conversation = conversation }
         processThinkingTokens = ProcessThinkingTokensUseCase()
 
-        service = LiteRtInferenceServiceImpl(conversationManager, processThinkingTokens, toolExecutionEventPort, ModelType.FAST)
+        service =
+            LiteRtInferenceServiceImpl(
+                conversationManager = conversationManager,
+                processThinkingTokens = processThinkingTokens,
+                toolExecutionEventPort = toolExecutionEventPort,
+                modelType = ModelType.FAST,
+                loggingPort = FakeLoggingPort(),
+            )
     }
 
     // ========== Integration Tests (using real use case) ==========

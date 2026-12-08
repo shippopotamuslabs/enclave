@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.service
 
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
@@ -10,13 +9,8 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class ChatInferenceExecutorRouterTest {
     private lateinit var directExecutor: FakeDirectChatInferenceExecutor
     private lateinit var serviceExecutor: FakeChatInferenceServiceExecutor
@@ -27,7 +21,7 @@ class ChatInferenceExecutorRouterTest {
         directExecutor = FakeDirectChatInferenceExecutor()
         serviceExecutor =
             FakeChatInferenceServiceExecutor(
-                FakeChatInferenceServiceStarter(ApplicationProvider.getApplicationContext(), FakeLoggingPort()),
+                FakeChatInferenceServiceStarter(),
                 FakeLoggingPort(),
             )
         router = ChatInferenceExecutorRouter(directExecutor, serviceExecutor)

@@ -79,7 +79,7 @@ class ModelLoadIntegrityVerificationTest {
                     loggingPort = FakeLoggingPort(),
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
-                    context = contextWithExternalDir(externalDir),
+                    files = AndroidLlamaInferenceFiles(contextWithExternalDir(externalDir)),
                     modelType = ModelType.FAST,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
@@ -137,7 +137,7 @@ class ModelLoadIntegrityVerificationTest {
                     loggingPort = FakeLoggingPort(),
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
-                    context = contextWithExternalDir(externalDir),
+                    files = AndroidLlamaInferenceFiles(contextWithExternalDir(externalDir)),
                     modelType = ModelType.VISION,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
@@ -180,9 +180,11 @@ class ModelLoadIntegrityVerificationTest {
                         ),
                 )
             }
+        val context = contextWithExternalDir(externalDir)
         val manager =
             ConversationManagerImpl(
-                context = contextWithExternalDir(externalDir),
+                externalFilesDir = { context.getExternalFilesDir(null) },
+                imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
                 loggingPort = FakeLoggingPort(),

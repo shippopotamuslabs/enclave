@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.chat.service
 
-import android.content.Context
+import android.content.ContextWrapper
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -38,11 +38,8 @@ data class RecordedExecuteCall(
     val backgroundInferenceEnabled: Boolean,
 )
 
-/** Recording [ChatInferenceServiceStarter] fake (ENC-28); never touches the real Context. */
-class FakeChatInferenceServiceStarter(
-    context: Context,
-    loggingPort: LoggingPort,
-) : ChatInferenceServiceStarter(context, loggingPort) {
+/** All service calls are recorded here, so the superclass only needs a context with no backing application. */
+class FakeChatInferenceServiceStarter : ChatInferenceServiceStarter(ContextWrapper(null), FakeLoggingPort()) {
     data class StartCall(
         val prompt: String,
         val userMessageId: MessageId,

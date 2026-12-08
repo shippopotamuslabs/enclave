@@ -49,6 +49,18 @@ class AndroidLoggingAdapter
             Log.w(tag, TelemetryPiiScrubber.scrub(message).orEmpty())
         }
 
+        override fun warning(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+        ) {
+            Log.w(
+                tag,
+                TelemetryPiiScrubber.scrub(message).orEmpty(),
+                TelemetryPiiScrubber.sanitizeThrowable(throwable),
+            )
+        }
+
         override fun error(
             tag: String,
             message: String,

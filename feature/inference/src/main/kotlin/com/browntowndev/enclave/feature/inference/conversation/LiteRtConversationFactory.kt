@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.inference.conversation
 
-import android.content.Context
-import android.util.Log
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Capabilities
 import com.google.ai.edge.litertlm.Engine
@@ -20,8 +19,10 @@ internal typealias LiteRtEngineCreator = (
 ) -> Engine
 
 internal class LiteRtConversationFactory(
-    internal val context: Context,
+    private val externalFilesDir: () -> File?,
     private val cache: ConversationSignatureCache,
+    private val loggingPort: LoggingPort,
+    private val memoryDiagnostics: MemoryDiagnostics,
     private val engineCreator: LiteRtEngineCreator,
 ) {
     fun ensureEngineInitialized(
@@ -49,11 +50,11 @@ internal class LiteRtConversationFactory(
             val speculativeDecodingEnabled = supportsSpeculativeDecoding(modelPath)
             ExperimentalFlags.enableSpeculativeDecoding = speculativeDecodingEnabled
             ExperimentalFlags.enableBenchmark = true
-            Log.d(
+            loggingPort.debug(
                 TAG,
                 "Initializing LiteRT text engine with GPU backend, contextWindow=$contextWindow " +
                     "speculativeDecodingEnabled=$speculativeDecodingEnabled benchmarkEnabled=true " +
-                    "memoryBeforeInit=${MemoryDiagnostics.snapshot()}",
+                    "memoryBeforeInit=${memoryDiagnostics.snapshot()}",
             )
 
             candidate =
@@ -70,18 +71,22 @@ internal class LiteRtConversationFactory(
             cache.engine = candidate
             cache.activeBackendIsNpu = false
 
-            Log.d(
+            loggingPort.debug(
                 TAG,
                 "LiteRT text engine initialized successfully with GPU backend " +
                     "(isNpu=${cache.activeBackendIsNpu}, speculativeDecodingEnabled=$speculativeDecodingEnabled) " +
-                    "memoryAfterInit=${MemoryDiagnostics.snapshot()}",
+                    "memoryAfterInit=${memoryDiagnostics.snapshot()}",
             )
         } catch (e: CancellationException) {
             abortEngineInitialization(candidate, e)
         } catch (e: JavaCancellationException) {
             abortEngineInitialization(candidate, e)
         } catch (t: Throwable) {
-            Log.w(TAG, "LiteRT GPU backend failed during initialize() memoryAfterFailure=${MemoryDiagnostics.snapshot()}", t)
+            loggingPort.warning(
+                TAG,
+                "LiteRT GPU backend failed during initialize() memoryAfterFailure=${memoryDiagnostics.snapshot()}",
+                t,
+            )
             closeCandidate(candidate, "error cleanup")
             throw IllegalStateException("Failed to initialize LiteRT text engine with GPU backend", t)
         } finally {
@@ -94,7 +99,7 @@ internal class LiteRtConversationFactory(
         candidate: Engine?,
         cause: Throwable,
     ): Nothing {
-        Log.i(TAG, "LiteRT GPU engine initialization cancelled by user")
+        loggingPort.info(TAG, "LiteRT GPU engine initialization cancelled by user")
         closeCandidate(candidate, "cancellation cleanup")
         throw cause
     }
@@ -106,7 +111,7 @@ internal class LiteRtConversationFactory(
         try {
             candidate?.close()
         } catch (t: Throwable) {
-            Log.w(TAG, "Failed to close engine during $reason", t)
+            loggingPort.warning(TAG, "Failed to close engine during $reason", t)
         }
     }
 
@@ -116,39 +121,42 @@ internal class LiteRtConversationFactory(
             capabilities = Capabilities(modelPath)
             capabilities.hasSpeculativeDecodingSupport()
         } catch (t: Throwable) {
-            Log.d(TAG, "Unable to read LiteRT speculative decoding capabilities for $modelPath", t)
+            loggingPort.debug(
+                TAG,
+                "Unable to read LiteRT speculative decoding capabilities for $modelPath\n${t.stackTraceToString()}",
+            )
             false
         } finally {
             try {
                 capabilities?.close()
             } catch (t: Throwable) {
-                Log.d(TAG, "Failed to close LiteRT capabilities for $modelPath", t)
+                loggingPort.debug(TAG, "Failed to close LiteRT capabilities for $modelPath\n${t.stackTraceToString()}")
             }
         }
     }
 
     fun closeConversation() {
-        Log.d(TAG, "Closing LiteRT conversation memoryBeforeClose=${MemoryDiagnostics.snapshot()}")
+        loggingPort.debug(TAG, "Closing LiteRT conversation memoryBeforeClose=${memoryDiagnostics.snapshot()}")
         cache.conversation?.close()
         cache.conversation = null
         cache.conversationPort = null
         cache.currentSignature = null
         cache.clearTransientToolResults()
-        Log.d(TAG, "Closed LiteRT conversation memoryAfterClose=${MemoryDiagnostics.snapshot()}")
+        loggingPort.debug(TAG, "Closed LiteRT conversation memoryAfterClose=${memoryDiagnostics.snapshot()}")
     }
 
     fun closeEngine() {
-        Log.d(TAG, "Closing LiteRT engine memoryBeforeClose=${MemoryDiagnostics.snapshot()}")
+        loggingPort.debug(TAG, "Closing LiteRT engine memoryBeforeClose=${memoryDiagnostics.snapshot()}")
         closeConversation()
         cache.engine?.close()
         cache.engine = null
         cache.resetAfterEngineClose()
-        Log.d(TAG, "Closed LiteRT engine memoryAfterClose=${MemoryDiagnostics.snapshot()}")
+        loggingPort.debug(TAG, "Closed LiteRT engine memoryAfterClose=${memoryDiagnostics.snapshot()}")
     }
 
     private fun cacheDirFor(modelPath: String): String? =
         if (modelPath.startsWith("/data/local/tmp")) {
-            context.getExternalFilesDir(null)?.absolutePath
+            externalFilesDir()?.absolutePath
         } else {
             null
         }
@@ -159,9 +167,9 @@ internal class LiteRtConversationFactory(
 }
 
 internal fun resolveModelPath(
-    context: Context,
+    externalFilesDir: File?,
     filename: String,
 ): String {
-    val modelsDir = File(context.getExternalFilesDir(null), "models")
+    val modelsDir = File(externalFilesDir, "models")
     return File(modelsDir, filename).absolutePath
 }

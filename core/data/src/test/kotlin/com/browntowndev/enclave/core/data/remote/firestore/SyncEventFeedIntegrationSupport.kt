@@ -4,8 +4,6 @@
 
 package com.browntowndev.enclave.core.data.remote.firestore
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.ChatDao
@@ -123,7 +121,6 @@ internal class SharedFakeSyncSourceDocumentStore : FirestoreSyncSourceDocumentSt
 }
 
 internal fun buildTestSyncContext(
-    context: Context = ApplicationProvider.getApplicationContext(),
     chatDao: ChatDao = FakeChatDao(),
     studioMediaDao: com.browntowndev.enclave.core.data.local.StudioMediaDao = FakeStudioMediaDao(),
     cryptoManager: CryptoManagerPort,
@@ -178,7 +175,7 @@ internal fun buildTestSyncContext(
         cryptoManager = cryptoManager,
         loggingPort = loggingPort,
         apiKeyManager = testApiKeyManager(),
-        embeddingCoordinator = testEmbeddingRegenerationCoordinator(context),
+        embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
         userIdProvider = { "alice" },
         purgeInProgress = AtomicBoolean(false),
     ).toContext()

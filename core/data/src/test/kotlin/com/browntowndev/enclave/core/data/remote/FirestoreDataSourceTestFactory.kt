@@ -3,8 +3,6 @@
 
 package com.browntowndev.enclave.core.data.remote
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.FakeApiCredentialsDao
 import com.browntowndev.enclave.core.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.data.FakeApiModelConfigurationsDao
@@ -185,7 +183,6 @@ private fun defaultSettingsDataStore(): androidx.datastore.core.DataStore<androi
 
 @Suppress("LongParameterList")
 internal fun createTestFirestoreDataSource(
-    context: Context = ApplicationProvider.getApplicationContext(),
     firestore: FirebaseFirestore,
     chatDao: ChatDao = FakeChatDao(),
     messageDao: MessageDao = FakeMessageDaos().dao,
@@ -215,8 +212,7 @@ internal fun createTestFirestoreDataSource(
     loggingPort: LoggingPort = FakeLoggingPort(),
     externalScope: CoroutineScope,
     userIdProvider: () -> String? = { "test-user-id" },
-    embeddingCoordinator: EmbeddingRegenerationCoordinator =
-        testEmbeddingRegenerationCoordinator(context),
+    embeddingCoordinator: EmbeddingRegenerationCoordinator = testEmbeddingRegenerationCoordinator(),
     localEncryption: LocalDataEncryptionService = LenientFakeLocalDataEncryptionService(),
     sensitiveSelfHealer: SensitivePersistenceSelfHealer? = null,
     purgeInProgress: AtomicBoolean = AtomicBoolean(false),
@@ -359,7 +355,6 @@ internal fun createTestFirestoreDataSource(
 internal fun testFeedIntegrityRecovery(
     syncStateStore: FirestoreSyncStateStore,
     loggingPort: LoggingPort,
-    context: Context = ApplicationProvider.getApplicationContext(),
 ): FirestoreSyncFeedIntegrityRecovery {
     val dummyFirestore = mockk<FirebaseFirestore>(relaxed = true)
     val localEncryption = LenientFakeLocalDataEncryptionService()
@@ -374,8 +369,7 @@ internal fun testFeedIntegrityRecovery(
             cryptoManager = FakeCryptoManagerPort(),
             loggingPort = loggingPort,
             apiKeyManager = FakeApiKeyManager(),
-            embeddingCoordinator =
-                testEmbeddingRegenerationCoordinator(context),
+            embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
             userIdProvider = { "test-user-id" },
             purgeInProgress = AtomicBoolean(false),
         )

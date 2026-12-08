@@ -3,8 +3,6 @@
 
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
@@ -29,14 +27,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @OptIn(ExperimentalApi::class)
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class ConversationManagerImplSpeculativeDecodingTest {
     private val localModelRepository = FakeLocalModelRepository()
     private val activeModelProvider = FakeActiveModelProvider()
@@ -49,10 +42,10 @@ class ConversationManagerImplSpeculativeDecodingTest {
 
     @BeforeEach
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         manager =
             ConversationManagerImpl(
-                context = context,
+                externalFilesDir = { null },
+                imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
                 loggingPort = loggingPort,

@@ -80,7 +80,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 preferencesDataStore = preferencesDataStore,
                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
                 studioRepository = studioRepository,
-                embeddingRegenerationCoordinator = testEmbeddingRegenerationCoordinator(context),
+                embeddingRegenerationCoordinator = testEmbeddingRegenerationCoordinator(),
             )
     }
 

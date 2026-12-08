@@ -2,16 +2,21 @@ package com.browntowndev.enclave.app
 
 import android.app.NotificationManager
 import android.content.Context
+import com.browntowndev.enclave.BuildConfig
+import com.browntowndev.enclave.R
 import com.browntowndev.enclave.app.telemetry.AutomaticErrorTrackingGateImpl
 import com.browntowndev.enclave.app.telemetry.TelemetryLoggingAdapter
 import com.browntowndev.enclave.core.data.FirebaseAvailability
 import com.browntowndev.enclave.core.data.repository.TelemetryEventRepositoryImpl
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadConfig
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
 import com.browntowndev.enclave.feature.inference.AndroidLoggingAdapter
+import com.browntowndev.enclave.feature.inference.OpenRouterAppInfo
+import com.browntowndev.enclave.feature.inference.telemetry.TELEMETRY_SCHEMA_VERSION
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -23,6 +28,25 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+    @Provides
+    @Singleton
+    fun provideTelemetryClientBuild(): TelemetryClientBuild =
+        TelemetryClientBuild(
+            appVersionName = BuildConfig.VERSION_NAME,
+            appVersionCode = BuildConfig.VERSION_CODE.toLong(),
+            telemetrySchemaVersion = TELEMETRY_SCHEMA_VERSION,
+        )
+
+    @Provides
+    @Singleton
+    fun provideOpenRouterAppInfo(
+        @ApplicationContext context: Context,
+    ): OpenRouterAppInfo =
+        OpenRouterAppInfo(
+            packageName = context.packageName,
+            label = context.getString(R.string.app_name),
+        )
+
     @Provides
     @Singleton
     fun provideNotificationManager(

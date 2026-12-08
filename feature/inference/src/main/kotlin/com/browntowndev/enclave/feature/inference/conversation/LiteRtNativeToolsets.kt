@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.inference.conversation
 
-import android.util.Log
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
@@ -362,7 +361,7 @@ internal object LiteRtNativeToolsets {
         toolDefinition: ToolDefinition,
         buildRequest: () -> ToolCallRequest,
     ): String {
-        Log.d(TAG, "Executing native tool call: ${toolDefinition.name}")
+        context.toolLoop.loggingPort.debug(TAG, "Executing native tool call: ${toolDefinition.name}")
         context.toolLoop.loggingPort.info(
             TAG,
             "Native tool call requested tool=${toolDefinition.name} modelType=${context.modelType}",
