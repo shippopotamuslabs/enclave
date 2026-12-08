@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
@@ -27,6 +28,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class ModelFileScannerTest {
     @TempDir
     lateinit var tempDir: File

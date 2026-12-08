@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -48,6 +49,7 @@ import kotlin.test.assertTrue
  * place.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class LlamaInferenceServiceImplPortContractTest {
     private val sessionManager = FakeLlamaChatSessionManager()
     private val loggingPort = FakeLoggingPort()

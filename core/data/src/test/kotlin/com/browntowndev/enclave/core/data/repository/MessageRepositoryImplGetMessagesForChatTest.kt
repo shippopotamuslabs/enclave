@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -22,6 +23,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * real persistence behavior rather than stubbed DAO outputs.
  */
 @ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+@Tag("slow")
 class MessageRepositoryImplGetMessagesForChatTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var repository: MessageRepositoryImpl

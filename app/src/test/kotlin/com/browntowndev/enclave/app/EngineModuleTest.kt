@@ -10,6 +10,7 @@ import com.browntowndev.enclave.feature.inference.ConversationManagerImpl
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
@@ -23,6 +24,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  */
 @ExtendWith(RobolectricExtension::class)
 @Config(application = android.app.Application::class)
+@Tag("slow")
 class EngineModuleTest {
     /**
      * Verify that ConversationManager throws when no active configuration is registered.

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -44,6 +45,7 @@ import java.util.UUID
  * the session created in setup (the non-stale one), any other id is stale.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class WorkProgressParserChainStageTest {
     private lateinit var sessionManager: DownloadSessionManager
     private lateinit var parser: WorkProgressParser

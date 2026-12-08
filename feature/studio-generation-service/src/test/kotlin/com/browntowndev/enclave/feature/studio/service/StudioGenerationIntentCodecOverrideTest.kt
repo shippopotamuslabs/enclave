@@ -8,10 +8,12 @@ import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class StudioGenerationIntentCodecOverrideTest {
     @Test
     fun `S04-4 and E06b — MediaProvider override round trips through intent extras`() {

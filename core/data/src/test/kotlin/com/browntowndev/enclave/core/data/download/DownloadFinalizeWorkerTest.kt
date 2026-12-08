@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
@@ -75,6 +76,7 @@ import java.io.File
  * full-regeneration flag replaces the old call verification.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class DownloadFinalizeWorkerTest {
     companion object {
         const val KEY_SESSION_ID = "work_session_id"

@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -57,6 +58,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * class-name tags first, so they are pinned here for determinism).
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class DownloadWorkRepositoryChainTest {
     companion object {
         const val KEY_WORKER_STAGE = "worker_stage"

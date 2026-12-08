@@ -3,11 +3,13 @@ package com.browntowndev.enclave.core.data.remote.firestore
 import com.browntowndev.enclave.core.data.remote.EntitySyncAdapter
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class FirestoreSyncDependencyGraphTest {
     @Test
     fun `SCN-ANDROID-008 every adapter collection has a dependency graph entry`() {

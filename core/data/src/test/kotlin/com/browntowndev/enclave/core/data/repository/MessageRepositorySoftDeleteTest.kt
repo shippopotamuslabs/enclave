@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -24,6 +25,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * trigger's call count.
  */
 @ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+@Tag("slow")
 class MessageRepositorySoftDeleteTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var repository: MessageRepositoryImpl

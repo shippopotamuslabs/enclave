@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import java.io.IOException
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -34,6 +35,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * (its `get` returns null, as the former stub did). No HTTP call is made.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class XSearchRepositoryTest {
     private lateinit var repository: XSearchRepository
 

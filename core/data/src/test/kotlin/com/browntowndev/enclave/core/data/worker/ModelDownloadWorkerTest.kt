@@ -22,12 +22,14 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
 @DisplayName("ModelDownloadWorker Tests")
+@Tag("slow")
 class ModelDownloadWorkerTest {
     /** Minimal [FileDownloaderPort] fake (ENC-28); these tests never start a download. */
     private class FakeFileDownloader : FileDownloaderPort {

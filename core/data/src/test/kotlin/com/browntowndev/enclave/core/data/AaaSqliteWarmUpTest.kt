@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -18,6 +19,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * sandbox before the first test method.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class AaaSqliteWarmUpTest {
     @Test
     fun `warm up opens in-memory SQLite database`() {

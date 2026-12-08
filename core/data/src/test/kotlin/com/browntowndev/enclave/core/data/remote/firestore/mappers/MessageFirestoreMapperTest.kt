@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -31,6 +32,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * InputBar to show the "stop" icon on existing chats opened in a new session.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class MessageFirestoreMapperTest {
     private lateinit var ctx: FirestoreSyncContext
 

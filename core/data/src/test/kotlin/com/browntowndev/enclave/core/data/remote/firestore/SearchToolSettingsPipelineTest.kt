@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
@@ -35,6 +36,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * and asserts the path, payload shape, and post-write queue state.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class SearchToolSettingsPipelineTest {
     @TempDir
     lateinit var tempDir: Path

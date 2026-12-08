@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -15,6 +16,7 @@ import java.util.Date
 import java.util.UUID
 
 @ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+@Tag("slow")
 class SyncDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var chatDao: ChatDao

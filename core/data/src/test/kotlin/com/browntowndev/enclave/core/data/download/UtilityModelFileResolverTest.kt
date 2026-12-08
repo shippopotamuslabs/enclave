@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
@@ -26,6 +27,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class UtilityModelFileResolverTest {
     @TempDir
     lateinit var tempDir: File

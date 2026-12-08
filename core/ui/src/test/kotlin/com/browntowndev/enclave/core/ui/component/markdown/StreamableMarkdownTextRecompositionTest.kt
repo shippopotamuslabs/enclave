@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.ui.theme.lightMarkdownTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -25,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
  * `isStreaming` or other inputs change.
  */
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class StreamableMarkdownTextRecompositionTest {
     @get:Rule
     val composeTestRule = createComposeRule()

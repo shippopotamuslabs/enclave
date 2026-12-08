@@ -23,11 +23,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
+@Tag("slow")
 class ChatViewModelShareTest {
     private lateinit var viewModel: ChatViewModel
     private lateinit var shareChatUseCase: FakeShareChatUseCase

@@ -14,6 +14,7 @@ import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Shadows.shadowOf
@@ -24,6 +25,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
 @Config(shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
+@Tag("slow")
 class LocalImageGenerationDevicePolicyTest {
     private lateinit var context: Context
     private lateinit var nativeRuntime: NativeLocalImageGenRuntime

@@ -14,10 +14,12 @@ import androidx.compose.ui.test.performScrollTo
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class SettingsScreenTest {
     @get:Rule
     val composeTestRule = createComposeRule()

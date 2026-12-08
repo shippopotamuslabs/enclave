@@ -7,10 +7,12 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendBottomSheet
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class SettingsUsageSpendScreenTest {
     @get:Rule
     val composeTestRule = createComposeRule()

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.MethodOrderer
 import org.junit.jupiter.api.Order
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestMethodOrder
 import org.junit.jupiter.api.extension.ExtendWith
@@ -18,6 +19,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  */
 @ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation::class)
+@Tag("slow")
 class InMemoryEnclaveDatabaseReuseTest : InMemoryEnclaveDatabaseTest() {
     @Test
     @Order(1)

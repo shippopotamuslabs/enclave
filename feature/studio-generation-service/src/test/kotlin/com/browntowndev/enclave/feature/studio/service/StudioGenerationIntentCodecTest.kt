@@ -8,10 +8,12 @@ import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class StudioGenerationIntentCodecTest {
     @Test
     fun `music settings round trip through intent extras`() {

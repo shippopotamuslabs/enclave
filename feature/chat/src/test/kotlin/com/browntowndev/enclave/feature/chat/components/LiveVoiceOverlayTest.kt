@@ -17,12 +17,14 @@ import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import org.junit.Rule
 import org.junit.Test
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(instrumentedPackages = ["androidx.loader.content"], qualifiers = "xlarge")
+@Tag("slow")
 class LiveVoiceOverlayTest {
     @get:Rule
     val composeTestRule = createComposeRule()

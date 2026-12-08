@@ -1,5 +1,9 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 import java.util.Locale
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
@@ -129,6 +133,45 @@ val installRobolectricAndroidAll = tasks.register<Copy>("installRobolectricAndro
     )
 }
 
+// ENC-403: classes that carry @Tag("slow"). JUnit 4 classes keep the
+// annotation, but the Vintage engine does not filter on it, so those class
+// names are listed separately.
+data class SlowTestSelection(
+    val tagged: List<String>,
+    val junit4: List<String>,
+) : java.io.Serializable
+
+abstract class SlowTestClasses : ValueSource<SlowTestSelection, SlowTestClasses.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val sources: ConfigurableFileCollection
+    }
+
+    override fun obtain(): SlowTestSelection {
+        val packagePattern = Regex("""^package ([\w.]+)""")
+        val classPattern = Regex("""^(?:(?:internal|open|abstract|data) )*class (\w+)""")
+        val tagged = mutableListOf<String>()
+        val junit4 = mutableListOf<String>()
+        parameters.sources.files.filter { it.isFile }.forEach { file ->
+            val lines = file.readLines()
+            if (lines.none { it.startsWith("@Tag(\"slow\")") }) return@forEach
+            val pkg = lines.firstNotNullOfOrNull { line ->
+                packagePattern.find(line)?.groupValues?.get(1)
+            } ?: return@forEach
+            val className = lines.firstNotNullOfOrNull { line ->
+                classPattern.find(line)?.groupValues?.get(1)
+            } ?: return@forEach
+            val fqn = "$pkg.$className"
+            tagged += fqn
+            val vintage = lines.any {
+                it.startsWith("import org.junit.Test") || it.startsWith("@RunWith(")
+            }
+            val jupiter = lines.any { it.startsWith("import org.junit.jupiter.api.Test") }
+            if (vintage && !jupiter) junit4 += fqn
+        }
+        return SlowTestSelection(tagged.sorted(), junit4.sorted())
+    }
+}
+
 subprojects {
     apply(plugin = "jacoco")
 
@@ -202,6 +245,91 @@ subprojects {
         ?.takeIf { it.isNotBlank() }
         ?: "1g"
 
+    // ENC-403: testFast* excludes @Tag("slow"); testSlow* runs only those
+    // classes. The unfiltered testDebugUnitTest task is the full suite
+    // (local runs and the nightly workflow).
+    val slowTestClasses: Provider<SlowTestSelection> = providers.of(SlowTestClasses::class.java) {
+        parameters.sources.from(
+            fileTree("src/test/kotlin") { include("**/*.kt") },
+        )
+        parameters.sources.from(
+            fileTree("src/test/java") { include("**/*.java") },
+        )
+    }
+
+    fun Project.wireLaneFromBase(baseName: String, laneName: String) {
+        // The base task's classpath is still empty while the lane is registered.
+        // Copy it after every project, including AGP, has finished configuring.
+        gradle.projectsEvaluated {
+            val base = tasks.named(baseName, Test::class.java).get()
+            tasks.named(laneName, Test::class.java).configure {
+                testClassesDirs = base.testClassesDirs
+                classpath = base.classpath
+                dependsOn(base.dependsOn)
+                // AGP adds --add-opens and java.awt.headless on the tasks it
+                // creates. Copy a snapshot so the base task's own list is not
+                // mutated. Without the opens, Robolectric's AndroidInterceptors
+                // fail on JDK 21.
+                jvmArgs = base.jvmArgs.toList()
+                systemProperties(base.systemProperties.toMap())
+            }
+        }
+    }
+
+    fun Project.registerTestLane(
+        baseName: String,
+        lane: String,
+        slowClasses: Provider<SlowTestSelection>,
+    ) {
+        val laneName = if (baseName == "test") {
+            "test$lane"
+        } else {
+            baseName.replaceFirst("test", "test$lane")
+        }
+        if (tasks.names.contains(laneName)) return
+        val selection = slowClasses.get()
+        tasks.register<Test>(laneName) {
+            group = "verification"
+            description = if (lane == "Fast") {
+                "Unit tests without the JUnit tag slow (ENC-403)."
+            } else {
+                "Unit tests tagged slow (ENC-403)."
+            }
+            useJUnitPlatform {
+                if (lane == "Fast") {
+                    excludeTags("slow")
+                } else {
+                    includeTags("slow")
+                }
+            }
+            filter.isFailOnNoMatchingTests = false
+            inputs.property("enc403.slowClasses", selection.tagged)
+            // Vintage does not honor @Tag. A long includeTestsMatching list
+            // also stalls the Robolectric worker, so JUnit 5 selection is the
+            // tag and only the JUnit 4 classes are named.
+            if (lane == "Fast") {
+                selection.junit4.forEach { className -> filter.excludeTestsMatching(className) }
+            }
+        }
+        wireLaneFromBase(baseName, laneName)
+        if (lane == "Slow" && selection.junit4.isNotEmpty()) {
+            val legacyName = if (baseName == "test") {
+                "testSlowJUnit4"
+            } else {
+                baseName.replaceFirst("test", "testSlowJUnit4")
+            }
+            tasks.register<Test>(legacyName) {
+                group = "verification"
+                description = "JUnit 4 unit tests tagged slow (ENC-403)."
+                useJUnitPlatform()
+                filter.isFailOnNoMatchingTests = false
+                selection.junit4.forEach { className -> filter.includeTestsMatching(className) }
+            }
+            tasks.named(laneName).configure { dependsOn(legacyName) }
+            wireLaneFromBase(baseName, legacyName)
+        }
+    }
+
     tasks.withType<Test> {
         // Screenshot plugin generates JUnit4 tests; keep its tasks on useJUnit().
         if (
@@ -231,6 +359,19 @@ subprojects {
             "robolectric.dependency.repo.url",
             "https://maven-central.storage-download.googleapis.com/maven2",
         )
+        // Register when the Android/JVM plugin adds the base task. afterEvaluate
+        // on this block runs before that plugin creates the task.
+        val splitThisTask = name == "testDebugUnitTest" ||
+            name == "testNormalDebugUnitTest" ||
+            (
+                name == "test" &&
+                    !plugins.hasPlugin("com.android.library") &&
+                    !plugins.hasPlugin("com.android.application")
+                )
+        if (splitThisTask) {
+            registerTestLane(name, "Fast", slowTestClasses)
+            registerTestLane(name, "Slow", slowTestClasses)
+        }
     }
 
     fun Project.registerJacocoReport(variantName: String) {

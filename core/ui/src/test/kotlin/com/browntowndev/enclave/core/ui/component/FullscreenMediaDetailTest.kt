@@ -15,10 +15,12 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class FullscreenMediaDetailTest {
     @get:Rule
     val composeTestRule = createComposeRule()
