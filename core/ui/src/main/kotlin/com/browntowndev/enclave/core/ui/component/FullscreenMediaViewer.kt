@@ -8,24 +8,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
@@ -52,7 +49,7 @@ fun FullscreenMediaViewer(
     },
     imageContent: @Composable (String, String, Modifier) -> Unit = { uri, description, imageModifier ->
         if (LocalInspectionMode.current) {
-            FullscreenMediaPreviewPlaceholder(
+            MediaPreviewPlaceholder(
                 contentDescription = description,
                 icon = Icons.Default.Image,
                 modifier = imageModifier,
@@ -73,7 +70,7 @@ fun FullscreenMediaViewer(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(EnclaveThemeAccessor.colors.mediaStage)
                 .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
@@ -103,7 +100,7 @@ fun FullscreenMediaViewer(
 }
 
 @Suppress("UnusedPrivateMember")
-@Preview(name = "Fullscreen media light", showBackground = true, backgroundColor = 0xFF000000)
+@Preview(name = "Fullscreen media light", showBackground = true)
 @Composable
 private fun FullscreenMediaViewerLightPreview() {
     EnclaveTheme(darkTheme = false) {
@@ -112,7 +109,7 @@ private fun FullscreenMediaViewerLightPreview() {
 }
 
 @Suppress("UnusedPrivateMember")
-@Preview(name = "Fullscreen media dark", showBackground = true, backgroundColor = 0xFF000000)
+@Preview(name = "Fullscreen media dark", showBackground = true)
 @Composable
 private fun FullscreenMediaViewerDarkPreview() {
     EnclaveTheme(darkTheme = true) {
@@ -121,12 +118,15 @@ private fun FullscreenMediaViewerDarkPreview() {
 }
 
 @Composable
-private fun FullscreenMediaViewerPreviewContent() {
+internal fun FullscreenMediaViewerPreviewContent(
+    bandHeight: Dp = 280.dp,
+    includeAudio: Boolean = false,
+) {
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(EnclaveThemeAccessor.colors.surfaceBase)
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -134,7 +134,7 @@ private fun FullscreenMediaViewerPreviewContent() {
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(280.dp),
+                    .height(bandHeight),
         ) {
             FullscreenMediaViewer(
                 localUri = "file:///preview-image.png",
@@ -148,14 +148,14 @@ private fun FullscreenMediaViewerPreviewContent() {
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(280.dp),
+                    .height(bandHeight),
         ) {
             FullscreenMediaViewer(
                 localUri = "file:///preview-video.mp4",
                 mediaType = MediaCapability.VIDEO,
                 contentDescription = "Preview video",
                 videoContent = { _, description, modifier ->
-                    FullscreenMediaPreviewPlaceholder(
+                    MediaPreviewPlaceholder(
                         contentDescription = description,
                         icon = Icons.Default.Movie,
                         modifier = modifier,
@@ -163,27 +163,20 @@ private fun FullscreenMediaViewerPreviewContent() {
                 },
             )
         }
-    }
-}
 
-@Composable
-private fun FullscreenMediaPreviewPlaceholder(
-    contentDescription: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier =
-            modifier
-                .background(Color.DarkGray)
-                .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(56.dp),
-        )
+        if (includeAudio) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(bandHeight),
+            ) {
+                FullscreenMediaViewer(
+                    localUri = "file:///preview-audio.mp3",
+                    mediaType = MediaCapability.MUSIC,
+                    contentDescription = "Preview audio",
+                )
+            }
+        }
     }
 }
