@@ -68,85 +68,19 @@ fun MediaProvidersBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
-        EnclaveSheetHeader(
-            title = "Media Generation Models",
-            subtitle = "Manage your Image and Video generation APIs.",
+        MediaProvidersSheetContent(
+            assets = uiState.mediaProvidersSheet.assets,
             onDismiss = onDismiss,
+            onSelectAsset = { asset ->
+                onSelectMediaProviderAsset(asset)
+                hideAndNavigate(onNavigateToMediaConfigure)
+            },
+            onAddAsset = {
+                onStartCreateMediaProviderAsset()
+                hideAndNavigate(onNavigateToMediaConfigure)
+            },
+            onDeleteAssetRequest = { asset -> pendingDeleteTarget = asset },
         )
-
-        Column(modifier = Modifier.fillMaxWidth()) {
-            LazyColumn(
-                modifier = Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
-            ) {
-                items(uiState.mediaProvidersSheet.assets, key = { it.id.value }) { asset ->
-                    val dismissState =
-                        rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart) {
-                                    pendingDeleteTarget = asset
-                                    false
-                                } else {
-                                    true
-                                }
-                            },
-                        )
-
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
-                        enableDismissFromStartToEnd = false,
-                        backgroundContent = {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(MaterialTheme.colorScheme.errorContainer),
-                                contentAlignment = Alignment.CenterEnd,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Delete",
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(end = 16.dp),
-                                )
-                            }
-                        },
-                    ) {
-                        SettingsProviderCard(
-                            title = asset.displayName,
-                            subtitle =
-                                "${asset.provider.displayName} • ${asset.capability.displayName} • ${asset.modelName}",
-                            onClick = {
-                                onSelectMediaProviderAsset(asset)
-                                hideAndNavigate(onNavigateToMediaConfigure)
-                            },
-                        )
-                    }
-                }
-
-                if (uiState.mediaProvidersSheet.assets.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No media providers configured.",
-                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                            color = EnclaveThemeAccessor.colors.textMuted,
-                            modifier = Modifier.padding(vertical = 16.dp),
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            EnclavePrimaryButton(
-                text = "Add Media Provider",
-                icon = Icons.Default.Add,
-                onClick = {
-                    onStartCreateMediaProviderAsset()
-                    hideAndNavigate(onNavigateToMediaConfigure)
-                },
-            )
-        }
 
         pendingDeleteTarget?.let { asset ->
             DeleteConfirmationDialog(
@@ -160,6 +94,97 @@ fun MediaProvidersBottomSheet(
                 onDismiss = { pendingDeleteTarget = null },
             )
         }
+    }
+}
+
+/**
+ * Sheet body extracted so the screenshot harness can stage it (ENC-435,
+ * ENC-445/434 precedent; a live modal sheet records blank). Renders from
+ * the spec unchanged: [EnclaveSheetHeader] chrome, spec-typed
+ * [SettingsProviderCard] rows on the panel shape, and the sanctioned
+ * bridge-fed `errorContainer` swipe background.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MediaProvidersSheetContent(
+    assets: List<MediaProviderAssetUi>,
+    onDismiss: () -> Unit,
+    onSelectAsset: (MediaProviderAssetUi) -> Unit,
+    onAddAsset: () -> Unit,
+    onDeleteAssetRequest: (MediaProviderAssetUi) -> Unit,
+) {
+    EnclaveSheetHeader(
+        title = "Media Generation Models",
+        subtitle = "Manage your Image and Video generation APIs.",
+        onDismiss = onDismiss,
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+        ) {
+            items(assets, key = { it.id.value }) { asset ->
+                val dismissState =
+                    rememberSwipeToDismissBoxState(
+                        confirmValueChange = { value ->
+                            if (value == SwipeToDismissBoxValue.EndToStart) {
+                                onDeleteAssetRequest(asset)
+                                false
+                            } else {
+                                true
+                            }
+                        },
+                    )
+
+                SwipeToDismissBox(
+                    state = dismissState,
+                    modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
+                    enableDismissFromStartToEnd = false,
+                    backgroundContent = {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.errorContainer),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete",
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(end = 16.dp),
+                            )
+                        }
+                    },
+                ) {
+                    SettingsProviderCard(
+                        title = asset.displayName,
+                        subtitle =
+                            "${asset.provider.displayName} • ${asset.capability.displayName} • ${asset.modelName}",
+                        onClick = { onSelectAsset(asset) },
+                    )
+                }
+            }
+
+            if (assets.isEmpty()) {
+                item {
+                    Text(
+                        text = "No media providers configured.",
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        EnclavePrimaryButton(
+            text = "Add Media Provider",
+            icon = Icons.Default.Add,
+            onClick = onAddAsset,
+        )
     }
 }
 
