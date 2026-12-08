@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMa
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort

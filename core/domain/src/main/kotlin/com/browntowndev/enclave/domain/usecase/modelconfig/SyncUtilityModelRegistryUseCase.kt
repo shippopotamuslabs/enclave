@@ -3,7 +3,6 @@ package com.browntowndev.enclave.domain.usecase.modelconfig
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
 import javax.inject.Inject
 
@@ -11,7 +10,6 @@ class SyncUtilityModelRegistryUseCase
     @Inject
     constructor(
         private val utilityModelRepository: UtilityModelRepositoryPort,
-        private val logger: LoggingPort,
     ) {
         suspend operator fun invoke(asset: LocalModelAsset): UtilityModelId {
             val utilityType =
@@ -30,14 +28,7 @@ class SyncUtilityModelRegistryUseCase
                     source = asset.metadata.source,
                 )
             val id = utilityModelRepository.upsert(metadata)
-            logger.debug(
-                TAG,
-                "SyncUtilityModelRegistry($utilityType): sha=${metadata.sha256} file=${metadata.localFileName}",
-            )
             return id
         }
 
-        private companion object {
-            private const val TAG = "SyncUtilityModelRegistry"
-        }
     }

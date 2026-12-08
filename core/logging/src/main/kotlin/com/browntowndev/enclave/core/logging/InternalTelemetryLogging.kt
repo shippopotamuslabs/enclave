@@ -1,10 +1,10 @@
-package com.browntowndev.enclave.domain.qualifier
+package com.browntowndev.enclave.core.logging
 
 import javax.inject.Qualifier
 
 /**
  * Logging port used by telemetry persistence itself to avoid a Hilt cycle with
- * [com.browntowndev.enclave.domain.port.inference.LoggingPort] decorators that forward to telemetry.
+ * [LoggingPort] decorators that forward to telemetry.
  */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)

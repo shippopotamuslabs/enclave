@@ -5,13 +5,11 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopCompactionTrigger
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.util.TokenCounter
 import kotlinx.coroutines.flow.toList
 
 // Called from RustLoopInferenceService.summarize via the AGENT-028 summary tier.
 class RollingSummarizer(
-    private val loggingPort: LoggingPort,
     private val tokenCounter: TokenCounter,
 ) {
     suspend fun summarize(
@@ -118,8 +116,8 @@ class RollingSummarizer(
                     .filterIsInstance<com.browntowndev.enclave.domain.port.inference.InferenceEvent.PartialResponse>()
                     .joinToString("") { it.chunk }
             result.trim().takeIf { it.isNotBlank() }
-        } catch (e: Exception) {
-            loggingPort.error("RollingSummarizer", "Failed to generate summary: ${e.message}")
+        } catch (_: Exception) {
+            // Degraded: summary generation is best-effort; caller keeps prior summary.
             null
         }
 }

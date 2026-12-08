@@ -351,7 +351,6 @@ class FakeGenerateChatResponseUseCase :
         pipelineExecutor = FakePipelineExecutorPort(),
         chatRepository = FakeChatRepository(),
         messageRepository = FakeMessageRepository(),
-        loggingPort = FakeLoggingPort(),
         activeModelProvider = FakeActiveModelProvider(),
         extractedUrlTracker = FakeExtractedUrlTracker(),
         chatInferenceExecutor = FakeChatInferenceExecutorPort(),
@@ -413,7 +412,7 @@ class FakeGetChatCapablePresetsUseCase :
 
 /** Recording [GenerateChatTitleUseCase] fake (ENC-28). */
 class FakeGenerateChatTitleUseCase :
-    GenerateChatTitleUseCase(FakeChatTitleGeneratorPort, FakeChatRepository(), FakeLoggingPort()) {
+    GenerateChatTitleUseCase(FakeChatTitleGeneratorPort, FakeChatRepository()) {
     val calls = mutableListOf<ChatId>()
 
     override suspend fun invoke(chatId: ChatId, prompt: String) {
@@ -540,7 +539,7 @@ class FakePersistVoiceTurnUseCase :
 
 /** Recording [ShareChatUseCase] fake (ENC-28). */
 class FakeShareChatUseCase :
-    ShareChatUseCase(FakeShareRepositoryPort(), FakeChatUseCases(), FakeLoggingPort()) {
+    ShareChatUseCase(FakeShareRepositoryPort(), FakeChatUseCases()) {
     val calls = mutableListOf<ShareOption>()
     var result: Result<SharedChat> =
         Result.success(SharedChat(id = "share-1", messages = emptyList(), createdAt = 0L, expiresAt = 0L, shareUrl = "https://share.example/1", sourceChatId = null))

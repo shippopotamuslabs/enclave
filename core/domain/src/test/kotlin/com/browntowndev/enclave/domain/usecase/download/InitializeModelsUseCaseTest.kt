@@ -44,8 +44,7 @@ import org.junit.jupiter.api.Test
 /** Recording [CheckModelsUseCase] fake (ENC-28): captures arguments, returns [result]. */
 private class FakeCheckModelsUseCase : CheckModelsUseCase(
     FakeModelFileScanner(),
-    CheckModelEligibilityUseCase(FakeLoggingPort()),
-    FakeLoggingPort(),
+    CheckModelEligibilityUseCase(),
 ) {
     data class Call(
         val expectedModels: Map<ModelType, LocalModelAsset>,
@@ -76,7 +75,6 @@ private class FakeSyncLocalModelRegistryUseCase : SyncLocalModelRegistryUseCase(
     FakeLocalModelRepository(),
     FakeDefaultModelRepository(),
     FakeTransactionProvider(),
-    FakeLoggingPort(),
 ) {
     data class Call(
         val modelType: ModelType,
@@ -137,11 +135,10 @@ class InitializeModelsUseCaseTest {
         modelDownloadOrchestrator = FakeModelDownloadOrchestrator()
         checkModelsUseCase = FakeCheckModelsUseCase()
         utilityModelRepository = FakeUtilityModelRepository()
-        logPort = FakeLoggingPort()
         gpuCapabilityPort = FakeGpuCapability()
         capabilityPort = FakeLocalImageGenerationCapability()
         syncUtilityModelRegistryUseCase =
-            SyncUtilityModelRegistryUseCase(utilityModelRepository, logPort)
+            SyncUtilityModelRegistryUseCase(utilityModelRepository)
 
         // Default: no active config for any slot — treated as "include for local download"
         activeModelProvider.configuration = null
@@ -178,7 +175,6 @@ class InitializeModelsUseCaseTest {
                 capabilityPort,
                 resolveSd15QnnPackCatalogAssetUseCase,
                 qnnPackInstaller,
-                logPort = logPort,
             )
     }
 

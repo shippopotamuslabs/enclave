@@ -66,7 +66,6 @@ class GenerateChatResponseUseCaseSearchToolTest {
             mediaProviderRepository = FakeMediaProviderRepository(),
             mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-            loggingPort = FakeLoggingPort(),
             searchIntentClassifier = FakeSearchIntentClassifier(),
             toolExecutor = FakeToolExecutor(),
         )
@@ -103,7 +102,6 @@ class GenerateChatResponseUseCaseSearchToolTest {
                     pipelineExecutor = FakePipelineExecutor(),
                     chatRepository = FakeChatRepository(),
                     messageRepository = messageRepository,
-                    loggingPort = FakeLoggingPort(),
                     activeModelProvider = activeModelProvider,
                     extractedUrlTracker = noOpTracker,
                     chatInferenceExecutor =
@@ -178,7 +176,6 @@ class GenerateChatResponseUseCaseSearchToolTest {
                     pipelineExecutor = FakePipelineExecutor(),
                     chatRepository = FakeChatRepository(),
                     messageRepository = messageRepository,
-                    loggingPort = FakeLoggingPort(),
                     activeModelProvider = activeModelProvider,
                     extractedUrlTracker = noOpTracker,
                     chatInferenceExecutor =

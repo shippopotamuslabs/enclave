@@ -136,7 +136,7 @@ import com.browntowndev.enclave.domain.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.domain.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.media.AudioCapturePort
@@ -180,7 +180,7 @@ import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
-import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.qualifier.PipelineDataStore
 import com.browntowndev.enclave.domain.qualifier.StudioActiveGenerationDataStore
 import com.browntowndev.enclave.domain.util.Clock

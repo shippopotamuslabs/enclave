@@ -27,7 +27,7 @@ class AnalyzeImageUseCaseTest {
             factory.serviceMap[ModelType.VISION] = visionService
 
             val result =
-                AnalyzeImageUseCase(javax.inject.Provider { factory }, FakeLoggingPort())(
+                AnalyzeImageUseCase(javax.inject.Provider { factory })(
                     imageUris = listOf("file:///tmp/test-image.jpg"),
                     prompt = "What is happening here?",
                 )

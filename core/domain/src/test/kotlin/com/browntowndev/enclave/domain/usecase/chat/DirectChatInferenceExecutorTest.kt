@@ -4,7 +4,6 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLlmInferencePort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
 import com.browntowndev.enclave.core.testing.FakeMessageRepository
@@ -48,7 +47,6 @@ class DirectChatInferenceExecutorTest {
     private lateinit var mediaProviderRepository: FakeMediaProviderRepository
     private lateinit var mediaToolDefinitionFactory: MediaToolDefinitionFactory
     private lateinit var getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var inferenceService: FakeLlmInferencePort
     private lateinit var inferenceFactory: FakeInferenceFactory
     private lateinit var executor: DirectChatInferenceExecutor
@@ -69,7 +67,6 @@ class DirectChatInferenceExecutorTest {
         mediaProviderRepository = FakeMediaProviderRepository()
         getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
         mediaToolDefinitionFactory = MediaToolDefinitionFactory(getProviderCapabilitiesUseCase)
-        loggingPort = FakeLoggingPort()
 
         executor =
             DirectChatInferenceExecutor(
@@ -84,7 +81,6 @@ class DirectChatInferenceExecutorTest {
                 mediaProviderRepository = mediaProviderRepository,
                 mediaToolDefinitionFactory = mediaToolDefinitionFactory,
                 getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
-                loggingPort = loggingPort,
                 searchIntentClassifier = FakeSearchIntentClassifier(),
                 toolExecutor = FakeToolExecutor(),
             )
@@ -108,7 +104,6 @@ class DirectChatInferenceExecutorTest {
             mediaProviderRepository = mediaProviderRepository,
             mediaToolDefinitionFactory = mediaToolDefinitionFactory,
             getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
-            loggingPort = loggingPort,
             searchIntentClassifier = FakeSearchIntentClassifier(),
             toolExecutor = FakeToolExecutor(),
         )
@@ -144,7 +139,6 @@ class DirectChatInferenceExecutorTest {
                     mediaProviderRepository = mediaProviderRepository,
                     mediaToolDefinitionFactory = mediaToolDefinitionFactory,
                     getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
-                    loggingPort = loggingPort,
                     searchIntentClassifier = classifier,
                     toolExecutor = FakeToolExecutor(),
                 )
@@ -442,7 +436,7 @@ class DirectChatInferenceExecutorTest {
         }
 
     @Test
-    fun `execute handles generic exception and logs it`() =
+    fun `execute handles generic exception as failed state`() =
         runTest {
             val factory = FakeInferenceFactory()
             factory.exceptionToThrow = RuntimeException("unexpected")
@@ -462,7 +456,6 @@ class DirectChatInferenceExecutorTest {
 
             val failed = states.filterIsInstance<MessageGenerationState.Failed>()
             assertEquals(1, failed.size)
-            assertTrue(loggingPort.errorCalls.any { it.throwable is RuntimeException })
         }
 
     @Test

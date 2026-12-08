@@ -25,7 +25,6 @@ package com.browntowndev.enclave.domain.usecase.auth
 import com.browntowndev.enclave.domain.port.auth.AuthManager
 import com.browntowndev.enclave.domain.port.auth.AuthState
 import com.browntowndev.enclave.domain.port.auth.UserProfile
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.CleanupRepository
 import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.security.BiometricPort
@@ -46,17 +45,13 @@ open class LoginWithGoogleUseCase
     @Inject
     constructor(
         private val authManager: AuthManager,
-        private val loggingPort: LoggingPort,
     ) {
         companion object {
-            private const val TAG = "LoginUseCase"
             const val VAULT_VERIFICATION_MAGIC_STRING = "VERIFY_ZK_VAULT_v1"
         }
 
         open suspend operator fun invoke(): Result<UserProfile> {
-            loggingPort.debug(TAG, "LoginWithGoogleUseCase: Started")
             val authResult = authManager.signInWithGoogle()
-            loggingPort.debug(TAG, "LoginWithGoogleUseCase: authResult.isSuccess = ${authResult.isSuccess}")
             return authResult
         }
     }

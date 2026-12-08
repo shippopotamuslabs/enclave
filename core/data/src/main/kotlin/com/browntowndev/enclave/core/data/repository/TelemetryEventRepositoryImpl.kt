@@ -8,10 +8,10 @@ import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
-import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import javax.inject.Inject
 import javax.inject.Singleton

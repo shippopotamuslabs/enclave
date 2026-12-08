@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.genai.Caches
 import com.google.genai.Client
 import com.google.genai.Models
@@ -186,6 +186,7 @@ internal class GoogleGenAiSdkClientImpl(
             throw RuntimeException(
                 "Model stream ended unexpectedly without finish signal (provider=Google model=$modelId)",
             )
+        }
         }
 
         return GoogleSdkResult(

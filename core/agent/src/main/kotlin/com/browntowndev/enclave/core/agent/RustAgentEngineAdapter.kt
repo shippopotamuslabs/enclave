@@ -23,7 +23,7 @@ import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
 import com.browntowndev.enclave.domain.port.inference.AgentManualCompactRequest
 import com.browntowndev.enclave.domain.port.inference.AgentManualCompactResult
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

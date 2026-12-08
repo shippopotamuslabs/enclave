@@ -4,7 +4,7 @@ import com.browntowndev.enclave.core.data.security.CryptoAtRestEncryptionService
 import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 
 internal class FakeLocalDataEncryptionService : LocalDataEncryptionService {
     var lastEncryptAad: ByteArray? = null

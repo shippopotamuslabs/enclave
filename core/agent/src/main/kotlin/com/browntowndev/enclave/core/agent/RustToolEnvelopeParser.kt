@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailure
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailureReason
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort
 import javax.inject.Inject
 import javax.inject.Singleton

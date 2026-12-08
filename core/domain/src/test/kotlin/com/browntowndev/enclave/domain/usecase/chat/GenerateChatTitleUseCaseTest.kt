@@ -33,7 +33,6 @@ class GenerateChatTitleUseCaseTest {
                     override suspend fun generateTitle(prompt: String): String? = title
                 },
             chatRepository = chatRepository,
-            loggingPort = FakeLoggingPort(),
         )
 
     @Test
@@ -95,7 +94,6 @@ class GenerateChatTitleUseCaseTest {
                             }
                         },
                     chatRepository = chatRepository,
-                    loggingPort = FakeLoggingPort(),
                 )
 
             useCase(chatId, "   ")
@@ -151,7 +149,6 @@ class GenerateChatTitleUseCaseTest {
                             override suspend fun generateTitle(prompt: String): String? = throw RuntimeException("ort boom")
                         },
                     chatRepository = chatRepository,
-                    loggingPort = FakeLoggingPort(),
                 )
 
             useCase(chatId, "anything")

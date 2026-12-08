@@ -27,7 +27,6 @@ class ImageInspectToolExecutorTest {
     private fun analyzeImageUseCase(factory: FakeInferenceFactory) =
         AnalyzeImageUseCase(
             inferenceFactoryProvider = Provider { factory },
-            loggingPort = FakeLoggingPort(),
         )
 
     private fun executor(

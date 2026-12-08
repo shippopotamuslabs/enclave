@@ -94,11 +94,10 @@ class MainViewModelUpdateCheckTest {
                 biometricPort = biometricPort,
                 settingsRepository = settingsRepository,
                 syncOrchestrator = syncOrchestrator,
-                loggingPort = loggingPort,
             )
         return MainViewModel(
             GetAuthStateUseCase(authManager),
-            LoginWithGoogleUseCase(authManager, loggingPort),
+            LoginWithGoogleUseCase(authManager),
             initializeModelsUseCase,
             vaultSession,
             GetBiometricEncryptCipherUseCase(cipherPort),

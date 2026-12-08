@@ -3,7 +3,6 @@ package com.browntowndev.enclave.domain.usecase.download
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import javax.inject.Inject
 
 /**
@@ -15,11 +14,7 @@ import javax.inject.Inject
 open class CheckModelEligibilityUseCase
     @Inject
     constructor(
-        private val logger: LoggingPort,
     ) {
-        companion object {
-            private const val TAG = "CheckModelEligibilityUseCase"
-        }
 
         /**
          * Determines which models need downloading based purely on the file scan.
@@ -40,15 +35,12 @@ open class CheckModelEligibilityUseCase
                 scanResult.partialDownloads.keys.mapNotNull { filename ->
                     expectedAssets.find { it.metadata.localFileName == filename }
                 }
-            logger.debug(TAG, "Partial downloads: $partialDownloadAssets")
 
             // Check for invalid models from scan (MD5 mismatches)
             val invalidAssets = scanResult.invalidModels
-            logger.debug(TAG, "Invalid assets: $invalidAssets")
 
             // Missing models from scan
             val missingAssets = scanResult.missingModels
-            logger.debug(TAG, "Missing assets: $missingAssets")
 
             // Combine missing, partial, and invalid models
             val allMissingAssets = missingAssets + partialDownloadAssets + invalidAssets

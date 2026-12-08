@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference.wire
 
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.feature.inference.OpenRouterPromptCacheSupport
 import com.browntowndev.enclave.feature.inference.ImagePayloads
 import com.openai.core.JsonValue

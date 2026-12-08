@@ -73,21 +73,18 @@ class FakeInitializeModelsUseCase(
             FakeLocalModelRepository(),
             FakeDefaultModelRepository(),
             FakeTransactionProvider(),
-            FakeLoggingPort(),
         ),
         FakeLocalModelRepository(),
         FakeModelDownloadOrchestrator(),
         CheckModelsUseCase(
             FakeModelFileScanner(),
-            CheckModelEligibilityUseCase(FakeLoggingPort()),
-            FakeLoggingPort(),
+            CheckModelEligibilityUseCase(),
         ),
-        SyncUtilityModelRegistryUseCase(FakeUtilityModelRepository(), FakeLoggingPort()),
+        SyncUtilityModelRegistryUseCase(FakeUtilityModelRepository()),
         FakeGpuCapability(),
         FakeLocalImageGenerationCapability(),
         ResolveSd15QnnPackCatalogAssetUseCase(FakeSnapdragonTier()),
         FakeQnnPackInstaller(),
-        FakeLoggingPort(),
     ) {
     var result: DownloadModelsResult = emptyModelsResult()
     var delayMs: Long = 0

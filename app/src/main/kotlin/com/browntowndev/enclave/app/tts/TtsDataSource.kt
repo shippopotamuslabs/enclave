@@ -7,7 +7,7 @@ import androidx.media3.common.C
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.media.TtsMediaStream
 import com.browntowndev.enclave.domain.port.media.TtsMediaStreamFactoryPort
 import com.browntowndev.enclave.domain.port.media.TtsPlaybackRegistryPort

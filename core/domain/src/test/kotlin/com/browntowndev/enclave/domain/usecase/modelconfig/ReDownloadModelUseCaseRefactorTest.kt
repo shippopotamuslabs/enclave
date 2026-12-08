@@ -56,13 +56,11 @@ class ReDownloadModelUseCaseRefactorTest {
     fun setup() {
         localModelRepository = FakeLocalModelRepository()
         downloadWorkScheduler = FakeDownloadWorkSchedulerPort()
-        loggingPort = FakeLoggingPort()
 
         useCase =
             ReDownloadModelUseCase(
                 localModelRepository = localModelRepository,
                 downloadWorkScheduler = downloadWorkScheduler,
-                loggingPort = loggingPort,
             )
     }
 

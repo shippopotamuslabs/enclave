@@ -21,7 +21,7 @@ import com.browntowndev.enclave.domain.port.inference.CommittedInferenceTranscri
 import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferenceTranscriptPort
@@ -694,7 +694,7 @@ class InferenceFactoryImpl
                     provider = provider,
                     modelType = modelType,
                     inferenceFactoryProvider = inferenceFactoryProvider ?: Provider { this },
-                    rollingSummarizer = RollingSummarizer(loggingPort, JTokkitTokenCounter),
+                    rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
                     resolveCompactionSummaryModel =
                         ResolveCompactionSummaryModelUseCase(activeModelProvider, JTokkitTokenCounter),
                     committedInferencePrompts = committedInferencePrompts,

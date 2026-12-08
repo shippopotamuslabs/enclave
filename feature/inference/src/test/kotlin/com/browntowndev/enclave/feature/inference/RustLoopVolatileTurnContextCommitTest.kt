@@ -18,7 +18,7 @@ import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
 import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.usecase.chat.InMemoryCommittedInferencePromptStore
@@ -585,7 +585,7 @@ class RustLoopVolatileTurnContextCommitTest {
                         ): T = throw UnsupportedOperationException("Not needed in CSPC tests")
                     }
                 },
-            rollingSummarizer = RollingSummarizer(logger, JTokkitTokenCounter),
+            rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
             committedInferencePrompts = committedInferencePrompts,
             embeddingEnginePort = com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort,

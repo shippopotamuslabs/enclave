@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

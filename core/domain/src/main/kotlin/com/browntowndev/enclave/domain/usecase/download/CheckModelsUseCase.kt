@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.download.ModelFileScannerPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import javax.inject.Inject
 
 /**
@@ -24,11 +23,7 @@ open class CheckModelsUseCase
     constructor(
         private val fileScanner: ModelFileScannerPort,
         private val checkModelEligibilityUseCase: CheckModelEligibilityUseCase,
-        private val logger: LoggingPort,
     ) {
-        companion object {
-            private const val TAG = "CheckModelsUseCase"
-        }
 
         /**
          * Performs filesystem scan and eligibility check for the given models.
@@ -59,13 +54,6 @@ open class CheckModelsUseCase
                     utilityAssets = utilityAssets,
                     scanResult = scan,
                 )
-
-            // Log results
-            if (missingAssets.isEmpty()) {
-                logger.info(TAG, "All ${expectedModels.size} models are ready")
-            } else {
-                logger.info(TAG, "${missingAssets.size} assets need download: ${missingAssets.map { it.metadata.huggingFaceModelName }}")
-            }
 
             // Return both the scan result and models that need downloading
             return DownloadModelsResult(

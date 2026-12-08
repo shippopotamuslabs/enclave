@@ -22,7 +22,7 @@ class LoginWithGoogleUseCaseTest {
     fun setup() {
         cryptoManager.hasCachedKeyValue = false
 
-        loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager, loggingPort)
+        loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager)
     }
 
     @Test

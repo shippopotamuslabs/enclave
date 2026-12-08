@@ -1095,7 +1095,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     /** Extract executor whose [execute] result/failure is scripted per test. */
     private class ScriptedExtractToolExecutor(
-        loggingPort: com.browntowndev.enclave.domain.port.inference.LoggingPort,
+        loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
         settingsRepository: com.browntowndev.enclave.domain.port.repository.SettingsRepository,
         tavilySearchRepository: TavilySearchRepository,
         exaSearchRepository: ExaSearchRepository,
@@ -1159,7 +1159,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         val analyzeImageUseCase =
             AnalyzeImageUseCase(
                 inferenceFactoryProvider = Provider { FakeInferenceFactory() },
-                loggingPort = FakeLoggingPort(),
             )
         val generateMediaUseCase: GenerateMediaUseCase
 

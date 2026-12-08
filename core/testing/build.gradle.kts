@@ -32,6 +32,7 @@ android {
 }
 
 dependencies {
+    api(project(":core:logging"))
     implementation(project(":core:domain"))
     implementation(project(":core:ui"))
     api(libs.junit.jupiter)

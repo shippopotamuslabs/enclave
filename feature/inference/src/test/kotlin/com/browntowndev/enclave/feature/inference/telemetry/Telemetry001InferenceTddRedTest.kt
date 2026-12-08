@@ -37,7 +37,7 @@ import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
@@ -500,7 +500,7 @@ class Telemetry001InferenceTddRedTest {
             provider = "OPENAI",
             modelType = ModelType.MAIN,
             inferenceFactoryProvider = Provider { FakeInferenceFactory() },
-            rollingSummarizer = RollingSummarizer(loggingPort, JTokkitTokenCounter),
+            rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel =
                 ResolveCompactionSummaryModelUseCase(FakeActiveModelProvider(), JTokkitTokenCounter),
             telemetryEventPort = telemetryPort,

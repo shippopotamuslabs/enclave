@@ -23,7 +23,7 @@ import com.browntowndev.enclave.domain.usecase.chat.MarkWebSearchSourcesExtracte
 import com.browntowndev.enclave.domain.usecase.chat.ObserveActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.domain.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase

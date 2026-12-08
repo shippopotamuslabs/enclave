@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.domain.port.inference
+package com.browntowndev.enclave.core.logging
 
 /**
  * Domain port for logging operations.

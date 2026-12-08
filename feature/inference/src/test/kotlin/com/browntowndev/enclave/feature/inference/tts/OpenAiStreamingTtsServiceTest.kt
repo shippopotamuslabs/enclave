@@ -4,7 +4,7 @@ package com.browntowndev.enclave.feature.inference.tts
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.feature.inference.FakeOpenAiClientProviderPort
 import com.openai.client.OpenAIClient
 import io.mockk.mockk

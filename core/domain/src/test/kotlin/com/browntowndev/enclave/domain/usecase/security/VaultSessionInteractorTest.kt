@@ -37,7 +37,6 @@ class VaultSessionInteractorTest {
                 biometricPort = biometricPort,
                 settingsRepository = settingsRepository,
                 syncOrchestrator = syncOrchestrator,
-                loggingPort = loggingPort,
             )
     }
 
@@ -121,7 +120,6 @@ class VaultSessionInteractorTest {
                     biometricPort,
                     FakeSettingsRepository(SettingsData(onboardingCompleted = false)),
                     syncOrchestrator,
-                    loggingPort,
                 ).onboardingCompleted(),
             )
         }

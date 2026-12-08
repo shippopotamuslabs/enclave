@@ -2,7 +2,6 @@ package com.browntowndev.enclave.domain.usecase.chat
 
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.TtsServiceFactoryPort
 import com.browntowndev.enclave.domain.port.media.AudioPlayerPort
 import com.browntowndev.enclave.domain.port.media.StreamingAudioConfig
@@ -30,7 +29,6 @@ class PlayStreamingTtsAudioUseCase
         private val streamingAudioPlayer: StreamingAudioPlayerPort,
         private val audioPlayer: AudioPlayerPort,
         private val apiKeyProvider: ApiKeyProviderPort,
-        private val loggingPort: LoggingPort,
     ) {
         /**
          * Synthesizes and plays TTS audio, using streaming when available for lower latency.
@@ -71,7 +69,6 @@ class PlayStreamingTtsAudioUseCase
 
                     if (streamingService != null) {
                         // Provider supports streaming — use low-latency streaming path
-                        loggingPort.debug(TAG, "Using streaming TTS for provider: ${ttsAsset.provider}")
                         streamingAudioPlayer.initialize(StreamingAudioConfig.PCM_16_24KHZ_MONO)
                         emit(StreamingPlaybackStatus.Playing)
 
@@ -88,18 +85,15 @@ class PlayStreamingTtsAudioUseCase
                                     is TtsAudioChunk.Data -> {
                                         streamingAudioPlayer.enqueueChunk(chunk.bytes)
                                         if (!hasStartedPlayback) {
-                                            loggingPort.debug(TAG, "First audio chunk received, starting playback")
                                             streamingAudioPlayer.startPlayback()
                                             hasStartedPlayback = true
                                         }
                                     }
 
                                     is TtsAudioChunk.Done -> {
-                                        loggingPort.debug(TAG, "Streaming TTS received done signal")
                                     }
 
                                     is TtsAudioChunk.Error -> {
-                                        loggingPort.error(TAG, "Streaming TTS chunk error: ${chunk.message}", chunk.cause)
                                         streamingAudioPlayer.stop()
                                         hasError = true
                                         emit(StreamingPlaybackStatus.Error(chunk.message, chunk.cause))
@@ -109,12 +103,10 @@ class PlayStreamingTtsAudioUseCase
                             }
 
                         if (!hasError) {
-                            loggingPort.debug(TAG, "Streaming TTS completed successfully")
                             emit(StreamingPlaybackStatus.Completed)
                         }
                     } else {
                         // Provider doesn't support streaming — fall back to batch mode
-                        loggingPort.debug(TAG, "Streaming not available for provider: ${ttsAsset.provider}, falling back to batch TTS")
                         emit(StreamingPlaybackStatus.Playing)
 
                         val ttsService =
@@ -138,11 +130,9 @@ class PlayStreamingTtsAudioUseCase
                         // handles a null MediaPlayer gracefully.
                         audioPlayer.playAudio(audioBytes)
 
-                        loggingPort.debug(TAG, "Batch TTS playback completed")
                         emit(StreamingPlaybackStatus.Completed)
                     }
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "TTS playback error: ${e.message}", e)
                     streamingAudioPlayer.stop()
                     emit(StreamingPlaybackStatus.Error(e.message ?: "Unknown error", e))
                 }
@@ -152,14 +142,10 @@ class PlayStreamingTtsAudioUseCase
          * Stops any currently playing audio (streaming or batch).
          */
         fun stop() {
-            loggingPort.debug(TAG, "Stopping all TTS audio playback")
             streamingAudioPlayer.stop()
             audioPlayer.stop()
         }
 
-        companion object {
-            private const val TAG = "StreamingTTS"
-        }
     }
 
 /**

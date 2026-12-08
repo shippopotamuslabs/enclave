@@ -5,7 +5,7 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.util.Log
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.coroutines.CancellationException
 import dagger.hilt.EntryPoint

@@ -157,7 +157,6 @@ class ChatInferenceServiceTest {
         val historyRehydrator =
             ChatHistoryRehydrator(
                 messageRepository = messageRepository,
-                loggingPort = loggingPort,
                 committedInferencePrompts = committedInferencePrompts,
             )
         val inferenceRequestPreparer =
@@ -172,7 +171,6 @@ class ChatInferenceServiceTest {
                 mediaProviderRepository,
                 mediaToolDefinitionFactory,
                 getProviderCapabilitiesUseCase,
-                loggingPort,
                 searchIntentClassifier = searchIntentClassifier,
                 toolExecutor = toolExecutor,
                 monotonicToolActivation = monotonicToolActivation,

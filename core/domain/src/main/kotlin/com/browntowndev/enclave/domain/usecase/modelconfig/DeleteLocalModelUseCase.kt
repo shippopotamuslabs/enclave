@@ -6,7 +6,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.download.ModelFileScannerPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
@@ -29,11 +28,7 @@ open class DeleteLocalModelUseCase
         private val defaultModelRepository: DefaultModelRepositoryPort,
         private val modelFileScanner: ModelFileScannerPort,
         private val apiModelRepository: ApiModelRepositoryPort,
-        private val loggingPort: LoggingPort,
     ) {
-        companion object {
-            private const val TAG = "DeleteLocalModelUseCase"
-        }
 
         /**
          * Deletes a local model with optional reassignment of its default slot.
@@ -54,11 +49,9 @@ open class DeleteLocalModelUseCase
                 .runCatching {
                     // Step 1: Block deletion if this is the last model
                     if (isLastModel(modelId)) {
-                        loggingPort.warning(TAG, "Attempted to delete the last model (id=$modelId). Aborting.")
                         throw IllegalStateException("Cannot delete the last model. At least one local or API model must remain.")
                     }
 
-                    loggingPort.debug(TAG, "Initiating soft-delete for model id: $modelId")
 
                     // Step 2: Check if reassignment is needed
                     val needingReassignment = getModelTypesNeedingReassignment(modelId)
@@ -82,11 +75,6 @@ open class DeleteLocalModelUseCase
                                 apiConfigId = replacementApiConfigId,
                                 mediaProviderId = replacementMediaProviderId,
                             )
-                            loggingPort.info(
-                                TAG,
-                                "Reassigned default slot for model type $modelType to config " +
-                                    "(local: ${replacementLocalConfigId?.value}, api: ${replacementApiConfigId?.value})",
-                            )
                         }
                     }
 
@@ -99,9 +87,7 @@ open class DeleteLocalModelUseCase
 
                     // LocalModelEntity is PRESERVED (soft-delete - metadata for re-download)
                     // NOT calling localModelRepository.deleteLocalModelMetadata() which would hard-delete
-                    loggingPort.info(TAG, "Soft-delete complete for model id: $modelId. File deleted, configs cleared, metadata preserved.")
                 }.onFailure {
-                    loggingPort.error(TAG, "Failed to delete local model (id=$modelId): ${it.message}", it)
                 }
 
         /**

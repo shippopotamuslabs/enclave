@@ -22,7 +22,7 @@ import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
@@ -392,7 +392,7 @@ class ToolSearchWireDiscoveryTest {
             provider = "OPENAI",
             modelType = ModelType.THINKING,
             inferenceFactoryProvider = Provider { FakeInferenceFactory() },
-            rollingSummarizer = RollingSummarizer(logger, JTokkitTokenCounter),
+            rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel =
                 ResolveCompactionSummaryModelUseCase(
                     FakeActiveModelProvider(),

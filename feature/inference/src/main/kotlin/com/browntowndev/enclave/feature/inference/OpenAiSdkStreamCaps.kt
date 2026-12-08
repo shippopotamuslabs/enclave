@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.inference
 
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 
 /**
  * Stream-time size guards for OpenAI-SDK-shaped chat completions.

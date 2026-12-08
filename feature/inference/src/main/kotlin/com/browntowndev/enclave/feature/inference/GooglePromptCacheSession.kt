@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.genai.types.Content
 import com.google.genai.types.Part
 

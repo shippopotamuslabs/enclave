@@ -103,12 +103,10 @@ class DownloadFinalizeWorkerTest {
     private class RecordingSyncLocalModelRegistryUseCase(
         localModelRepository: FakeLocalModelRepository,
         defaultModelRepository: FakeDefaultModelRepository,
-        logger: FakeLoggingPort,
     ) : SyncLocalModelRegistryUseCase(
             localModelRepository,
             defaultModelRepository,
             FakeTransactionProvider(),
-            logger,
         ) {
         data class Call(
             val modelType: ModelType,
@@ -214,11 +212,11 @@ class DownloadFinalizeWorkerTest {
         loggingPort = FakeLoggingPort()
         defaultModelRepository = FakeDefaultModelRepository()
         syncLocalModelRegistryUseCase =
-            RecordingSyncLocalModelRegistryUseCase(localModelRepository, defaultModelRepository, loggingPort)
+            RecordingSyncLocalModelRegistryUseCase(localModelRepository, defaultModelRepository)
         setDefaultModelUseCase = RecordingSetDefaultModelUseCase()
         fakeUtilityModelRepository = FakeUtilityModelRepository()
         syncUtilityModelRegistryUseCase =
-            SyncUtilityModelRegistryUseCase(fakeUtilityModelRepository, loggingPort)
+            SyncUtilityModelRegistryUseCase(fakeUtilityModelRepository)
         qnnPackInstaller = FakeQnnPackInstaller().apply { installResult = true }
 
         androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context)

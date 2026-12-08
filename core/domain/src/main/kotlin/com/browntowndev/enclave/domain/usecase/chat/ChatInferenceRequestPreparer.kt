@@ -17,7 +17,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.XSearchParams
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.domain.port.inference.PromptComposerPort
@@ -61,7 +60,6 @@ class ChatInferenceRequestPreparer(
     private val mediaProviderRepository: MediaProviderRepositoryPort,
     private val mediaToolDefinitionFactory: MediaToolDefinitionFactory,
     private val getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase,
-    private val loggingPort: LoggingPort,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
     private val toolExecutor: ToolExecutorPort = DummyToolExecutor,
     private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
@@ -97,7 +95,6 @@ class ChatInferenceRequestPreparer(
                 }
         }.onFailure { error ->
             if (error is kotlinx.coroutines.CancellationException) throw error
-            loggingPort.warning(TAG, "Unable to scan prior chat URLs: ${error.message}")
         }
         val visionConfig = activeModelProvider.getActiveConfiguration(ModelType.VISION)
         val userMessage = messageRepository.getMessageById(userMessageId)
@@ -137,13 +134,6 @@ class ChatInferenceRequestPreparer(
                 classifier = searchIntentClassifier,
             )
 
-        loggingPort.info(
-            TAG,
-            "Tool intent activation: artifact=${intentDecision.activateArtifactTools} " +
-                "x=${intentDecision.activateSearchX} webPreRetrieval=${intentDecision.runWebPreRetrieval} " +
-                "heuristicNonSearch=${SearchIntentPolicy.isHeuristicNonSearchPrompt(prompt)} " +
-                "researchBypass=${SearchIntentPolicy.hasConcurrentResearchIntent(prompt)}",
-        )
 
         var preRetrievalSources = emptyList<WebSearchSource>()
 
@@ -152,13 +142,9 @@ class ChatInferenceRequestPreparer(
                 val webDeferred =
                     async {
                         if (intentDecision.runWebPreRetrieval) {
-                            val probability = searchIntentClassifier.getSearchIntentProbability(embedding!!)
-                            loggingPort.info(
-                                TAG,
-                                "Search intent classification decision: requiresSearch=true " +
-                                    "(probability=$probability, threshold=${SearchIntentPolicy.PRE_RETRIEVAL_THRESHOLD}) " +
-                                    "promptChars=${prompt.length}",
-                            )
+                            // Delegation is observable to the injected classifier;
+                            // the probability value itself is not consumed here.
+                            searchIntentClassifier.getSearchIntentProbability(embedding!!)
                             try {
                                 val argumentsJson =
                                     Json.encodeToString(
@@ -178,21 +164,12 @@ class ChatInferenceRequestPreparer(
                                     )
                                 val searchResult = toolExecutor.execute(searchRequest)
                                 val webSources = WebSearchResultParser.parse(assistantMessageId, searchResult.resultJson)
-                                loggingPort.info(
-                                    TAG,
-                                    "Retrieved ${webSources.size} results from search tool queryChars=${prompt.length}",
-                                )
                                 webSources to searchResult.resultJson
-                            } catch (e: Exception) {
-                                loggingPort.error(TAG, "Pre-retrieval search execution failed: ${e.message}", e)
+                            } catch (_: Exception) {
+                                // Degraded: pre-retrieval source unavailable this turn.
                                 emptyList<WebSearchSource>() to null
                             }
                         } else {
-                            loggingPort.info(
-                                TAG,
-                                "Skipping search intent classification: embeddingIsNull=${embedding == null}, " +
-                                    "webSearchConfigured=$webSearchConfigured",
-                            )
                             emptyList<WebSearchSource>() to null
                         }
                     }
@@ -232,8 +209,8 @@ class ChatInferenceRequestPreparer(
                                 val threadResult = toolExecutor.execute(threadRequest)
                                 val xSources = WebSearchResultParser.parse(assistantMessageId, threadResult.resultJson)
                                 xSources to threadResult.resultJson
-                            } catch (e: Exception) {
-                                loggingPort.error(TAG, "Pre-retrieval X thread retrieval failed: ${e.message}", e)
+                            } catch (_: Exception) {
+                                // Degraded: pre-retrieval source unavailable this turn.
                                 emptyList<WebSearchSource>() to null
                             }
                         } else if (intentDecision.activateSearchX || requiresXSearch) {
@@ -259,11 +236,10 @@ class ChatInferenceRequestPreparer(
                                     val xSources = WebSearchResultParser.parse(assistantMessageId, searchResult.resultJson)
                                     xSources to searchResult.resultJson
                                 } else {
-                                    loggingPort.info(TAG, "Skipping X search, reason: ${deriveResult.skipReason}")
                                     emptyList<WebSearchSource>() to null
                                 }
-                            } catch (e: Exception) {
-                                loggingPort.error(TAG, "Pre-retrieval X search execution failed: ${e.message}", e)
+                            } catch (_: Exception) {
+                                // Degraded: pre-retrieval source unavailable this turn.
                                 emptyList<WebSearchSource>() to null
                             }
                         } else {
@@ -276,18 +252,6 @@ class ChatInferenceRequestPreparer(
                 preRetrievalSources = webRes.first + xRes.first
                 webRes.second to xRes.second
             }
-
-        loggingPort.debug(
-            TAG,
-            "generateWithService config modelType=$modelType configName=${config?.name} " +
-                "isLocal=${config?.isLocal} webSearchConfigured=$webSearchConfigured xSearchConfigured=$xSearchConfigured " +
-                "imageHandling=$imageHandling activeVisionCapable=$activeVisionCapable " +
-                "apiVisionConfigured=$apiVisionConfigured thinkingEnabled=${config?.thinkingEnabled} " +
-                "reasoningEffort=${config?.reasoningEffort} derivedReasoningBudget=$reasoningBudget",
-        )
-        if (config?.isLocal == true) {
-            logLocalPrompt(prompt, modelType)
-        }
 
         val strategy =
             when {
@@ -620,22 +584,7 @@ class ChatInferenceRequestPreparer(
             )
         }
 
-    private fun logLocalPrompt(
-        prompt: String,
-        modelType: ModelType,
-    ) {
-        val containsImageDescription = prompt.contains("Attached image description:")
-        loggingPort.debug(
-            TAG,
-            "Local prompt handoff modelType=$modelType chars=${prompt.length} " +
-                "containsImageDescription=$containsImageDescription " +
-                "containsDataUri=${prompt.contains("data:image", ignoreCase = true)} " +
-                "containsBase64Marker=${prompt.contains("base64,", ignoreCase = true)}",
-        )
-    }
-
     companion object {
-        private const val TAG = "GenerateChatResponse"
 
         private val PRELOADED_TOOL_NAMES =
             setOf(

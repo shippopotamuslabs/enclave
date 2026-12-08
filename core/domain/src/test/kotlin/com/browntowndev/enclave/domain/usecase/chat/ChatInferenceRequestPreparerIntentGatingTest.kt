@@ -471,7 +471,6 @@ class ChatInferenceRequestPreparerIntentGatingTest {
             mediaProviderRepository = FakeMediaProviderRepository(),
             mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-            loggingPort = FakeLoggingPort(),
             searchIntentClassifier = classifier,
             toolExecutor = toolExecutor,
         )

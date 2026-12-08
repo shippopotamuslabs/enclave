@@ -92,7 +92,6 @@ class DeleteModelPackUseCaseTest {
             FakeDefaultModelRepository(),
             FakeModelFileScanner(),
             FakeApiModelRepository(),
-            FakeLoggingPort(),
         ) {
         data class Call(
             val modelId: LocalModelId,

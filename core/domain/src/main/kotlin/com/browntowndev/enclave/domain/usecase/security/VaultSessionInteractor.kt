@@ -2,7 +2,6 @@ package com.browntowndev.enclave.domain.usecase.security
 
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
 import com.browntowndev.enclave.domain.port.repository.SyncOrchestrator
@@ -36,7 +35,6 @@ class VaultSessionInteractor
         private val biometricPort: BiometricPort,
         private val settingsRepository: SettingsRepository,
         private val syncOrchestrator: SyncOrchestrator,
-        private val loggingPort: LoggingPort,
     ) {
         fun isVaultLocked(): Boolean = !cryptoManager.hasCachedKey()
 
@@ -97,7 +95,6 @@ class VaultSessionInteractor
                 }
             }
             if (saltBase64 == null) {
-                loggingPort.info(TAG, "resolveOrCreateSalt: No salt anywhere, generating new")
                 val newSalt = cryptoManager.generateSalt()
                 // ENC-356 slice D: new salts declare the current iteration count in-string.
                 saltBase64 =
@@ -243,7 +240,4 @@ class VaultSessionInteractor
             return decryptResult.isSuccess && decryptResult.getOrNull() == VAULT_VERIFICATION_MAGIC_STRING
         }
 
-        private companion object {
-            private const val TAG = "VaultSessionInteractor"
-        }
     }

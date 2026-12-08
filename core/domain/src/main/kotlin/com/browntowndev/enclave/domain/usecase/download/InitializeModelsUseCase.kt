@@ -11,7 +11,6 @@ import com.browntowndev.enclave.domain.model.download.filterForDownload
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.domain.port.download.QnnPackInstallerPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
@@ -40,7 +39,6 @@ open class InitializeModelsUseCase
         private val capabilityPort: LocalImageGenerationCapabilityPort,
         private val resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase,
         private val qnnPackInstaller: QnnPackInstallerPort,
-        private val logPort: LoggingPort,
     ) {
         /**
          * Executes the model initialization logic.
@@ -61,7 +59,6 @@ open class InitializeModelsUseCase
             val catalogResult = modelConfigFetcher.fetchParsedCatalog()
             val catalog =
                 catalogResult.getOrElse {
-                    logPort.error(TAG, "Failed to fetch remote config: ${it.message}")
 
                     val currentModels =
                         ModelType.entries
@@ -84,7 +81,6 @@ open class InitializeModelsUseCase
                 }
 
             val remoteAssets = catalog.assets
-            logPort.debug(TAG, "Fetched ${remoteAssets.size} remote assets")
 
             // QNN pack zips are NOT hashed/extracted here. This use case runs inside the vault
             // unlock coroutine, so it must stay cheap (stat-level checks only). A pack whose zip
@@ -112,15 +108,6 @@ open class InitializeModelsUseCase
 
             val softDeletedAssets = localModelRepository.getSoftDeletedModels()
 
-            if (softDeletedAssets.isNotEmpty()) {
-                logPort.debug(
-                    TAG,
-                    "Found ${softDeletedAssets.size} soft-deleted models available for re-download: ${
-                        softDeletedAssets.map { it.metadata.huggingFaceModelName }
-                    }",
-                )
-            }
-
             val softDeletedShaSet = softDeletedAssets.mapTo(mutableSetOf()) { it.metadata.sha256 }
             val imageGenPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_GENERATION)
             val imageEditPackMemberShas = catalog.packMemberSha256sForSlot(ModelType.IMAGE_EDIT)
@@ -130,12 +117,8 @@ open class InitializeModelsUseCase
                         val isDeleted = asset.metadata.sha256 in softDeletedShaSet
                         val activeConfig = activeModelProvider.getActiveConfiguration(modelType)
                         val isApi = activeConfig?.isLocal == false
-                        if (!isDeleted) {
-                            if (isApi) {
-                                logPort.debug(TAG, "Skipping local download for $modelType — slot is configured as API")
-                            } else {
-                                put(modelType, asset)
-                            }
+                        if (!isDeleted && !isApi) {
+                            put(modelType, asset)
                         }
                     }
                 }
@@ -237,24 +220,12 @@ open class InitializeModelsUseCase
             tierAwareSlotAssignments.forEach { (modelType, remoteAsset) ->
                 if (remoteAsset.metadata.sha256 !in modelsToDownloadShaSet) {
                     syncLocalModelRegistryUseCase(modelType, remoteAsset)
-                    logPort.debug(TAG, "Applied slot activation for $modelType immediately")
-                } else {
-                    logPort.debug(TAG, "Deferring registration for $modelType until download success")
                 }
             }
 
             tierAwareUtilityAssets.forEach { utilityAsset ->
                 if (utilityAsset.metadata.sha256 !in modelsToDownloadShaSet) {
                     persistUtilityAsset(utilityAsset)
-                    logPort.debug(
-                        TAG,
-                        "Persisted utility ${utilityAsset.metadata.utilityType} at init",
-                    )
-                } else {
-                    logPort.debug(
-                        TAG,
-                        "Deferring utility ${utilityAsset.metadata.utilityType} until download success",
-                    )
                 }
             }
 
@@ -266,15 +237,6 @@ open class InitializeModelsUseCase
                         .forEach { modelType ->
                             syncLocalModelRegistryUseCase(modelType, packMemberAsset, assignAsDefault = false)
                         }
-                    logPort.debug(
-                        TAG,
-                        "Registered pack member ${packMemberAsset.metadata.localFileName} without slot default",
-                    )
-                } else {
-                    logPort.debug(
-                        TAG,
-                        "Deferring pack member ${packMemberAsset.metadata.localFileName} until download success",
-                    )
                 }
             }
 
@@ -303,10 +265,6 @@ open class InitializeModelsUseCase
                 -> {
                     val installed = qnnPackInstaller.installIfNeeded(asset.metadata)
                     if (!installed) {
-                        logPort.debug(
-                            TAG,
-                            "Deferring utility ${asset.metadata.utilityType} registry until pack is on disk",
-                        )
                         return
                     }
                 }
@@ -370,7 +328,4 @@ open class InitializeModelsUseCase
             return resolved + resolveSd15QnnPackCatalogAssetUseCase.syntheticAsset()
         }
 
-        private companion object {
-            private const val TAG = "InitializeModelsUseCase"
-        }
     }

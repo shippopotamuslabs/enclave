@@ -21,7 +21,6 @@ import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.domain.port.inference.ChatInferenceExecutorPort
 import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.ChatRepository
@@ -55,7 +54,6 @@ open class GenerateChatResponseUseCase
         private val pipelineExecutor: PipelineExecutorPort,
         private val chatRepository: ChatRepository,
         private val messageRepository: MessageRepository,
-        private val loggingPort: LoggingPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
         private val chatInferenceExecutor: ChatInferenceExecutorPort,
@@ -126,13 +124,6 @@ open class GenerateChatResponseUseCase
                         }
                         val accumulatedMessages = accumulatorManager.reduce(state)
                         if (!backgroundInferenceEnabled) {
-                            val snapMessage = accumulatedMessages.messages[assistantMessageId]
-                            loggingPort.debug(
-                                TAG,
-                                "publishSnapshot evt=${state::class.simpleName} " +
-                                    "snapState=${snapMessage?.messageState} " +
-                                    "segs=${snapMessage?.transcriptSegments?.size}",
-                            )
                             activeChatTurnSnapshotPort.publish(
                                 key =
                                     ActiveChatTurnKey(
@@ -209,8 +200,9 @@ open class GenerateChatResponseUseCase
                                 extractedUrlTracker.clear()
                             }
                         }
-                    } catch (e: Throwable) {
-                        loggingPort.error(TAG, "Failed to persist messages", e)
+                    } catch (_: Throwable) {
+                        // Degraded: post-turn persistence/embedding failure is tolerated;
+                        // the terminal outcome was already emitted to the collector.
                     }
                     if (!backgroundInferenceEnabled) {
                         inferenceLockManager.forceReleaseOnDeviceLock()
@@ -417,10 +409,8 @@ open class GenerateChatResponseUseCase
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Unexpected error in COUNCIL mode", e)
                     emit(MessageGenerationState.Failed(e, ModelType.MAIN))
                 } catch (e: Throwable) {
-                    loggingPort.error(TAG, "Unexpected error in COUNCIL mode due to system error", e)
                     emit(MessageGenerationState.Failed(RuntimeException(e), ModelType.MAIN))
                 }
             }
@@ -440,7 +430,6 @@ open class GenerateChatResponseUseCase
             mode == Mode.COUNCIL || (backgroundInferenceEnabled && !terminalSeen)
 
         private companion object {
-            private const val TAG = "GenerateChatResponse"
             private const val FLOW_BUFFER_SIZE = 64
         }
     }

@@ -30,7 +30,7 @@ import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.domain.port.inference.OnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.domain.port.inference.PromptComposerPort
@@ -174,7 +174,6 @@ class ChatInferenceService : Service() {
         historyRehydrator =
             ChatHistoryRehydrator(
                 messageRepository = messageRepository,
-                loggingPort = loggingPort,
                 committedInferencePrompts = committedInferencePrompts,
             )
         inferenceRequestPreparer =
@@ -189,7 +188,6 @@ class ChatInferenceService : Service() {
                 mediaProviderRepository,
                 mediaToolDefinitionFactory,
                 getProviderCapabilitiesUseCase,
-                loggingPort,
                 searchIntentClassifier = searchIntentClassifier,
                 toolExecutor = toolExecutor,
                 monotonicToolActivation = monotonicToolActivation,

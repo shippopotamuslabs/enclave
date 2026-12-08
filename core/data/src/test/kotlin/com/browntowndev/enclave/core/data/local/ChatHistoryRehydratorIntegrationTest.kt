@@ -130,7 +130,6 @@ class ChatHistoryRehydratorIntegrationTest {
             val rehydrator =
                 ChatHistoryRehydrator(
                     messageRepository = repository,
-                    loggingPort = logger,
                     committedInferencePrompts = store,
                 )
 
