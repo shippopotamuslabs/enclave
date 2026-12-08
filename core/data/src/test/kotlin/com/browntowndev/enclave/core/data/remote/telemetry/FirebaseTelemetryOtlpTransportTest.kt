@@ -18,13 +18,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.IOException
 
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class FirebaseTelemetryOtlpTransportTest {
     @Test
     fun `send invokes uploadTelemetryBatch callable with payload when configured`() =
