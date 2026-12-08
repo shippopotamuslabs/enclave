@@ -1,6 +1,9 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 import java.util.Locale
 
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
@@ -13,6 +16,52 @@ plugins {
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
     id("jacoco")
+}
+
+// One permit per Test task, so modules do not test at the same time.
+// -Ptest.maxConcurrentTestTasks raises the cap (CI does; it pins one fork).
+// A full testDebugUnitTest filled this cgroup (memory.max 15706873856 bytes,
+// about 14.63 GiB, swap 0): seven java processes summed to the limit. After
+// that cap, two Robolectric workers (6.0 and 4.4 GiB RSS on a 1g heap) plus
+// the Gradle daemon (4.2 GiB) still summed to the limit and the kernel killed
+// a worker. Fork count below is derived from that same limit.
+abstract class TestJvmBudget : BuildService<BuildServiceParameters.None>
+
+val testMaxConcurrentTasks = run {
+    val raw = findProperty("test.maxConcurrentTestTasks") as String?
+    if (raw.isNullOrBlank()) {
+        1
+    } else {
+        val parsed = raw.toIntOrNull()
+        require(parsed != null && parsed >= 1) {
+            "test.maxConcurrentTestTasks must be a positive integer, was '$raw'"
+        }
+        parsed
+    }
+}
+
+val testJvmBudget = gradle.sharedServices.registerIfAbsent(
+    "testJvmBudget",
+    TestJvmBudget::class.java,
+) {
+    maxParallelUsages.set(testMaxConcurrentTasks)
+}
+
+// cgroup memory.max for this process, or MemTotal when the controller is unset.
+fun memoryLimitBytes(): Long? {
+    val relative = File("/proc/self/cgroup").readLines().firstOrNull()?.substringAfterLast(':')
+        ?: return null
+    if (relative.isEmpty()) return null
+    val maxFile = File("/sys/fs/cgroup$relative/memory.max")
+    if (!maxFile.isFile) return null
+    val raw = maxFile.readText().trim()
+    if (raw == "max") {
+        val total = File("/proc/meminfo").readLines().firstOrNull { it.startsWith("MemTotal:") }
+            ?: return null
+        val kb = total.split(Regex("\\s+")).getOrNull(1)?.toLongOrNull() ?: return null
+        return kb * 1024L
+    }
+    return raw.toLongOrNull()
 }
 
 val jacocoVersion = libs.versions.jacocoVersion.get()
@@ -85,6 +134,42 @@ subprojects {
         }
     }
 
+    // ENC-399: forkEvery stays at Gradle's default (0) so a fork reuses one
+    // JVM. -Ptest.maxParallelForks overrides the count (CI pins 1).
+    // -Ptest.maxHeapSize overrides the heap (CI keeps 3g).
+    // Without an override, fork count is how many 10 GiB workers fit beside a
+    // 4 GiB daemon inside the cgroup. One :core:data fork with -Xmx1g peaked
+    // at 9.6 GiB RSS (anon; the Java heap stayed inside 1g, metaspace used
+    // grew past 3.7 GiB). On this 14.63 GiB limit that is 1 fork. A larger
+    // limit keeps up to processors/2.
+    val testMaxParallelForks = run {
+        val raw = findProperty("test.maxParallelForks") as String?
+        if (raw.isNullOrBlank()) {
+            val byCpu = maxOf(1, Runtime.getRuntime().availableProcessors() / 2)
+            val limit = memoryLimitBytes()
+            if (limit == null) {
+                byCpu
+            } else {
+                val perWorker = 10L * 1024 * 1024 * 1024
+                val daemonReserve = 4L * 1024 * 1024 * 1024
+                ((limit - daemonReserve) / perWorker).toInt().coerceIn(1, byCpu)
+            }
+        } else {
+            val parsed = raw.toIntOrNull()
+            require(parsed != null && parsed >= 1) {
+                "test.maxParallelForks must be a positive integer, was '$raw'"
+            }
+            parsed
+        }
+    }
+    // Heap measured on a 4-core/16GB machine against :core:data:testDebugUnitTest:
+    // 512m dies with Java heap space on one fork; 2g x two forks is SIGKILL'd
+    // (exit 137) because each Robolectric fork holds several GB of native RSS.
+    // 1g x two forks finishes the suite.
+    val testMaxHeapSize = (findProperty("test.maxHeapSize") as String?)
+        ?.takeIf { it.isNotBlank() }
+        ?: "1g"
+
     tasks.withType<Test> {
         // Screenshot plugin generates JUnit4 tests; keep its tasks on useJUnit().
         if (
@@ -96,6 +181,9 @@ subprojects {
         ) {
             useJUnit()
         }
+        maxParallelForks = testMaxParallelForks
+        maxHeapSize = testMaxHeapSize
+        usesService(testJvmBudget)
         configure<JacocoTaskExtension> {
             isIncludeNoLocationClasses = true
             excludes = listOf("jdk.internal.*")

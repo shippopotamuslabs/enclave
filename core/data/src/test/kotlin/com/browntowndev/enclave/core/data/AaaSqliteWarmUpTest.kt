@@ -10,9 +10,11 @@ import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 /**
- * Cheap SQLite warm-up (ENC-253): named to sort first in :core:data so a
- * first-load native SQLite failure lands on this single-method class instead
- * of poisoning a whole feature test class sharing the Robolectric sandbox.
+ * Cheap SQLite warm-up (ENC-253). The open is the assertion.
+ *
+ * Fork assignment is round-robin, so this class primes only the JVM that
+ * runs it. [SqliteSandboxPrimeApplication] loads native SQLite in every
+ * sandbox before the first test method.
  */
 @ExtendWith(RobolectricExtension::class)
 @Config(sdk = [34])

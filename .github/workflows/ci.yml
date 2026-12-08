@@ -329,11 +329,16 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sdkmanager "ndk;27.0.11718014" "ndk;28.2.13676358" "cmake;3.22.1"
-      # CI-only test configuration, kept in the workflow so no module build
-      # file carries CI concerns:
-      # - 3g test heap: the Robolectric-heavy suites (core-data, inference)
-      #   OOM-killed their test executors at the default heap in the first
-      #   clean-environment runs of this port.
+      # CI-only test configuration, kept in the workflow so module build
+      # files stay free of runner-specific concerns:
+      # - Heap, fork count, and how many Test tasks may run at once are Gradle
+      #   properties (ENC-399). The root build defaults to a 1g test heap, one
+      #   Test task at a time, and a fork count that fits the cgroup (a
+      #   Robolectric worker peaked at 9.6 GiB RSS on a 1g heap, so this
+      #   14.63 GiB limit gets one fork; a larger limit keeps up to
+      #   processors/2). This runner keeps one fork, a 3g heap, and up to 4
+      #   Test tasks so a multi-module leg stays parallel. Local runs do not
+      #   pass these properties.
       # - forkEvery=1 for :core:data only (ENC-253): Robolectric's native
       #   SQLite loader can poison a shared sandbox on first load; a fresh
       #   JVM per test class confines a failure to one class.
@@ -346,7 +351,6 @@ jobs:
           cat > "$RUNNER_TEMP/ci-test-init.gradle" <<'GRADLE_EOF'
           allprojects { project ->
               project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { testTask ->
-                  testTask.maxHeapSize = "3g"
                   if (project.path == ":core:data") {
                       testTask.forkEvery = 1
                   }
@@ -361,7 +365,7 @@ jobs:
           }
           GRADLE_EOF
       - name: Unit tests (${{ matrix.leg }})
-        run: ./gradlew -I "$RUNNER_TEMP/ci-test-init.gradle" ${{ matrix.tasks }}
+        run: ./gradlew -Ptest.maxParallelForks=1 -Ptest.maxHeapSize=3g -Ptest.maxConcurrentTestTasks=4 -I "$RUNNER_TEMP/ci-test-init.gradle" ${{ matrix.tasks }}
       - name: Publish test results
         if: always()
         uses: mikepenz/action-junit-report@v5
