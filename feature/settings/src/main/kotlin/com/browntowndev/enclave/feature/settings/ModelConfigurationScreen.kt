@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -115,8 +116,8 @@ fun ModelConfigurationScreen(
             modifier =
                 Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = chrome.top),
+                    .fillMaxWidth(),
+            contentPadding = PaddingValues(top = chrome.top),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             val generalChatTypes = listOf(ModelType.FAST, ModelType.THINKING)
