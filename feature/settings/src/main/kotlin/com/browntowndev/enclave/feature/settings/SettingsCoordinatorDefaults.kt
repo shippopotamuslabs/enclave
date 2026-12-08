@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.feature.settings
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCase
@@ -44,6 +45,7 @@ internal object NoOpViewModelErrorHandler : ViewModelErrorHandler {
         message: String,
         throwable: Throwable,
         userMessage: String,
+        classification: FailureClassification,
     ) = Unit
 
     override fun coroutineExceptionHandler(

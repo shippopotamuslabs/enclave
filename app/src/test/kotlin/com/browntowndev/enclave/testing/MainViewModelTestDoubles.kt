@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.testing
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
@@ -233,7 +234,7 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
     override val errorEvents: SharedFlow<String> = MutableSharedFlow(extraBufferCapacity = 16)
     val handledErrors = mutableListOf<String>()
 
-    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String) {
+    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
         handledErrors += "$tag:$message"
     }
 

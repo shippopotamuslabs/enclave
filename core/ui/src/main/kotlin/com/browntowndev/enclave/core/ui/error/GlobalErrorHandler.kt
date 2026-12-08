@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.net.Uri
 import android.util.Log
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+import kotlinx.coroutines.CancellationException
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -30,7 +32,16 @@ class GlobalErrorHandler : CoroutineExceptionHandler {
         context: CoroutineContext,
         exception: Throwable,
     ) {
-        val app = ErrorHandlerContextProvider.application ?: return
+        // Cancellation is not a failure (canon section 11): record nothing.
+        if (exception is CancellationException) return
+
+        val app = ErrorHandlerContextProvider.application
+        if (app == null) {
+            // Hilt/application not ready yet: last-resort scrubbed logcat record
+            // instead of silently dropping the exceptional failure.
+            logFallback("Uncaught coroutine exception", exception)
+            return
+        }
 
         try {
             val entryPoint =
@@ -40,12 +51,25 @@ class GlobalErrorHandler : CoroutineExceptionHandler {
                 )
             val loggingPort = entryPoint.loggingPort()
 
-            loggingPort.error("GlobalErrorHandler", "Uncaught coroutine exception", exception)
+            // Reaching this handler means unhandled: exceptional by canon E2.
+            loggingPort.recordExceptionalFailure("GlobalErrorHandler", "Uncaught coroutine exception", exception)
         } catch (e: Exception) {
-            // Fallback if Hilt is not yet initialized or other issues
-            Log.e("GlobalErrorHandler", "Failed to log global exception", e)
-            Log.e("GlobalErrorHandler", "Original exception: ", exception)
+            // Fallback if Hilt is not yet initialized or other issues.
+            // Scrubbed: raw throwables must never reach logcat unsanitised (F6).
+            logFallback("Failed to log global exception", e)
+            logFallback("Original exception", exception)
         }
+    }
+
+    private fun logFallback(
+        message: String,
+        throwable: Throwable,
+    ) {
+        Log.e(
+            "GlobalErrorHandler",
+            TelemetryPiiScrubber.scrub(message).orEmpty(),
+            TelemetryPiiScrubber.sanitizeThrowable(throwable),
+        )
     }
 }
 

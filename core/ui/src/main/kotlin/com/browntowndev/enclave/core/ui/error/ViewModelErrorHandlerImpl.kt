@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.ui.error
 
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CancellationException
@@ -34,11 +35,19 @@ class ViewModelErrorHandlerImpl
             message: String,
             throwable: Throwable,
             userMessage: String,
+            classification: FailureClassification,
         ) {
             if (throwable is CancellationException) return
 
-            // 1. Log to Crashlytics and Logcat
-            loggingPort.error(tag, message, throwable)
+            // 1. Record exactly once at this boundary, in the failure's class:
+            // exceptional failures go to the crash sink; expected failures
+            // stay local operational signal (canon section 11, E2).
+            when (classification) {
+                FailureClassification.EXCEPTIONAL ->
+                    loggingPort.recordExceptionalFailure(tag, message, throwable)
+                FailureClassification.EXPECTED ->
+                    loggingPort.warning(tag, message, throwable)
+            }
 
             // 2. Debounce and emit user-facing message
             val currentTime = clock.currentTimeMillis()

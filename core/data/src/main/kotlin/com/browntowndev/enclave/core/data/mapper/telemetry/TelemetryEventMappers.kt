@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.data.mapper.telemetry
 
 import com.browntowndev.enclave.core.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
@@ -128,6 +129,7 @@ private fun encodeExceptionRecord(record: ExceptionRecord): String =
         put("throwableType", JsonPrimitive(record.throwableType))
         put("stackTrace", JsonPrimitive(record.stackTrace))
         put("severity", JsonPrimitive(record.severity.name))
+        put("classification", JsonPrimitive(record.classification.name))
     }.toString()
 
 private fun encodeProviderMetric(metric: ProviderMetric): String =
@@ -182,6 +184,7 @@ private fun decodeExceptionRecord(payloadJson: String): ExceptionRecord {
         throwableType = json.string("throwableType"),
         stackTrace = json.string("stackTrace"),
         severity = TelemetrySeverity.valueOf(json.string("severity")),
+        classification = json.stringOrNull("classification")?.let { runCatching { FailureClassification.valueOf(it) }.getOrDefault(FailureClassification.EXCEPTIONAL) } ?: FailureClassification.EXCEPTIONAL,
     )
 }
 

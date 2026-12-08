@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.ui.error
 
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -24,6 +25,7 @@ interface ViewModelErrorHandler {
         message: String,
         throwable: Throwable,
         userMessage: String = "An unexpected error occurred",
+        classification: FailureClassification = FailureClassification.EXCEPTIONAL,
     )
 
     /**

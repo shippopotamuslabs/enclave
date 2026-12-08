@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -15,8 +16,10 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
     val handledMessages = mutableListOf<String>()
     val handledTags = mutableListOf<String>()
     val handledUserMessages = mutableListOf<String>()
+    val handledClassifications = mutableListOf<FailureClassification>()
 
-    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String) {
+    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
+        handledClassifications += classification
         handledThrowables += throwable
         handledMessages += message
         handledTags += tag

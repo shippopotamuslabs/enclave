@@ -34,4 +34,20 @@ interface LoggingPort {
         message: String,
         throwable: Throwable? = null,
     )
+
+    /**
+     * Boundary-only recording of an exceptional failure (CODE-STYLE-GOSPEL
+     * sections 9-11, E2): called exactly once, by the boundary handler that
+     * renders the failure, never by code that propagates it. Default
+     * delegates to [error] for implementations that do not distinguish sinks;
+     * production adapters route exceptional failures to the crash sink and
+     * the persisted exception record from here.
+     */
+    fun recordExceptionalFailure(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+    ) {
+        error(tag, message, throwable)
+    }
 }
