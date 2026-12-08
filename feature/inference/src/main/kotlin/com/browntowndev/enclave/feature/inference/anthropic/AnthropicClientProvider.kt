@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.inference.anthropic
 
-import android.util.LruCache
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.browntowndev.enclave.feature.inference.ApiClientCache
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,17 +11,7 @@ import javax.inject.Singleton
 class AnthropicClientProvider
     @Inject
     constructor() {
-        private val clientCache =
-            object : LruCache<String, AnthropicClient>(8) {
-                override fun entryRemoved(
-                    evicted: Boolean,
-                    key: String,
-                    oldValue: AnthropicClient,
-                    newValue: AnthropicClient?,
-                ) {
-                    oldValue.close()
-                }
-            }
+        private val clientCache = ApiClientCache(onEvicted = AnthropicClient::close)
 
         fun getClient(
             apiKey: String,
@@ -37,29 +27,21 @@ class AnthropicClientProvider
                     .joinToString(separator = "|") { (name, value) -> "$name=$value" }
             val key = "${apiKey.sha256Hex()}_${normalizedBaseUrl}_$normalizedHeaders"
 
-            var client = clientCache.get(key)
-            if (client == null) {
-                synchronized(this) {
-                    client = clientCache.get(key)
-                    if (client == null) {
-                        val builder =
-                            AnthropicOkHttpClient
-                                .builder()
-                                .apiKey(apiKey)
-                        if (!normalizedBaseUrl.isNullOrBlank()) {
-                            builder.baseUrl(normalizedBaseUrl)
-                        }
-                        headers
-                            .filterValues { it.isNotBlank() }
-                            .forEach { (name, value) ->
-                                builder.putHeader(name, value)
-                            }
-                        client = builder.build()
-                        clientCache.put(key, client)
-                    }
+            return clientCache.getOrCreate(key) {
+                val builder =
+                    AnthropicOkHttpClient
+                        .builder()
+                        .apiKey(apiKey)
+                if (!normalizedBaseUrl.isNullOrBlank()) {
+                    builder.baseUrl(normalizedBaseUrl)
                 }
+                headers
+                    .filterValues { it.isNotBlank() }
+                    .forEach { (name, value) ->
+                        builder.putHeader(name, value)
+                    }
+                builder.build()
             }
-            return client!!
         }
 
         private fun String.sha256Hex(): String {

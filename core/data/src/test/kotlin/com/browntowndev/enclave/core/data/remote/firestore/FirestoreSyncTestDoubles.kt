@@ -4,12 +4,10 @@
 
 package com.browntowndev.enclave.core.data.remote.firestore
 
-import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.InvalidationTracker
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.work.WorkManager
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.inertWorkManager
 import com.browntowndev.enclave.core.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.data.local.ApiModelConfigurationsDao
@@ -139,7 +137,6 @@ private object NeverDispatchingDispatcher : CoroutineDispatcher() {
  * actually enqueue regeneration work pass a real `testWorkManager(context)`.
  */
 internal fun testEmbeddingRegenerationCoordinator(
-    context: Context = ApplicationProvider.getApplicationContext(),
     workManager: WorkManager = inertWorkManager(),
 ): EmbeddingRegenerationCoordinator =
     EmbeddingRegenerationCoordinator(
@@ -578,7 +575,6 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
  * the per-test `createContext()` MockK filler blocks in this package.
  */
 internal fun testSyncContext(
-    context: Context = ApplicationProvider.getApplicationContext(),
     firestore: FirebaseFirestore = fakeFirestore(),
     daos: FirestoreSyncDaos = testFirestoreSyncDaos(),
     localEncryption: LocalDataEncryptionService = FakeLocalDataEncryptionService(),
@@ -586,7 +582,7 @@ internal fun testSyncContext(
     cryptoManager: CryptoManagerPort = FakeCryptoManagerPort(),
     repairer: FirestoreSensitiveFieldRepairer = FakeFirestoreSensitiveFieldRepairer(),
     apiKeyManager: ApiKeyManager = testApiKeyManager(),
-    embeddingCoordinator: EmbeddingRegenerationCoordinator = testEmbeddingRegenerationCoordinator(context),
+    embeddingCoordinator: EmbeddingRegenerationCoordinator = testEmbeddingRegenerationCoordinator(),
     userId: String? = "user-1",
     purgeInProgress: AtomicBoolean = AtomicBoolean(false),
     searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,

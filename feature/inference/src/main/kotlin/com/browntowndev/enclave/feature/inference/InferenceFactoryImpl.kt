@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
@@ -47,7 +46,6 @@ import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummar
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -66,7 +64,8 @@ import javax.inject.Provider
 class InferenceFactoryImpl
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
+        private val openRouterAppInfo: OpenRouterAppInfo,
+        private val llamaInferenceFiles: LlamaInferenceFiles,
         private val defaultModelRepository: DefaultModelRepositoryPort,
         private val localModelRepository: LocalModelRepositoryPort,
         private val activeModelProvider: ActiveModelProviderPort,
@@ -314,7 +313,7 @@ class InferenceFactoryImpl
                                         loggingPort = loggingPort,
                                         localModelRepository = localModelRepository,
                                         activeModelProvider = activeModelProvider,
-                                        context = context,
+                                        files = llamaInferenceFiles,
                                         modelType = overrideSlot,
                                         toolEnvelopeParserPort = toolEnvelopeParserPort,
                                         toolStreamGatePort = toolStreamGatePort,
@@ -328,6 +327,7 @@ class InferenceFactoryImpl
                         "litertlm" -> {
                             LiteRtInferenceServiceImpl(
                                 conversationManager = conversationManagerProvider.get(),
+                                loggingPort = loggingPort,
                                 processThinkingTokens = processThinkingTokens,
                                 toolExecutionEventPort = toolExecutionEventPort,
                                 modelType = overrideSlot,
@@ -337,6 +337,7 @@ class InferenceFactoryImpl
                         else -> {
                             LiteRtInferenceServiceImpl(
                                 conversationManager = conversationManagerProvider.get(),
+                                loggingPort = loggingPort,
                                 processThinkingTokens = processThinkingTokens,
                                 toolExecutionEventPort = toolExecutionEventPort,
                                 modelType = overrideSlot,
@@ -526,7 +527,7 @@ class InferenceFactoryImpl
                                         loggingPort = loggingPort,
                                         localModelRepository = localModelRepository,
                                         activeModelProvider = activeModelProvider,
-                                        context = context,
+                                        files = llamaInferenceFiles,
                                         modelType = modelType,
                                         toolEnvelopeParserPort = toolEnvelopeParserPort,
                                         toolStreamGatePort = toolStreamGatePort,
@@ -540,6 +541,7 @@ class InferenceFactoryImpl
                         "litertlm" -> {
                             LiteRtInferenceServiceImpl(
                                 conversationManager = conversationManagerProvider.get(),
+                                loggingPort = loggingPort,
                                 processThinkingTokens = processThinkingTokens,
                                 toolExecutionEventPort = toolExecutionEventPort,
                                 modelType = modelType,
@@ -549,6 +551,7 @@ class InferenceFactoryImpl
                         else -> {
                             LiteRtInferenceServiceImpl(
                                 conversationManager = conversationManagerProvider.get(),
+                                loggingPort = loggingPort,
                                 processThinkingTokens = processThinkingTokens,
                                 toolExecutionEventPort = toolExecutionEventPort,
                                 modelType = modelType,
@@ -765,16 +768,15 @@ class InferenceFactoryImpl
 
             val openRouterDefaults =
                 mapOf(
-                    "HTTP-Referer" to "android-app://${context.packageName}",
+                    "HTTP-Referer" to "android-app://${openRouterAppInfo.packageName}",
                     "X-OpenRouter-Title" to openRouterAppTitle(),
                 )
             return openRouterDefaults + normalizedCustomHeaders
         }
 
         private fun openRouterAppTitle(): String {
-            val raw = context.applicationInfo.loadLabel(context.packageManager).toString()
             val ascii =
-                raw
+                openRouterAppInfo.label
                     .map { character ->
                         if (character.code in HTTP_HEADER_ASCII_MIN..HTTP_HEADER_ASCII_MAX) character else '?'
                     }.joinToString("")

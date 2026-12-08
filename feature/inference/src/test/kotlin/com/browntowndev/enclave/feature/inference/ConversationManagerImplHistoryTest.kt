@@ -3,9 +3,6 @@
 
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import android.util.Log
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
@@ -20,14 +17,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.shadows.ShadowLog
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class ConversationManagerImplHistoryTest {
     private val localModelRepository = FakeLocalModelRepository()
     private val activeModelProvider = FakeActiveModelProvider()
@@ -38,10 +29,10 @@ class ConversationManagerImplHistoryTest {
 
     @BeforeEach
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         manager =
             ConversationManagerImpl(
-                context = context,
+                externalFilesDir = { null },
+                imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
                 loggingPort = loggingPort,
@@ -92,7 +83,7 @@ class ConversationManagerImplHistoryTest {
         }
 
     private fun debugLogCount(messagePart: String): Int =
-        ShadowLog
-            .getLogsForTag("ConversationManager")
-            .count { it.type == Log.DEBUG && it.msg.contains(messagePart) }
+        loggingPort.debugCalls.count { (tag, message) ->
+            tag == "ConversationManager" && message.contains(messagePart)
+        }
 }

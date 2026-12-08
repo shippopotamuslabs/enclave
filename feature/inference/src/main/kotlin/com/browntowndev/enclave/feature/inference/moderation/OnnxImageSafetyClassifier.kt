@@ -3,16 +3,15 @@ package com.browntowndev.enclave.feature.inference.moderation
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.util.Log
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.port.inference.ImageModerationPort
 import com.browntowndev.enclave.domain.port.inference.ImageModerationResult
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityModelAssets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,8 +34,9 @@ import kotlin.math.exp
 class OnnxImageSafetyClassifier
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
+        private val assets: UtilityModelAssets,
         private val utilityModelFilePort: UtilityModelFilePort,
+        private val loggingPort: LoggingPort,
     ) : ImageModerationPort {
         private val loadMutex = Mutex()
 
@@ -48,17 +48,17 @@ class OnnxImageSafetyClassifier
                 runCatching {
                     val model = getLoadedModel()
                     if (model == null) {
-                        Log.w(TAG, "Model failed to load; image passes unmoderated (${imageBytes.size} bytes)")
+                        loggingPort.warning(TAG, "Model failed to load; image passes unmoderated (${imageBytes.size} bytes)")
                         return@withContext notBlocked()
                     }
                     val scores = runInference(model, imageBytes)
                     if (scores == null) {
-                        Log.w(TAG, "Inference returned null; image passes unmoderated (${imageBytes.size} bytes)")
+                        loggingPort.warning(TAG, "Inference returned null; image passes unmoderated (${imageBytes.size} bytes)")
                         return@withContext notBlocked()
                     }
                     buildResult(model.config, scores, imageBytes.size)
                 }.getOrElse { e ->
-                    Log.w(TAG, "Classification failed; image passes unmoderated (${imageBytes.size} bytes)", e)
+                    loggingPort.warning(TAG, "Classification failed; image passes unmoderated (${imageBytes.size} bytes)", e)
                     notBlocked()
                 }
             }
@@ -66,13 +66,13 @@ class OnnxImageSafetyClassifier
         private suspend fun getLoadedModel(): LoadedImageModerationModel? =
             loadedModel ?: loadMutex.withLock {
                 loadedModel ?: runCatching { loadModel() }
-                    .onFailure { e -> Log.w(TAG, "Failed to load image-safety model", e) }
+                    .onFailure { e -> loggingPort.warning(TAG, "Failed to load image-safety model", e) }
                     .getOrNull()
                     ?.also { loadedModel = it }
             }
 
         private suspend fun loadModel(): LoadedImageModerationModel {
-            val config = ImageModerationAssetConfig.parse(readAssetText(CONFIG_ASSET_PATH))
+            val config = ImageModerationAssetConfig.parse(assets.readText(CONFIG_ASSET_PATH))
             val modelFile =
                 resolveDownloadedModelFile()
                     ?: throw IllegalStateException(
@@ -188,7 +188,7 @@ class OnnxImageSafetyClassifier
             imageByteCount: Int,
         ): ImageModerationResult {
             if (logits.size != config.labels.size) {
-                Log.w(
+                loggingPort.warning(
                     TAG,
                     "Logits length (${logits.size}) != labels length (${config.labels.size}); skipping moderation",
                 )
@@ -247,7 +247,7 @@ class OnnxImageSafetyClassifier
                         "$label:score=${formatScore(score)},threshold=${formatScore(threshold)}"
                     }
                 }
-            Log.i(
+            loggingPort.info(
                 TAG,
                 "classified image ($imageByteCount bytes): top=$topLabel, blocked=${result.blocked}" +
                     (if (result.blocked) ", blockingLabel=${result.blockingLabel}" else "") +
@@ -264,12 +264,6 @@ class OnnxImageSafetyClassifier
                 blockingLabel = null,
                 threshold = 0f,
             )
-
-        private fun readAssetText(path: String): String =
-            context.assets
-                .open(path)
-                .bufferedReader()
-                .use { reader -> reader.readText() }
 
         private suspend fun resolveDownloadedModelFile(): File? {
             val resolvedPath =

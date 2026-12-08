@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.moa
 
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakePipelineStateRepository
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -16,14 +15,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
 @OptIn(ExperimentalCoroutinesApi::class)
-@Tag("slow")
 class InferenceServicePipelineExecutorTest {
     private lateinit var serviceStarter: FakeInferenceServiceStarter
     private lateinit var pipelineStateRepository: FakePipelineStateRepository
@@ -33,7 +27,7 @@ class InferenceServicePipelineExecutorTest {
 
     @BeforeEach
     fun setup() {
-        serviceStarter = FakeInferenceServiceStarter(ApplicationProvider.getApplicationContext())
+        serviceStarter = FakeInferenceServiceStarter()
         pipelineStateRepository = FakePipelineStateRepository()
         inferenceEventBus = InferenceEventBus()
 

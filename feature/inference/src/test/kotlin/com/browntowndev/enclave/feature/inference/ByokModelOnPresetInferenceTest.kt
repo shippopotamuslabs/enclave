@@ -2,8 +2,6 @@
 
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.anthropic.client.AnthropicClient
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
@@ -27,15 +25,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import kotlin.reflect.full.declaredFunctions
 import kotlin.reflect.jvm.isAccessible
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class ByokModelOnPresetInferenceTest {
     private val defaultModelRepository = FakeDefaultModelRepository()
     private val apiModelRepository = FakeApiModelRepository()
@@ -50,7 +43,8 @@ class ByokModelOnPresetInferenceTest {
         openAiClientProvider.client = openAiClient
         factory =
             InferenceFactoryImpl(
-                context = ApplicationProvider.getApplicationContext<Context>(),
+                openRouterAppInfo = OpenRouterAppInfo(packageName = "com.browntowndev.enclave", label = "Enclave"),
+                llamaInferenceFiles = FakeLlamaInferenceFiles(),
                 defaultModelRepository = defaultModelRepository,
                 localModelRepository = FakeLocalModelRepository(),
                 activeModelProvider = FakeActiveModelProvider(),

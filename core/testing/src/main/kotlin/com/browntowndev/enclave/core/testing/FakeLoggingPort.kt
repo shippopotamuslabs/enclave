@@ -10,9 +10,16 @@ class FakeLoggingPort : LoggingPort {
         val throwable: Throwable?,
     )
 
+    data class WarningCall(
+        val tag: String,
+        val message: String,
+        val throwable: Throwable,
+    )
+
     val debugCalls = mutableListOf<Pair<String, String>>()
     val infoCalls = mutableListOf<Pair<String, String>>()
     val warningCalls = mutableListOf<Pair<String, String>>()
+    val warningWithThrowableCalls = mutableListOf<WarningCall>()
     val errorCalls = mutableListOf<ErrorCall>()
 
     override fun debug(tag: String, message: String) {
@@ -25,6 +32,15 @@ class FakeLoggingPort : LoggingPort {
 
     override fun warning(tag: String, message: String) {
         warningCalls += tag to message
+    }
+
+    override fun warning(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+    ) {
+        warning(tag, message)
+        warningWithThrowableCalls += WarningCall(tag, message, throwable)
     }
 
     override fun error(tag: String, message: String, throwable: Throwable?) {

@@ -21,6 +21,14 @@ interface LoggingPort {
         message: String,
     )
 
+    fun warning(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+    ) {
+        warning(tag, "$message\n${throwable.stackTraceToString()}")
+    }
+
     fun error(
         tag: String,
         message: String,

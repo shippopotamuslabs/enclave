@@ -3,13 +3,12 @@ package com.browntowndev.enclave.feature.inference.moderation
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import android.content.Context
-import android.util.Log
 import com.browntowndev.enclave.domain.model.config.UtilityType
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.PromptModerationPort
 import com.browntowndev.enclave.domain.port.inference.PromptModerationScores
 import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityModelAssets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,8 +31,9 @@ import kotlin.math.exp
 class ResponseModerationClassifier
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
+        private val assets: UtilityModelAssets,
         private val utilityModelFilePort: UtilityModelFilePort,
+        private val loggingPort: LoggingPort,
     ) : PromptModerationPort {
         private val loadMutex = Mutex()
 
@@ -45,7 +45,7 @@ class ResponseModerationClassifier
                 runCatching {
                     val model = getLoadedModel()
                     if (model == null) {
-                        Log.w(TAG, "Model not downloaded; prompt passes unmoderated (${prompt.length} chars)")
+                        loggingPort.warning(TAG, "Model not downloaded; prompt passes unmoderated (${prompt.length} chars)")
                         return@withContext notBlocked()
                     }
                     val encoded = model.tokenizer.encode(prompt)
@@ -66,7 +66,7 @@ class ResponseModerationClassifier
                         combinedIllegalLabels = model.config.combinedIllegalLabels,
                     )
                 }.getOrElse { e ->
-                    Log.w(TAG, "Classification failed; prompt passes unmoderated (${prompt.length} chars)", e)
+                    loggingPort.warning(TAG, "Classification failed; prompt passes unmoderated (${prompt.length} chars)", e)
                     notBlocked()
                 }
             }
@@ -76,19 +76,19 @@ class ResponseModerationClassifier
         private suspend fun getLoadedModel(): LoadedModerationModel? =
             loadedModel ?: loadMutex.withLock {
                 loadedModel ?: runCatching { loadModerationModel() }
-                    .onFailure { e -> Log.w(TAG, "Failed to load prompt-moderation model", e) }
+                    .onFailure { e -> loggingPort.warning(TAG, "Failed to load prompt-moderation model", e) }
                     .getOrNull()
                     ?.also { loadedModel = it }
             }
 
         private suspend fun loadModerationModel(): LoadedModerationModel {
-            val config = ModerationAssetConfig.parse(readAssetText(CONFIG_ASSET_PATH))
+            val config = ModerationAssetConfig.parse(assets.readText(CONFIG_ASSET_PATH))
             val modelFile =
                 resolveDownloadedModelFile()
                     ?: throw IllegalStateException(
                         "Prompt safety classifier is not downloaded (utilityType=${UtilityType.PROMPT_SAFETY_CLASSIFIER.apiValue})",
                     )
-            val tokenizerJson = readAssetText("$ASSET_BASE_PATH/${config.tokenizerPath}")
+            val tokenizerJson = assets.readText("$ASSET_BASE_PATH/${config.tokenizerPath}")
             val tokenizer =
                 HuggingFaceByteLevelBpeTokenizer.fromTokenizerJson(
                     tokenizerJson = tokenizerJson,
@@ -140,12 +140,6 @@ class ResponseModerationClassifier
                 tensors.forEach { tensor -> tensor.close() }
             }
         }
-
-        private fun readAssetText(path: String): String =
-            context.assets
-                .open(path)
-                .bufferedReader()
-                .use { reader -> reader.readText() }
 
         private suspend fun resolveDownloadedModelFile(): File? {
             val resolvedPath =

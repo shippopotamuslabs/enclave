@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -30,27 +28,19 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class LlamaInferenceServiceImplTelemetryTest {
     private val sessionManager = FakeLlamaChatSessionManager()
     private val loggingPort = FakeLoggingPort()
     private val localModelRepository = FakeLocalModelRepository()
     private val activeModelProvider = FakeActiveModelProvider()
-    private lateinit var context: Context
     private lateinit var telemetrySupport: InferenceTelemetrySupport
 
     private val engineFake: FakeLlamaEnginePort get() = sessionManager.engineFake
 
     @BeforeEach
     fun setup() {
-        context = ApplicationProvider.getApplicationContext()
-
         telemetrySupport = testInferenceTelemetrySupport()
 
         activeModelProvider.configuration =
@@ -125,7 +115,7 @@ class LlamaInferenceServiceImplTelemetryTest {
                     loggingPort = loggingPort,
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
-                    context = context,
+                    files = FakeLlamaInferenceFiles(),
                     modelType = ModelType.FAST,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),

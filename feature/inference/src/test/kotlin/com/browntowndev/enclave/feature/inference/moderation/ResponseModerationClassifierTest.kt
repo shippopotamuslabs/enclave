@@ -1,33 +1,33 @@
 package com.browntowndev.enclave.feature.inference.moderation
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.feature.inference.FakeUtilityModelFilePort
+import com.browntowndev.enclave.feature.inference.utilityonnx.FakeUtilityModelAssets
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Config(manifest = Config.NONE)
-@Tag("slow")
 class ResponseModerationClassifierTest {
-    private lateinit var context: Context
     private lateinit var utilityModelFilePort: UtilityModelFilePort
     private lateinit var classifier: ResponseModerationClassifier
 
     @BeforeEach
     fun setup() {
-        context = ApplicationProvider.getApplicationContext()
         // No path seeded: the fake resolves null, so the classifier degrades silently.
         utilityModelFilePort = FakeUtilityModelFilePort()
-        classifier = ResponseModerationClassifier(context, utilityModelFilePort)
+        classifier =
+            ResponseModerationClassifier(
+                assets =
+                    FakeUtilityModelAssets(
+                        "models/nsfw_text_classifier/model_config.json" to
+                            """{"model_path":"model.onnx","tokenizer_path":"tokenizer.json","labels":["safe","unsafe"]}""",
+                    ),
+                utilityModelFilePort = utilityModelFilePort,
+                loggingPort = FakeLoggingPort(),
+            )
     }
 
     @Test

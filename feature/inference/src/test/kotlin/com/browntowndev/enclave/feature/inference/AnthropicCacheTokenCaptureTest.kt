@@ -3,8 +3,6 @@
 
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.anthropic.client.AnthropicClient
 import com.anthropic.core.http.StreamResponse
 import com.anthropic.models.messages.Message
@@ -31,15 +29,10 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Optional
 import java.util.stream.Stream
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class AnthropicCacheTokenCaptureTest {
     private val loggingPort = FakeLoggingPort()
 
@@ -159,7 +152,7 @@ class AnthropicCacheTokenCaptureTest {
         val messageService = mockk<MessageService>()
         val streamResponse = mockk<StreamResponse<RawMessageStreamEvent>>()
         val telemetrySupport =
-            FakeInferenceTelemetrySupport(ApplicationProvider.getApplicationContext<Context>())
+            FakeInferenceTelemetrySupport()
         val captureContext =
             InferenceTelemetrySupport.CaptureContext(
                 messageId = MessageId("msg_1"),

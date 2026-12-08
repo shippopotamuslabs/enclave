@@ -1,34 +1,32 @@
 package com.browntowndev.enclave.feature.inference.compaction
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.feature.inference.FakeUtilityModelFilePort
+import com.browntowndev.enclave.feature.inference.utilityonnx.FakeUtilityModelAssets
 import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityOnnxLoadCoordinator
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class OnnxCompactionSummarizerTest {
-    private lateinit var context: Context
     private lateinit var utilityModelFilePort: FakeUtilityModelFilePort
     private lateinit var summarizer: OnnxCompactionSummarizer
 
     @BeforeEach
     fun setUp() {
-        context = ApplicationProvider.getApplicationContext()
         utilityModelFilePort = FakeUtilityModelFilePort()
         summarizer =
             OnnxCompactionSummarizer(
-                context = context,
+                assets =
+                    FakeUtilityModelAssets(
+                        "models/compaction_summarizer/model_config.json" to
+                            """{"instruction":"Summarize this history: "}""",
+                    ),
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = UtilityOnnxLoadCoordinator(),
+                loggingPort = FakeLoggingPort(),
             )
     }
 

@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import android.util.Log
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -31,7 +29,6 @@ import com.browntowndev.enclave.feature.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.feature.inference.telemetry.estimateTokenCount
 import com.browntowndev.enclave.feature.inference.wire.AgentLoopRowKind
 import com.browntowndev.enclave.feature.inference.wire.classify
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -60,7 +57,7 @@ class LlamaInferenceServiceImpl
         private val loggingPort: LoggingPort,
         private val localModelRepository: LocalModelRepositoryPort,
         private val activeModelProvider: ActiveModelProviderPort,
-        @param:ApplicationContext private val context: Context,
+        private val files: LlamaInferenceFiles,
         private val modelType: ModelType,
         private val toolEnvelopeParserPort: ToolEnvelopeParserPort,
         @Suppress("UnusedPrivateProperty") // Injected for mutation tests; streaming holdback lives in core/agent.
@@ -103,12 +100,6 @@ class LlamaInferenceServiceImpl
         private var kvTranscriptRevision: Long? = null
         private var kvContinuationValid = false
         private var isInitialized = false
-
-        private fun getModelPath(filename: String): String {
-            // Use getExternalFilesDir to match ModelFileScanner's directory choice
-            val modelsDir = File(context.getExternalFilesDir(null), "models")
-            return File(modelsDir, filename).absolutePath
-        }
 
         /**
          * Ensures the engine is loaded with the current model from registry.
@@ -167,13 +158,13 @@ class LlamaInferenceServiceImpl
                 onLoading()
                 sessionManager.shutdown()
                 isInitialized = false
-                val modelPath = getModelPath(asset.metadata.localFileName)
+                val modelPath = files.modelPath(asset.metadata.localFileName)
                 modelIntegrityVerifier.verifyFile(
                     filePath = modelPath,
                     expectedSha256 = asset.metadata.sha256,
                     expectedSizeInBytes = asset.metadata.sizeInBytes,
                 )
-                val mmprojPath = asset.metadata.mmprojLocalFileName?.let(::getModelPath)
+                val mmprojPath = asset.metadata.mmprojLocalFileName?.let(files::modelPath)
                 val requiresMmproj =
                     options.imageUris.isNotEmpty() &&
                         asset.metadata.isMultimodal &&
@@ -234,7 +225,7 @@ class LlamaInferenceServiceImpl
                     isInitialized = false
                     currentSignature = null
                 } catch (e: Exception) {
-                    Log.w(TAG, "Error shutting down session", e)
+                    loggingPort.warning(TAG, "Error shutting down session", e)
                 }
             }
         }
@@ -250,7 +241,7 @@ class LlamaInferenceServiceImpl
                 try {
                     sessionManager.clearConversation()
                 } catch (e: Exception) {
-                    Log.w(TAG, "Error clearing conversation", e)
+                    loggingPort.warning(TAG, "Error clearing conversation", e)
                 }
             }
         }
@@ -431,7 +422,7 @@ class LlamaInferenceServiceImpl
                 val targetModelType = options.modelType ?: ModelType.FAST
                 var imageUrisToProcess = options.imageUris
                 if (imageUrisToProcess.size > 1) {
-                    Log.w(TAG, "Llama supports only 1 image per request. Ignoring extra images.")
+                    loggingPort.warning(TAG, "Llama supports only 1 image per request. Ignoring extra images.")
                     imageUrisToProcess = listOf(imageUrisToProcess.first())
                 }
 
@@ -441,9 +432,9 @@ class LlamaInferenceServiceImpl
                         val downscaledUris =
                             imageUrisToProcess.map { uri ->
                                 try {
-                                    "file://" + ImageDownscaler.downscaleToTempFile(context, uri)
+                                    "file://" + files.downscaleImage(uri)
                                 } catch (e: Exception) {
-                                    Log.w(TAG, "Failed to downscale image $uri", e)
+                                    loggingPort.warning(TAG, "Failed to downscale image $uri", e)
                                     uri // fallback to original if it fails
                                 }
                             }
@@ -521,7 +512,7 @@ class LlamaInferenceServiceImpl
                     send(InferenceEvent.Finished(targetModelType))
                     throw e
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error during inference", e)
+                    loggingPort.error(TAG, "Error during inference", e)
                     send(InferenceEvent.Error(e, targetModelType))
                 } finally {
                     // Stop the native llama.cpp engine if still generating
@@ -537,12 +528,12 @@ class LlamaInferenceServiceImpl
                                 try {
                                     val path = uriString.removePrefix("file://")
                                     val file = File(path)
-                                    if (file.exists() && file.parentFile?.name == context.cacheDir.name) {
+                                    if (file.exists() && files.isTemporaryImage(file)) {
                                         file.delete()
-                                        Log.d(TAG, "Cleaned up temp image: $path")
+                                        loggingPort.debug(TAG, "Cleaned up temp image: $path")
                                     }
                                 } catch (e: Exception) {
-                                    Log.w(TAG, "Failed to clean up temp image $uriString", e)
+                                    loggingPort.warning(TAG, "Failed to clean up temp image $uriString", e)
                                 }
                             }
                         }
