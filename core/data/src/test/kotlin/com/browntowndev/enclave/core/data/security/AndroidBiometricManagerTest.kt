@@ -11,13 +11,11 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class AndroidBiometricManagerTest {
     private lateinit var context: Context
     private lateinit var loggingPort: FakeLoggingPort

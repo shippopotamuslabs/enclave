@@ -23,10 +23,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
-import org.robolectric.annotation.Config as RobolectricConfig
 
 @ExtendWith(RobolectricExtension::class)
-@RobolectricConfig(sdk = [34])
 class LocalModelSyncHandlerTest {
     private lateinit var database: EnclaveDatabase
     private lateinit var handler: LocalModelSyncHandler

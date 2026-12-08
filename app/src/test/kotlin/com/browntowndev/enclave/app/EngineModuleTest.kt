@@ -22,7 +22,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * These tests verify fixes for Bug #5 (model registration crash on missing models).
  */
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@Config(application = android.app.Application::class)
 class EngineModuleTest {
     /**
      * Verify that ConversationManager throws when no active configuration is registered.

@@ -26,7 +26,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
-@Config(manifest = Config.NONE, sdk = [34], shadows = [AndroidFileAttachmentPortTest.FileExtensionMimeTypeShadow::class])
+@Config(manifest = Config.NONE, shadows = [AndroidFileAttachmentPortTest.FileExtensionMimeTypeShadow::class])
 class AndroidFileAttachmentPortTest {
     private lateinit var context: Context
     private lateinit var provider: FakeMediaProvider

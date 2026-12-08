@@ -7,13 +7,11 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 import java.net.URI
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class CachedImageAttachmentStorageTest {
     @Test
     fun `stageImage copies attachment bytes without recompression`() =

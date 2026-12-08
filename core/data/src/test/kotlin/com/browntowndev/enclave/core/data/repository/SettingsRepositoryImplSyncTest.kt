@@ -26,7 +26,6 @@ import org.junit.jupiter.api.io.TempDir
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 import java.util.UUID
-import org.robolectric.annotation.Config as RoboConfig
 
 /**
  * Coverage for the search-tool-settings sync seam on `SettingsRepositoryImpl`. Each
@@ -38,7 +37,6 @@ import org.robolectric.annotation.Config as RoboConfig
  * by a `@TempDir` file, mirroring the pattern in `SettingsRepositoryImplTest`.
  */
 @ExtendWith(RobolectricExtension::class)
-@RoboConfig(sdk = [34])
 class SettingsRepositoryImplSyncTest {
     @TempDir
     lateinit var tempDir: File

@@ -22,12 +22,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 @OptIn(ExperimentalCoroutinesApi::class)
 class MessageDaoSortingTest {
     private lateinit var database: EnclaveDatabase

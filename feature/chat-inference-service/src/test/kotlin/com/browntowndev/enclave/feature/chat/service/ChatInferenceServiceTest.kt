@@ -60,7 +60,6 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNotificationManager
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
@@ -77,7 +76,6 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class ChatInferenceServiceTest {
     companion object {
         private const val COMPLETION_NOTIFICATION_ID = 1002

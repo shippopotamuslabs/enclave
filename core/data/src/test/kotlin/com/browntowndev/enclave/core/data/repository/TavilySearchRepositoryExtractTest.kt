@@ -15,7 +15,6 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.IOException
-import org.robolectric.annotation.Config as RoboConfig
 
 /**
  * Translated from MockK to a real OkHttpClient over a stub interceptor
@@ -24,7 +23,6 @@ import org.robolectric.annotation.Config as RoboConfig
  * Robolectric SharedPreferences (the [testApiKeyManager] pattern).
  */
 @ExtendWith(RobolectricExtension::class)
-@RoboConfig(sdk = [34])
 class TavilySearchRepositoryExtractTest {
     private val interceptor = StubHttpInterceptor()
     private lateinit var apiKeyManager: ApiKeyManager

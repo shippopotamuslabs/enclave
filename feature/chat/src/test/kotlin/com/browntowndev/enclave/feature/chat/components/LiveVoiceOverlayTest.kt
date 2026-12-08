@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], instrumentedPackages = ["androidx.loader.content"], qualifiers = "xlarge")
+@Config(instrumentedPackages = ["androidx.loader.content"], qualifiers = "xlarge")
 class LiveVoiceOverlayTest {
     @get:Rule
     val composeTestRule = createComposeRule()

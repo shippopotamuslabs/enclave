@@ -78,7 +78,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.IOException
@@ -91,7 +90,6 @@ import kotlin.test.assertFailsWith
  * TELEMETRY-001 TDD Red — inference layer scenarios TEL-037..TEL-044, TEL-050..TEL-053, TEL-062.
  */
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class Telemetry001InferenceTddRedTest {
     private val loggingPort = FakeLoggingPort()
 

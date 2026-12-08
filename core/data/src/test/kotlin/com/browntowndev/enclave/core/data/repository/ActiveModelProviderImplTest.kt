@@ -40,13 +40,11 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.nio.file.Files
 import java.nio.file.Paths
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class ActiveModelProviderImplTest {
     private lateinit var database: EnclaveDatabase
     private val defaultModelRepository = FakeDefaultModelRepository()

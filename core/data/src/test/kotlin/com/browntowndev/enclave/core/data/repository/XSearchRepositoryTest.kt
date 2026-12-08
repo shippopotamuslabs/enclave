@@ -26,7 +26,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
-import org.robolectric.annotation.Config as RoboConfig
 
 /**
  * Translated from MockK (ENC-28): only the pure `mapResponse` mapping is
@@ -35,7 +34,6 @@ import org.robolectric.annotation.Config as RoboConfig
  * (its `get` returns null, as the former stub did). No HTTP call is made.
  */
 @ExtendWith(RobolectricExtension::class)
-@RoboConfig(sdk = [34])
 class XSearchRepositoryTest {
     private lateinit var repository: XSearchRepository
 

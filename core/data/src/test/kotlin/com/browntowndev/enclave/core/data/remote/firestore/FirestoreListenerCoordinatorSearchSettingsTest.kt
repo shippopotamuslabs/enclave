@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 /**
@@ -25,7 +24,6 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class FirestoreListenerCoordinatorSearchSettingsTest {
     @Test
     fun `S-LISTENER-001 listener does not apply search_tool_settings events while vault is locked`() =

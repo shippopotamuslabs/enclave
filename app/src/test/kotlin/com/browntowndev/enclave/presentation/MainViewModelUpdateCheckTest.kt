@@ -56,7 +56,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * cases over `:core:testing` fakes. No `verify` — assertions read `UiState`.
  */
 @ExtendWith(MainDispatcherRule::class, RobolectricExtension::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@Config(application = android.app.Application::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelUpdateCheckTest {
     private val testDispatcher = StandardTestDispatcher()

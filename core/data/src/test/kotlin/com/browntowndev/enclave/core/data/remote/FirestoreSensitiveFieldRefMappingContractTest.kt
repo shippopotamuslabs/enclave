@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -37,7 +36,6 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Firestore collection paths and Room entity owners.
  */
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class FirestoreSensitiveFieldRefMappingContractTest {
     private val catalog = StaticSensitiveFieldCatalog()
 

@@ -16,11 +16,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.Base64
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class OpenAiImageGenerationAdapterTest {
     private val client = mockk<OpenAIClient>()
     private val clientProvider = FakeOpenAiClientProviderPort().also { it.client = client }
