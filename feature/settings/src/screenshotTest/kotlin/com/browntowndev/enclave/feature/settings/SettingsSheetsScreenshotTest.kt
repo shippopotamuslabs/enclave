@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
@@ -27,19 +28,22 @@ private fun DataControlsSheetSample() {
                     home = MockSettingsData.baseUiState.home.copy(isDataControlsSheetOpen = true),
                     dataControls = DataControlsUiState(isSheetOpen = true),
                 ),
-            onDismiss = {},
-            onAutomaticErrorTrackingChange = {},
-            onRequestDeleteAllChats = {},
-            onConfirmDeleteAllChats = {},
-            onRequestDeleteAllMedia = {},
-            onConfirmDeleteAllMedia = {},
-            onRequestDeleteAllMemories = {},
-            onConfirmDeleteAllMemories = {},
-            onRequestDeleteAllArtifacts = {},
-            onConfirmDeleteAllArtifacts = {},
-            onRequestDeleteAccount = {},
-            onConfirmDeleteAccount = {},
-            onDismissConfirmation = {},
+            actions =
+                DataControlsActions(
+                    onDismiss = {},
+                    onAutomaticErrorTrackingChange = {},
+                    onRequestDeleteAllChats = {},
+                    onConfirmDeleteAllChats = {},
+                    onRequestDeleteAllMedia = {},
+                    onConfirmDeleteAllMedia = {},
+                    onRequestDeleteAllMemories = {},
+                    onConfirmDeleteAllMemories = {},
+                    onRequestDeleteAllArtifacts = {},
+                    onConfirmDeleteAllArtifacts = {},
+                    onRequestDeleteAccount = {},
+                    onConfirmDeleteAccount = {},
+                    onDismissConfirmation = {},
+                ),
         )
     }
 }
@@ -97,7 +101,7 @@ private fun ModelSelectionSheetSample() {
 @Composable
 private fun OssLicensesSheetSample() {
     EnclaveStagedSheet {
-        OssLicensesContent(onDismiss = {})
+        OssLicensesContent(onDismiss = {}, modifier = Modifier.weight(1f, fill = false))
     }
 }
 

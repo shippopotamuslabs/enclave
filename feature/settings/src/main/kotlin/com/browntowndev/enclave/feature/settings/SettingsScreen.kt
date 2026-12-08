@@ -416,19 +416,17 @@ fun SettingsScreen(
         if (uiState.home.isDataControlsSheetOpen) {
             DataControlsBottomSheet(
                 uiState = uiState,
-                onDismiss = { onShowDataControlsSheet(false) },
-                onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
-                onRequestDeleteAllChats = onRequestDeleteAllChats,
-                onConfirmDeleteAllChats = onConfirmDeleteAllChats,
-                onRequestDeleteAllMedia = onRequestDeleteAllMedia,
-                onConfirmDeleteAllMedia = onConfirmDeleteAllMedia,
-                onRequestDeleteAllMemories = onRequestDeleteAllMemories,
-                onConfirmDeleteAllMemories = onConfirmDeleteAllMemories,
-                onRequestDeleteAllArtifacts = onRequestDeleteAllArtifacts,
-                onConfirmDeleteAllArtifacts = onConfirmDeleteAllArtifacts,
-                onRequestDeleteAccount = onRequestDeleteAccount,
-                onConfirmDeleteAccount = onConfirmDeleteAccount,
-                onDismissConfirmation = onDismissDataControlsConfirmation,
+                actions =
+                    DataControlsActions(
+                        onDismiss = { onShowDataControlsSheet(false) }, onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
+                        onRequestDeleteAllChats = onRequestDeleteAllChats, onConfirmDeleteAllChats = onConfirmDeleteAllChats,
+                        onRequestDeleteAllMedia = onRequestDeleteAllMedia, onConfirmDeleteAllMedia = onConfirmDeleteAllMedia,
+                        onRequestDeleteAllMemories = onRequestDeleteAllMemories, onConfirmDeleteAllMemories = onConfirmDeleteAllMemories,
+                        onRequestDeleteAllArtifacts = onRequestDeleteAllArtifacts,
+                        onConfirmDeleteAllArtifacts = onConfirmDeleteAllArtifacts,
+                        onRequestDeleteAccount = onRequestDeleteAccount, onConfirmDeleteAccount = onConfirmDeleteAccount,
+                        onDismissConfirmation = onDismissDataControlsConfirmation,
+                    ),
             )
         }
 
