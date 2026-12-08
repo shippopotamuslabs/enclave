@@ -359,31 +359,23 @@ class StudioMediaTasksRedTest {
         return field.get(this) as Boolean
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun studioDetailActions(hasImageToVideoModel: Boolean): List<FullscreenMediaAction> {
-        val method =
-            Class
-                .forName("com.browntowndev.enclave.feature.studio.StudioDetailScreenKt")
-                .declaredMethods
-                .single { it.name == "studioDetailActions" }
-        method.isAccessible = true
-        return method.invoke(
-            null,
-            StudioMediaUi(
-                id = "image-1",
-                localUri = "file://image.png",
-                prompt = "Prompt",
-                mediaType = MediaCapability.IMAGE,
-                createdAt = 1L,
-            ),
-            hasImageToVideoModel,
-            {},
-            { _: Boolean -> },
-            {},
-            {},
-            {},
-        ) as List<FullscreenMediaAction>
-    }
+    private fun studioDetailActions(hasImageToVideoModel: Boolean): List<FullscreenMediaAction> =
+        studioDetailActions(
+            asset =
+                StudioMediaUi(
+                    id = "image-1",
+                    localUri = "file://image.png",
+                    prompt = "Prompt",
+                    mediaType = MediaCapability.IMAGE,
+                    createdAt = 1L,
+                ),
+            hasImageToVideoModel = hasImageToVideoModel,
+            onEdit = {},
+            onAnimate = { _: Boolean -> },
+            onSave = {},
+            onShare = {},
+            onDelete = {},
+        )
 
     private fun default(
         modelType: ModelType,

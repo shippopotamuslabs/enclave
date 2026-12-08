@@ -78,6 +78,7 @@ fun NavGraphBuilder.studioNavGraph(
     ) { backStackEntry ->
         EnclaveGlassHost {
             GalleryDetailRoute(
+                navController = navController,
                 backStackEntry = backStackEntry,
                 actions = actions,
             )
@@ -228,12 +229,20 @@ private fun StudioRoute(
 
 @Composable
 private fun GalleryDetailRoute(
+    navController: NavHostController,
     backStackEntry: NavBackStackEntry,
     actions: StudioNavActions,
 ) {
     val albumId = backStackEntry.arguments?.getString("albumId").orEmpty()
     val assetId = backStackEntry.arguments?.getString("assetId").orEmpty()
-    val galleryViewModel = hiltViewModel<GalleryViewModel>()
+    // Scope to the parent GALLERY entry (mirroring StudioDetailRoute) so
+    // viewModelScope survives popping this detail destination; a detail-scoped
+    // ViewModel would cancel an in-flight move/delete on navigate-back.
+    val galleryBackStackEntry =
+        remember(backStackEntry) {
+            navController.getBackStackEntry(Routes.GALLERY)
+        }
+    val galleryViewModel = hiltViewModel<GalleryViewModel>(galleryBackStackEntry)
     val galleryUiState by galleryViewModel.uiState.collectAsStateWithLifecycle()
 
     GalleryDetailScreen(

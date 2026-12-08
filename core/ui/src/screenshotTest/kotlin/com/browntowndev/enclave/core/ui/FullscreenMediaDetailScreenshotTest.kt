@@ -1,10 +1,5 @@
 package com.browntowndev.enclave.core.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -12,19 +7,14 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionPlacement
-import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionsOverlay
-import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionsSheetContent
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaDetailScaffold
-import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
-import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
+import com.browntowndev.enclave.core.ui.testing.EnclaveFullscreenActionsSheetScene
+import com.browntowndev.enclave.core.ui.testing.EnclaveFullscreenDetailScene
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
@@ -73,67 +63,8 @@ private val detailActions =
     )
 
 @Composable
-private fun DetailMediaBands() {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .background(Color(0xFFE5484D)),
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .background(Color(0xFF3E63DD)),
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .background(Color(0xFF30A46C)),
-        )
-    }
-}
-
-@Composable
-private fun DetailScene(useHost: Boolean) {
-    val scene: @Composable () -> Unit = {
-        FullscreenMediaDetailScaffold(onClose = {}, hasContent = true) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                DetailMediaBands()
-                FullscreenMediaActionsOverlay(
-                    prompt = "Cinematic mountain lake at sunrise",
-                    actions = detailActions,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
-        }
-    }
-    if (useHost) {
-        EnclaveGlassHost(content = scene)
-    } else {
-        scene()
-    }
-}
-
-@Composable
 private fun EmptyScene() {
     FullscreenMediaDetailScaffold(onClose = {}, hasContent = false) { }
-}
-
-@Composable
-private fun SheetScene() {
-    EnclaveStagedSheet {
-        FullscreenMediaActionsSheetContent(
-            actions =
-                detailActions.filter {
-                    it.placement == FullscreenMediaActionPlacement.SheetOnly
-                },
-            onDismiss = {},
-            onAction = {},
-        )
-    }
 }
 
 @PreviewTest
@@ -141,7 +72,7 @@ private fun SheetScene() {
 @Composable
 fun StudioDetailTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        DetailScene(useHost = false)
+        EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = false)
     }
 }
 
@@ -150,7 +81,7 @@ fun StudioDetailTonalLightPreview() {
 @Composable
 fun StudioDetailTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DetailScene(useHost = false)
+        EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = false)
     }
 }
 
@@ -159,7 +90,7 @@ fun StudioDetailTonalDarkPreview() {
 @Composable
 fun StudioDetailTonalGlassLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        DetailScene(useHost = true)
+        EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = true)
     }
 }
 
@@ -168,7 +99,7 @@ fun StudioDetailTonalGlassLightPreview() {
 @Composable
 fun StudioDetailTonalGlassDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DetailScene(useHost = true)
+        EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = true)
     }
 }
 
@@ -177,7 +108,7 @@ fun StudioDetailTonalGlassDarkPreview() {
 @Composable
 fun StudioDetailNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DetailScene(useHost = true)
+        EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = true)
     }
 }
 
@@ -186,7 +117,7 @@ fun StudioDetailNeoLightPreview() {
 @Composable
 fun StudioDetailNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DetailScene(useHost = true)
+        EnclaveFullscreenDetailScene(prompt = "Cinematic mountain lake at sunrise", actions = detailActions, useHost = true)
     }
 }
 
@@ -231,7 +162,7 @@ fun StudioDetailEmptyNeoDarkPreview() {
 @Composable
 fun StudioDetailSheetTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        SheetScene()
+        EnclaveFullscreenActionsSheetScene(actions = detailActions)
     }
 }
 
@@ -240,7 +171,7 @@ fun StudioDetailSheetTonalLightPreview() {
 @Composable
 fun StudioDetailSheetTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SheetScene()
+        EnclaveFullscreenActionsSheetScene(actions = detailActions)
     }
 }
 
@@ -249,7 +180,7 @@ fun StudioDetailSheetTonalDarkPreview() {
 @Composable
 fun StudioDetailSheetNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SheetScene()
+        EnclaveFullscreenActionsSheetScene(actions = detailActions)
     }
 }
 
@@ -258,6 +189,6 @@ fun StudioDetailSheetNeoLightPreview() {
 @Composable
 fun StudioDetailSheetNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SheetScene()
+        EnclaveFullscreenActionsSheetScene(actions = detailActions)
     }
 }

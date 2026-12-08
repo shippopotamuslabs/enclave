@@ -9,11 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.browntowndev.enclave.core.ui.component.FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionPlacement
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionsOverlay
@@ -32,7 +26,6 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaPagerContent
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaViewer
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
-import com.browntowndev.enclave.domain.model.config.MediaCapability
 
 @Composable
 fun GalleryDetailScreen(
@@ -65,7 +58,7 @@ fun GalleryDetailScreen(
             assets.indexOfFirst { it.id == assetId }.coerceAtLeast(0)
         }
     var showCustomPromptInput by remember { mutableStateOf(false) }
-    var showMoveBottomSheet by remember { mutableStateOf(false) }
+    var pendingMoveAssetId by remember { mutableStateOf<String?>(null) }
 
     FullscreenMediaDetailScaffold(
         modifier = modifier,
@@ -107,7 +100,7 @@ fun GalleryDetailScreen(
                             onQuickAnimate = { onSendToStudio(asset.id, "quick_animate", null) },
                             onSave = { saveViewModel.saveToGallery(asset) },
                             onShare = { onShareMedia(asset.id) },
-                            onMove = { showMoveBottomSheet = true },
+                            onMove = { pendingMoveAssetId = asset.id },
                             onDelete = { onDeleteMedia(asset.id) },
                         ),
                     modifier = overlayModifier,
@@ -131,13 +124,13 @@ fun GalleryDetailScreen(
             },
         )
 
-        if (showMoveBottomSheet) {
+        pendingMoveAssetId?.let { moveAssetId ->
             MoveToAlbumBottomSheet(
                 albums = albums.map { it.toAlbumSelectionItem() },
-                onDismiss = { showMoveBottomSheet = false },
+                onDismiss = { pendingMoveAssetId = null },
                 onMoveToAlbum = { targetAlbumId ->
-                    onMoveMedia(assets[pagerState.currentPage].id, targetAlbumId)
-                    showMoveBottomSheet = false
+                    onMoveMedia(moveAssetId, targetAlbumId)
+                    pendingMoveAssetId = null
                 },
                 onAddAlbum = onAddAlbum,
                 title = "Move to Album",
@@ -158,23 +151,9 @@ internal fun galleryDetailActions(
     onDelete: () -> Unit,
 ): List<FullscreenMediaAction> =
     buildList {
-        add(
-            FullscreenMediaAction(
-                icon = Icons.Default.Share,
-                label = "Share",
-                onClick = onShare,
-                placement = FullscreenMediaActionPlacement.PrimaryBar,
-            ),
-        )
+        add(fullscreenShareAction(onShare))
         add(fullscreenSaveAction(onSave))
-        add(
-            FullscreenMediaAction(
-                icon = Icons.Default.Edit,
-                label = "Edit",
-                onClick = onEdit,
-                placement = FullscreenMediaActionPlacement.SheetOnly,
-            ),
-        )
+        add(fullscreenEditAction(FullscreenMediaActionPlacement.SheetOnly, onEdit))
         add(
             FullscreenMediaAction(
                 icon = Icons.AutoMirrored.Filled.DriveFileMove,
@@ -183,37 +162,13 @@ internal fun galleryDetailActions(
                 placement = FullscreenMediaActionPlacement.SheetOnly,
             ),
         )
-        if (asset.mediaType == MediaCapability.IMAGE) {
-            add(
-                FullscreenMediaAction(
-                    icon = Icons.Default.Movie,
-                    label = "Animate",
-                    onClick = onAnimate,
-                    enabled = hasImageToVideoModel,
-                    disabledTooltip =
-                        if (!hasImageToVideoModel) FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP else null,
-                    placement = FullscreenMediaActionPlacement.SheetOnly,
-                ),
-            )
-            add(
-                FullscreenMediaAction(
-                    icon = Icons.Default.FastForward,
-                    label = "Quick Animate",
-                    onClick = onQuickAnimate,
-                    enabled = hasImageToVideoModel,
-                    disabledTooltip =
-                        if (!hasImageToVideoModel) FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP else null,
-                    placement = FullscreenMediaActionPlacement.SheetOnly,
-                ),
-            )
-        }
-        add(
-            FullscreenMediaAction(
-                icon = Icons.Default.Delete,
-                label = "Delete",
-                onClick = onDelete,
-                isDestructive = true,
-                placement = FullscreenMediaActionPlacement.SheetOnly,
+        addAll(
+            fullscreenAnimateActions(
+                mediaType = asset.mediaType,
+                hasImageToVideoModel = hasImageToVideoModel,
+                onAnimate = onAnimate,
+                onQuickAnimate = onQuickAnimate,
             ),
         )
+        add(fullscreenDeleteAction(onDelete))
     }
