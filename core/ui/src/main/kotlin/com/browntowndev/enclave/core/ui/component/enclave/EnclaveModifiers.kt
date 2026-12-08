@@ -51,6 +51,17 @@ fun Modifier.enclaveGlassEffect(style: EnclaveGlassStyle): Modifier {
     )
 }
 
+/**
+ * Background color for a glazed bar (ENC-426): transparent while the shared
+ * glass gate is active so [enclaveGlassEffect] blurs the haze source behind
+ * the bar, otherwise the caller's solid [solidColor]. Single owner for the
+ * glass-or-solid choice `EnclaveAppBarChrome` and glazed section headers
+ * (e.g. Studio's `PromptHeaderDivider`) previously re-derived per call site.
+ */
+@Composable
+fun enclaveGlassBarColor(solidColor: Color): Color =
+    if (rememberGlassHazeState() != null) Color.Transparent else solidColor
+
 @Composable
 fun enclaveButtonShadowOffset(): Dp =
     if (EnclaveThemeAccessor.elevations.useHardShadow) {

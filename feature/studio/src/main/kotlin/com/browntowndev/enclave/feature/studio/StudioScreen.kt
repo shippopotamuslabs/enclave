@@ -259,7 +259,7 @@ fun StudioScreen(
 }
 
 @Composable
-private fun StudioTopBar(
+internal fun StudioTopBar(
     selectedCount: Int,
     mediaType: StudioMediaTypeUi,
     activeModelDisplayName: String?,
