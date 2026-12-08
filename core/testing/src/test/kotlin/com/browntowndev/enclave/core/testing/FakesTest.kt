@@ -1,5 +1,10 @@
 package com.browntowndev.enclave.core.testing
 
+import com.browntowndev.enclave.domain.model.config.ApiCredentials
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import kotlinx.coroutines.flow.first
@@ -38,5 +43,28 @@ class FakesTest {
         val fake = FakeApiModelRepository()
         assertTrue(fake.observeAllConfigurations().first().isEmpty())
         assertTrue(fake.getAllCredentials().isEmpty())
+
+        val credentials =
+            ApiCredentials(
+                id = ApiCredentialsId("1"),
+                displayName = "Test Provider",
+                provider = ApiProvider.OPENAI,
+                credentialAlias = "test_alias",
+            )
+        val configuration =
+            ApiModelConfiguration(
+                id = ApiModelConfigurationId("config-1"),
+                apiCredentialsId = credentials.id,
+                modelId = "gpt-4o",
+                displayName = "Test Config",
+            )
+        fake.seedCredentials(listOf(credentials))
+        fake.seedConfigurations(listOf(configuration))
+
+        assertEquals(listOf(credentials), fake.getAllCredentials())
+        assertEquals(listOf(configuration), fake.observeAllConfigurations().first())
+        assertEquals(listOf(configuration), fake.getConfigurationsForCredentials(credentials.id))
+        assertEquals(configuration, fake.getConfigurationById(configuration.id))
+        assertEquals(credentials, fake.getCredentialsById(credentials.id))
     }
 }
