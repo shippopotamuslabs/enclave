@@ -85,12 +85,22 @@ private fun GalleryGlassScene(useHost: Boolean) {
                             GalleryAlbumUi(
                                 id = DEFAULT_GALLERY_ALBUM_ID,
                                 name = "Default Album",
-                                items = galleryGlassSampleItems(MediaCapability.MUSIC),
+                                items =
+                                    gallerySampleItems(
+                                        mediaType = MediaCapability.MUSIC,
+                                        idPrefix = "gallery-glass-${MediaCapability.MUSIC}",
+                                        prompt = "Sample",
+                                    ),
                             ),
                             GalleryAlbumUi(
                                 id = "album-images",
                                 name = "Moodboards",
-                                items = galleryGlassSampleItems(MediaCapability.IMAGE),
+                                items =
+                                    gallerySampleItems(
+                                        mediaType = MediaCapability.IMAGE,
+                                        idPrefix = "gallery-glass-${MediaCapability.IMAGE}",
+                                        prompt = "Sample",
+                                    ),
                             ),
                             GalleryAlbumUi(
                                 id = "album-empty",
@@ -117,13 +127,3 @@ private fun GalleryGlassScene(useHost: Boolean) {
     }
 }
 
-private fun galleryGlassSampleItems(mediaType: MediaCapability): List<StudioMediaUi> =
-    (1..4).map { index ->
-        StudioMediaUi(
-            id = "gallery-glass-$mediaType-$index",
-            localUri = "",
-            prompt = "Sample",
-            mediaType = mediaType,
-            createdAt = index.toLong(),
-        )
-    }

@@ -200,13 +200,7 @@ fun GalleryScreen(
     }
     val isPreparingGallery = uiState.isLoading || videoThumbnailCache.isLoading
 
-    // Glass-host route (ENC-428, ENC-421 seam): with an EnclaveGlassHost
-    // above (StudioNavGraph) and the Tonal family, the content column is
-    // the shared haze source and GalleryTopBar glazes over the album grid
-    // scrolling beneath it; without a host (previews) or under Neo the seam
-    // stays inactive and the bar renders solid in-flow. The grids own the
-    // measured top clearance (chrome.top) only in overlay mode; the
-    // scaffold applies the in-flow top padding itself otherwise.
+    // Overlay glass seam: see EnclaveTabScaffold KDoc; grids own chrome.top clearance.
     EnclaveTabScaffold(
         modifier = modifier,
         overlayTopBar = true,
@@ -647,6 +641,33 @@ private fun EmptyAlbumCover(modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun MusicPlaceholder(
+    iconSize: Dp,
+    modifier: Modifier = Modifier,
+    background: Brush =
+        Brush.verticalGradient(
+            colors =
+                listOf(
+                    EnclaveThemeAccessor.colors.accent.copy(alpha = 0.3f),
+                    EnclaveThemeAccessor.colors.mediaStage,
+                ),
+        ),
+    tint: Color = EnclaveThemeAccessor.colors.onMedia,
+) {
+    Box(
+        modifier = modifier.background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.MusicNote,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
 private fun AlbumCoverItem(
     item: StudioMediaUi,
     videoThumbnail: Bitmap?,
@@ -662,26 +683,10 @@ private fun AlbumCoverItem(
             modifier = itemModifier,
         )
     } else if (item.mediaType == MediaCapability.MUSIC) {
-        Box(
-            modifier =
-                itemModifier.background(
-                    Brush.verticalGradient(
-                        colors =
-                            listOf(
-                                EnclaveThemeAccessor.colors.accent.copy(alpha = 0.3f),
-                                EnclaveThemeAccessor.colors.mediaStage,
-                            ),
-                    ),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Default.MusicNote,
-                contentDescription = null,
-                tint = EnclaveThemeAccessor.colors.onMedia,
-                modifier = Modifier.size(24.dp),
-            )
-        }
+        MusicPlaceholder(
+            iconSize = 24.dp,
+            modifier = itemModifier,
+        )
     } else {
         AsyncImage(
             model = item.bestUri,
@@ -803,29 +808,13 @@ private fun AlbumMediaItem(
                         .clip(tileShape),
             )
         } else if (item.mediaType == MediaCapability.MUSIC) {
-            Box(
+            MusicPlaceholder(
+                iconSize = 48.dp,
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .clip(tileShape)
-                        .background(
-                            Brush.verticalGradient(
-                                colors =
-                                    listOf(
-                                        EnclaveThemeAccessor.colors.accent.copy(alpha = 0.3f),
-                                        EnclaveThemeAccessor.colors.mediaStage,
-                                    ),
-                            ),
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.onMedia,
-                    modifier = Modifier.size(48.dp),
-                )
-            }
+                        .clip(tileShape),
+            )
         } else {
             AsyncImage(
                 model = item.localUri,
@@ -1102,13 +1091,24 @@ private fun GalleryScreenPopulatedPreview() {
     }
 }
 
-private fun previewGalleryItems(): List<StudioMediaUi> =
+internal fun gallerySampleItems(
+    mediaType: MediaCapability,
+    idPrefix: String,
+    prompt: String,
+): List<StudioMediaUi> =
     (1..4).map { index ->
         StudioMediaUi(
-            id = "preview-$index",
+            id = "$idPrefix-$index",
             localUri = "",
-            prompt = "Preview",
-            mediaType = MediaCapability.IMAGE,
+            prompt = prompt,
+            mediaType = mediaType,
             createdAt = index.toLong(),
         )
     }
+
+private fun previewGalleryItems(): List<StudioMediaUi> =
+    gallerySampleItems(
+        mediaType = MediaCapability.IMAGE,
+        idPrefix = "preview",
+        prompt = "Preview",
+    )
