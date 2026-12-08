@@ -1,24 +1,18 @@
 package com.browntowndev.enclave.feature.history
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
+import com.browntowndev.enclave.core.ui.testing.EnclaveGlassBandsScene
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
-import dev.chrisbanes.haze.hazeSource
 
 /**
  * ENC-425 glass chrome goldens for the history route, in two scenes:
@@ -130,48 +124,19 @@ fun HistoryScreenHostedNeoDarkPreview() {
 
 @Composable
 private fun HistoryGlassScene(useHost: Boolean) {
-    val content: @Composable () -> Unit = {
-        Box(modifier = Modifier.width(360.dp).height(520.dp)) {
-            val hazeState = if (useHost) rememberGlassHazeState() else null
-            HistoryGlassBands(
-                modifier =
-                    Modifier.then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier),
-                bandHeights = listOf(174.dp, 174.dp, 172.dp),
+    EnclaveGlassBandsScene(
+        width = 360.dp,
+        height = 520.dp,
+        bandHeights = listOf(174.dp, 174.dp, 172.dp),
+        useHost = useHost,
+    ) {
+        EnclaveAppBarChrome {
+            HistoryTopBar(
+                searchQuery = "vault",
+                onSearchQueryChange = {},
+                onBackClick = {},
+                onSettingsClick = {},
             )
-            Column(modifier = Modifier.fillMaxSize()) {
-                EnclaveAppBarChrome {
-                    HistoryTopBar(
-                        searchQuery = "vault",
-                        onSearchQueryChange = {},
-                        onBackClick = {},
-                        onSettingsClick = {},
-                    )
-                }
-            }
-        }
-    }
-    if (useHost) {
-        EnclaveGlassHost(content = content)
-    } else {
-        content()
-    }
-}
-
-private val HistoryGlassBandColors =
-    listOf(
-        Color(0xFFE5484D),
-        Color(0xFF3E63DD),
-        Color(0xFF30A46C),
-    )
-
-@Composable
-private fun HistoryGlassBands(
-    modifier: Modifier = Modifier,
-    bandHeights: List<androidx.compose.ui.unit.Dp>,
-) {
-    Column(modifier = modifier.fillMaxSize()) {
-        bandHeights.forEachIndexed { index, bandHeight ->
-            Box(Modifier.fillMaxWidth().height(bandHeight).background(HistoryGlassBandColors[index]))
         }
     }
 }

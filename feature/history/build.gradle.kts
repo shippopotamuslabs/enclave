@@ -57,9 +57,9 @@ dependencies {
     // Navigation
     implementation(libs.navigation.compose)
 
-    // Glass-pair screenshot goldens register a haze source (ENC-425);
-    // :core:ui keeps haze as implementation-only.
-    screenshotTestImplementation(libs.haze)
+    // Glass-pair screenshot goldens use the shared bands scene harness
+    // from :core:ui testFixtures (ENC-425), which owns the haze source.
+    screenshotTestImplementation(testFixtures(project(":core:ui")))
 
     // Hilt
     implementation(libs.hilt.android)
