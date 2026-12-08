@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,7 +11,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.component.vault.VaultMismatchConfirmDialog
-import com.browntowndev.enclave.core.ui.component.vault.VaultUnlockContent
+import com.browntowndev.enclave.core.ui.component.vault.VaultReauthSheetBody
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
@@ -25,9 +24,9 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
  *    `EnclaveAlertDialog` spec chrome.
  *  - The re-auth sheet body staged via the shared [EnclaveStagedSheet]
  *    harness (a live `EnclaveModalBottomSheet` records blank in the
- *    preview harness — ENC-443 precedent): [VaultUnlockContent] with
- *    the exact parameters `VaultReauthBottomSheet` passes (Google
- *    sign-in and biometric toggle hidden), so the staged render pins
+ *    preview harness — ENC-443 precedent): the shared
+ *    [VaultReauthSheetBody] production wiring (Google sign-in and
+ *    biometric toggle hidden), so the staged render pins
  *    the sheet shape, raised container, drag handle, and scrim the
  *    production sheet now renders through `EnclaveModalBottomSheet`.
  *
@@ -59,14 +58,15 @@ private fun VaultReauthSheetSample() {
         LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
     ) {
         EnclaveStagedSheet {
-            VaultUnlockContent(
+            VaultReauthSheetBody(
                 authState = VaultAuthUiState.Unauthenticated,
                 errorMessage = null,
-                showGoogleSignInOnUnauth = false,
-                showBiometricToggle = false,
-                onLoginClick = {},
-                onSubmitVaultPassword = { _, _ -> },
-                modifier = Modifier.fillMaxWidth(),
+                isUnlocking = false,
+                showConfirmDialog = false,
+                isReconciling = false,
+                onSubmitVaultPassword = {},
+                onConfirmAdoptCloud = {},
+                onCancelReconciliation = {},
             )
         }
     }

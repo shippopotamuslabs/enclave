@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,7 +71,10 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * Renders from the spec in both families (ENC-439): every color, shape,
  * and text style reads `EnclaveThemeAccessor.spec`, except the warning
  * row's `errorContainer`/`onErrorContainer` pair, which stays bridge-fed
- * (no spec role carries it; the ENC-445 settings precedent). This is a
+ * (no spec role carries it; the ENC-445 settings precedent) — the sole
+ * bridge exception, since the password field's colors are now spec-fed
+ * via `enclaveOutlinedTextFieldColors()` and its shape resolves from the
+ * spec-installed `MaterialTheme.shapes.extraSmall`. This is a
  * trust surface: no glass chrome is added over or behind the credential
  * field (glass law — never haze directly behind body text).
  *
@@ -144,23 +146,7 @@ fun VaultUnlockContent(
                                 ),
                     )
                 } else {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(80.dp)
-                                .enclaveSurface(
-                                    backgroundColor = colors.surfaceSunken,
-                                    borderColor = enclaveBorderColor(),
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(52.dp),
-                            tint = colors.textMuted,
-                        )
-                    }
+                    VaultAccountTile()
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
@@ -178,23 +164,7 @@ fun VaultUnlockContent(
                 }
             }
             VaultAuthUiState.Unauthenticated, VaultAuthUiState.Loading, is VaultAuthUiState.Error -> {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(80.dp)
-                            .enclaveSurface(
-                                backgroundColor = colors.surfaceSunken,
-                                borderColor = enclaveBorderColor(),
-                            ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AccountCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(52.dp),
-                        tint = colors.textMuted,
-                    )
-                }
+                VaultAccountTile()
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
                     text = "Unlock Enclave",
@@ -252,26 +222,7 @@ fun VaultUnlockContent(
                             .fillMaxWidth()
                             .padding(vertical = 48.dp),
                 ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(64.dp)
-                                .enclaveSurface(
-                                    backgroundColor = colors.accent,
-                                    borderColor = enclaveBorderColor(),
-                                    withShadow = true,
-                                    shadowColor = enclaveShadowColor(),
-                                    shadowOffset = enclaveButtonShadowOffset(),
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Signing in",
-                            tint = colors.onAccent,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    }
+                    VaultLockTile(contentDescription = "Signing in")
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = unlockSyncStatus ?: "Signing In...",
@@ -323,26 +274,7 @@ fun VaultUnlockContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(64.dp)
-                                .enclaveSurface(
-                                    backgroundColor = colors.accent,
-                                    borderColor = enclaveBorderColor(),
-                                    withShadow = true,
-                                    shadowColor = enclaveShadowColor(),
-                                    shadowOffset = enclaveButtonShadowOffset(),
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Vault Lock",
-                            tint = colors.onAccent,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    }
+                    VaultLockTile(contentDescription = "Vault Lock")
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
@@ -419,7 +351,7 @@ fun VaultUnlockContent(
                             } else {
                                 null
                             },
-                        shape = RoundedCornerShape(spec.shapes.extraSmallCorner),
+                        shape = MaterialTheme.shapes.extraSmall,
                         colors = enclaveOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -492,3 +424,52 @@ private fun shouldReleaseUnlockLatch(
     unlockUiLatched: Boolean,
 ): Boolean =
     !isUnlocking && isVaultLocked && !isBiometricEnrollmentPending && unlockUiLatched
+
+/** 80.dp sunken AccountCircle tile shared by the photo fallback and the unlock header. */
+@Composable
+private fun VaultAccountTile() {
+    val colors = EnclaveThemeAccessor.spec.colors
+    Box(
+        modifier =
+            Modifier
+                .size(80.dp)
+                .enclaveSurface(
+                    backgroundColor = colors.surfaceSunken,
+                    borderColor = enclaveBorderColor(),
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.AccountCircle,
+            contentDescription = null,
+            modifier = Modifier.size(52.dp),
+            tint = colors.textMuted,
+        )
+    }
+}
+
+/** 64.dp accent shadowed Lock tile shared by the locked and unlocking states. */
+@Composable
+private fun VaultLockTile(contentDescription: String) {
+    val colors = EnclaveThemeAccessor.spec.colors
+    Box(
+        modifier =
+            Modifier
+                .size(64.dp)
+                .enclaveSurface(
+                    backgroundColor = colors.accent,
+                    borderColor = enclaveBorderColor(),
+                    withShadow = true,
+                    shadowColor = enclaveShadowColor(),
+                    shadowOffset = enclaveButtonShadowOffset(),
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.Lock,
+            contentDescription = contentDescription,
+            tint = colors.onAccent,
+            modifier = Modifier.size(32.dp),
+        )
+    }
+}

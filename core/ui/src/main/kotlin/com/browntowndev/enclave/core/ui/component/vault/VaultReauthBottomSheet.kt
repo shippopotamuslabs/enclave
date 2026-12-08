@@ -45,31 +45,61 @@ fun VaultReauthBottomSheet(
         },
         sheetState = sheetState,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding(),
-        ) {
-            VaultUnlockContent(
-                authState = authState,
-                errorMessage = errorMessage,
-                isUnlocking = isUnlocking,
-                showGoogleSignInOnUnauth = false,
-                showBiometricToggle = false,
-                onLoginClick = {},
-                onSubmitVaultPassword = { password, _ -> onSubmitVaultPassword(password) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+        VaultReauthSheetBody(
+            authState = authState,
+            errorMessage = errorMessage,
+            isUnlocking = isUnlocking,
+            showConfirmDialog = showConfirmDialog,
+            isReconciling = isReconciling,
+            onSubmitVaultPassword = onSubmitVaultPassword,
+            onConfirmAdoptCloud = onConfirmAdoptCloud,
+            onCancelReconciliation = onCancelReconciliation,
+        )
+    }
+}
 
-            if (showConfirmDialog) {
-                VaultMismatchConfirmDialog(
-                    isReconciling = isReconciling,
-                    onConfirm = onConfirmAdoptCloud,
-                    onCancel = onCancelReconciliation,
-                )
-            }
+/**
+ * Shared re-auth sheet body: the fixed `VaultUnlockContent` wiring (Google
+ * sign-in and biometric toggle hidden) plus the optional mismatch dialog.
+ * Single source of truth for both the live [VaultReauthBottomSheet] and the
+ * ENC-439 screenshot golden staged via `EnclaveStagedSheet`, so the golden
+ * cannot drift from production wiring (ENC-439 follow-up).
+ */
+@Composable
+internal fun VaultReauthSheetBody(
+    authState: VaultAuthUiState,
+    errorMessage: String?,
+    isUnlocking: Boolean,
+    showConfirmDialog: Boolean,
+    isReconciling: Boolean,
+    onSubmitVaultPassword: (password: String) -> Unit,
+    onConfirmAdoptCloud: () -> Unit,
+    onCancelReconciliation: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding(),
+    ) {
+        VaultUnlockContent(
+            authState = authState,
+            errorMessage = errorMessage,
+            isUnlocking = isUnlocking,
+            showGoogleSignInOnUnauth = false,
+            showBiometricToggle = false,
+            onLoginClick = {},
+            onSubmitVaultPassword = { password, _ -> onSubmitVaultPassword(password) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        if (showConfirmDialog) {
+            VaultMismatchConfirmDialog(
+                isReconciling = isReconciling,
+                onConfirm = onConfirmAdoptCloud,
+                onCancel = onCancelReconciliation,
+            )
         }
     }
 }
