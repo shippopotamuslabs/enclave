@@ -301,8 +301,13 @@ fun DeleteConfirmationDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val spec = EnclaveThemeAccessor.spec
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = spec.shapes.panel,
+        containerColor = spec.colors.surfaceRaised,
+        titleContentColor = spec.colors.textPrimary,
+        textContentColor = spec.colors.textMuted,
         title = {
             Text(
                 text = "Delete Chat?",

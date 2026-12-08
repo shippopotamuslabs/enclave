@@ -1016,14 +1016,19 @@ private fun EmptyAlbumContent(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DeleteDialog(
+internal fun DeleteDialog(
     itemCount: Int,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val spec = EnclaveThemeAccessor.spec
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = spec.shapes.panel,
+        containerColor = spec.colors.surfaceRaised,
+        titleContentColor = spec.colors.textPrimary,
+        textContentColor = spec.colors.textMuted,
         title = { Text("Delete Media") },
         text = { Text("Are you sure you want to delete $itemCount selected items? This action cannot be undone.") },
         confirmButton = {
@@ -1041,14 +1046,19 @@ private fun DeleteDialog(
 }
 
 @Composable
-private fun DeleteAlbumsDialog(
+internal fun DeleteAlbumsDialog(
     itemCount: Int,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val spec = EnclaveThemeAccessor.spec
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = spec.shapes.panel,
+        containerColor = spec.colors.surfaceRaised,
+        titleContentColor = spec.colors.textPrimary,
+        textContentColor = spec.colors.textMuted,
         title = { Text("Delete Albums") },
         text = { Text("Delete $itemCount album(s)? Media inside will be moved to the Default Album.") },
         confirmButton = {
