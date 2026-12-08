@@ -8,7 +8,7 @@ import {
 } from './sharedChatUpload';
 import { handleShareHttpRequest } from './sharePage';
 import { assertUserEntitled } from './entitlement/assertEntitled';
-import { assertAppCheckIfEnforced } from './security/callableGuard';
+import { requireGuardedCaller } from './security/callableGuard';
 export { cleanupExpiredShares } from './scheduledCleanup';
 export { rebuildProviderDailyRollups } from './telemetry/providerDailyRollup';
 export { uploadTelemetryBatch } from './telemetry/uploadTelemetryBatch';
@@ -34,29 +34,27 @@ function resolveDefaultStorageBucketName(): string {
 }
 
 export const initSharedChatUpload = functions.https.onCall(async (_data, context) => {
-    assertAppCheckIfEnforced(context);
-    if (!context.auth) {
-        throw new functions.https.HttpsError('unauthenticated', 'User must be logged in to share chats.');
-    }
-    await assertUserEntitled(context.auth.uid);
+    const uid = await requireGuardedCaller(context, {
+        unauthenticatedMessage: 'User must be logged in to share chats.',
+        beforeRateLimit: (callerUid) => assertUserEntitled(callerUid),
+    });
 
     return handleInitSharedChatUpload(
-        context.auth.uid,
+        uid,
         createFirestoreSharedChatRepository(admin.firestore()),
         { generateShareId: () => uuidv4() },
     );
 });
 
 export const uploadSharedChat = functions.https.onCall(async (data, context) => {
-    assertAppCheckIfEnforced(context);
-    if (!context.auth) {
-        throw new functions.https.HttpsError('unauthenticated', 'User must be logged in to share chats.');
-    }
-    await assertUserEntitled(context.auth.uid);
+    const uid = await requireGuardedCaller(context, {
+        unauthenticatedMessage: 'User must be logged in to share chats.',
+        beforeRateLimit: (callerUid) => assertUserEntitled(callerUid),
+    });
 
     return handleUploadSharedChat(
         data,
-        context.auth.uid,
+        uid,
         createFirestoreSharedChatRepository(admin.firestore()),
         { generateShareId: () => uuidv4() },
     );

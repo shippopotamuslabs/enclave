@@ -5,6 +5,7 @@ export interface CallableRateLimitPolicy {
     bucket: string;
     windowMs: number;
     maxRequests: number;
+    errorMessage?: string;
 }
 
 export interface CallableRateLimiter {
@@ -17,6 +18,7 @@ export interface CallableRateLimiter {
 
 const CLOCK_SKEW_TOLERANCE_MS = 60_000;
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+export const CALLABLE_RATE_LIMITS_COLLECTION = 'callable_rate_limits';
 
 export const MODEL_DOWNLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
     bucket: 'mintModelDownloadUrl',
@@ -54,6 +56,20 @@ export const REBUILD_ROLLUPS_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze
     maxRequests: 10,
 });
 
+export const TELEMETRY_UPLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
+    bucket: 'uploadTelemetryBatch',
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    maxRequests: 60,
+    errorMessage: 'Telemetry upload rate limit exceeded. Please try again later.',
+});
+
+export const SHARE_UPLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
+    bucket: 'uploadSharedChat',
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    maxRequests: 20,
+    errorMessage: 'Share rate limit exceeded. Please try again later.',
+});
+
 /**
  * Enforces Firebase App Check when explicitly enabled via `ENFORCE_APP_CHECK=true`.
  *
@@ -75,7 +91,45 @@ export function assertAppCheckIfEnforced(
     }
 }
 
-function pruneWindow(timestamps: unknown, windowMs: number, nowMs: number): number[] {
+export interface GuardedCallableOptions {
+    unauthenticatedMessage: string;
+    rateLimitPolicy?: CallableRateLimitPolicy;
+    beforeRateLimit?: (
+        uid: string,
+        context: functions.https.CallableContext,
+    ) => Promise<void>;
+}
+
+/**
+ * Centralized callable guard: enforces optional App Check, authenticated uid,
+ * optional authorization/entitlement hook, and optional per-uid sliding-window rate limit.
+ */
+export async function requireGuardedCaller(
+    context: functions.https.CallableContext,
+    options: GuardedCallableOptions,
+): Promise<string> {
+    assertAppCheckIfEnforced(context);
+    if (!context.auth?.uid) {
+        throw new functions.https.HttpsError(
+            'unauthenticated',
+            options.unauthenticatedMessage,
+        );
+    }
+    const uid = context.auth.uid;
+    if (options.beforeRateLimit) {
+        await options.beforeRateLimit(uid, context);
+    }
+    if (options.rateLimitPolicy) {
+        await enforceCallableRateLimit(uid, options.rateLimitPolicy);
+    }
+    return uid;
+}
+
+export function pruneRateLimitWindow(
+    timestamps: unknown,
+    windowMs: number,
+    nowMs: number,
+): number[] {
     if (!Array.isArray(timestamps)) return [];
     return timestamps.filter(
         (ts): ts is number =>
@@ -84,6 +138,25 @@ function pruneWindow(timestamps: unknown, windowMs: number, nowMs: number): numb
             ts <= nowMs + CLOCK_SKEW_TOLERANCE_MS &&
             nowMs - ts < windowMs,
     );
+}
+
+/**
+ * Pure sliding-window quota enforcement: prunes stale timestamps, throws
+ * `resource-exhausted` at `policy.maxRequests`, and returns updated window timestamps.
+ */
+export function recordRateLimitAttempt(
+    timestamps: unknown,
+    policy: CallableRateLimitPolicy,
+    nowMs: number,
+): number[] {
+    const recent = pruneRateLimitWindow(timestamps, policy.windowMs, nowMs);
+    if (recent.length >= policy.maxRequests) {
+        throw new functions.https.HttpsError(
+            'resource-exhausted',
+            policy.errorMessage ?? 'Rate limit exceeded. Please try again later.',
+        );
+    }
+    return [...recent, nowMs];
 }
 
 export class InMemoryCallableRateLimiter implements CallableRateLimiter {
@@ -95,19 +168,14 @@ export class InMemoryCallableRateLimiter implements CallableRateLimiter {
         nowMs: number = Date.now(),
     ): Promise<void> {
         const key = `${uid}:${policy.bucket}`;
-        const recent = pruneWindow(this.windows.get(key), policy.windowMs, nowMs);
-        if (recent.length >= policy.maxRequests) {
-            throw new functions.https.HttpsError(
-                'resource-exhausted',
-                'Rate limit exceeded. Please try again later.',
-            );
-        }
-        this.windows.set(key, [...recent, nowMs]);
+        const updated = recordRateLimitAttempt(this.windows.get(key), policy, nowMs);
+        this.windows.set(key, updated);
     }
 }
 
 export function createFirestoreCallableRateLimiter(
     firestore: admin.firestore.Firestore,
+    collectionName: string = CALLABLE_RATE_LIMITS_COLLECTION,
 ): CallableRateLimiter {
     return {
         async assertAndRecord(
@@ -115,30 +183,24 @@ export function createFirestoreCallableRateLimiter(
             policy: CallableRateLimitPolicy,
             nowMs: number = Date.now(),
         ): Promise<void> {
-            const rateLimitRef = firestore.collection('callable_rate_limits').doc(uid);
+            const rateLimitRef = firestore.collection(collectionName).doc(uid);
             await firestore.runTransaction(async (tx) => {
                 const snap = await tx.get(rateLimitRef);
                 const data = snap.exists
                     ? (snap.data() as { buckets?: Record<string, unknown> } | undefined)
                     : undefined;
                 const existingBuckets = data?.buckets ?? {};
-                const recent = pruneWindow(
+                const updated = recordRateLimitAttempt(
                     existingBuckets[policy.bucket],
-                    policy.windowMs,
+                    policy,
                     nowMs,
                 );
-                if (recent.length >= policy.maxRequests) {
-                    throw new functions.https.HttpsError(
-                        'resource-exhausted',
-                        'Rate limit exceeded. Please try again later.',
-                    );
-                }
                 tx.set(
                     rateLimitRef,
                     {
                         buckets: {
                             ...existingBuckets,
-                            [policy.bucket]: [...recent, nowMs],
+                            [policy.bucket]: updated,
                         },
                         updatedAt: nowMs,
                     },

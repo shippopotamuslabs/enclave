@@ -1,9 +1,8 @@
 import * as functions from 'firebase-functions/v1';
 import { assertOverrideEntitled } from '../entitlement/assertEntitled';
 import {
-  assertAppCheckIfEnforced,
-  enforceCallableRateLimit,
   REBUILD_ROLLUPS_RATE_LIMIT,
+  requireGuardedCaller,
 } from '../security/callableGuard';
 import { ProviderDailyRollupDoc, RawTelemetryDoc } from './providerDailyRollupTypes';
 
@@ -102,14 +101,15 @@ export function buildProviderDailyRollups(
  */
 export const rebuildProviderDailyRollups = functions.https.onCall(async (data, context) => {
   void data;
-  assertAppCheckIfEnforced(context);
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'User must be logged in.');
-  }
-  if (context.auth.token?.admin !== true) {
-    throw new functions.https.HttpsError('permission-denied', 'Admin privileges required.');
-  }
-  await assertOverrideEntitled(context.auth.uid);
-  await enforceCallableRateLimit(context.auth.uid, REBUILD_ROLLUPS_RATE_LIMIT);
+  await requireGuardedCaller(context, {
+    unauthenticatedMessage: 'User must be logged in.',
+    beforeRateLimit: async (uid, ctx) => {
+      if (ctx.auth?.token?.admin !== true) {
+        throw new functions.https.HttpsError('permission-denied', 'Admin privileges required.');
+      }
+      await assertOverrideEntitled(uid);
+    },
+    rateLimitPolicy: REBUILD_ROLLUPS_RATE_LIMIT,
+  });
   return { status: 'noop' as const };
 });

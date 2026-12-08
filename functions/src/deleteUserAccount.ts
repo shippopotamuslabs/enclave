@@ -1,21 +1,24 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 import {
-    assertAppCheckIfEnforced,
+    CALLABLE_RATE_LIMITS_COLLECTION,
     DELETE_ACCOUNT_RATE_LIMIT,
-    enforceCallableRateLimit,
+    requireGuardedCaller,
 } from './security/callableGuard';
 
 const SHARED_MEDIA_PREFIX = 'shared_chat_media/';
+const RATE_LIMIT_COLLECTIONS = [
+    'share_rate_limits',
+    'telemetry_rate_limits',
+    CALLABLE_RATE_LIMITS_COLLECTION,
+] as const;
 
 export interface DeleteUserAccountDeps {
     listOwnedShareIds(uid: string): Promise<string[]>;
     deleteStoragePrefix(prefix: string): Promise<void>;
     deleteShareDoc(shareId: string): Promise<void>;
     recursiveDeleteUserDoc(uid: string): Promise<void>;
-    deleteShareRateLimitDoc(uid: string): Promise<void>;
-    deleteTelemetryRateLimitDoc?(uid: string): Promise<void>;
-    deleteCallableRateLimitDoc?(uid: string): Promise<void>;
+    deleteRateLimitDocs(uid: string): Promise<void>;
     deleteAuthUser(uid: string): Promise<void>;
 }
 
@@ -41,9 +44,6 @@ export async function handleDeleteUserAccount(
 
     await deps.deleteStoragePrefix(`users/${uid}/`);
     await deps.recursiveDeleteUserDoc(uid);
-    await deps.deleteShareRateLimitDoc(uid);
-    await deps.deleteTelemetryRateLimitDoc?.(uid);
-    await deps.deleteCallableRateLimitDoc?.(uid);
 
     try {
         await deps.deleteAuthUser(uid);
@@ -53,6 +53,10 @@ export async function handleDeleteUserAccount(
         }
     }
 
+    // Delete rate-limit documents only after auth deletion succeeds so failed auth
+    // deletion attempts do not wipe the DELETE_ACCOUNT_RATE_LIMIT bucket before retries.
+    await deps.deleteRateLimitDocs(uid);
+
     return {
         deleted: true,
         deletedShareCount: shareIds.length,
@@ -60,16 +64,11 @@ export async function handleDeleteUserAccount(
 }
 
 export const deleteUserAccount = functions.https.onCall(async (_data, context) => {
-    assertAppCheckIfEnforced(context);
-    if (!context.auth?.uid) {
-        throw new functions.https.HttpsError(
-            'unauthenticated',
-            'User must be logged in to delete their account.',
-        );
-    }
+    const uid = await requireGuardedCaller(context, {
+        unauthenticatedMessage: 'User must be logged in to delete their account.',
+        rateLimitPolicy: DELETE_ACCOUNT_RATE_LIMIT,
+    });
 
-    const uid = context.auth.uid;
-    await enforceCallableRateLimit(uid, DELETE_ACCOUNT_RATE_LIMIT);
     const firestore = admin.firestore();
     const bucket = admin.storage().bucket();
 
@@ -90,14 +89,10 @@ export const deleteUserAccount = functions.https.onCall(async (_data, context) =
         recursiveDeleteUserDoc: async (ownerId) => {
             await firestore.recursiveDelete(firestore.doc(`users/${ownerId}`));
         },
-        deleteShareRateLimitDoc: async (ownerId) => {
-            await firestore.collection('share_rate_limits').doc(ownerId).delete();
-        },
-        deleteTelemetryRateLimitDoc: async (ownerId) => {
-            await firestore.collection('telemetry_rate_limits').doc(ownerId).delete();
-        },
-        deleteCallableRateLimitDoc: async (ownerId) => {
-            await firestore.collection('callable_rate_limits').doc(ownerId).delete();
+        deleteRateLimitDocs: async (ownerId) => {
+            for (const collectionName of RATE_LIMIT_COLLECTIONS) {
+                await firestore.collection(collectionName).doc(ownerId).delete();
+            }
         },
         deleteAuthUser: async (ownerId) => {
             await admin.auth().deleteUser(ownerId);

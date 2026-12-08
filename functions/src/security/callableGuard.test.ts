@@ -6,6 +6,9 @@ import {
     CallableRateLimitPolicy,
     createFirestoreCallableRateLimiter,
     InMemoryCallableRateLimiter,
+    requireGuardedCaller,
+    resetCallableRateLimiterFactory,
+    setCallableRateLimiterFactory,
 } from './callableGuard';
 
 async function expectCode(call: () => Promise<unknown>, code: string): Promise<void> {
@@ -117,6 +120,61 @@ describe('callableGuard (ENC-355)', () => {
                 buckets: Record<string, number[]>;
             };
             expect(stored.buckets.backfillSyncFeed).to.deep.equal([1_700_000_000_000]);
+        });
+    });
+
+    describe('requireGuardedCaller', () => {
+        afterEach(() => {
+            resetCallableRateLimiterFactory();
+        });
+
+        it('enforces auth, beforeRateLimit hook, and rate limit in order', async () => {
+            const limiter = new InMemoryCallableRateLimiter();
+            setCallableRateLimiterFactory(() => limiter);
+            const policy: CallableRateLimitPolicy = {
+                bucket: 'guarded',
+                windowMs: 60_000,
+                maxRequests: 1,
+            };
+
+            await expectCode(
+                () =>
+                    requireGuardedCaller({} as never, {
+                        unauthenticatedMessage: 'Auth required.',
+                        rateLimitPolicy: policy,
+                    }),
+                'unauthenticated',
+            );
+
+            await expectCode(
+                () =>
+                    requireGuardedCaller({ auth: { uid: 'alice' } } as never, {
+                        unauthenticatedMessage: 'Auth required.',
+                        beforeRateLimit: async () => {
+                            const functionsErr = Object.assign(new Error('denied'), {
+                                code: 'permission-denied',
+                            });
+                            throw functionsErr;
+                        },
+                        rateLimitPolicy: policy,
+                    }),
+                'permission-denied',
+            );
+
+            const uid = await requireGuardedCaller({ auth: { uid: 'alice' } } as never, {
+                unauthenticatedMessage: 'Auth required.',
+                rateLimitPolicy: policy,
+            });
+            expect(uid).to.equal('alice');
+
+            await expectCode(
+                () =>
+                    requireGuardedCaller({ auth: { uid: 'alice' } } as never, {
+                        unauthenticatedMessage: 'Auth required.',
+                        rateLimitPolicy: policy,
+                    }),
+                'resource-exhausted',
+            );
         });
     });
 });

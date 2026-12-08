@@ -554,6 +554,91 @@ describe('runProductionBackfillSyncFeed lease & pagination (ENC-355)', () => {
         expect((caught as functions.https.HttpsError).code).to.equal('aborted');
         expect(docs.get('users/alice/sync_meta/state')?.feedInitialized).to.equal(false);
     });
+
+    it('rejects migrationOnly shortcut while an active backfill lease is held', async () => {
+        const docs = new Map<string, Record<string, unknown>>([
+            [
+                'users/alice/sync_meta/state',
+                {
+                    nextSequence: 3,
+                    schemaVersion: 1,
+                    feedInitialized: false,
+                    backfillInProgress: true,
+                    backfillLeaseId: 'lease-active',
+                    backfillLeaseExpiresAtMillis: 1_700_000_500_000,
+                    updatedAtMillis: 1_700_000_000_000,
+                },
+            ],
+        ]);
+        const state: FakePaginatedFirestoreState = {
+            docs,
+            maxSingleQueryLimitSeen: 0,
+            queryCount: 0,
+            batchCommitCount: 0,
+        };
+        const firestore = createFakePaginatedFirestore(state);
+
+        let caught: unknown;
+        try {
+            await runProductionBackfillSyncFeed(firestore, 'alice', {
+                migrationOnly: true,
+                nowMs: () => 1_700_000_100_000,
+            });
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.be.instanceOf(functions.https.HttpsError);
+        expect((caught as functions.https.HttpsError).code).to.equal('aborted');
+        expect(docs.get('users/alice/sync_meta/state')?.backfillLeaseId).to.equal('lease-active');
+        expect(docs.get('users/alice/sync_meta/state')?.feedInitialized).to.equal(false);
+    });
+
+    it('aborts finalization if nextSequence mutated concurrently during backfill', async () => {
+        const docs = new Map<string, Record<string, unknown>>();
+        docs.set('users/alice/chats/chat-1', { updated_at: 1001 });
+        const state: FakePaginatedFirestoreState = {
+            docs,
+            maxSingleQueryLimitSeen: 0,
+            queryCount: 0,
+            batchCommitCount: 0,
+            onBeforeFinalize: () => {
+                const meta = docs.get('users/alice/sync_meta/state') ?? {};
+                docs.set('users/alice/sync_meta/state', {
+                    ...meta,
+                    nextSequence: 99,
+                });
+            },
+        };
+        const firestore = createFakePaginatedFirestore(state);
+
+        let caught: unknown;
+        try {
+            await runProductionBackfillSyncFeed(firestore, 'alice', {
+                pageSize: 2,
+                nowMs: () => 1_700_000_000_000,
+                generateLeaseId: () => 'lease-cas',
+            });
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.be.instanceOf(functions.https.HttpsError);
+        expect((caught as functions.https.HttpsError).code).to.equal('aborted');
+        expect(docs.get('users/alice/sync_meta/state')?.nextSequence).to.equal(99);
+    });
+
+    it('InMemorySyncFeedDocumentReader supports paginated listCollectionPage', async () => {
+        const store = new InMemorySyncFeedFirestore();
+        store.documents.set('users/alice/chats/chat-c', { updated_at: 3 });
+        store.documents.set('users/alice/chats/chat-a', { updated_at: 1 });
+        store.documents.set('users/alice/chats/chat-b', { updated_at: 2 });
+        const reader = new InMemorySyncFeedDocumentReader(store);
+
+        const page1 = await reader.listCollectionPage('alice', 'chats', 2);
+        expect(page1.map((d) => d.entityId)).to.deep.equal(['chat-a', 'chat-b']);
+
+        const page2 = await reader.listCollectionPage('alice', 'chats', 2, 'chat-b');
+        expect(page2.map((d) => d.entityId)).to.deep.equal(['chat-c']);
+    });
 });
 
 function syncEvent(overrides: Partial<ReturnType<typeof baseSyncEvent>>): ReturnType<typeof baseSyncEvent> {

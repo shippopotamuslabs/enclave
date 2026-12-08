@@ -26,7 +26,7 @@ describe('deleteUserAccount (ENC-350)', () => {
         expect((caught as functions.https.HttpsError).code).to.equal('unauthenticated');
     });
 
-    it('deletes owned shared chats, storage prefixes, user Firestore subtree, rate limits, and auth user', async () => {
+    it('deletes owned shared chats, storage prefixes, user Firestore subtree, auth user, then rate limits', async () => {
         const calls: string[] = [];
         const deps: DeleteUserAccountDeps = {
             listOwnedShareIds: async (uid) => {
@@ -42,14 +42,8 @@ describe('deleteUserAccount (ENC-350)', () => {
             recursiveDeleteUserDoc: async (uid) => {
                 calls.push(`recursiveDeleteUserDoc:${uid}`);
             },
-            deleteShareRateLimitDoc: async (uid) => {
-                calls.push(`deleteShareRateLimitDoc:${uid}`);
-            },
-            deleteTelemetryRateLimitDoc: async (uid) => {
-                calls.push(`deleteTelemetryRateLimitDoc:${uid}`);
-            },
-            deleteCallableRateLimitDoc: async (uid) => {
-                calls.push(`deleteCallableRateLimitDoc:${uid}`);
+            deleteRateLimitDocs: async (uid) => {
+                calls.push(`deleteRateLimitDocs:${uid}`);
             },
             deleteAuthUser: async (uid) => {
                 calls.push(`deleteAuthUser:${uid}`);
@@ -70,10 +64,8 @@ describe('deleteUserAccount (ENC-350)', () => {
             'deleteShareDoc:share-2',
             'deleteStoragePrefix:users/uid-123/',
             'recursiveDeleteUserDoc:uid-123',
-            'deleteShareRateLimitDoc:uid-123',
-            'deleteTelemetryRateLimitDoc:uid-123',
-            'deleteCallableRateLimitDoc:uid-123',
             'deleteAuthUser:uid-123',
+            'deleteRateLimitDocs:uid-123',
         ]);
     });
 
@@ -83,7 +75,7 @@ describe('deleteUserAccount (ENC-350)', () => {
             deleteStoragePrefix: async () => undefined,
             deleteShareDoc: async () => undefined,
             recursiveDeleteUserDoc: async () => undefined,
-            deleteShareRateLimitDoc: async () => undefined,
+            deleteRateLimitDocs: async () => undefined,
             deleteAuthUser: async () => {
                 const err = new Error('User record not found') as Error & { code: string };
                 err.code = 'auth/user-not-found';
@@ -98,13 +90,16 @@ describe('deleteUserAccount (ENC-350)', () => {
         });
     });
 
-    it('propagates unexpected auth deletion errors', async () => {
+    it('propagates unexpected auth deletion errors without wiping rate-limit buckets', async () => {
+        let rateLimitDeleted = false;
         const deps: DeleteUserAccountDeps = {
             listOwnedShareIds: async () => [],
             deleteStoragePrefix: async () => undefined,
             deleteShareDoc: async () => undefined,
             recursiveDeleteUserDoc: async () => undefined,
-            deleteShareRateLimitDoc: async () => undefined,
+            deleteRateLimitDocs: async () => {
+                rateLimitDeleted = true;
+            },
             deleteAuthUser: async () => {
                 throw new Error('internal auth failure');
             },
@@ -118,5 +113,6 @@ describe('deleteUserAccount (ENC-350)', () => {
         }
 
         expect((caught as Error).message).to.equal('internal auth failure');
+        expect(rateLimitDeleted).to.equal(false);
     });
 });

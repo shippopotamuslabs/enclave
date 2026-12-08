@@ -1,12 +1,18 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
-import { assertAppCheckIfEnforced } from '../security/callableGuard';
+import {
+    CallableRateLimiter,
+    createFirestoreCallableRateLimiter,
+    InMemoryCallableRateLimiter,
+    requireGuardedCaller,
+    TELEMETRY_UPLOAD_RATE_LIMIT,
+} from '../security/callableGuard';
 
 export const MAX_TELEMETRY_PAYLOAD_BYTES = 256 * 1024;
 export const MAX_TELEMETRY_RESOURCE_LOGS = 200;
-export const TELEMETRY_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
-export const MAX_TELEMETRY_BATCHES_PER_WINDOW = 60;
+export const TELEMETRY_RATE_LIMIT_WINDOW_MS = TELEMETRY_UPLOAD_RATE_LIMIT.windowMs;
+export const MAX_TELEMETRY_BATCHES_PER_WINDOW = TELEMETRY_UPLOAD_RATE_LIMIT.maxRequests;
 const OTLP_FORWARD_TIMEOUT_MS = 15_000;
 
 const TELEMETRY_SECRETS = ['OTEL_EXPORTER_OTLP_API_KEY'];
@@ -162,54 +168,20 @@ export function readTelemetryOtlpConfig(
     return { endpointUrl, apiKey };
 }
 
-function pruneWindow(timestamps: unknown, nowMs: number): number[] {
-    if (!Array.isArray(timestamps)) return [];
-    return timestamps.filter(
-        (ts): ts is number =>
-            typeof ts === 'number' &&
-            Number.isFinite(ts) &&
-            ts <= nowMs + 60_000 &&
-            nowMs - ts < TELEMETRY_RATE_LIMIT_WINDOW_MS,
-    );
+function asTelemetryRateLimiter(limiter: CallableRateLimiter): TelemetryRateLimiter {
+    return {
+        assertAndRecord(uid: string, nowMs: number): Promise<void> {
+            return limiter.assertAndRecord(uid, TELEMETRY_UPLOAD_RATE_LIMIT, nowMs);
+        },
+    };
 }
 
 export class InMemoryTelemetryRateLimiter implements TelemetryRateLimiter {
-    private readonly windows = new Map<string, number[]>();
+    private readonly delegate = new InMemoryCallableRateLimiter();
 
-    async assertAndRecord(uid: string, nowMs: number): Promise<void> {
-        const recent = pruneWindow(this.windows.get(uid), nowMs);
-        if (recent.length >= MAX_TELEMETRY_BATCHES_PER_WINDOW) {
-            throw new functions.https.HttpsError(
-                'resource-exhausted',
-                'Telemetry upload rate limit exceeded. Please try again later.',
-            );
-        }
-        this.windows.set(uid, [...recent, nowMs]);
+    assertAndRecord(uid: string, nowMs: number): Promise<void> {
+        return this.delegate.assertAndRecord(uid, TELEMETRY_UPLOAD_RATE_LIMIT, nowMs);
     }
-}
-
-export function createFirestoreTelemetryRateLimiter(
-    firestore: admin.firestore.Firestore,
-): TelemetryRateLimiter {
-    return {
-        async assertAndRecord(uid: string, nowMs: number): Promise<void> {
-            const rateLimitRef = firestore.collection('telemetry_rate_limits').doc(uid);
-            await firestore.runTransaction(async (tx) => {
-                const snap = await tx.get(rateLimitRef);
-                const recent = pruneWindow(
-                    snap.exists ? snap.data()?.recentTimestamps : undefined,
-                    nowMs,
-                );
-                if (recent.length >= MAX_TELEMETRY_BATCHES_PER_WINDOW) {
-                    throw new functions.https.HttpsError(
-                        'resource-exhausted',
-                        'Telemetry upload rate limit exceeded. Please try again later.',
-                    );
-                }
-                tx.set(rateLimitRef, { recentTimestamps: [...recent, nowMs], updatedAt: nowMs });
-            });
-        },
-    };
 }
 
 export class FetchOtlpHttpForwarder implements OtlpHttpForwarder {
@@ -271,7 +243,9 @@ type TelemetryUploadDepsFactory = () => UploadTelemetryBatchDeps;
 
 let telemetryUploadDepsFactory: TelemetryUploadDepsFactory = () => ({
     config: readTelemetryOtlpConfig(),
-    rateLimiter: createFirestoreTelemetryRateLimiter(admin.firestore()),
+    rateLimiter: asTelemetryRateLimiter(
+        createFirestoreCallableRateLimiter(admin.firestore()),
+    ),
     forwarder: new FetchOtlpHttpForwarder(),
     nowMs: Date.now(),
 });
@@ -284,7 +258,9 @@ export function setTelemetryUploadDepsFactory(factory: TelemetryUploadDepsFactor
 export function resetTelemetryUploadDepsFactory(): void {
     telemetryUploadDepsFactory = () => ({
         config: readTelemetryOtlpConfig(),
-        rateLimiter: createFirestoreTelemetryRateLimiter(admin.firestore()),
+        rateLimiter: asTelemetryRateLimiter(
+            createFirestoreCallableRateLimiter(admin.firestore()),
+        ),
         forwarder: new FetchOtlpHttpForwarder(),
         nowMs: Date.now(),
     });
@@ -293,16 +269,12 @@ export function resetTelemetryUploadDepsFactory(): void {
 export const uploadTelemetryBatch = functions
     .runWith({ secrets: TELEMETRY_SECRETS })
     .https.onCall(async (data, context) => {
-        assertAppCheckIfEnforced(context);
-        if (!context.auth) {
-            throw new functions.https.HttpsError(
-                'unauthenticated',
-                'User must be logged in to upload telemetry.',
-            );
-        }
-        await assertUserEntitled(context.auth.uid);
+        const uid = await requireGuardedCaller(context, {
+            unauthenticatedMessage: 'User must be logged in to upload telemetry.',
+            beforeRateLimit: (callerUid) => assertUserEntitled(callerUid),
+        });
         return handleUploadTelemetryBatch(
-            context.auth.uid,
+            uid,
             data,
             telemetryUploadDepsFactory(),
         );

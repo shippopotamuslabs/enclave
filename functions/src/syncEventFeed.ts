@@ -3,9 +3,8 @@ import * as admin from 'firebase-admin';
 import { v4 as uuidv4 } from 'uuid';
 import { assertUserEntitled } from './entitlement/assertEntitled';
 import {
-    assertAppCheckIfEnforced,
     BACKFILL_SYNC_FEED_RATE_LIMIT,
-    enforceCallableRateLimit,
+    requireGuardedCaller,
 } from './security/callableGuard';
 
 export interface SyncEntityWriteInput {
@@ -184,6 +183,65 @@ function readField<T>(source: Record<string, unknown> | null | undefined, key: s
     return source[key] as T | undefined;
 }
 
+function buildSyncEventDocument(params: {
+    uid: string;
+    collectionPath: string;
+    entityId: string;
+    sequence: number;
+    operation: 'upsert' | 'delete';
+    sourceExists: boolean;
+    sourceUpdatedAt: number;
+    sourceDeleted: boolean;
+    metadataSource: Record<string, unknown> | null;
+    triggerEventId: string;
+    emittedAtMillis: number;
+}): SyncEventDocument {
+    return {
+        sequence: params.sequence,
+        schemaVersion: 1,
+        operation: params.operation,
+        collectionPath: params.collectionPath,
+        entityType: params.collectionPath,
+        entityId: params.entityId,
+        entityPath: `users/${params.uid}/${params.collectionPath}/${params.entityId}`,
+        sourceExists: params.sourceExists,
+        sourceUpdatedAt: params.sourceUpdatedAt,
+        sourceDeleted: params.sourceDeleted,
+        deviceId: (readField<string>(params.metadataSource, '_sync_device_id') ?? null) as
+            | string
+            | null,
+        clientMutationId: (readField<string>(
+            params.metadataSource,
+            '_sync_client_mutation_id',
+        ) ?? null) as string | null,
+        triggerEventId: params.triggerEventId,
+        emittedAtMillis: params.emittedAtMillis,
+    };
+}
+
+export function buildBaselineSyncEvent(
+    uid: string,
+    collectionPath: string,
+    entityId: string,
+    sequence: number,
+    sourceData: Record<string, unknown>,
+    emittedAtMillis: number = Date.now(),
+): SyncEventDocument {
+    return buildSyncEventDocument({
+        uid,
+        collectionPath,
+        entityId,
+        sequence,
+        operation: 'upsert',
+        sourceExists: true,
+        sourceUpdatedAt: (readField<number>(sourceData, 'updated_at') ?? 0) as number,
+        sourceDeleted: false,
+        metadataSource: sourceData,
+        triggerEventId: `backfill:${collectionPath}:${entityId}`,
+        emittedAtMillis,
+    });
+}
+
 export async function handleSyncEntityWrite(
     store: InMemorySyncFeedFirestore,
     input: SyncEntityWriteInput,
@@ -228,27 +286,20 @@ export async function handleSyncEntityWrite(
     }
 
     const metadataSource = currentSource ?? input.after ?? input.before ?? null;
-    const deviceId = (readField<string>(metadataSource, '_sync_device_id') ?? null) as string | null;
-    const clientMutationId = (readField<string>(metadataSource, '_sync_client_mutation_id')
-        ?? null) as string | null;
-
     const sequence = store.syncMeta.nextSequence + 1;
-    const event: SyncEventDocument = {
-        sequence,
-        schemaVersion: 1,
-        operation,
+    const event = buildSyncEventDocument({
+        uid: input.uid,
         collectionPath: input.collectionPath,
-        entityType: input.collectionPath,
         entityId: input.entityId,
-        entityPath: sourcePath,
+        sequence,
+        operation,
         sourceExists,
         sourceUpdatedAt,
         sourceDeleted,
-        deviceId,
-        clientMutationId,
+        metadataSource,
         triggerEventId: input.triggerEventId,
         emittedAtMillis: Date.now(),
-    };
+    });
 
     store.syncEvents.push(event);
     store.processedEvents.set(eventHash, sequence);
@@ -303,6 +354,13 @@ export const handleSyncEntityWriteTrigger = functions.firestore
             const meta: SyncFeedState = normalizeSyncFeedState(
                 metaSnap.data() as Partial<SyncFeedState> | undefined,
             );
+            if (
+                meta.backfillInProgress === true &&
+                typeof meta.backfillLeaseExpiresAtMillis === 'number' &&
+                meta.backfillLeaseExpiresAtMillis > Date.now()
+            ) {
+                throw new Error('Sync feed backfill in progress; deferring trigger write.');
+            }
 
             const store = new InMemorySyncFeedFirestore();
             store.syncMeta = { ...meta };
@@ -337,18 +395,45 @@ export const handleSyncEntityWriteTrigger = functions.firestore
     });
 
 export interface SyncFeedDocumentReader {
+    listCollectionPage(
+        uid: string,
+        collectionPath: string,
+        pageSize?: number,
+        startAfterDocId?: string,
+    ): Promise<Array<{ entityId: string; data: Record<string, unknown> }>>;
     listCollectionDocuments(
         uid: string,
         collectionPath: string,
     ): Promise<Array<{ entityId: string; data: Record<string, unknown> }>>;
 }
 
+async function collectAllReaderPages(
+    reader: SyncFeedDocumentReader,
+    uid: string,
+    collectionPath: string,
+    pageSize: number = BACKFILL_PAGE_SIZE,
+): Promise<Array<{ entityId: string; data: Record<string, unknown> }>> {
+    const all: Array<{ entityId: string; data: Record<string, unknown> }> = [];
+    let lastDocId: string | undefined;
+    while (true) {
+        const page = await reader.listCollectionPage(uid, collectionPath, pageSize, lastDocId);
+        all.push(...page);
+        if (page.length < pageSize) {
+            break;
+        }
+        lastDocId = page[page.length - 1].entityId;
+    }
+    return all;
+}
+
 export class InMemorySyncFeedDocumentReader implements SyncFeedDocumentReader {
     constructor(private readonly store: InMemorySyncFeedFirestore) {}
 
-    async listCollectionDocuments(
+    async listCollectionPage(
         uid: string,
         collectionPath: string,
+        pageSize: number = BACKFILL_PAGE_SIZE,
+        startAfterDocId?: string,
     ): Promise<Array<{ entityId: string; data: Record<string, unknown> }>> {
         const prefix = `users/${uid}/${collectionPath}/`;
         const results: Array<{ entityId: string; data: Record<string, unknown> }> = [];
@@ -359,7 +444,18 @@ export class InMemorySyncFeedDocumentReader implements SyncFeedDocumentReader {
             results.push({ entityId, data });
         }
         results.sort((left, right) => left.entityId.localeCompare(right.entityId));
-        return results;
+        const filtered =
+            startAfterDocId === undefined
+                ? results
+                : results.filter((entry) => entry.entityId.localeCompare(startAfterDocId) > 0);
+        return filtered.slice(0, Math.max(1, pageSize));
+    }
+
+    async listCollectionDocuments(
+        uid: string,
+        collectionPath: string,
+    ): Promise<Array<{ entityId: string; data: Record<string, unknown> }>> {
+        return collectAllReaderPages(this, uid, collectionPath);
     }
 }
 
@@ -390,22 +486,7 @@ export class FirestoreSyncFeedDocumentReader implements SyncFeedDocumentReader {
         uid: string,
         collectionPath: string,
     ): Promise<Array<{ entityId: string; data: Record<string, unknown> }>> {
-        const all: Array<{ entityId: string; data: Record<string, unknown> }> = [];
-        let lastDocId: string | undefined;
-        while (true) {
-            const page = await this.listCollectionPage(
-                uid,
-                collectionPath,
-                BACKFILL_PAGE_SIZE,
-                lastDocId,
-            );
-            all.push(...page);
-            if (page.length < BACKFILL_PAGE_SIZE) {
-                break;
-            }
-            lastDocId = page[page.length - 1].entityId;
-        }
-        return all;
+        return collectAllReaderPages(this, uid, collectionPath);
     }
 }
 
@@ -499,7 +580,13 @@ export async function persistBackfillResult(
         throw new Error('backfill store must be marked initialized before persistence');
     }
 
-    const eventsWritten = await commitBackfillWrites(firestore, uid, store.syncEvents, meta);
+    const eventsWritten = await commitBackfillEventsChunk(
+        firestore,
+        uid,
+        store.syncEvents,
+        Date.now(),
+    );
+    await firestore.doc(`users/${uid}/sync_meta/state`).set(meta, { merge: true });
     return {
         status: 'initialized',
         eventsWritten,
@@ -508,34 +595,6 @@ export async function persistBackfillResult(
 }
 
 const BACKFILL_WRITE_BATCH_LIMIT = 400;
-
-function buildBackfillSyncEvent(
-    uid: string,
-    collectionPath: string,
-    entityId: string,
-    sequence: number,
-    sourceData: Record<string, unknown>,
-    emittedAtMillis: number,
-): SyncEventDocument {
-    return {
-        sequence,
-        schemaVersion: 1,
-        operation: 'upsert',
-        collectionPath,
-        entityType: collectionPath,
-        entityId,
-        entityPath: `users/${uid}/${collectionPath}/${entityId}`,
-        sourceExists: true,
-        sourceUpdatedAt: (readField<number>(sourceData, 'updated_at') ?? 0) as number,
-        sourceDeleted: false,
-        deviceId: (readField<string>(sourceData, '_sync_device_id') ?? null) as string | null,
-        clientMutationId: (readField<string>(sourceData, '_sync_client_mutation_id') ?? null) as
-            | string
-            | null,
-        triggerEventId: `backfill:${collectionPath}:${entityId}`,
-        emittedAtMillis,
-    };
-}
 
 async function commitBackfillEventsChunk(
     firestore: admin.firestore.Firestore,
@@ -576,17 +635,6 @@ async function commitBackfillEventsChunk(
     }
 
     await flush();
-    return eventsWritten;
-}
-
-async function commitBackfillWrites(
-    firestore: admin.firestore.Firestore,
-    uid: string,
-    events: SyncEventDocument[],
-    meta: SyncFeedState,
-): Promise<number> {
-    const eventsWritten = await commitBackfillEventsChunk(firestore, uid, events, Date.now());
-    await firestore.doc(`users/${uid}/sync_meta/state`).set(meta, { merge: true });
     return eventsWritten;
 }
 
@@ -633,6 +681,18 @@ export async function runProductionBackfillSyncFeed(
                 };
             }
 
+            const activeLeaseExpires = existingMeta.backfillLeaseExpiresAtMillis;
+            if (
+                existingMeta.backfillInProgress === true &&
+                typeof activeLeaseExpires === 'number' &&
+                activeLeaseExpires > now
+            ) {
+                throw new functions.https.HttpsError(
+                    'aborted',
+                    'Sync feed backfill is already in progress.',
+                );
+            }
+
             if (options.migrationOnly || existingMeta.nextSequence > 0) {
                 const migratedMeta: SyncFeedState = {
                     ...existingMeta,
@@ -654,18 +714,6 @@ export async function runProductionBackfillSyncFeed(
                 };
             }
 
-            const activeLeaseExpires = existingMeta.backfillLeaseExpiresAtMillis;
-            if (
-                existingMeta.backfillInProgress === true &&
-                typeof activeLeaseExpires === 'number' &&
-                activeLeaseExpires > now
-            ) {
-                throw new functions.https.HttpsError(
-                    'aborted',
-                    'Sync feed backfill is already in progress.',
-                );
-            }
-
             const leasedMeta: SyncFeedState = {
                 ...existingMeta,
                 backfillInProgress: true,
@@ -682,8 +730,9 @@ export async function runProductionBackfillSyncFeed(
         return acquisition.result;
     }
 
-    const reader = new FirestoreSyncFeedDocumentReader(firestore);
-    let nextSequence = acquisition.initialMeta.nextSequence;
+    const reader: SyncFeedDocumentReader = new FirestoreSyncFeedDocumentReader(firestore);
+    const expectedBaseSequence = acquisition.initialMeta.nextSequence;
+    let nextSequence = expectedBaseSequence;
     let eventsWritten = 0;
 
     try {
@@ -702,7 +751,7 @@ export async function runProductionBackfillSyncFeed(
                 const pageTimestamp = nowMs();
                 const pageEvents = page.map((document) => {
                     nextSequence += 1;
-                    return buildBackfillSyncEvent(
+                    return buildBaselineSyncEvent(
                         uid,
                         collectionPath,
                         document.entityId,
@@ -729,6 +778,12 @@ export async function runProductionBackfillSyncFeed(
                 throw new functions.https.HttpsError(
                     'aborted',
                     'Sync feed backfill lease was lost.',
+                );
+            }
+            if ((current?.nextSequence ?? 0) !== expectedBaseSequence) {
+                throw new functions.https.HttpsError(
+                    'aborted',
+                    'Sync feed state changed concurrently during backfill.',
                 );
             }
             const completedAt = nowMs();
@@ -779,12 +834,11 @@ export async function runProductionBackfillSyncFeed(
 }
 
 export const backfillSyncFeedCallable = functions.https.onCall(async (data, context) => {
-    assertAppCheckIfEnforced(context);
-    if (!context.auth) {
-        throw new functions.https.HttpsError('unauthenticated', 'User must be logged in.');
-    }
-    await assertUserEntitled(context.auth.uid);
-    await enforceCallableRateLimit(context.auth.uid, BACKFILL_SYNC_FEED_RATE_LIMIT);
+    const uid = await requireGuardedCaller(context, {
+        unauthenticatedMessage: 'User must be logged in.',
+        beforeRateLimit: (callerUid) => assertUserEntitled(callerUid),
+        rateLimitPolicy: BACKFILL_SYNC_FEED_RATE_LIMIT,
+    });
     const migrationOnly = data?.migrationOnly === true;
-    return runProductionBackfillSyncFeed(admin.firestore(), context.auth.uid, { migrationOnly });
+    return runProductionBackfillSyncFeed(admin.firestore(), uid, { migrationOnly });
 });
