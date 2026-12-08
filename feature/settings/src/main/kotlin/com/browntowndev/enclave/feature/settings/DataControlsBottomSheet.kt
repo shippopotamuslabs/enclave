@@ -66,6 +66,56 @@ fun DataControlsBottomSheet(
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    EnclaveModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        sheetState = sheetState,
+    ) {
+        DataControlsContent(
+            uiState = uiState,
+            onDismiss = onDismiss,
+            onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
+            onRequestDeleteAllChats = onRequestDeleteAllChats,
+            onConfirmDeleteAllChats = onConfirmDeleteAllChats,
+            onRequestDeleteAllMedia = onRequestDeleteAllMedia,
+            onConfirmDeleteAllMedia = onConfirmDeleteAllMedia,
+            onRequestDeleteAllMemories = onRequestDeleteAllMemories,
+            onConfirmDeleteAllMemories = onConfirmDeleteAllMemories,
+            onRequestDeleteAllArtifacts = onRequestDeleteAllArtifacts,
+            onConfirmDeleteAllArtifacts = onConfirmDeleteAllArtifacts,
+            onRequestDeleteAccount = onRequestDeleteAccount,
+            onConfirmDeleteAccount = onConfirmDeleteAccount,
+            onDismissConfirmation = onDismissConfirmation,
+        )
+    }
+}
+
+/**
+ * Inner content of [DataControlsBottomSheet] (including its confirmation
+ * dialog), split out so screenshot tests can stage it inside the exact
+ * ENC-443 spec sheet chrome (the live `EnclaveModalBottomSheet` records
+ * blank in the preview harness). Behavior is identical to the former
+ * inline sheet body.
+ */
+@Suppress("LongParameterList")
+@Composable
+internal fun DataControlsContent(
+    uiState: SettingsUiState,
+    onDismiss: () -> Unit,
+    onAutomaticErrorTrackingChange: (Boolean) -> Unit,
+    onRequestDeleteAllChats: () -> Unit,
+    onConfirmDeleteAllChats: () -> Unit,
+    onRequestDeleteAllMedia: () -> Unit,
+    onConfirmDeleteAllMedia: () -> Unit,
+    onRequestDeleteAllMemories: () -> Unit,
+    onConfirmDeleteAllMemories: () -> Unit,
+    onRequestDeleteAllArtifacts: () -> Unit,
+    onConfirmDeleteAllArtifacts: () -> Unit,
+    onRequestDeleteAccount: () -> Unit,
+    onConfirmDeleteAccount: () -> Unit,
+    onDismissConfirmation: () -> Unit,
+) {
     val dc = uiState.dataControls
     val dataRows =
         listOf(
@@ -117,65 +167,59 @@ fun DataControlsBottomSheet(
     val rowAlphaModifier =
         Modifier.alpha(if (dc.isDeleting) DELETING_ROW_ALPHA else 1f)
 
-    EnclaveModalBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = modifier,
-        sheetState = sheetState,
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-        ) {
-            EnclaveSheetHeader(
-                title = "Data Controls",
-                subtitle = "Manage or permanently remove your data.",
-                onDismiss = onDismiss,
-            )
+        EnclaveSheetHeader(
+            title = "Data Controls",
+            subtitle = "Manage or permanently remove your data.",
+            onDismiss = onDismiss,
+        )
 
-            EnclaveSectionHeader(text = "Privacy")
-            EnclaveToggleRow(
-                title = "Allow automatic tracking of errors",
-                subtitle = "Send error diagnostics to improve the app.",
-                icon = Icons.Default.BugReport,
-                checked = dc.automaticErrorTrackingEnabled,
-                onCheckedChange = onAutomaticErrorTrackingChange,
-            )
+        EnclaveSectionHeader(text = "Privacy")
+        EnclaveToggleRow(
+            title = "Allow automatic tracking of errors",
+            subtitle = "Send error diagnostics to improve the app.",
+            icon = Icons.Default.BugReport,
+            checked = dc.automaticErrorTrackingEnabled,
+            onCheckedChange = onAutomaticErrorTrackingChange,
+        )
 
-            EnclaveSectionHeader(text = "Data")
-            Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
-                dataRows.forEach { row ->
-                    EnclaveDestructiveRow(
-                        title = row.title,
-                        subtitle = row.subtitle,
-                        onClick = row.onRequest,
-                        enabled = !dc.isDeleting,
-                        modifier = rowAlphaModifier,
-                    )
-                }
-            }
-
-            EnclaveSectionHeader(text = "Account")
-            EnclaveDestructiveRow(
-                title = accountRow.title,
-                subtitle = accountRow.subtitle,
-                onClick = accountRow.onRequest,
-                enabled = !dc.isDeleting,
-                isAccountDanger = true,
-                modifier = rowAlphaModifier,
-            )
-
-            dc.deleteError?.let { err ->
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = err,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.error,
+        EnclaveSectionHeader(text = "Data")
+        Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
+            dataRows.forEach { row ->
+                EnclaveDestructiveRow(
+                    title = row.title,
+                    subtitle = row.subtitle,
+                    onClick = row.onRequest,
+                    enabled = !dc.isDeleting,
+                    modifier = rowAlphaModifier,
                 )
             }
-            Spacer(modifier = Modifier.height(28.dp))
         }
+
+        EnclaveSectionHeader(text = "Account")
+        EnclaveDestructiveRow(
+            title = accountRow.title,
+            subtitle = accountRow.subtitle,
+            onClick = accountRow.onRequest,
+            enabled = !dc.isDeleting,
+            isAccountDanger = true,
+            modifier = rowAlphaModifier,
+        )
+
+        dc.deleteError?.let { err ->
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = err,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+            )
+        }
+        Spacer(modifier = Modifier.height(28.dp))
     }
 
     val pending = dc.pendingAction
