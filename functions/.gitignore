@@ -8,3 +8,6 @@ typings/
 # Node.js dependency directory
 node_modules/
 *.local
+# Firebase param files hold deployment config (endpoint URLs); never commit real values.
+.env*
+!.env.example
