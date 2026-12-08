@@ -50,7 +50,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.component.enclave.rememberNeoDisabledClick
+import com.browntowndev.enclave.core.ui.component.enclave.rememberEnclaveDisabledClick
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ChatSpeechStateUi
@@ -284,7 +284,7 @@ private fun AttachmentMenuItem(
         enabled = enabled,
         disabledReason = disabledReason,
     ) {
-        val handleClick = rememberNeoDisabledClick(enabled = enabled, onEnabledClick = onClick)
+        val handleClick = rememberEnclaveDisabledClick(enabled = enabled, onEnabledClick = onClick)
         EnclaveActionRow(
             title = label,
             icon = icon,

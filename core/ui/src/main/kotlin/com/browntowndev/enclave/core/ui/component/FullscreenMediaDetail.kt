@@ -45,7 +45,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.component.enclave.rememberNeoDisabledClick
+import com.browntowndev.enclave.core.ui.component.enclave.rememberEnclaveDisabledClick
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 const val FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP =
@@ -320,7 +320,7 @@ private fun FullscreenMediaSheetActionRow(
         disabledReason = action.disabledTooltip,
         modifier = modifier.fillMaxWidth(),
     ) {
-        val handleClick = rememberNeoDisabledClick(enabled = action.enabled, onEnabledClick = onClick)
+        val handleClick = rememberEnclaveDisabledClick(enabled = action.enabled, onEnabledClick = onClick)
         val contentAlpha = if (action.enabled) 1f else 0.38f
         val spec = EnclaveThemeAccessor.spec
         Column(
@@ -410,7 +410,7 @@ fun FullscreenMediaActionButton(
         disabledReason = action.disabledTooltip,
         modifier = modifier,
     ) {
-        val handleClick = rememberNeoDisabledClick(enabled = action.enabled, onEnabledClick = action.onClick)
+        val handleClick = rememberEnclaveDisabledClick(enabled = action.enabled, onEnabledClick = action.onClick)
         EnclaveMediaActionButton(
             icon = action.icon,
             label = action.label,
