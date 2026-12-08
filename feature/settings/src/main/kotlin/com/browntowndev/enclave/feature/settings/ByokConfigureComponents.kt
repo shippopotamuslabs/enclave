@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -38,10 +37,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorder
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -147,9 +148,7 @@ fun OpenRouterRoutingSection(
                 ExposedDropdownMenu(
                     expanded = sortExpanded,
                     onDismissRequest = { sortExpanded = false },
-                    modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
-                    shape = EnclaveThemeAccessor.shapes.panel,
-                    containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                    modifier = Modifier.enclaveMenuSurface(),
                 ) {
                     OpenRouterProviderSortUi.entries.forEach { sort ->
                         DropdownMenuItem(
@@ -396,11 +395,9 @@ fun TuningSlider(
     }
 
     if (showDialog) {
-        AlertDialog(
+        EnclaveAlertDialog(
             onDismissRequest = { showDialog = false },
             modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
-            shape = EnclaveThemeAccessor.shapes.panel,
-            containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
             title = { Text("Edit $label") },
             text = {
                 Column {
