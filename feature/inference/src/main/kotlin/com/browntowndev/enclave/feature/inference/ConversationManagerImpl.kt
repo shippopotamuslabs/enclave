@@ -9,9 +9,11 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.port.inference.AgentPolicyPort
+import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
+import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePort
@@ -57,6 +59,7 @@ class ConversationManagerImpl
         private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
+        private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
     ) : ConversationManager {
         private val cache = ConversationSignatureCache()
         private val cancellationGate = ConversationCancellationGate()
@@ -98,6 +101,7 @@ class ConversationManagerImpl
                 agentPolicyPort = agentPolicyPort,
                 cancellationGate = cancellationGate,
                 searchToolsHostCoordinator = searchToolsHostCoordinator,
+                outboundToolConfirmationPort = outboundToolConfirmationPort,
             )
         private val sessionCoordinator: ConversationSessionCoordinator by lazy {
             ConversationSessionCoordinator(

@@ -73,6 +73,7 @@ import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClientImpl
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpTransport
 import com.browntowndev.enclave.core.data.repository.ActiveModelProviderImpl
+import com.browntowndev.enclave.core.data.repository.AllowedExtractUrlStore
 import com.browntowndev.enclave.core.data.repository.ApiModelRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.ChatRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.CompositeToolExecutor
@@ -87,6 +88,7 @@ import com.browntowndev.enclave.core.data.repository.MemoriesRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.MessageRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.ModelConfigProviderImpl
 import com.browntowndev.enclave.core.data.repository.ModerationReportRepositoryImpl
+import com.browntowndev.enclave.core.data.repository.OutboundToolConfirmationCoordinator
 import com.browntowndev.enclave.core.data.repository.PipelineStateRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.RoomTransactionProvider
 import com.browntowndev.enclave.core.data.download.DownloadProgressParserAdapter
@@ -556,6 +558,18 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindExtractedUrlTracker(impl: ExtractedUrlTracker): ExtractedUrlTrackerPort
+
+    @Binds
+    @Singleton
+    abstract fun bindAllowedExtractUrlStore(
+        impl: AllowedExtractUrlStore,
+    ): com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
+
+    @Binds
+    @Singleton
+    abstract fun bindOutboundToolConfirmationPort(
+        impl: OutboundToolConfirmationCoordinator,
+    ): com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 
     @Binds
     @Singleton

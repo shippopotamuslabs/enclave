@@ -5,7 +5,9 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.PromptModerationPort
 import com.browntowndev.enclave.domain.port.inference.PromptModerationScores
 import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
@@ -20,6 +22,8 @@ import com.browntowndev.enclave.domain.usecase.chat.StageImageAttachmentUseCase
 import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.domain.usecase.inference.ModeratePromptUseCase
+import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.domain.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.usecase.inference.ShouldModeratePromptUseCase
 import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
@@ -128,6 +132,7 @@ object ChatViewModelTestSupport {
         submitModerationReportUseCase: SubmitModerationReportUseCase = fakeSubmitModerationReportUseCase(),
         uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(),
+        outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
     ): Harness {
         val chatMessageUiMapper = ChatMessageUiMapper()
         val inferenceOrchestrator =
@@ -234,6 +239,8 @@ object ChatViewModelTestSupport {
                     setSelectedChatMode = com.browntowndev.enclave.domain.usecase.chat.SetSelectedChatModeUseCase(uiSelectionRepository),
                     localModelAssetUiMapper = LocalModelAssetUiMapper(),
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
+                    observeOutboundToolConfirmation = ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
+                    resolveOutboundToolConfirmation = ResolveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
                 ),
         )
     }

@@ -7,9 +7,17 @@ import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
+import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,6 +30,7 @@ open class SearchToolExecutorImpl
         private val tavilySearchRepository: TavilySearchRepository,
         private val exaSearchRepository: ExaSearchRepository,
         private val telemetryEventPort: TelemetryEventPort? = null,
+        private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
     ) : ToolExecutorPort {
         companion object {
             private const val TAG = "SearchToolExecutor"
@@ -77,6 +86,11 @@ open class SearchToolExecutorImpl
                     )
                 }
 
+            val resultUrls = extractSearchResultUrls(resultJson)
+            if (resultUrls.isNotEmpty()) {
+                allowedExtractUrlStore.registerUrls(request.chatId, resultUrls)
+            }
+
             loggingPort.info(
                 TAG,
                 "Search tool execution complete provider=${request.provider} " +
@@ -95,6 +109,19 @@ open class SearchToolExecutorImpl
                 resultJson = resultJson,
             )
         }
+
+        private fun extractSearchResultUrls(resultJson: String): List<String> =
+            runCatching {
+                val root = Json.parseToJsonElement(resultJson) as? JsonObject ?: return@runCatching emptyList()
+                val items = (root["results"] ?: root["data"])?.jsonArray ?: return@runCatching emptyList()
+                items.mapNotNull { item ->
+                    (item as? JsonObject)
+                        ?.get("url")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                        ?.takeIf { it.isNotBlank() }
+                }
+            }.getOrDefault(emptyList())
 
         private fun requireSupportedTool(toolName: String) {
             require(toolName == ToolDefinition.WEB_SEARCH.name) {

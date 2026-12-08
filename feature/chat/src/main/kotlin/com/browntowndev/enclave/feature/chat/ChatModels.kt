@@ -49,6 +49,12 @@ enum class ResponseHapticPhase {
 }
 
 @Immutable
+data class OutboundToolConfirmationUi(
+    val requestId: String,
+    val toolName: String,
+)
+
+@Immutable
 data class ToolCallBannerUi(
     val kind: ToolCallBannerKind,
     val label: String,
