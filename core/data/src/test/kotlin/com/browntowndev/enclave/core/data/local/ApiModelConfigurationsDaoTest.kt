@@ -1,12 +1,9 @@
 package com.browntowndev.enclave.core.data.local
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
@@ -15,8 +12,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.UUID
 
-@ExtendWith(RobolectricExtension::class)
-class ApiModelConfigurationsDaoTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class ApiModelConfigurationsDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var credDao: ApiCredentialsDao
     private lateinit var configDao: ApiModelConfigurationsDao
@@ -24,19 +21,9 @@ class ApiModelConfigurationsDaoTest {
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         credDao = database.apiCredentialsDao()
         configDao = database.apiModelConfigurationsDao()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     private fun nextCredId() = ApiCredentialsId(UUID.randomUUID().toString())

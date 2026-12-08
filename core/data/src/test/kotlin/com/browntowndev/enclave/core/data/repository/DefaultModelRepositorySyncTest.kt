@@ -1,14 +1,12 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.DefaultModelsDao
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -16,8 +14,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-class DefaultModelRepositorySyncTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class DefaultModelRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private lateinit var defaultModelsDao: DefaultModelsDao
@@ -26,12 +24,8 @@ class DefaultModelRepositorySyncTest {
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         syncTrigger = RecordingCloudSyncTrigger()
         defaultModelsDao = database.defaultModelsDao()
         repository =
@@ -48,16 +42,13 @@ class DefaultModelRepositorySyncTest {
             )
     }
 
-    @AfterEach
-    fun tearDown() {
-        database.close()
-    }
-
     /** Seeds the local model + configuration rows the default's foreign keys require. */
     private suspend fun seedLocalConfiguration() {
         database.localModelsDao().upsert(
             com.browntowndev.enclave.core.data.local.LocalModelEntity(
-                id = com.browntowndev.enclave.domain.model.config.LocalModelId("model-1"),
+                id =
+                    com.browntowndev.enclave.domain.model.config
+                        .LocalModelId("model-1"),
                 modelFileFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.GGUF,
                 huggingFaceModelName = "hf/model",
                 remoteFilename = "model.gguf",
@@ -69,7 +60,9 @@ class DefaultModelRepositorySyncTest {
         database.localModelConfigurationsDao().upsert(
             com.browntowndev.enclave.core.data.local.LocalModelConfigurationEntity(
                 id = LocalModelConfigurationId("id"),
-                localModelId = com.browntowndev.enclave.domain.model.config.LocalModelId("model-1"),
+                localModelId =
+                    com.browntowndev.enclave.domain.model.config
+                        .LocalModelId("model-1"),
                 displayName = "Config",
             ),
         )

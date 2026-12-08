@@ -1,12 +1,9 @@
 package com.browntowndev.enclave.core.data.local
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
@@ -16,8 +13,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 import java.util.UUID
 
-@ExtendWith(RobolectricExtension::class)
-class MessageFileDaoTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class MessageFileDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var chatDao: ChatDao
     private lateinit var messageDao: MessageDao
@@ -26,20 +23,10 @@ class MessageFileDaoTest {
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         chatDao = database.chatDao()
         messageDao = database.messageDao()
         fileDao = database.messageFileDao()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     private suspend fun createChatAndMessage(): Pair<ChatId, MessageId> {

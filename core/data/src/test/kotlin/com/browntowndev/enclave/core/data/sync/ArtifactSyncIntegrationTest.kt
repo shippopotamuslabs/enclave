@@ -4,7 +4,6 @@ package com.browntowndev.enclave.core.data.sync
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -14,15 +13,17 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.data.local.MessageDao
-import com.browntowndev.enclave.core.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.MessageFileEntity
 import com.browntowndev.enclave.core.data.local.MessageVisionAnalysisEntity
 import com.browntowndev.enclave.core.data.local.StudioAlbumEntity
 import com.browntowndev.enclave.core.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.data.local.WebSearchSourceEntity
+import com.browntowndev.enclave.core.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.data.remote.createTestFirestoreDataSource
 import com.browntowndev.enclave.core.data.repository.ChatRepositoryImpl
@@ -53,7 +54,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -63,8 +63,8 @@ import java.io.File
 import java.util.Date
 import java.util.concurrent.Executor
 
-@ExtendWith(RobolectricExtension::class)
-class ArtifactSyncIntegrationTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class ArtifactSyncIntegrationTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
     private lateinit var syncTrigger: CloudSyncTrigger
@@ -130,16 +130,15 @@ class ArtifactSyncIntegrationTest {
         val config =
             Configuration
                 .Builder()
-                .setTaskExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .setExecutor(Executor { })
+                .setTaskExecutor(
+                    androidx.work.impl.utils
+                        .SynchronousExecutor(),
+                ).setExecutor(Executor { })
                 .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         val workManager = WorkManager.getInstance(context)
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         syncTrigger = CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort())
         embeddingCoordinator = EmbeddingRegenerationCoordinator(workManager, testScope)
 
@@ -218,11 +217,6 @@ class ArtifactSyncIntegrationTest {
         cryptoManager.encryptResult = Result.success("encrypted".toByteArray())
         cryptoManager.hasCachedKeyValue = true
         every { firestore.runBatch(any<com.google.firebase.firestore.WriteBatch.Function>()) } returns Tasks.forResult(null)
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test

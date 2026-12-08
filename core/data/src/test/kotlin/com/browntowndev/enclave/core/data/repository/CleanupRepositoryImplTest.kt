@@ -1,12 +1,13 @@
 package com.browntowndev.enclave.core.data.repository
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.DocumentEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.data.local.LocalModelEntity
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
@@ -34,7 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -47,8 +47,8 @@ import java.io.File
 import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@ExtendWith(RobolectricExtension::class)
-class CleanupRepositoryImplTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
     private lateinit var apiKeyManager: ApiKeyManager
@@ -62,10 +62,7 @@ class CleanupRepositoryImplTest {
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         // Unconfined sync scope so ApiKeyManager's pending-sync bookkeeping lands immediately.
         apiKeyManager = testApiKeyManager(context, CoroutineScope(Dispatchers.Unconfined), "cleanup_repository_test_prefs")
         syncTrigger = RecordingCloudSyncTrigger()
@@ -83,11 +80,6 @@ class CleanupRepositoryImplTest {
                 studioRepository = studioRepository,
                 embeddingRegenerationCoordinator = testEmbeddingRegenerationCoordinator(context),
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     private suspend fun seedChat() {
@@ -119,7 +111,9 @@ class CleanupRepositoryImplTest {
     private suspend fun seedApiCredentials() {
         database.apiCredentialsDao().insert(
             ApiCredentialsEntity(
-                id = com.browntowndev.enclave.domain.model.config.ApiCredentialsId("cred-1"),
+                id =
+                    com.browntowndev.enclave.domain.model.config
+                        .ApiCredentialsId("cred-1"),
                 displayName = "Creds",
                 provider = ApiProvider.OPENAI,
                 credentialAlias = "alias-1",
@@ -256,7 +250,13 @@ class CleanupRepositoryImplTest {
 
             cleanupRepository.clearAllData()
 
-            assertTrue(database.chatDao().getAllChats().first().isEmpty())
+            assertTrue(
+                database
+                    .chatDao()
+                    .getAllChats()
+                    .first()
+                    .isEmpty(),
+            )
             assertTrue(database.localModelsDao().getAll().isEmpty())
             assertTrue(database.apiCredentialsDao().getAll().isEmpty())
             assertTrue(database.liveVoiceProviderDao().getLiveVoiceProvidersSync().isEmpty())
@@ -294,7 +294,13 @@ class CleanupRepositoryImplTest {
 
             cleanupRepository.clearUserContent()
 
-            assertTrue(database.chatDao().getAllChats().first().isEmpty())
+            assertTrue(
+                database
+                    .chatDao()
+                    .getAllChats()
+                    .first()
+                    .isEmpty(),
+            )
             assertTrue(database.profileCorpusDao().getConversationsForRun("run-1").isEmpty())
             assertTrue(database.profileFindingsDao().getAll("run-1").isEmpty())
             assertNull(database.profileAnalysisRunDao().getByRunId("run-1"))
@@ -337,6 +343,13 @@ class CleanupRepositoryImplTest {
             assertNull(database.documentDao().getDocumentById("doc-1"))
             assertEquals(1, syncTrigger.triggerCloudArtifactsPurgeCalls)
             // Neither clearUserData nor clearUserContent ran: the chat survives.
-            assertEquals(1, database.chatDao().getAllChats().first().size)
+            assertEquals(
+                1,
+                database
+                    .chatDao()
+                    .getAllChats()
+                    .first()
+                    .size,
+            )
         }
 }

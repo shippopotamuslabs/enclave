@@ -8,6 +8,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.MediaProviderEntity
+import com.browntowndev.enclave.core.data.local.clearForNextTest
 import com.browntowndev.enclave.core.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.data.remote.firestore.handlers.MediaProviderSyncHandler
@@ -34,9 +35,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.objectweb.asm.AnnotationVisitor
@@ -50,17 +52,31 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MediaTaskPersistenceRedTest {
     private val mediaProviderDao = FakeMediaProviderDao()
 
+    companion object {
+        private val databaseLazy: Lazy<EnclaveDatabase> =
+            lazy {
+                val context = ApplicationProvider.getApplicationContext<Context>()
+                Room
+                    .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
+                    .allowMainThreadQueries()
+                    .build()
+            }
+
+        @JvmStatic
+        @AfterAll
+        fun closeSharedDatabase() {
+            if (databaseLazy.isInitialized()) {
+                databaseLazy.value.close()
+            }
+        }
+    }
+
     // Lazy so DB-01 (annotation read) and SYNC-01/02/03 (handler + fakes) never
     // open a real database or WorkManager (ENC-253). Only ENTITY tests build these.
-    private val databaseLazy =
-        lazy {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
-        }
-    private val database: EnclaveDatabase by databaseLazy
+    // Once opened, the database is shared by the class and cleared between tests
+    // (ENC-400). Closing it in @AfterEach would build a new one for the next entity test.
+    private val database: EnclaveDatabase
+        get() = databaseLazy.value
 
     private val repositoryLazy =
         lazy {
@@ -74,10 +90,10 @@ class MediaTaskPersistenceRedTest {
         }
     private val repository: MediaProviderRepositoryImpl by repositoryLazy
 
-    @AfterEach
-    fun teardown() {
+    @BeforeEach
+    fun clearSharedDatabase() {
         if (databaseLazy.isInitialized()) {
-            databaseLazy.value.close()
+            database.clearForNextTest()
         }
     }
 

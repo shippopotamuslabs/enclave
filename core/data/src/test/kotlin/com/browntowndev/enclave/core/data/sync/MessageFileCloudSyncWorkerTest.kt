@@ -3,7 +3,6 @@
 package com.browntowndev.enclave.core.data.sync
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -14,6 +13,8 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.MessageFileEntity
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
@@ -21,19 +22,18 @@ import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.artifact.MimeType
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.google.firebase.storage.StorageException
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
 import com.google.firebase.storage.StorageReference
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -43,8 +43,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 import java.util.concurrent.Executor
 
-@ExtendWith(RobolectricExtension::class)
-class MessageFileCloudSyncWorkerTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
     private val storage = mockk<FirebaseStorage>(relaxed = true)
@@ -62,8 +62,10 @@ class MessageFileCloudSyncWorkerTest {
         val config =
             Configuration
                 .Builder()
-                .setTaskExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .setExecutor(Executor { })
+                .setTaskExecutor(
+                    androidx.work.impl.utils
+                        .SynchronousExecutor(),
+                ).setExecutor(Executor { })
                 .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         syncTrigger =
@@ -74,21 +76,13 @@ class MessageFileCloudSyncWorkerTest {
                 userIdProvider,
             )
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         cryptoManager.hasCachedKeyValue = true
         worker =
             TestListenableWorkerBuilder<MessageFileCloudSyncWorker>(context)
                 .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user123"))
                 .setWorkerFactory(MessageFileCloudSyncWorkerFactory())
                 .build()
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test

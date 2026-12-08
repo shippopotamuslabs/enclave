@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.core.data.security
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -13,7 +13,6 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -26,20 +25,15 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class)
-class SensitiveRoomReadRepairApplierTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class SensitiveRoomReadRepairApplierTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var applier: SensitiveRoomReadRepairApplier
 
     @BeforeEach
     fun setUp() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
 
         applier =
             SensitiveRoomReadRepairApplier(
@@ -60,11 +54,6 @@ class SensitiveRoomReadRepairApplierTest {
                 studioAlbumDao = database.studioAlbumDao(),
                 studioMediaDao = database.studioMediaDao(),
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test
@@ -319,9 +308,7 @@ class SensitiveRoomReadRepairApplierTest {
             val realCommands = database.messageCommandDao()
             val throwingCommands =
                 object : com.browntowndev.enclave.core.data.local.dao.message.MessageCommandDao by realCommands {
-                    override suspend fun update(messageEntity: MessageEntity) {
-                        throw RuntimeException("Database write failure")
-                    }
+                    override suspend fun update(messageEntity: MessageEntity): Unit = throw RuntimeException("Database write failure")
                 }
             val spiedMessageDao =
                 com.browntowndev.enclave.core.data.local.dao.message.MessageDao(

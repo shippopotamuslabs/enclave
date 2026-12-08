@@ -1,13 +1,10 @@
 package com.browntowndev.enclave.core.data.local
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.data.mapper.telemetry.toFirestoreFields
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -15,26 +12,16 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class)
-class MessageInferenceTelemetryDaoTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class MessageInferenceTelemetryDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var telemetryDao: MessageInferenceTelemetryDao
 
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         telemetryDao = database.messageInferenceTelemetryDao()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     private suspend fun seedMessage() {

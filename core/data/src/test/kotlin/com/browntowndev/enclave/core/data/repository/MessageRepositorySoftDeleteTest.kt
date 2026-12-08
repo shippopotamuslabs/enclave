@@ -1,13 +1,14 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -22,8 +23,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * deleted = 1 and drops out of the active query) and on the recording sync
  * trigger's call count.
  */
-@ExtendWith(RobolectricExtension::class)
-class MessageRepositorySoftDeleteTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class MessageRepositorySoftDeleteTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var repository: MessageRepositoryImpl
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
@@ -31,17 +32,12 @@ class MessageRepositorySoftDeleteTest {
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = createInMemoryEnclaveDatabase()
+        database = currentInMemoryEnclaveDatabase()
         repository =
             createMessageRepositoryImpl(
                 database = database,
                 syncTrigger = syncTrigger,
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test

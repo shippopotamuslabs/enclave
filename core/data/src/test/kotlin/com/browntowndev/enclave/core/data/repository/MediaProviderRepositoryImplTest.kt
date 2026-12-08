@@ -3,6 +3,8 @@ package com.browntowndev.enclave.core.data.repository
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -15,7 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -30,8 +31,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * incidental read-repair applier is the real implementation over an
  * in-memory Room database.
  */
-@ExtendWith(RobolectricExtension::class)
-class MediaProviderRepositoryImplTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class MediaProviderRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private val mediaProviderDao = FakeMediaProviderDao()
     private lateinit var apiKeyManager: ApiKeyManager
@@ -42,7 +43,7 @@ class MediaProviderRepositoryImplTest {
     @BeforeEach
     fun setUp() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = createInMemoryEnclaveDatabase()
+        database = currentInMemoryEnclaveDatabase()
         val context = ApplicationProvider.getApplicationContext<Context>()
         apiKeyManager =
             testApiKeyManager(context, CoroutineScope(SupervisorJob() + Dispatchers.Default), "media_provider_test_prefs")
@@ -54,11 +55,6 @@ class MediaProviderRepositoryImplTest {
                 healer,
                 database.realReadRepairApplier(),
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test

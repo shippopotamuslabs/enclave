@@ -1,14 +1,11 @@
 package com.browntowndev.enclave.core.data.local
 
 import android.database.sqlite.SQLiteConstraintException
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -19,26 +16,16 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.UUID
 import kotlin.test.assertFailsWith
 
-@ExtendWith(RobolectricExtension::class)
-class ApiCredentialsDaoTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class ApiCredentialsDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var dao: ApiCredentialsDao
 
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         dao = database.apiCredentialsDao()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     private fun nextId() = ApiCredentialsId(UUID.randomUUID().toString())

@@ -106,6 +106,29 @@ val fileFilter = mutableListOf(
 
 fun String.capitalize() = replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
 
+// Robolectric's JUnit 5 runner downloads android-all-instrumented itself from
+// repo1.maven.org. That client ignores Gradle's repository mirror, and CI
+// starts a fresh JVM per :core:data class, so a failed fetch fails the class.
+// The fetcher skips the network when the jar is already in ~/.m2, so resolve
+// the sdk 34 artifact with Gradle (version matches Robolectric 4.16.1) and
+// install that one file before any test JVM starts.
+val robolectricAndroidAll = configurations.register("robolectricAndroidAll") {
+    isCanBeResolved = true
+    isCanBeConsumed = false
+}
+dependencies {
+    add("robolectricAndroidAll", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+}
+val installRobolectricAndroidAll = tasks.register<Copy>("installRobolectricAndroidAll") {
+    from(robolectricAndroidAll)
+    into(
+        File(
+            System.getProperty("user.home"),
+            ".m2/repository/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7",
+        ),
+    )
+}
+
 subprojects {
     apply(plugin = "jacoco")
 
@@ -193,6 +216,7 @@ subprojects {
         maxParallelForks = testMaxParallelForks
         maxHeapSize = testMaxHeapSize
         usesService(testJvmBudget)
+        dependsOn(installRobolectricAndroidAll)
         configure<JacocoTaskExtension> {
             isEnabled = coverageEnabled
             isIncludeNoLocationClasses = true

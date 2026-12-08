@@ -1,13 +1,12 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity
 import com.browntowndev.enclave.core.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationEntity
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.LocalModelEntity
@@ -31,7 +30,6 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -44,8 +42,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.nio.file.Files
 import java.nio.file.Paths
 
-@ExtendWith(RobolectricExtension::class)
-class ActiveModelProviderImplTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class ActiveModelProviderImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private val defaultModelRepository = FakeDefaultModelRepository()
     private lateinit var localModelsDao: LocalModelsDao
@@ -60,12 +58,8 @@ class ActiveModelProviderImplTest {
 
     @BeforeEach
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         localModelsDao = database.localModelsDao()
         localConfigsDao = database.localModelConfigurationsDao()
         apiCredentialsDao = database.apiCredentialsDao()
@@ -83,11 +77,6 @@ class ActiveModelProviderImplTest {
                 ttsProviderDao = ttsProviderDao,
                 localEncryption = localEncryption,
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test

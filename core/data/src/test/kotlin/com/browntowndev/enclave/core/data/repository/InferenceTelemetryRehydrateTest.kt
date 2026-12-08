@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.core.data.repository
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.core.data.mapper.telemetry.toEntity
@@ -15,7 +15,6 @@ import com.browntowndev.enclave.domain.usecase.telemetry.ObserveMessageTelemetry
 import com.browntowndev.enclave.domain.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -26,20 +25,15 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class)
-class InferenceTelemetryRehydrateTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class InferenceTelemetryRehydrateTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var repository: InferenceTelemetryRepositoryImpl
 
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         repository =
             InferenceTelemetryRepositoryImpl(
                 dao = database.messageInferenceTelemetryDao(),
@@ -94,11 +88,6 @@ class InferenceTelemetryRehydrateTest {
                     listOf(TelemetryTestFixtures.telOpenRouter1.toEntity()),
             )
         }
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     @Test

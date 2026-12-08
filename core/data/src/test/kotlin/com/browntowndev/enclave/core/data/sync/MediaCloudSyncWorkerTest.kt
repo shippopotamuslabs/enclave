@@ -3,7 +3,6 @@
 package com.browntowndev.enclave.core.data.sync
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -13,6 +12,8 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
@@ -28,7 +29,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -38,8 +38,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.concurrent.Executor
 
-@ExtendWith(RobolectricExtension::class)
-class MediaCloudSyncWorkerTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
     private val storage = mockk<FirebaseStorage>(relaxed = true)
@@ -57,8 +57,10 @@ class MediaCloudSyncWorkerTest {
         val config =
             Configuration
                 .Builder()
-                .setTaskExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .setExecutor(Executor { })
+                .setTaskExecutor(
+                    androidx.work.impl.utils
+                        .SynchronousExecutor(),
+                ).setExecutor(Executor { })
                 .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         syncTrigger =
@@ -69,21 +71,13 @@ class MediaCloudSyncWorkerTest {
                 userIdProvider,
             )
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         cryptoManager.hasCachedKeyValue = true
         worker =
             TestListenableWorkerBuilder<MediaCloudSyncWorker>(context)
                 .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user123"))
                 .setWorkerFactory(MediaCloudSyncWorkerFactory())
                 .build()
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test
@@ -129,7 +123,10 @@ class MediaCloudSyncWorkerTest {
     fun `doWork returns failure when upload is not authorized`() =
         runBlocking {
             // Arrange: a pending upload whose putBytes hits the subscription gate.
-            val mediaFile = kotlin.io.path.createTempFile(suffix = ".jpg").toFile()
+            val mediaFile =
+                kotlin.io.path
+                    .createTempFile(suffix = ".jpg")
+                    .toFile()
             mediaFile.writeBytes(byteArrayOf(1, 2, 3))
             mediaFile.deleteOnExit()
             val mediaId = "media-denied"
@@ -157,7 +154,10 @@ class MediaCloudSyncWorkerTest {
     fun `doWork returns retry when upload fails transiently`() =
         runBlocking {
             // Arrange: a pending upload whose putBytes fails with a transient error.
-            val mediaFile = kotlin.io.path.createTempFile(suffix = ".jpg").toFile()
+            val mediaFile =
+                kotlin.io.path
+                    .createTempFile(suffix = ".jpg")
+                    .toFile()
             mediaFile.writeBytes(byteArrayOf(4, 5, 6))
             mediaFile.deleteOnExit()
             val mediaId = "media-transient"

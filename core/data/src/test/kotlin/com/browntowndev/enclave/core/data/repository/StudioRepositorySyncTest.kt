@@ -3,11 +3,12 @@ package com.browntowndev.enclave.core.data.repository
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.port.repository.TransactionProvider
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -21,8 +22,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * Incidental cleanup DAO / read-repair applier are the real implementations
  * over an in-memory Room database.
  */
-@ExtendWith(RobolectricExtension::class)
-class StudioRepositorySyncTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class StudioRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private val studioMediaDao = FakeStudioMediaDao()
     private val studioAlbumDao = FakeStudioAlbumDao()
@@ -37,7 +38,7 @@ class StudioRepositorySyncTest {
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = createInMemoryEnclaveDatabase()
+        database = currentInMemoryEnclaveDatabase()
         context = ApplicationProvider.getApplicationContext()
         activeGenerationPersistence = ActiveStudioGenerationPersistence(InMemoryPreferencesDataStore())
 
@@ -53,11 +54,6 @@ class StudioRepositorySyncTest {
                 activeGenerationPersistence = activeGenerationPersistence,
                 context = context,
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test

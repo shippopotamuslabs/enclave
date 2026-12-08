@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.core.data.local
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.dao.message.MessagePersistPayload
 import com.browntowndev.enclave.core.data.local.dao.message.MessageWithFiles
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -16,7 +14,6 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -25,27 +22,17 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class)
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @OptIn(ExperimentalCoroutinesApi::class)
-class MessageDaoSortingTest {
+class MessageDaoSortingTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var dao: MessageDao
 
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         dao = database.messageDao()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     @Test

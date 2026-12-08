@@ -1,13 +1,14 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -20,20 +21,15 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * repository, so ordering, role mapping, and read-repair behavior are the
  * real persistence behavior rather than stubbed DAO outputs.
  */
-@ExtendWith(RobolectricExtension::class)
-class MessageRepositoryImplGetMessagesForChatTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class MessageRepositoryImplGetMessagesForChatTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var repository: MessageRepositoryImpl
 
     @BeforeEach
     fun setup() {
-        database = createInMemoryEnclaveDatabase()
+        database = currentInMemoryEnclaveDatabase()
         repository = createMessageRepositoryImpl(database)
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     private suspend fun seedMessage(

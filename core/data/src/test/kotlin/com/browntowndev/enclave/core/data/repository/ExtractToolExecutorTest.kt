@@ -1,10 +1,11 @@
 package com.browntowndev.enclave.core.data.repository
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.data.local.WebSearchSourceEntity
@@ -27,7 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -37,8 +37,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 import kotlin.test.assertFailsWith
 
-@ExtendWith(RobolectricExtension::class)
-class ExtractToolExecutorTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class ExtractToolExecutorTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var webSearchSourceDao: WebSearchSourceDao
     private lateinit var apiKeyManager: ApiKeyManager
@@ -49,10 +49,7 @@ class ExtractToolExecutorTest {
         allowedExtractUrlStore = FakeAllowedExtractUrlStore()
         val context = ApplicationProvider.getApplicationContext<Context>()
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         webSearchSourceDao = database.webSearchSourceDao()
         apiKeyManager =
             testApiKeyManager(
@@ -60,11 +57,6 @@ class ExtractToolExecutorTest {
                 CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 "extract_tool_executor_test_prefs",
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     private fun executor(

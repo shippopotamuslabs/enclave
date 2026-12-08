@@ -1,10 +1,7 @@
 package com.browntowndev.enclave.core.data.local
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -13,8 +10,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 import java.util.UUID
 
-@ExtendWith(RobolectricExtension::class)
-class ChatSummaryDaoSyncTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class ChatSummaryDaoSyncTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var chatDao: ChatDao
     private lateinit var messageDao: MessageDao
@@ -23,20 +20,10 @@ class ChatSummaryDaoSyncTest {
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         chatDao = database.chatDao()
         messageDao = database.messageDao()
         chatSummaryDao = database.chatSummaryDao()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     @Test
