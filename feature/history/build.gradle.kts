@@ -57,6 +57,10 @@ dependencies {
     // Navigation
     implementation(libs.navigation.compose)
 
+    // Glass-pair screenshot goldens register a haze source (ENC-425);
+    // :core:ui keeps haze as implementation-only.
+    screenshotTestImplementation(libs.haze)
+
     // Hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

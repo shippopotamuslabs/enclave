@@ -55,13 +55,18 @@ fun NavGraphBuilder.chatNavGraph(
         popEnterTransition = { hierarchicalPopEnterTransition() },
         popExitTransition = { hierarchicalPopExitTransition() },
     ) {
-        HistoryRoute(
-            onNavigateBack = historyActions.onNavigateBack,
-            onNavigateToChat = historyActions.onNavigateToChat,
-            onNavigateToStudio = historyActions.onNavigateToStudio,
-            onNavigateToGallery = historyActions.onNavigateToGallery,
-            onNavigateToSettings = historyActions.onNavigateToSettings,
-        )
+        // Glass host for the history route (ENC-425, ENC-423 precedent): one
+        // shared HazeState for the glazed top bar (search field included);
+        // the Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            HistoryRoute(
+                onNavigateBack = historyActions.onNavigateBack,
+                onNavigateToChat = historyActions.onNavigateToChat,
+                onNavigateToStudio = historyActions.onNavigateToStudio,
+                onNavigateToGallery = historyActions.onNavigateToGallery,
+                onNavigateToSettings = historyActions.onNavigateToSettings,
+            )
+        }
     }
 
     composable(
