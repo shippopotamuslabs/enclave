@@ -21,8 +21,10 @@ import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
@@ -92,6 +94,7 @@ class InferenceFactoryImpl
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,
         private val compactionSummarizer: CompactionSummarizerPort,
         private val deviceMemoryProbe: DeviceMemoryProbePort,
+        private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
     ) : InferenceFactoryPort {
         companion object {
             private const val TAG = "InferenceFactory"
@@ -681,6 +684,7 @@ class InferenceFactoryImpl
                     toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                     compactionSummarizer = compactionSummarizer,
                     deviceMemoryProbe = deviceMemoryProbe,
+                    outboundToolConfirmationPort = outboundToolConfirmationPort,
                 )
             } else {
                 service

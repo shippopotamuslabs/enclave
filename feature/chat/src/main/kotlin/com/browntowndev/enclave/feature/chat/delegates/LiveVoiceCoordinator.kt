@@ -7,10 +7,13 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
 import com.browntowndev.enclave.domain.port.media.RealtimeAudioCapturePort
@@ -20,6 +23,9 @@ import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.domain.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.domain.usecase.chat.LiveVoiceSessionUseCase
 import com.browntowndev.enclave.domain.usecase.chat.PersistVoiceTurnUseCase
+import com.browntowndev.enclave.domain.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.domain.usecase.inference.RegisterAllowedExtractUrlsUseCase
+import com.browntowndev.enclave.domain.usecase.inference.RequestOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
@@ -63,6 +69,10 @@ class LiveVoiceCoordinator
         private val loggingPort: LoggingPort,
         private val toolExecutorPort: ToolExecutorPort,
         private val voiceChatAudioRoute: VoiceChatAudioRoutePort,
+        private val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase =
+            RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
+        private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase =
+            RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
     ) {
         private val _state = MutableStateFlow<LiveVoiceUiState>(LiveVoiceUiState.Idle)
         val state: StateFlow<LiveVoiceUiState> = _state.asStateFlow()
@@ -85,6 +95,7 @@ class LiveVoiceCoordinator
         private var activeToolCallBanner: ToolCallBannerUi? = null
         private var currentAssistantMessageId: MessageId? = null
         private val turnWebSearchSources = mutableListOf<WebSearchSource>()
+        private val taintTracker = AgentTurnTaintTracker()
 
         private var chatId: ChatId? = null
         private var userCaption: String = ""
@@ -142,6 +153,7 @@ class LiveVoiceCoordinator
                     acceptedToolCallIds.clear()
                     currentAssistantMessageId = null
                     turnWebSearchSources.clear()
+                    taintTracker.reset()
                     latestMicLevel = 0f
                     resetAssistantAudioVisualization()
                     _state.value = LiveVoiceUiState.Connecting
@@ -568,6 +580,7 @@ class LiveVoiceCoordinator
 
         private fun teardown(resetToIdle: Boolean) {
             isTearingDown = true
+            taintTracker.reset()
             val sessionToClose = session
             session = null
             currentAsset = null
@@ -597,6 +610,23 @@ class LiveVoiceCoordinator
                     )
                     return
                 }
+                if (event.name !in ALLOWED_LIVE_VOICE_TOOLS) {
+                    loggingPort.warning(TAG, "Blocked disallowed Live Voice tool=${event.name}")
+                    val disallowedJson =
+                        buildJsonObject {
+                            put("error", "tool_not_allowed")
+                            put("tool", event.name)
+                        }.toString()
+                    scope.launch {
+                        runCatching {
+                            session?.sendToolResult(event.callId, event.name, disallowedJson)
+                        }
+                    }
+                    return
+                }
+                if (userCaption.isNotBlank()) {
+                    registerAllowedExtractUrlsUseCase(chatId, userCaption)
+                }
                 val generation = sessionGeneration
                 toolJobs[event.callId]?.cancel()
                 val job =
@@ -604,9 +634,17 @@ class LiveVoiceCoordinator
                         val assistantMessageId =
                             currentAssistantMessageId
                                 ?: MessageId(UUID.randomUUID().toString()).also { currentAssistantMessageId = it }
-                        activeToolCallBanner = ToolCallBannerMapper.toStartedBanner(event.name)
-                        updateActiveUiState()
                         try {
+                            if (taintTracker.requiresOutboundConfirmation(event.name)) {
+                                val approved = requestOutboundToolConfirmationUseCase(chatId, event.name)
+                                if (!approved) {
+                                    loggingPort.warning(TAG, "Blocked tainted Live Voice outbound tool=${event.name}")
+                                    session?.sendToolResult(event.callId, event.name, OUTBOUND_TOOL_BLOCKED_JSON)
+                                    return@launch
+                                }
+                            }
+                            activeToolCallBanner = ToolCallBannerMapper.toStartedBanner(event.name)
+                            updateActiveUiState()
                             val result =
                                 withContext(toolExecutionDispatcher) {
                                     toolExecutorPort.execute(
@@ -620,6 +658,7 @@ class LiveVoiceCoordinator
                                     )
                                 }
                             if (generation != sessionGeneration) return@launch
+                            taintTracker.recordToolCompleted(event.name)
                             WebSearchResultParser
                                 .parse(
                                     messageId = assistantMessageId,
@@ -709,6 +748,9 @@ class LiveVoiceCoordinator
                     turnWebSearchSources.clear()
                 }
                 userCaption = event.text
+                if (event.text.isNotBlank()) {
+                    registerAllowedExtractUrlsUseCase(chatId, event.text)
+                }
                 updateActiveUiState()
             }
 
@@ -824,6 +866,10 @@ class LiveVoiceCoordinator
                         ?: CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
             private const val TAG = "LiveVoiceCoordinator"
+            private val ALLOWED_LIVE_VOICE_TOOLS: Set<String> =
+                LiveVoiceToolset.tools.map { it.name }.toSet()
+            private const val OUTBOUND_TOOL_BLOCKED_JSON =
+                """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""
             private const val CAPTURE_SAMPLE_RATE_OPENAI_HZ = 24_000
             private const val CAPTURE_SAMPLE_RATE_GOOGLE_HZ = 16_000
             private const val PCM16_SAMPLE_MAX = 32_767

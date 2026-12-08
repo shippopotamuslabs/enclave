@@ -23,9 +23,12 @@ import com.browntowndev.enclave.domain.usecase.chat.GetSelectedChatModeUseCase
 import com.browntowndev.enclave.domain.usecase.chat.MarkWebSearchSourcesExtractedUseCase
 import com.browntowndev.enclave.domain.usecase.chat.ObserveActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.domain.usecase.chat.SetSelectedChatModeUseCase
+import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.repository.SettingsData
+import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.domain.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.usecase.studio.ObserveChatStudioMediaUseCase
 import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
@@ -120,6 +123,10 @@ class ChatViewModel
         private val setSelectedChatMode: SetSelectedChatModeUseCase,
         private val localModelAssetUiMapper: LocalModelAssetUiMapper,
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
+        private val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase =
+            ObserveOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
+        private val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase =
+            ResolveOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
     ) : ViewModel() {
         private val mergeDbMessagesWithOptimisticUseCase = MergeDbMessagesWithOptimisticUseCase()
 
@@ -133,6 +140,21 @@ class ChatViewModel
         val moderationMessages: Flow<Int> = _moderationMessages.receiveAsFlow()
         private val _chatErrorMessages = Channel<Int>(Channel.BUFFERED)
         val chatErrorMessages: Flow<Int> = _chatErrorMessages.receiveAsFlow()
+
+        val pendingOutboundToolConfirmation: StateFlow<OutboundToolConfirmationUi?> =
+            observeOutboundToolConfirmation()
+                .map { request ->
+                    request?.let {
+                        OutboundToolConfirmationUi(
+                            requestId = it.requestId,
+                            toolName = it.toolName,
+                        )
+                    }
+                }.stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
+                    initialValue = null,
+                )
 
         private val modelDisplayNamesFlow =
             flow {
@@ -979,6 +1001,14 @@ class ChatViewModel
 
         fun onToggleMute() {
             liveVoiceCoordinator.toggleMute()
+        }
+
+        fun onApproveOutboundToolConfirmation(requestId: String) {
+            resolveOutboundToolConfirmation(requestId = requestId, approved = true)
+        }
+
+        fun onDenyOutboundToolConfirmation(requestId: String) {
+            resolveOutboundToolConfirmation(requestId = requestId, approved = false)
         }
 
         internal fun mapToChatMessageForTesting(message: Message): ChatMessage =

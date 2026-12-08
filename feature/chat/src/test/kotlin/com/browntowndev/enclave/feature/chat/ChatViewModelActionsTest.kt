@@ -812,4 +812,75 @@ class ChatViewModelActionsTest {
             assertTrue(settingsUseCases.assignments.setDefaultModel.calls.isEmpty())
             collectJob.cancel()
         }
+
+    @Test
+    fun `pendingOutboundToolConfirmation exposes request and resolves approve or deny`() =
+        runTest {
+            val confirmationPort =
+                object : com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort {
+                    val flow =
+                        MutableStateFlow<com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest?>(null)
+                    override val pendingRequest = flow
+                    val resolvedDecisions = mutableListOf<Pair<String, Boolean>>()
+
+                    override suspend fun requestConfirmation(
+                        chatId: ChatId?,
+                        toolName: String,
+                    ): Boolean = false
+
+                    override fun resolve(
+                        requestId: String,
+                        approved: Boolean,
+                    ) {
+                        resolvedDecisions += requestId to approved
+                        flow.value = null
+                    }
+                }
+            val harness =
+                ChatViewModelTestSupport.createHarness(
+                    settingsUseCases = settingsUseCases,
+                    chatUseCases = chatUseCases,
+                    savedStateHandle = SavedStateHandle(),
+                    cancelInferenceUseCase = cancelInferenceUseCase,
+                    inferenceLockManager = inferenceLockManager,
+                    modelDisplayNamesUseCase = modelDisplayNamesUseCase,
+                    activeModelProvider = activeModelProvider,
+                    toolExecutionEventPort = toolExecutionEventPort,
+                    errorHandler = errorHandler,
+                    loggingPort = loggingPort,
+                    activeChatTurnSnapshotPort = activeChatTurnStore,
+                    playbackController = playbackController,
+                    studioRepository = studioRepository,
+                    shareChatUseCase = shareChatUseCase,
+                    chatRepository = chatRepository,
+                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
+                    stageImageAttachmentUseCase = stageImageAttachmentUseCase,
+                    outboundToolConfirmationPort = confirmationPort,
+                )
+
+            val collectJob = backgroundScope.launch { harness.viewModel.pendingOutboundToolConfirmation.collect { } }
+            runCurrent()
+            assertNull(harness.viewModel.pendingOutboundToolConfirmation.value)
+
+            confirmationPort.flow.value =
+                com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest(
+                    requestId = "req-1",
+                    chatId = ChatId("c1"),
+                    toolName = "web_extract",
+                )
+            runCurrent()
+            assertEquals(
+                OutboundToolConfirmationUi(requestId = "req-1", toolName = "web_extract"),
+                harness.viewModel.pendingOutboundToolConfirmation.value,
+            )
+
+            harness.viewModel.onApproveOutboundToolConfirmation("req-1")
+            runCurrent()
+            assertNull(harness.viewModel.pendingOutboundToolConfirmation.value)
+            assertEquals(listOf("req-1" to true), confirmationPort.resolvedDecisions)
+
+            harness.viewModel.onDenyOutboundToolConfirmation("req-2")
+            assertEquals(listOf("req-1" to true, "req-2" to false), confirmationPort.resolvedDecisions)
+            collectJob.cancel()
+        }
 }

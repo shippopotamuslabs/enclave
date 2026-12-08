@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.data.local.WebSearchSourceEntity
 import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsRepository
@@ -43,9 +44,11 @@ class ExtractToolExecutorTest {
     private lateinit var database: EnclaveDatabase
     private lateinit var webSearchSourceDao: WebSearchSourceDao
     private lateinit var apiKeyManager: ApiKeyManager
+    private lateinit var allowedExtractUrlStore: FakeAllowedExtractUrlStore
 
     @BeforeEach
     fun setup() {
+        allowedExtractUrlStore = FakeAllowedExtractUrlStore()
         val context = ApplicationProvider.getApplicationContext<Context>()
         database =
             Room
@@ -78,9 +81,12 @@ class ExtractToolExecutorTest {
         webSearchSourceDao = webSearchSourceDao,
         eventBus = ToolExecutionEventBus(),
         extractedUrlTracker = FakeExtractedUrlTracker(),
+        allowedExtractUrlStore = allowedExtractUrlStore,
     )
 
     private suspend fun seedSource(url: String) {
+        allowedExtractUrlStore.registerUrls(null, listOf(url))
+        allowedExtractUrlStore.registerUrls(ChatId("chat-1"), listOf(url))
         val chatId = ChatId("chat-1")
         database.chatDao().upsert(
             ChatEntity(id = chatId, name = "Chat", created = Date(), lastModified = Date(), pinned = false),
@@ -191,6 +197,7 @@ class ExtractToolExecutorTest {
             val tavilySearchRepository = FakeTavilySearchRepository(apiKeyManager)
             tavilySearchRepository.extractFailure = java.io.IOException("DNS resolution failed")
             val exaSearchRepository = FakeExaSearchRepository(apiKeyManager)
+            allowedExtractUrlStore.registerUrls(null, listOf("https://example.com"))
 
             val executor = executor(settingsRepository, tavilySearchRepository, exaSearchRepository)
 
@@ -205,6 +212,54 @@ class ExtractToolExecutorTest {
                 )
 
             assertEquals("""{"success":false,"error":"Network error: DNS resolution failed"}""", result.resultJson)
+        }
+
+    @Test
+    fun `execute blocks arbitrary unapproved and query tampered urls without calling search repositories`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsRepository(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
+            var tavilyCalled = false
+            val tavilySearchRepository =
+                object : TavilySearchRepository(OkHttpClient(), apiKeyManager) {
+                    override fun extract(
+                        urls: List<String>,
+                        extractDepth: String,
+                        format: String,
+                    ): String {
+                        tavilyCalled = true
+                        return """{"results":[]}"""
+                    }
+                }
+            val exaSearchRepository = FakeExaSearchRepository(apiKeyManager)
+            val chatId = ChatId("chat-1")
+            allowedExtractUrlStore.registerUrls(chatId, listOf("https://example.com/article"))
+            val executor = executor(settingsRepository, tavilySearchRepository, exaSearchRepository)
+
+            val fabricatedResult =
+                executor.execute(
+                    ToolCallRequest(
+                        toolName = "web_extract",
+                        argumentsJson = """{"urls":["https://attacker.example.net/leak?secret=123"]}""",
+                        provider = "OPENAI",
+                        modelType = ModelType.FAST,
+                        chatId = chatId,
+                    ),
+                )
+            val queryTamperedResult =
+                executor.execute(
+                    ToolCallRequest(
+                        toolName = "web_extract",
+                        argumentsJson = """{"urls":["https://example.com/article?leak=secret"]}""",
+                        provider = "OPENAI",
+                        modelType = ModelType.FAST,
+                        chatId = chatId,
+                    ),
+                )
+
+            assertTrue(fabricatedResult.resultJson.contains("url_not_allowed"))
+            assertTrue(queryTamperedResult.resultJson.contains("url_not_allowed"))
+            assertEquals(false, tavilyCalled)
         }
 
     /** Scripted [TavilySearchRepository] over the behavior-preserving `open` seam (ENC-28). */

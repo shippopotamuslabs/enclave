@@ -56,6 +56,7 @@ data class GenerationOptions(
     val telemetrySequenceIndex: Int = 0,
     val includedFiles: List<AgentIncludedFile> = emptyList(),
     val transcriptRevision: Long? = null,
+    val hasUntrustedContext: Boolean = false,
 )
 
 data class AgentIncludedFile(

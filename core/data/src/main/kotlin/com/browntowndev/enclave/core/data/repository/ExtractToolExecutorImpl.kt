@@ -9,9 +9,13 @@ import com.browntowndev.enclave.domain.model.inference.WebExtractParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
+import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,6 +31,7 @@ open class ExtractToolExecutorImpl
         private val webSearchSourceDao: WebSearchSourceDao,
         private val eventBus: ToolExecutionEventBus,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
+        private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
     ) : ToolExecutorPort {
         companion object {
             private const val TAG = "ExtractToolExecutor"
@@ -41,6 +46,23 @@ open class ExtractToolExecutorImpl
             if (!settings.searchEnabled) {
                 loggingPort.warning(TAG, "Extract tool invoked but search is disabled in settings")
                 throw IllegalStateException("Search is disabled in settings")
+            }
+
+            val disallowedUrls = urls.filterNot { allowedExtractUrlStore.isAllowed(request.chatId, it) }
+            if (disallowedUrls.isNotEmpty()) {
+                loggingPort.warning(TAG, "Blocked web_extract for ${disallowedUrls.size} unapproved URL(s)")
+                return ToolExecutionResult(
+                    toolName = request.toolName,
+                    resultJson =
+                        buildJsonObject {
+                            put("error", "url_not_allowed")
+                            put(
+                                "message",
+                                "web_extract only accepts URLs explicitly provided by the user or returned by web_search in this session.",
+                            )
+                            put("blocked_count", disallowedUrls.size)
+                        }.toString(),
+                )
             }
 
             val extractDepth = params.extract_depth.name

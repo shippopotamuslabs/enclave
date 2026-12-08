@@ -2,6 +2,7 @@ package com.browntowndev.enclave.domain.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -24,7 +25,9 @@ import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePo
 import com.browntowndev.enclave.domain.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
 import com.browntowndev.enclave.domain.port.repository.MessageRepository
@@ -63,6 +66,7 @@ class ChatInferenceRequestPreparer(
     private val toolExecutor: ToolExecutorPort = DummyToolExecutor,
     private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
+    private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
 ) {
     private val dateTimeFormatter =
         DateTimeFormatter
@@ -81,6 +85,20 @@ class ChatInferenceRequestPreparer(
     ): PreparedChatInferenceRequest {
         val settings = settingsRepository.settingsFlow.first()
         val config = explicitConfiguration ?: activeModelProvider.getActiveConfiguration(modelType)
+        allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
+        runCatching {
+            messageRepository.getMessagesForChat(chatId)
+        }.onSuccess { historyMessages ->
+            historyMessages
+                .asSequence()
+                .filter { it.role == Role.USER }
+                .forEach { message ->
+                    allowedExtractUrlStore.registerUrlsFromText(chatId, message.content.text)
+                }
+        }.onFailure { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            loggingPort.warning(TAG, "Unable to scan prior chat URLs: ${error.message}")
+        }
         val visionConfig = activeModelProvider.getActiveConfiguration(ModelType.VISION)
         val userMessage = messageRepository.getMessageById(userMessageId)
         val resolvedImageTarget = messageRepository.resolveLatestImageBearingUserMessage(chatId, userMessageId)
@@ -428,6 +446,10 @@ class ChatInferenceRequestPreparer(
                     chatId = chatId,
                     userMessageId = userMessageId,
                     assistantMessageId = assistantMessageId,
+                ).copy(
+                    hasUntrustedContext =
+                        preRetrievalSources.isNotEmpty() ||
+                            userMessage?.content?.fileAttachments?.isNotEmpty() == true,
                 ),
         )
     }

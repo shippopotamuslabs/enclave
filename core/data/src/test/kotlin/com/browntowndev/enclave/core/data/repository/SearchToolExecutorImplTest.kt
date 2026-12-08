@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
@@ -208,5 +210,41 @@ class SearchToolExecutorImplTest {
                 )
 
             assertEquals("""{"success":false,"error":"Network error: Connection timed out"}""", result.resultJson)
+        }
+
+    @Test
+    fun `execute registers returned search result urls in allowed extract url store`() =
+        runTest {
+            val settingsRepository =
+                FakeSettingsRepository(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
+            val tavilySearchRepository = FakeTavilySearchRepository()
+            val allowedStore = FakeAllowedExtractUrlStore()
+            val chatId = ChatId("chat-search-1")
+            tavilySearchRepository.resultsByQuery =
+                mapOf(
+                    "enclave" to
+                        """{"results":[{"title":"Doc","url":"https://docs.enclave.test/guide","content":"ok"}]}""",
+                )
+            val executor =
+                SearchToolExecutorImpl(
+                    loggingPort = FakeLoggingPort(),
+                    settingsRepository = settingsRepository,
+                    tavilySearchRepository = tavilySearchRepository,
+                    exaSearchRepository = FakeExaSearchRepository(),
+                    allowedExtractUrlStore = allowedStore,
+                )
+
+            executor.execute(
+                ToolCallRequest(
+                    toolName = "web_search",
+                    argumentsJson = """{"query":"enclave"}""",
+                    provider = "OPENAI",
+                    modelType = ModelType.FAST,
+                    chatId = chatId,
+                ),
+            )
+
+            assertEquals(true, allowedStore.isAllowed(chatId, "https://docs.enclave.test/guide"))
+            assertEquals(false, allowedStore.isAllowed(chatId, "https://docs.enclave.test/guide?leak=1"))
         }
 }

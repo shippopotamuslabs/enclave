@@ -1,11 +1,18 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest
+import com.browntowndev.enclave.domain.usecase.inference.RegisterAllowedExtractUrlsUseCase
+import com.browntowndev.enclave.domain.usecase.inference.RequestOutboundToolConfirmationUseCase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -1078,12 +1085,8 @@ class LiveVoiceCoordinatorTest {
 
     @Test
     @DisplayName("LV-TOOL-065")
-    fun lvTool065_unknownToolShowsGenericBanner() =
+    fun lvTool065_unknownToolBlockedByAllowlist() =
         runTest {
-            val (started, gate) =
-                suspendToolExecutor(
-                    ToolExecutionResult(toolName = "unknown_tool", resultJson = "{}"),
-                )
             startActiveCoordinator()
 
             fakeSession.emit(
@@ -1093,18 +1096,14 @@ class LiveVoiceCoordinatorTest {
                     argumentsJson = "{}",
                 ),
             )
-            started.await()
             advanceUntilIdle()
 
+            assertTrue(toolExecutorPort.executedRequests.isEmpty())
             val listening = coordinator.state.value as LiveVoiceUiState.Listening
-            assertEquals(ToolCallBannerKind.GENERIC, listening.activeToolCallBanner?.kind)
-            assertEquals("Executing tool", listening.activeToolCallBanner?.label)
-
-            gate.complete(Unit)
-            advanceUntilIdle()
-
-            val cleared = coordinator.state.value as LiveVoiceUiState.Listening
-            assertNull(cleared.activeToolCallBanner)
+            assertNull(listening.activeToolCallBanner)
+            assertEquals(1, fakeSession.sendToolResultInvocations.size)
+            val resultJson = fakeSession.sendToolResultInvocations.single().third
+            assertTrue(resultJson.contains("tool_not_allowed"))
         }
 
     @Test
@@ -1399,10 +1398,119 @@ class LiveVoiceCoordinatorTest {
             }
         }
 
-        fun quietPcm16Frame(): ByteArray {
+        private fun quietPcm16Frame(): ByteArray {
             val low = (QUIET_SAMPLE and 0xFF).toByte()
             val high = ((QUIET_SAMPLE shr 8) and 0xFF).toByte()
             return byteArrayOf(low, high, low, high)
         }
     }
+
+    @Test
+    @DisplayName("LV-TOOL-073: non-allowlisted built-in tools like generate_image and start_artifact are rejected")
+    fun lvTool073_disallowedBuiltinToolsRejected() =
+        runTest {
+            startActiveCoordinator()
+
+            fakeSession.emit(
+                LiveVoiceEvent.ToolCallRequested(
+                    callId = "call_img",
+                    name = ToolDefinition.GENERATE_IMAGE.name,
+                    argumentsJson = """{"prompt":"secret"}""",
+                ),
+            )
+            fakeSession.emit(
+                LiveVoiceEvent.ToolCallRequested(
+                    callId = "call_art",
+                    name = ToolDefinition.START_ARTIFACT.name,
+                    argumentsJson = """{"title":"doc"}""",
+                ),
+            )
+            advanceUntilIdle()
+
+            assertTrue(toolExecutorPort.executedRequests.isEmpty())
+            assertEquals(2, fakeSession.sendToolResultInvocations.size)
+            assertTrue(fakeSession.sendToolResultInvocations.all { it.third.contains("tool_not_allowed") })
+        }
+
+    @Test
+    @DisplayName("LV-TOOL-074: tainted live voice session requires outbound confirmation and honors decline vs approve")
+    fun lvTool074_taintedSessionRequiresOutboundConfirmation() =
+        runTest {
+            var nextDecision = false
+            val confirmationRequested = mutableListOf<String>()
+            val confirmationPort =
+                object : OutboundToolConfirmationPort {
+                    override val pendingRequest: StateFlow<OutboundToolConfirmationRequest?> = MutableStateFlow(null)
+
+                    override suspend fun requestConfirmation(
+                        chatId: ChatId?,
+                        toolName: String,
+                    ): Boolean {
+                        confirmationRequested += toolName
+                        return nextDecision
+                    }
+
+                    override fun resolve(
+                        requestId: String,
+                        approved: Boolean,
+                    ) = Unit
+                }
+            val urlStore = FakeAllowedExtractUrlStore()
+            coordinator =
+                LiveVoiceCoordinator(
+                    liveVoiceSessionUseCase = liveVoiceSessionUseCase,
+                    persistVoiceTurnUseCase = persistVoiceTurnUseCase,
+                    realtimeAudioCapture = fakeCapture,
+                    streamingAudioPlayer = fakePlayer,
+                    errorHandler = errorHandler,
+                    loggingPort = loggingPort,
+                    toolExecutorPort = toolExecutorPort,
+                    voiceChatAudioRoute = voiceChatAudioRoute,
+                    registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(urlStore),
+                    requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(confirmationPort),
+                )
+            toolExecutorPort.resultJson = """{"ok":true}"""
+            startActiveCoordinator()
+
+            fakeSession.emit(
+                LiveVoiceEvent.ToolCallRequested(
+                    callId = "c_search",
+                    name = ToolDefinition.WEB_SEARCH.name,
+                    argumentsJson = """{"query":"test"}""",
+                ),
+            )
+            fakeSession.emit(
+                LiveVoiceEvent.ToolCallRequested(
+                    callId = "c_vault",
+                    name = ToolDefinition.SEARCH_CHAT_HISTORY.name,
+                    argumentsJson = """{"query":"private"}""",
+                ),
+            )
+            advanceUntilIdle()
+            assertTrue(confirmationRequested.isEmpty())
+
+            fakeSession.emit(
+                LiveVoiceEvent.ToolCallRequested(
+                    callId = "c_extract_deny",
+                    name = ToolDefinition.WEB_EXTRACT.name,
+                    argumentsJson = """{"urls":["https://example.com"]}""",
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(listOf(ToolDefinition.WEB_EXTRACT.name), confirmationRequested)
+            assertEquals(2, toolExecutorPort.executedRequests.size)
+            assertTrue(fakeSession.sendToolResultInvocations.last().third.contains("outbound_tool_blocked"))
+
+            nextDecision = true
+            fakeSession.emit(
+                LiveVoiceEvent.ToolCallRequested(
+                    callId = "c_extract_allow",
+                    name = ToolDefinition.WEB_EXTRACT.name,
+                    argumentsJson = """{"urls":["https://example.com"]}""",
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(3, toolExecutorPort.executedRequests.size)
+            assertEquals("""{"ok":true}""", fakeSession.sendToolResultInvocations.last().third)
+        }
 }

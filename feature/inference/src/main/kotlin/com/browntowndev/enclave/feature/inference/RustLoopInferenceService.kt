@@ -31,12 +31,14 @@ import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.CommittedInferenceTranscriptPort
+import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
@@ -53,6 +55,7 @@ import com.browntowndev.enclave.domain.port.inference.NoopMonotonicToolActivatio
 import com.browntowndev.enclave.domain.usecase.chat.RetrievalHintActivation
 import com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.domain.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.MediaResultParser
@@ -98,6 +101,8 @@ private const val CONTEXT_REFERENCE_NOT_FOUND_JSON =
     """{"error":"context_reference_not_found","hint":"This tool is not a search tool. """ +
         """Use search_chat_history for past conversations, web_search for web facts, """ +
         """or tool_discovery_tool for hidden tools."}"""
+private const val OUTBOUND_TOOL_BLOCKED_JSON =
+    """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""
 
 private val INTERNET_DEPENDENT_TOOL_NAMES =
     setOf(
@@ -137,6 +142,7 @@ class RustLoopInferenceService(
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
+    private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
         get() = inner.baseUrl
@@ -167,6 +173,10 @@ class RustLoopInferenceService(
             try {
                 inner.resetAppendOnlyForNewPrompt(options.chatId)
                 toolActivationRegistry.seedTurn(options.activeTools.map { it.name })
+                val taintTracker = AgentTurnTaintTracker()
+                if (options.hasUntrustedContext || options.includedFiles.isNotEmpty() || prompt.contains("File attached:")) {
+                    taintTracker.markUntrustedExternalContent()
+                }
                 val history = buildHistory(options.chatId)
                 val userContent = buildUserContent(prompt, options)
                 val initialMessages = history + listOf(ChatMessage(Role.USER, userContent))
@@ -247,15 +257,7 @@ class RustLoopInferenceService(
                         }
 
                         override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> =
-                            coroutineScope {
-                                val results =
-                                    calls
-                                        .map { call ->
-                                            async(Dispatchers.IO) { executeOneTool(call, options) }
-                                        }.awaitAll()
-                                applyHintActivationsFromToolResults(results, options)
-                                results
-                            }
+                            executeToolsWithTaintGuard(calls, options, taintTracker)
 
                         override suspend fun onToolResult(
                             toolName: String,
@@ -740,6 +742,77 @@ class RustLoopInferenceService(
                     }
                 }
         }.getOrNull()
+
+    private suspend fun executeToolsWithTaintGuard(
+        calls: List<AgentToolCall>,
+        options: GenerationOptions,
+        taintTracker: AgentTurnTaintTracker,
+    ): List<AgentToolResult> {
+        val batchReadsVault = calls.any { it.name in AgentTurnTaintTracker.PRIVATE_VAULT_TOOLS }
+        if (!taintTracker.hasPrivateVaultRead && !batchReadsVault) {
+            val results =
+                coroutineScope {
+                    calls
+                        .map { call ->
+                            async(Dispatchers.IO) { executeOneTool(call, options) }
+                        }.awaitAll()
+                }
+            calls.zip(results).forEach { (call, result) ->
+                if (!result.softFailure) {
+                    taintTracker.recordToolCompleted(call.name)
+                }
+            }
+            applyHintActivationsFromToolResults(results, options)
+            return results
+        }
+
+        val indexedCalls = calls.withIndex().toList()
+        val (outboundCalls, nonOutboundCalls) =
+            indexedCalls.partition { (_, call) -> taintTracker.isOutboundTool(call.name) }
+        val resultsByIndex = arrayOfNulls<AgentToolResult>(calls.size)
+
+        coroutineScope {
+            nonOutboundCalls
+                .map { (index, call) ->
+                    async(Dispatchers.IO) {
+                        val result = executeOneTool(call, options)
+                        if (!result.softFailure) {
+                            taintTracker.recordToolCompleted(call.name)
+                        }
+                        index to result
+                    }
+                }.awaitAll()
+                .forEach { (index, result) -> resultsByIndex[index] = result }
+        }
+
+        for ((index, call) in outboundCalls) {
+            val result =
+                if (taintTracker.requiresOutboundConfirmation(call.name)) {
+                    val approved = outboundToolConfirmationPort.requestConfirmation(options.chatId, call.name)
+                    if (!approved) {
+                        loggingPort.warning(TAG, "Blocked tainted outbound tool call tool=${call.name}")
+                        AgentToolResult(
+                            callId = call.callId,
+                            resultJson = OUTBOUND_TOOL_BLOCKED_JSON,
+                            truncated = false,
+                            softFailure = true,
+                        )
+                    } else {
+                        executeOneTool(call, options)
+                    }
+                } else {
+                    executeOneTool(call, options)
+                }
+            if (!result.softFailure) {
+                taintTracker.recordToolCompleted(call.name)
+            }
+            resultsByIndex[index] = result
+        }
+
+        val results = resultsByIndex.mapIndexed { index, result -> requireNotNull(result) { "Missing tool result at $index" } }
+        applyHintActivationsFromToolResults(results, options)
+        return results
+    }
 
     private suspend fun executeOneTool(
         call: AgentToolCall,

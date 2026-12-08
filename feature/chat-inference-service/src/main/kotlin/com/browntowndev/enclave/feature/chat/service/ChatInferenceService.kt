@@ -142,6 +142,9 @@ class ChatInferenceService : Service() {
     @Inject
     lateinit var inferenceLockManager: InferenceLockManager
 
+    @Inject
+    lateinit var allowedExtractUrlStore: com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
+
     private lateinit var historyRehydrator: ChatHistoryRehydrator
     private lateinit var inferenceRequestPreparer: ChatInferenceRequestPreparer
 
@@ -191,6 +194,12 @@ class ChatInferenceService : Service() {
                 toolExecutor = toolExecutor,
                 monotonicToolActivation = monotonicToolActivation,
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
+                allowedExtractUrlStore =
+                    if (::allowedExtractUrlStore.isInitialized) {
+                        allowedExtractUrlStore
+                    } else {
+                        com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
+                    },
             )
     }
 
