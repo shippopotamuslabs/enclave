@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -51,7 +50,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import com.browntowndev.enclave.core.ui.theme.PurpleLightPrimary
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -106,11 +105,12 @@ fun AudioPlayer(
         onDispose { playbackHandle.release() }
     }
 
+    val spec = EnclaveThemeAccessor.spec
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(spec.colors.mediaStage)
                 .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
@@ -134,15 +134,15 @@ fun AudioPlayer(
                     Modifier
                         .size(120.dp)
                         .clip(CircleShape),
-                color = Color.White.copy(alpha = 0.1f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                color = spec.colors.onMedia.copy(alpha = 0.1f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, spec.colors.onMedia.copy(alpha = 0.2f)),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
                         modifier = Modifier.size(64.dp),
-                        tint = Color.White,
+                        tint = spec.colors.onMedia,
                     )
                 }
             }
@@ -163,9 +163,9 @@ fun AudioPlayer(
                     },
                     colors =
                         SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = PurpleLightPrimary,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+                            thumbColor = spec.colors.onMedia,
+                            activeTrackColor = spec.colors.accent,
+                            inactiveTrackColor = spec.colors.onMedia.copy(alpha = 0.2f),
                         ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -175,13 +175,13 @@ fun AudioPlayer(
                 ) {
                     Text(
                         text = formatDuration(currentPosition),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f),
+                        style = spec.typography.bodySmall,
+                        color = spec.colors.onMedia.copy(alpha = 0.7f),
                     )
                     Text(
                         text = formatDuration(duration),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f),
+                        style = spec.typography.bodySmall,
+                        color = spec.colors.onMedia.copy(alpha = 0.7f),
                     )
                 }
             }
@@ -201,7 +201,7 @@ fun AudioPlayer(
                     Icon(
                         imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                         contentDescription = if (isMuted) "Unmute" else "Mute",
-                        tint = Color.White,
+                        tint = spec.colors.onMedia,
                     )
                 }
 
@@ -212,12 +212,12 @@ fun AudioPlayer(
                     modifier =
                         Modifier
                             .size(80.dp)
-                            .background(Color.White, CircleShape),
+                            .background(spec.colors.onMedia, CircleShape),
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = Color.Black,
+                        tint = spec.colors.mediaStage,
                         modifier = Modifier.size(48.dp),
                     )
                 }
@@ -255,7 +255,7 @@ private fun AudioVisualizerBackground(
                     Brush.radialGradient(
                         colors =
                             listOf(
-                                PurpleLightPrimary.copy(alpha = 0.15f * pulse),
+                                EnclaveThemeAccessor.spec.colors.accent.copy(alpha = 0.15f * pulse),
                                 Color.Transparent,
                             ),
                     ),
@@ -310,14 +310,14 @@ private fun AudioPreviewPlaceholder(
     Box(
         modifier =
             modifier
-                .background(Color.DarkGray)
+                .background(EnclaveThemeAccessor.spec.colors.mediaStage)
                 .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = Icons.Default.MusicNote,
             contentDescription = null,
-            tint = Color.White,
+            tint = EnclaveThemeAccessor.spec.colors.onMedia,
             modifier = Modifier.size(56.dp),
         )
     }
