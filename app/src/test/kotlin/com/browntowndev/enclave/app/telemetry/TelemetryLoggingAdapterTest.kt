@@ -37,7 +37,7 @@ class TelemetryLoggingAdapterTest {
         }
 
     @Test
-    fun `error with throwable emits redacted ExceptionRecord when tracking disabled`() =
+    fun `error with throwable emits no ExceptionRecord when tracking disabled`() =
         runTest {
             val gate = FakeAutomaticErrorTrackingGate(enabled = false)
             val telemetryPort = FakeTelemetryEventPort()
@@ -46,11 +46,7 @@ class TelemetryLoggingAdapterTest {
             adapter.error("TestTag", "secret log message", error)
             advanceUntilIdle()
 
-            val record = telemetryPort.emittedExceptions.single()
-            assertEquals(ExceptionRecordFactory.REDACTED, record.tag)
-            assertEquals(ExceptionRecordFactory.REDACTED, record.message)
-            assertEquals(ExceptionRecordFactory.REDACTED, record.stackTrace)
-            assertEquals(error::class.java.name, record.throwableType)
+            assertTrue(telemetryPort.emittedExceptions.isEmpty())
         }
 
     private fun adapter(

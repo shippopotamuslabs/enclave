@@ -10,6 +10,7 @@ import { handleShareHttpRequest } from './sharePage';
 import { assertUserEntitled } from './entitlement/assertEntitled';
 export { cleanupExpiredShares } from './scheduledCleanup';
 export { rebuildProviderDailyRollups } from './telemetry/providerDailyRollup';
+export { uploadTelemetryBatch } from './telemetry/uploadTelemetryBatch';
 export {
     handleSyncEntityWrite,
     handleSyncEntityWriteTrigger,

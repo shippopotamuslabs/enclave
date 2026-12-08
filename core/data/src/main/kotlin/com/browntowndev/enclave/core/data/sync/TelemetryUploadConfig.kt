@@ -1,12 +1,11 @@
 package com.browntowndev.enclave.core.data.sync
 
 /**
- * Grafana Cloud OTLP upload configuration. Upload is disabled until both values are present.
+ * Telemetry upload configuration. Upload is enabled when Firebase config is backed by the project.
  */
 data class TelemetryUploadConfig(
-    val endpointUrl: String? = null,
-    val apiKey: String? = null,
+    val enabled: Boolean = false,
 ) {
     val isConfigured: Boolean
-        get() = !endpointUrl.isNullOrBlank() && !apiKey.isNullOrBlank()
+        get() = enabled
 }

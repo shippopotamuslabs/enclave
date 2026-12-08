@@ -50,7 +50,7 @@ class TelemetryLoggingAdapter
             throwable: Throwable?,
         ) {
             delegate.error(tag, message, throwable)
-            if (throwable == null) {
+            if (throwable == null || !errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
             applicationScope.launch {
@@ -60,7 +60,7 @@ class TelemetryLoggingAdapter
                             tag = tag,
                             message = message,
                             throwable = throwable,
-                            detailedTrackingEnabled = errorTrackingGate.isAutomaticErrorTrackingEnabled(),
+                            detailedTrackingEnabled = true,
                         ),
                     )
                 }

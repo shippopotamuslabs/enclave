@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.data.local.TelemetryEventDao
+import com.browntowndev.enclave.core.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
@@ -8,6 +9,7 @@ import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
 import javax.inject.Inject
@@ -19,6 +21,7 @@ class TelemetryEventRepositoryImpl
     constructor(
         private val dao: TelemetryEventDao,
         @InternalTelemetryLogging private val loggingPort: LoggingPort,
+        private val errorTrackingGate: AutomaticErrorTrackingGate,
         private val telemetryUploadScheduler: TelemetryUploadScheduler? = null,
     ) : TelemetryEventPort {
         companion object {
@@ -43,7 +46,10 @@ class TelemetryEventRepositoryImpl
             persist(metric.toEntity())
         }
 
-        private suspend fun persist(entity: com.browntowndev.enclave.core.data.local.TelemetryEventEntity) {
+        private suspend fun persist(entity: TelemetryEventEntity) {
+            if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
+                return
+            }
             runCatching {
                 dao.insert(entity)
                 val count = dao.getCount()

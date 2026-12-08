@@ -57,6 +57,7 @@ import com.browntowndev.enclave.core.data.repository.XUserTweetsToolExecutor
 import com.browntowndev.enclave.core.data.repository.testApiKeyManager
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.data.testWorkerParameters
+import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeChatRepository
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
@@ -399,7 +400,7 @@ class Telemetry001DataTddRedTest {
     fun `TEL-024 TelemetryEventRepositoryImpl buffers InferenceOutcome`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort())
+            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true))
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("INFERENCE_OUTCOME", dao.insertedEvents.single().eventType)
@@ -409,7 +410,7 @@ class Telemetry001DataTddRedTest {
     fun `TEL-025 TelemetryEventRepositoryImpl buffers ToolOutcome`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort())
+            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true))
             repository.emitToolOutcome(sampleToolOutcome())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("TOOL_OUTCOME", dao.insertedEvents.single().eventType)
@@ -419,7 +420,7 @@ class Telemetry001DataTddRedTest {
     fun `TEL-026 TelemetryEventRepositoryImpl buffers ExceptionRecord`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort())
+            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true))
             repository.emitException(sampleExceptionRecord())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("EXCEPTION_RECORD", dao.insertedEvents.single().eventType)
@@ -430,7 +431,7 @@ class Telemetry001DataTddRedTest {
         runTest {
             val dao = FakeTelemetryEventDao()
             dao.countResult = 50_001
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort())
+            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true))
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             assertEquals(listOf(1000), dao.evictOldestCalls)
         }
@@ -440,7 +441,7 @@ class Telemetry001DataTddRedTest {
         runTest {
             val dao = FakeTelemetryEventDao()
             dao.insertFailure = RuntimeException("Disk full")
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort())
+            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true))
             assertDoesNotThrow {
                 repository.emitInferenceOutcome(sampleInferenceOutcome())
             }
@@ -510,7 +511,16 @@ class Telemetry001DataTddRedTest {
                     )
                 }
             dao.pendingUploadsResult = pending
-            val worker = TelemetryUploadWorker(context, params, dao, otlp, loggingPort, FakeEntitlementPort())
+            val worker =
+                TelemetryUploadWorker(
+                    context,
+                    params,
+                    dao,
+                    otlp,
+                    loggingPort,
+                    FakeEntitlementPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                )
             val result = worker.doWork()
             assertEquals(
                 androidx.work.ListenableWorker.Result
@@ -540,7 +550,16 @@ class Telemetry001DataTddRedTest {
                 }
             dao.pendingUploadsQueue.addLast(pending)
             dao.pendingUploadsQueue.addLast(emptyList())
-            val worker = TelemetryUploadWorker(context, params, dao, otlp, loggingPort, FakeEntitlementPort())
+            val worker =
+                TelemetryUploadWorker(
+                    context,
+                    params,
+                    dao,
+                    otlp,
+                    loggingPort,
+                    FakeEntitlementPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                )
             worker.doWork()
             assertEquals(listOf(pending.map { it.id }), dao.markUploadedCalls)
             assertEquals(1, dao.deleteUploadedCallCount)
@@ -561,7 +580,16 @@ class Telemetry001DataTddRedTest {
             dao.pendingUploadsQueue.addLast(emptyList())
             otlp.uploadResults.addLast(Result.success(Unit))
             otlp.uploadResults.addLast(Result.failure(IOException("network")))
-            val worker = TelemetryUploadWorker(context, params, dao, otlp, loggingPort, FakeEntitlementPort())
+            val worker =
+                TelemetryUploadWorker(
+                    context,
+                    params,
+                    dao,
+                    otlp,
+                    loggingPort,
+                    FakeEntitlementPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                )
             val result = worker.doWork()
             assertEquals(
                 androidx.work.ListenableWorker.Result
@@ -580,7 +608,16 @@ class Telemetry001DataTddRedTest {
             val otlp = FakeTelemetryOtlpClient()
             val loggingPort = FakeLoggingPort()
             dao.pendingUploadsResult = emptyList()
-            val worker = TelemetryUploadWorker(context, params, dao, otlp, loggingPort, FakeEntitlementPort())
+            val worker =
+                TelemetryUploadWorker(
+                    context,
+                    params,
+                    dao,
+                    otlp,
+                    loggingPort,
+                    FakeEntitlementPort(),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                )
             val result = worker.doWork()
             assertEquals(
                 androidx.work.ListenableWorker.Result
@@ -619,13 +656,10 @@ class Telemetry001DataTddRedTest {
         val scheduler =
             TelemetryUploadScheduler(
                 workManager = workManager,
-                config =
-                    TelemetryUploadConfig(
-                        endpointUrl = "https://enclaveapp.grafana.net/otlp/v1/logs",
-                        apiKey = "test-key",
-                    ),
+                config = TelemetryUploadConfig(enabled = true),
                 // Unknown entitlement uploads exactly as before the gate.
                 entitlementPort = FakeEntitlementPort(),
+                errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
             )
         scheduler.schedule()
         // One-time upload: exactly one entry under the one-time name, CONNECTED-constrained.
@@ -810,7 +844,13 @@ class Telemetry001DataTddRedTest {
     @Test
     fun `TEL-058 TelemetryUploadScheduler no-ops when telemetry is not configured`() {
         val workManager = holdingWorkManager()
-        val scheduler = TelemetryUploadScheduler(workManager, TelemetryUploadConfig(), FakeEntitlementPort())
+        val scheduler =
+            TelemetryUploadScheduler(
+                workManager = workManager,
+                config = TelemetryUploadConfig(enabled = false),
+                entitlementPort = FakeEntitlementPort(),
+                errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
+            )
         scheduler.schedule()
         // Conversion (strengthened): the fake-era test asserted only that no
         // periodic call was recorded; against a real WorkManager, neither
@@ -881,7 +921,7 @@ class Telemetry001DataTddRedTest {
     fun `TEL-060 TelemetryEventRepositoryImpl buffers ProviderMetric`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort())
+            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true))
             repository.emitProviderMetric(sampleProviderMetric())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("PROVIDER_METRIC", dao.insertedEvents.single().eventType)
@@ -891,7 +931,7 @@ class Telemetry001DataTddRedTest {
     fun `TEL-061 TelemetryEventRepositoryImpl redacts sensitive fields before persistence`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort())
+            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), FakeAutomaticErrorTrackingGate(enabled = true))
             val record =
                 ExceptionRecord(
                     eventId = "evt-pii",
@@ -934,6 +974,7 @@ class Telemetry001DataTddRedTest {
         TelemetryEventRepositoryImpl(
             dao = FakeTelemetryEventDao(),
             loggingPort = FakeLoggingPort(),
+            errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
         )
 
     private fun pendingEntity(
@@ -1233,12 +1274,9 @@ class Telemetry001DataTddRedTest {
         val scheduler =
             TelemetryUploadScheduler(
                 workManager = workManager,
-                config =
-                    TelemetryUploadConfig(
-                        endpointUrl = "https://enclaveapp.grafana.net/otlp/v1/logs",
-                        apiKey = "test-key",
-                    ),
+                config = TelemetryUploadConfig(enabled = true),
                 entitlementPort = FakeEntitlementPort(),
+                errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
             )
         scheduler.triggerImmediateUpload()
         val oneTime = uniqueWorkInfos(workManager, TelemetryUploadScheduler.ONE_TIME_WORK_NAME)
@@ -1263,14 +1301,17 @@ class Telemetry001DataTddRedTest {
             val scheduler =
                 TelemetryUploadScheduler(
                     workManager = workManager,
-                    config =
-                        TelemetryUploadConfig(
-                            endpointUrl = "https://enclaveapp.grafana.net/otlp/v1/logs",
-                            apiKey = "test-key",
-                        ),
+                    config = TelemetryUploadConfig(enabled = true),
                     entitlementPort = FakeEntitlementPort(),
+                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
                 )
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), scheduler)
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    dao = dao,
+                    loggingPort = FakeLoggingPort(),
+                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
+                    telemetryUploadScheduler = scheduler,
+                )
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             // triggerImmediateUpload() on a configured scheduler enqueues exactly
             // one one-time upload under ONE_TIME_WORK_NAME (the KEEP policy itself
@@ -1285,12 +1326,9 @@ class Telemetry001DataTddRedTest {
         val scheduler =
             TelemetryUploadScheduler(
                 workManager = workManager,
-                config =
-                    TelemetryUploadConfig(
-                        endpointUrl = "https://enclaveapp.grafana.net/otlp/v1/logs",
-                        apiKey = "test-key",
-                    ),
+                config = TelemetryUploadConfig(enabled = true),
                 entitlementPort = FakeEntitlementPort(EntitlementState.NotEntitled),
+                errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
             )
         scheduler.schedule()
         scheduler.triggerImmediateUpload()
@@ -1304,12 +1342,9 @@ class Telemetry001DataTddRedTest {
         val scheduler =
             TelemetryUploadScheduler(
                 workManager = workManager,
-                config =
-                    TelemetryUploadConfig(
-                        endpointUrl = "https://enclaveapp.grafana.net/otlp/v1/logs",
-                        apiKey = "test-key",
-                    ),
+                config = TelemetryUploadConfig(enabled = true),
                 entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
             )
         scheduler.schedule()
         assertEquals(1, uniqueWorkInfos(workManager, TelemetryUploadScheduler.WORK_NAME).size)
@@ -1332,6 +1367,93 @@ class Telemetry001DataTddRedTest {
                     otlp,
                     FakeLoggingPort(),
                     FakeEntitlementPort(EntitlementState.NotEntitled),
+                    FakeAutomaticErrorTrackingGate(enabled = true),
+                )
+            val result = worker.doWork()
+            assertEquals(
+                androidx.work.ListenableWorker.Result
+                    .success(),
+                result,
+            )
+            assertTrue(otlp.uploadCalls.isEmpty())
+            assertTrue(dao.markUploadedCalls.isEmpty())
+            assertEquals(0, dao.deleteUploadedCallCount)
+        }
+
+    @Test
+    fun `ENC-354 TelemetryEventRepositoryImpl persists nothing and schedules nothing when opted out`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val workManager = holdingWorkManager()
+            val gate = FakeAutomaticErrorTrackingGate(enabled = false)
+            val scheduler =
+                TelemetryUploadScheduler(
+                    workManager = workManager,
+                    config = TelemetryUploadConfig(enabled = true),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                    errorTrackingGate = gate,
+                )
+            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), gate, scheduler)
+
+            repository.emitInferenceOutcome(sampleInferenceOutcome())
+            repository.emitToolOutcome(sampleToolOutcome())
+            repository.emitProviderMetric(sampleProviderMetric())
+            repository.emitException(sampleExceptionRecord())
+
+            assertTrue(dao.insertedEvents.isEmpty())
+            assertTrue(uniqueWorkInfos(workManager, TelemetryUploadScheduler.ONE_TIME_WORK_NAME).isEmpty())
+        }
+
+    @Test
+    fun `ENC-354 TelemetryUploadScheduler cancels and enqueues nothing when opted out`() {
+        val workManager = holdingWorkManager()
+        var optedIn = true
+        val toggleableGate =
+            object : com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate {
+                override fun isAutomaticErrorTrackingEnabled(): Boolean = optedIn
+            }
+        val scheduler =
+            TelemetryUploadScheduler(
+                workManager = workManager,
+                config = TelemetryUploadConfig(enabled = true),
+                entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                errorTrackingGate = toggleableGate,
+            )
+
+        scheduler.schedule()
+        assertEquals(1, uniqueWorkInfos(workManager, TelemetryUploadScheduler.WORK_NAME).size)
+
+        optedIn = false
+        scheduler.schedule()
+        scheduler.triggerImmediateUpload()
+
+        val activePeriodic =
+            uniqueWorkInfos(workManager, TelemetryUploadScheduler.WORK_NAME)
+                .filter { it.state != WorkInfo.State.CANCELLED }
+        val activeOneTime =
+            uniqueWorkInfos(workManager, TelemetryUploadScheduler.ONE_TIME_WORK_NAME)
+                .filter { it.state != WorkInfo.State.CANCELLED }
+        assertTrue(activePeriodic.isEmpty())
+        assertTrue(activeOneTime.isEmpty())
+    }
+
+    @Test
+    fun `ENC-354 TelemetryUploadWorker succeeds without uploading when opted out`() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val params = testWorkerParameters()
+            val dao = FakeTelemetryEventDao()
+            val otlp = FakeTelemetryOtlpClient()
+            dao.pendingUploadsResult = listOf(pendingEntity("evt-opted-out", 1L))
+            val worker =
+                TelemetryUploadWorker(
+                    context,
+                    params,
+                    dao,
+                    otlp,
+                    FakeLoggingPort(),
+                    FakeEntitlementPort(EntitlementState.Entitled()),
+                    FakeAutomaticErrorTrackingGate(enabled = false),
                 )
             val result = worker.doWork()
             assertEquals(

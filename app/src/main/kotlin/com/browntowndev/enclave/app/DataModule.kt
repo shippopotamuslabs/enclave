@@ -2,9 +2,9 @@ package com.browntowndev.enclave.app
 
 import android.app.NotificationManager
 import android.content.Context
-import com.browntowndev.enclave.BuildConfig
 import com.browntowndev.enclave.app.telemetry.AutomaticErrorTrackingGateImpl
 import com.browntowndev.enclave.app.telemetry.TelemetryLoggingAdapter
+import com.browntowndev.enclave.core.data.FirebaseAvailability
 import com.browntowndev.enclave.core.data.repository.TelemetryEventRepositoryImpl
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
@@ -31,14 +31,9 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideTelemetryUploadConfig(): TelemetryUploadConfig {
-        val endpoint = BuildConfig.TELEMETRY_OTLP_ENDPOINT.trim()
-        val apiKey = BuildConfig.TELEMETRY_OTLP_API_KEY.trim()
-        return TelemetryUploadConfig(
-            endpointUrl = endpoint.takeIf { it.isNotEmpty() },
-            apiKey = apiKey.takeIf { it.isNotEmpty() },
-        )
-    }
+    fun provideTelemetryUploadConfig(
+        @ApplicationContext context: Context,
+    ): TelemetryUploadConfig = TelemetryUploadConfig(enabled = FirebaseAvailability.isConfigBacked(context))
 }
 
 @Module

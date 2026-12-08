@@ -45,6 +45,9 @@ describe('deleteUserAccount (ENC-350)', () => {
             deleteShareRateLimitDoc: async (uid) => {
                 calls.push(`deleteShareRateLimitDoc:${uid}`);
             },
+            deleteTelemetryRateLimitDoc: async (uid) => {
+                calls.push(`deleteTelemetryRateLimitDoc:${uid}`);
+            },
             deleteAuthUser: async (uid) => {
                 calls.push(`deleteAuthUser:${uid}`);
             },
@@ -65,6 +68,7 @@ describe('deleteUserAccount (ENC-350)', () => {
             'deleteStoragePrefix:users/uid-123/',
             'recursiveDeleteUserDoc:uid-123',
             'deleteShareRateLimitDoc:uid-123',
+            'deleteTelemetryRateLimitDoc:uid-123',
             'deleteAuthUser:uid-123',
         ]);
     });

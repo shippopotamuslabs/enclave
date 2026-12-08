@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.data.remote.telemetry
 
 import com.browntowndev.enclave.core.data.local.TelemetryEventEntity
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -26,23 +24,5 @@ class TelemetryOtlpJsonEncoderTest {
         assertTrue(payload.contains("evt-1"))
         assertTrue(payload.contains("device.manufacturer"))
         assertTrue(payload.contains("device.model.name"))
-    }
-
-    @Test
-    fun `resolveLogsEndpoint appends v1 logs path`() {
-        val transport =
-            OkHttpTelemetryOtlpTransport(
-                okHttpClient = okhttp3.OkHttpClient(),
-                config =
-                    com.browntowndev.enclave.core.data.sync.TelemetryUploadConfig(
-                        endpointUrl = "https://otlp.example.com/otlp",
-                        apiKey = "test-key",
-                    ),
-                loggingPort = FakeLoggingPort(),
-            )
-        assertEquals(
-            "https://otlp.example.com/otlp/v1/logs",
-            transport.resolveLogsEndpoint("https://otlp.example.com/otlp"),
-        )
     }
 }
