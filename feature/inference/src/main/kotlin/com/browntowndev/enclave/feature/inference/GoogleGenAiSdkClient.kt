@@ -187,6 +187,7 @@ internal class GoogleGenAiSdkClientImpl(
                 "Model stream ended unexpectedly without finish signal (provider=Google model=$modelId)",
             )
         }
+        }
 
         return GoogleSdkResult(
             emittedAny = emittedAny,
