@@ -7,18 +7,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import com.browntowndev.enclave.core.ui.component.dialog.AddAlbumDialog
 import com.browntowndev.enclave.core.ui.component.dialog.RenameAlbumDialog
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
- * Both-family goldens for the gallery album dialogs (ENC-446): create and
+ * Both-family goldens for the studio-specific gallery dialogs (ENC-446):
  * rename on the ENC-443 spec chrome from :core:ui, plus the delete-media
  * and delete-albums confirmations, which now carry the same spec chrome
- * (panel shape, raised surface, primary/muted content colors). Dialogs
- * record live in the preview harness per the ENC-443 precedent.
+ * (panel shape, raised surface, primary/muted content colors) via the
+ * shared [com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog]
+ * wrapper. The create-album dialog's goldens live in :core:ui
+ * (ENC-446 Chomp round 1 — AddAlbum coverage was duplicated here).
+ * Dialogs record live in the preview harness per the ENC-443 precedent.
  */
 @Composable
 private fun DialogPlate(content: @Composable () -> Unit) {
@@ -29,42 +31,6 @@ private fun DialogPlate(content: @Composable () -> Unit) {
                 .background(EnclaveThemeAccessor.colors.surfaceBase),
     ) {
         content()
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryAddAlbum Tonal Light", showBackground = true)
-@Composable
-fun GalleryAddAlbumTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        DialogPlate { AddAlbumDialog(onDismiss = {}, onConfirm = {}) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryAddAlbum Tonal Dark", showBackground = true)
-@Composable
-fun GalleryAddAlbumTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        DialogPlate { AddAlbumDialog(onDismiss = {}, onConfirm = {}) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryAddAlbum Neo Light", showBackground = true)
-@Composable
-fun GalleryAddAlbumNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DialogPlate { AddAlbumDialog(onDismiss = {}, onConfirm = {}) }
-    }
-}
-
-@PreviewTest
-@Preview(name = "GalleryAddAlbum Neo Dark", showBackground = true)
-@Composable
-fun GalleryAddAlbumNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        DialogPlate { AddAlbumDialog(onDismiss = {}, onConfirm = {}) }
     }
 }
 
