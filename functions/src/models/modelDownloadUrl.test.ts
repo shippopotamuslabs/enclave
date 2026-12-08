@@ -19,6 +19,11 @@ import {
     resetEntitlementFirestoreGetter,
     setEntitlementFirestoreGetter,
 } from '../entitlement/assertEntitled';
+import {
+    InMemoryCallableRateLimiter,
+    resetCallableRateLimiterFactory,
+    setCallableRateLimiterFactory,
+} from '../security/callableGuard';
 import { mintModelDownloadUrl } from './modelDownloadUrl';
 import {
     handleMintModelDownloadUrl,
@@ -190,8 +195,14 @@ describe('mintModelDownloadUrl callable boundary (wrap)', () => {
     const savedEndpoint = process.env.R2_ENDPOINT;
     const savedBucket = process.env.R2_BUCKET;
 
+    beforeEach(() => {
+        const limiter = new InMemoryCallableRateLimiter();
+        setCallableRateLimiterFactory(() => limiter);
+    });
+
     afterEach(() => {
         resetEntitlementFirestoreGetter();
+        resetCallableRateLimiterFactory();
         resetModelDownloadPresignerFactory();
         if (savedEndpoint === undefined) delete process.env.R2_ENDPOINT;
         else process.env.R2_ENDPOINT = savedEndpoint;

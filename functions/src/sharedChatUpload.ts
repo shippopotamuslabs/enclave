@@ -1,5 +1,9 @@
 import * as functions from 'firebase-functions/v1';
 import type * as admin from 'firebase-admin';
+import {
+    recordRateLimitAttempt,
+    SHARE_UPLOAD_RATE_LIMIT,
+} from './security/callableGuard';
 
 export const APP_DOMAIN = 'enclave-app.com';
 export const MAX_SHARED_CHAT_MEDIA = 50;
@@ -9,8 +13,8 @@ export const MAX_ENCRYPTED_PAYLOAD_LENGTH = 1_000_000;
 export const MIN_IV_LENGTH = 16;
 export const MAX_IV_LENGTH = 32;
 export const MAX_SALT_LENGTH = 64;
-export const SHARE_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
-export const MAX_SHARES_PER_WINDOW = 20;
+export const SHARE_RATE_LIMIT_WINDOW_MS = SHARE_UPLOAD_RATE_LIMIT.windowMs;
+export const MAX_SHARES_PER_WINDOW = SHARE_UPLOAD_RATE_LIMIT.maxRequests;
 
 const UUID_V4_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -61,17 +65,6 @@ function isStrictBase64(value: unknown, minLength: number, maxLength: number): v
     );
 }
 
-function pruneWindow(timestamps: unknown, nowMs: number): number[] {
-    if (!Array.isArray(timestamps)) return [];
-    return timestamps.filter(
-        (ts): ts is number =>
-            typeof ts === 'number' &&
-            Number.isFinite(ts) &&
-            ts <= nowMs + 60_000 &&
-            nowMs - ts < SHARE_RATE_LIMIT_WINDOW_MS,
-    );
-}
-
 export class InMemorySharedChatRepository implements SharedChatRepository {
     private readonly docs = new Map<string, SharedChatDocument>();
     private readonly rateLimits = new Map<string, number[]>();
@@ -86,14 +79,12 @@ export class InMemorySharedChatRepository implements SharedChatRepository {
     }
 
     private assertAndRecordRateLimit(ownerId: string, nowMs: number): void {
-        const recent = pruneWindow(this.rateLimits.get(ownerId), nowMs);
-        if (recent.length >= MAX_SHARES_PER_WINDOW) {
-            throw new functions.https.HttpsError(
-                'resource-exhausted',
-                'Share rate limit exceeded. Please try again later.',
-            );
-        }
-        this.rateLimits.set(ownerId, [...recent, nowMs]);
+        const updated = recordRateLimitAttempt(
+            this.rateLimits.get(ownerId),
+            SHARE_UPLOAD_RATE_LIMIT,
+            nowMs,
+        );
+        this.rateLimits.set(ownerId, updated);
     }
 
     async createPendingAtomic(document: SharedChatDocument, nowMs: number): Promise<void> {
@@ -167,23 +158,18 @@ export function createFirestoreSharedChatRepository(
             await firestore.runTransaction(async (tx) => {
                 const rateLimitSnap = await tx.get(rateLimitRef);
                 const shareSnap = await tx.get(shareRef);
-                const recent = pruneWindow(
+                const updatedTimestamps = recordRateLimitAttempt(
                     rateLimitSnap.exists ? rateLimitSnap.data()?.recentTimestamps : undefined,
+                    SHARE_UPLOAD_RATE_LIMIT,
                     nowMs,
                 );
-                if (recent.length >= MAX_SHARES_PER_WINDOW) {
-                    throw new functions.https.HttpsError(
-                        'resource-exhausted',
-                        'Share rate limit exceeded. Please try again later.',
-                    );
-                }
                 if (shareSnap.exists) {
                     throw new functions.https.HttpsError(
                         'already-exists',
                         'A shared chat with this ID already exists.',
                     );
                 }
-                tx.set(rateLimitRef, { recentTimestamps: [...recent, nowMs], updatedAt: nowMs });
+                tx.set(rateLimitRef, { recentTimestamps: updatedTimestamps, updatedAt: nowMs });
                 tx.create(shareRef, { ...document, status: 'pending' });
             });
         },
@@ -230,17 +216,12 @@ export function createFirestoreSharedChatRepository(
                 }
 
                 const rateLimitSnap = await tx.get(rateLimitRef);
-                const recent = pruneWindow(
+                const updatedTimestamps = recordRateLimitAttempt(
                     rateLimitSnap.exists ? rateLimitSnap.data()?.recentTimestamps : undefined,
+                    SHARE_UPLOAD_RATE_LIMIT,
                     nowMs,
                 );
-                if (recent.length >= MAX_SHARES_PER_WINDOW) {
-                    throw new functions.https.HttpsError(
-                        'resource-exhausted',
-                        'Share rate limit exceeded. Please try again later.',
-                    );
-                }
-                tx.set(rateLimitRef, { recentTimestamps: [...recent, nowMs], updatedAt: nowMs });
+                tx.set(rateLimitRef, { recentTimestamps: updatedTimestamps, updatedAt: nowMs });
                 tx.create(shareRef, { ...document, status: 'ready' });
             });
         },

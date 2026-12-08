@@ -2,6 +2,10 @@ import * as functions from 'firebase-functions/v1';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
+import {
+    MODEL_DOWNLOAD_RATE_LIMIT,
+    requireGuardedCaller,
+} from '../security/callableGuard';
 
 /** Presigned-URL TTL in seconds (S3 expiresIn) and milliseconds (response field). */
 export const MODEL_DOWNLOAD_URL_TTL_SECONDS = 900;
@@ -148,13 +152,11 @@ const R2_SECRETS = ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'];
 export const mintModelDownloadUrl = functions
     .runWith({ secrets: R2_SECRETS })
     .https.onCall(async (data, context) => {
-        if (!context.auth) {
-            throw new functions.https.HttpsError(
-                'unauthenticated',
-                'User must be logged in to download models.',
-            );
-        }
-        await assertUserEntitled(context.auth.uid);
+        await requireGuardedCaller(context, {
+            unauthenticatedMessage: 'User must be logged in to download models.',
+            beforeRateLimit: (uid) => assertUserEntitled(uid),
+            rateLimitPolicy: MODEL_DOWNLOAD_RATE_LIMIT,
+        });
         const filePath = validateModelDownloadFilePath(
             (data as { filePath?: unknown } | null | undefined)?.filePath,
         );

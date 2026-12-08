@@ -1,5 +1,9 @@
 import * as functions from 'firebase-functions/v1';
 import { assertOverrideEntitled } from '../entitlement/assertEntitled';
+import {
+  REBUILD_ROLLUPS_RATE_LIMIT,
+  requireGuardedCaller,
+} from '../security/callableGuard';
 import { ProviderDailyRollupDoc, RawTelemetryDoc } from './providerDailyRollupTypes';
 
 type RollupKey = string;
@@ -97,9 +101,15 @@ export function buildProviderDailyRollups(
  */
 export const rebuildProviderDailyRollups = functions.https.onCall(async (data, context) => {
   void data;
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'User must be logged in.');
-  }
-  await assertOverrideEntitled(context.auth.uid);
+  await requireGuardedCaller(context, {
+    unauthenticatedMessage: 'User must be logged in.',
+    beforeRateLimit: async (uid, ctx) => {
+      if (ctx.auth?.token?.admin !== true) {
+        throw new functions.https.HttpsError('permission-denied', 'Admin privileges required.');
+      }
+      await assertOverrideEntitled(uid);
+    },
+    rateLimitPolicy: REBUILD_ROLLUPS_RATE_LIMIT,
+  });
   return { status: 'noop' as const };
 });

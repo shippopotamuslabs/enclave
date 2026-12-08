@@ -25,6 +25,11 @@ import {
     resetEntitlementFirestoreGetter,
     setEntitlementFirestoreGetter,
 } from './entitlement/assertEntitled';
+import {
+    InMemoryCallableRateLimiter,
+    resetCallableRateLimiterFactory,
+    setCallableRateLimiterFactory,
+} from './security/callableGuard';
 import { initSharedChatUpload, uploadSharedChat } from './index';
 import { backfillSyncFeedCallable } from './syncEventFeed';
 import { rebuildProviderDailyRollups } from './telemetry/providerDailyRollup';
@@ -87,8 +92,14 @@ async function expectSubscriptionRequired(call: () => Promise<unknown>): Promise
 }
 
 describe('callable entitlement boundary (wrap)', () => {
+    beforeEach(() => {
+        const limiter = new InMemoryCallableRateLimiter();
+        setCallableRateLimiterFactory(() => limiter);
+    });
+
     afterEach(() => {
         resetEntitlementFirestoreGetter();
+        resetCallableRateLimiterFactory();
         if (firestoreStubbed) {
             delete adminLib.firestore;
             firestoreStubbed = false;
@@ -158,7 +169,7 @@ describe('callable entitlement boundary (wrap)', () => {
             docId === 'stripe' ? { active: true } : undefined,
         );
         await expectSubscriptionRequired(() =>
-            wrappedRollup({}, authed('alice') as never),
+            wrappedRollup({}, { auth: { uid: 'alice', token: { admin: true } } } as never),
         );
     });
 
@@ -197,12 +208,15 @@ describe('callable entitlement boundary (wrap)', () => {
             docId === 'stripe' ? { active: true } : undefined,
         );
         stubAdminFirestore(() => ({
-            doc: () => ({
-                get: async () => ({
-                    data: () => ({ feedInitialized: true, nextSequence: 7 }),
+            doc: (path: string) => ({ path }),
+            runTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+                fn({
+                    get: async () => ({
+                        exists: true,
+                        data: () => ({ feedInitialized: true, nextSequence: 7 }),
+                    }),
+                    set: () => undefined,
                 }),
-                set: async () => undefined,
-            }),
         }));
 
         const result = await wrappedBackfill({}, authed('alice') as never);
@@ -213,11 +227,28 @@ describe('callable entitlement boundary (wrap)', () => {
         });
     });
 
-    it('rebuildProviderDailyRollups proceeds for override-entitled callers', async () => {
+    it('rebuildProviderDailyRollups rejects override-entitled callers without admin claim', async () => {
         setEntitlementFirestoreGetter(async (_uid: string, docId: string) =>
             docId === 'override' ? { freeAccess: true } : undefined,
         );
-        const result = await wrappedRollup({}, authed('alice') as never);
+        try {
+            await wrappedRollup({}, authed('alice') as never);
+            expect.fail('Should have thrown');
+        } catch (e: unknown) {
+            const error = e as { code?: string; message?: string };
+            expect(error.code).to.equal('permission-denied');
+            expect(error.message).to.equal('Admin privileges required.');
+        }
+    });
+
+    it('rebuildProviderDailyRollups proceeds for admin + override-entitled callers', async () => {
+        setEntitlementFirestoreGetter(async (_uid: string, docId: string) =>
+            docId === 'override' ? { freeAccess: true } : undefined,
+        );
+        const result = await wrappedRollup(
+            {},
+            { auth: { uid: 'alice', token: { admin: true } } } as never,
+        );
         expect(result).to.deep.equal({ status: 'noop' });
     });
 });

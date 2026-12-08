@@ -1,5 +1,10 @@
 import * as functions from 'firebase-functions/v1';
 import {
+    CHECKOUT_SESSION_RATE_LIMIT,
+    PORTAL_SESSION_RATE_LIMIT,
+    requireGuardedCaller,
+} from '../security/callableGuard';
+import {
     CheckoutConfig,
     createFirestoreBillingRepository,
     createStripeClient,
@@ -40,15 +45,13 @@ function readStripeSecretKey(): string {
 
 export const createCheckoutSession = functions
     .runWith({ secrets: STRIPE_SECRET })
-    .https.onCall(async (data, context) => {
-        if (!context.auth) {
-            throw new functions.https.HttpsError(
-                'unauthenticated',
-                'User must be logged in to start checkout.',
-            );
-        }
+    .https.onCall(async (_data, context) => {
+        const uid = await requireGuardedCaller(context, {
+            unauthenticatedMessage: 'User must be logged in to start checkout.',
+            rateLimitPolicy: CHECKOUT_SESSION_RATE_LIMIT,
+        });
         return handleCreateCheckoutSession(
-            context.auth.uid,
+            uid,
             createFirestoreBillingRepository(),
             createStripeClient(readStripeSecretKey()),
             readCheckoutConfig(),
@@ -57,15 +60,13 @@ export const createCheckoutSession = functions
 
 export const createPortalSession = functions
     .runWith({ secrets: STRIPE_SECRET })
-    .https.onCall(async (data, context) => {
-        if (!context.auth) {
-            throw new functions.https.HttpsError(
-                'unauthenticated',
-                'User must be logged in to manage billing.',
-            );
-        }
+    .https.onCall(async (_data, context) => {
+        const uid = await requireGuardedCaller(context, {
+            unauthenticatedMessage: 'User must be logged in to manage billing.',
+            rateLimitPolicy: PORTAL_SESSION_RATE_LIMIT,
+        });
         return handleCreatePortalSession(
-            context.auth.uid,
+            uid,
             createFirestoreBillingRepository(),
             createStripeClient(readStripeSecretKey()),
             readPortalConfig(),
