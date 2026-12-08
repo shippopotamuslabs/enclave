@@ -12,9 +12,23 @@ internal data class BackfillSyncFeedResult(
 )
 
 internal open class FirestoreSyncFeedCallableClient(
-    private val functions: FirebaseFunctions,
     private val loggingPort: LoggingPort,
+    private val call: suspend (String, Map<String, Any>) -> Any?,
 ) {
+    constructor(functions: FirebaseFunctions, loggingPort: LoggingPort) : this(
+        loggingPort,
+        { name, data ->
+            runCatching {
+                functions.getHttpsCallable(name).call(data).await().data
+            }.getOrElse { failure ->
+                if (failure.isPermissionDenied()) throw PermissionDenied(failure)
+                throw failure
+            }
+        },
+    )
+
+    internal class PermissionDenied(cause: Throwable) : RuntimeException(cause)
+
     @Volatile
     private var permissionDeniedStopped = false
 
@@ -37,19 +51,14 @@ internal open class FirestoreSyncFeedCallableClient(
         data: Map<String, Any> = emptyMap(),
     ): BackfillSyncFeedResult? =
         runCatching {
-            val result =
-                functions
-                    .getHttpsCallable(BACKFILL_CALLABLE)
-                    .call(data)
-                    .await()
-            val payload = result.data as? Map<*, *> ?: return@runCatching null
+            val payload = call(BACKFILL_CALLABLE, data) as? Map<*, *> ?: return@runCatching null
             BackfillSyncFeedResult(
                 status = payload["status"] as? String ?: "unknown",
                 eventsWritten = (payload["eventsWritten"] as? Number)?.toInt() ?: 0,
                 nextSequence = (payload["nextSequence"] as? Number)?.toLong() ?: 0L,
             )
         }.onFailure { failure ->
-            if (failure.isPermissionDenied()) {
+            if (failure is PermissionDenied) {
                 if (!permissionDeniedStopped) {
                     permissionDeniedStopped = true
                     loggingPort.warning(
