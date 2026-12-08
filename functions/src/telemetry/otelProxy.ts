@@ -23,7 +23,10 @@ import {
 
 export const MAX_OTLP_PROXY_BODY_BYTES = 256 * 1024;
 export const MAX_OTLP_PROXY_REQUESTS_PER_WINDOW = OTEL_PROXY_RATE_LIMIT.maxRequests;
-export const OTLP_SIGNALS = ['logs', 'traces', 'metrics'] as const;
+// Traces are deliberately not accepted: the app emits no traces
+// (OtelSdkInitializer disables tracing), so the proxy forwards only the
+// signals the emission canon produces.
+export const OTLP_SIGNALS = ['logs', 'metrics'] as const;
 export type OtlpSignal = (typeof OTLP_SIGNALS)[number];
 
 const OTLP_FORWARD_TIMEOUT_MS = 15_000;
@@ -85,7 +88,7 @@ export interface OtlpProxyDeps {
 }
 
 /**
- * Extracts the OTLP signal (`logs`/`traces`/`metrics`) from a request path
+ * Extracts the OTLP signal (`logs`/`metrics`) from a request path
  * ending in `/v1/<signal>`, or returns null for non-OTLP paths.
  */
 export function otlpSignalFromPath(path: string): OtlpSignal | null {

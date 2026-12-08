@@ -27,7 +27,7 @@ const SAMPLE_JSON_LOGS = Buffer.from(
     'utf8',
 );
 // Non-UTF8 bytes stand in for a protobuf body: forwarding must be byte-exact.
-const SAMPLE_PROTOBUF_TRACES = Buffer.from([0x0a, 0x02, 0xff, 0xfe, 0x00, 0x7f]);
+const SAMPLE_PROTOBUF_METRICS = Buffer.from([0x0a, 0x02, 0xff, 0xfe, 0x00, 0x7f]);
 
 class RecordingForwarder implements OtlpRawForwarder {
     readonly calls: Array<{
@@ -137,24 +137,24 @@ describe('otelProxy (ENC-482)', () => {
             expect(forwarder.calls[0].body.equals(SAMPLE_JSON_LOGS)).to.equal(true);
         });
 
-        it('forwards entitled protobuf traces byte-for-byte without transcoding', async () => {
+        it('forwards entitled protobuf metrics byte-for-byte without transcoding', async () => {
             const forwarder = new RecordingForwarder();
             const response = await handleOtlpProxyRequest(
                 makeRequest({
-                    path: '/otelProxy/v1/traces',
+                    path: '/otelProxy/v1/metrics',
                     contentType: 'application/x-protobuf',
-                    contentLength: SAMPLE_PROTOBUF_TRACES.byteLength,
-                    body: SAMPLE_PROTOBUF_TRACES,
+                    contentLength: SAMPLE_PROTOBUF_METRICS.byteLength,
+                    body: SAMPLE_PROTOBUF_METRICS,
                 }),
                 makeDeps(forwarder),
             );
             expect(response.status).to.equal(200);
             expect(forwarder.calls).to.have.lengthOf(1);
             expect(forwarder.calls[0].url).to.equal(
-                'https://otlp-gateway.example.com/otlp/v1/traces',
+                'https://otlp-gateway.example.com/otlp/v1/metrics',
             );
             expect(forwarder.calls[0].contentType).to.equal('application/x-protobuf');
-            expect(forwarder.calls[0].body.equals(SAMPLE_PROTOBUF_TRACES)).to.equal(true);
+            expect(forwarder.calls[0].body.equals(SAMPLE_PROTOBUF_METRICS)).to.equal(true);
         });
 
         it('accepts content types with parameters such as charset', async () => {
@@ -226,9 +226,9 @@ describe('otelProxy (ENC-482)', () => {
             expect(forwarder.calls).to.have.lengthOf(0);
         });
 
-        it('extracts signals only from /v1/logs|traces|metrics paths', () => {
+        it('extracts signals only from /v1/logs|metrics paths', () => {
             expect(otlpSignalFromPath('/v1/logs')).to.equal('logs');
-            expect(otlpSignalFromPath('/otelProxy/v1/traces')).to.equal('traces');
+            expect(otlpSignalFromPath('/otelProxy/v1/traces')).to.equal(null);
             expect(otlpSignalFromPath('/otelProxy/v1/metrics/')).to.equal('metrics');
             expect(otlpSignalFromPath('/otelProxy/v1/logs/extra')).to.equal(null);
             expect(otlpSignalFromPath('/otelProxy/healthz')).to.equal(null);
@@ -249,7 +249,7 @@ describe('otelProxy (ENC-482)', () => {
                 'https://otlp.example.com/otlp/v1/logs',
             );
             expect(
-                resolveOtlpSignalEndpoint('https://otlp.example.com/otlp/v1/traces', 'metrics'),
+                resolveOtlpSignalEndpoint('https://otlp.example.com/otlp/v1/logs', 'metrics'),
             ).to.equal('https://otlp.example.com/otlp/v1/metrics');
             expect(() => resolveOtlpSignalEndpoint('http://insecure.example.com', 'logs')).to.throw();
             expect(() => resolveOtlpSignalEndpoint('not-a-url', 'logs')).to.throw();
