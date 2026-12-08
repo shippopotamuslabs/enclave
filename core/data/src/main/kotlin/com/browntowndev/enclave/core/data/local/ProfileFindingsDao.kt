@@ -10,6 +10,9 @@ interface ProfileFindingsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: ProfileFindingsEntity): Long
 
+    @Query("SELECT * FROM profile_corpus_findings WHERE id = :id")
+    suspend fun getById(id: String): ProfileFindingsEntity?
+
     @Query("SELECT * FROM profile_corpus_findings WHERE corpus_run_id = :runId ORDER BY created_at_ms ASC")
     suspend fun getAll(runId: String): List<ProfileFindingsEntity>
 

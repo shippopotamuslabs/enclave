@@ -12,7 +12,7 @@ internal class PrefixLocalDataEncryptionService(
         plaintext: String,
         aad: ByteArray,
     ): String {
-        check(unlocked) { "locked" }
+        if (!unlocked) throw EncryptionLockedException("locked")
         val body = Base64.getEncoder().encodeToString(plaintext.toByteArray(Charsets.UTF_8))
         return "PCENC:v1:aes-gcm:$body"
     }
@@ -21,7 +21,7 @@ internal class PrefixLocalDataEncryptionService(
         stored: String,
         aad: ByteArray,
     ): String {
-        check(unlocked) { "locked" }
+        if (!unlocked) throw EncryptionLockedException("locked")
         val body = stored.removePrefix("PCENC:v1:aes-gcm:")
         return String(Base64.getDecoder().decode(body), Charsets.UTF_8)
     }

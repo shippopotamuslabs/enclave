@@ -10,11 +10,12 @@ import com.browntowndev.enclave.core.data.local.ProfileFindingsEntity
 class EncryptingProfileFindingsDao(
     private val delegate: ProfileFindingsDao,
     private val healer: SensitivePersistenceSelfHealer,
+    private val readRepairApplier: SensitiveRoomRepairSink,
 ) : ProfileFindingsDao {
-    override suspend fun insert(entity: ProfileFindingsEntity): Long {
-        val encrypted = SensitiveEntityFieldEncryptors.encrypt(entity, healer)
-        return delegate.insert(encrypted)
-    }
+    override suspend fun insert(entity: ProfileFindingsEntity): Long =
+        delegate.insert(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
+
+    override suspend fun getById(id: String): ProfileFindingsEntity? = delegate.getById(id)?.let { decrypt(it) }
 
     override suspend fun getAll(runId: String): List<ProfileFindingsEntity> = delegate.getAll(runId).map { decrypt(it) }
 
@@ -30,10 +31,7 @@ class EncryptingProfileFindingsDao(
     private suspend fun decrypt(raw: ProfileFindingsEntity): ProfileFindingsEntity {
         val repairs = mutableListOf<SensitiveRoomReadRepair>()
         val decrypted = SensitiveEntityFieldEncryptors.decrypt(raw, healer, repairs)
-        val encryptedContent = repairs.firstOrNull { it.ref.field == "content" }?.encryptedValue
-        if (encryptedContent != null) {
-            delegate.insert(raw.copy(content = encryptedContent))
-        }
+        readRepairApplier.apply(repairs)
         return decrypted
     }
 }

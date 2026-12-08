@@ -19,7 +19,7 @@ class EncryptingSensitiveFieldDaoTest {
     fun corpusInsertStoresCiphertextAndReadReturnsPlaintext() =
         runTest {
             val delegate = StoringProfileCorpusDao()
-            val dao = EncryptingProfileCorpusDao(delegate, healer(unlocked = true))
+            val dao = EncryptingProfileCorpusDao(delegate, healer(unlocked = true), NoopRepairSink)
             dao.insertConversation(conversation(title = "Imported cats", seed = "Imported cats secret seed"))
             dao.insertMessages(listOf(message(content = "the secret feline")))
 
@@ -41,7 +41,7 @@ class EncryptingSensitiveFieldDaoTest {
     fun corpusSearchMatchesDecryptedTitleAndUserContent() =
         runTest {
             val delegate = StoringProfileCorpusDao()
-            val dao = EncryptingProfileCorpusDao(delegate, healer(unlocked = true))
+            val dao = EncryptingProfileCorpusDao(delegate, healer(unlocked = true), NoopRepairSink)
             dao.insertConversation(conversation(title = "Imported cats", seed = "seed").copy(selectedForAnalysis = true))
             dao.insertMessages(listOf(message(content = "the secret feline")))
 
@@ -49,6 +49,61 @@ class EncryptingSensitiveFieldDaoTest {
 
             assertEquals(listOf("conv-1"), matches.map { it.id })
             assertTrue(dao.searchSelectedConversations("run-1", "%nope%", limit = 5).isEmpty())
+            assertEquals(0, delegate.messageReads)
+        }
+
+    @Test
+    fun corpusSearchOrdersBySignalScoreAndSkipsRepairWrites() =
+        runTest {
+            val delegate = StoringProfileCorpusDao()
+            val repairs = mutableListOf<SensitiveRoomReadRepair>()
+            val dao =
+                EncryptingProfileCorpusDao(
+                    delegate,
+                    healer(unlocked = true),
+                    SensitiveRoomRepairSink { batch -> repairs += batch },
+                )
+            dao.insertConversation(
+                conversation(title = "low cats", seed = "seed").copy(id = "low", signalScore = 1f, selectedForAnalysis = true),
+            )
+            dao.insertConversation(
+                conversation(title = "high cats", seed = "seed").copy(id = "high", signalScore = 9f, selectedForAnalysis = true),
+            )
+            dao.insertMessages(
+                listOf(
+                    message(content = "plain cats").copy(id = "m-low", conversationId = "low"),
+                    message(content = "plain cats").copy(id = "m-high", conversationId = "high"),
+                ),
+            )
+            delegate.conversations.replaceAll { row ->
+                if (row.id == "low") row.copy(title = "low cats") else row
+            }
+
+            val matches = dao.searchSelectedConversations("run-1", "%cats%", limit = 1)
+
+            assertEquals(listOf("high"), matches.map { it.id })
+            assertEquals(0, delegate.messageReads)
+            assertTrue(repairs.isEmpty())
+        }
+
+    @Test
+    fun corpusReadOfPlaintextWhileUnlockedForwardsRepair() =
+        runTest {
+            val delegate = StoringProfileCorpusDao()
+            delegate.conversations += conversation(title = "plaintext title", seed = "plaintext seed")
+            val repairs = mutableListOf<SensitiveRoomReadRepair>()
+            val dao =
+                EncryptingProfileCorpusDao(
+                    delegate,
+                    healer(unlocked = true),
+                    SensitiveRoomRepairSink { batch -> repairs += batch },
+                )
+
+            val loaded = dao.getConversationsForRun("run-1").single()
+
+            assertEquals("plaintext title", loaded.title)
+            assertTrue(repairs.any { it.ref.field == "title" && it.encryptedValue.startsWith("PCENC:v1:aes-gcm:") })
+            assertEquals("plaintext title", delegate.conversations.single().title)
         }
 
     @Test
@@ -56,7 +111,7 @@ class EncryptingSensitiveFieldDaoTest {
         runTest {
             val delegate = StoringProfileCorpusDao()
             delegate.conversations += conversation(title = "plaintext title", seed = "plaintext seed")
-            val dao = EncryptingProfileCorpusDao(delegate, healer(unlocked = false))
+            val dao = EncryptingProfileCorpusDao(delegate, healer(unlocked = false), NoopRepairSink)
 
             val thrown =
                 try {
@@ -74,7 +129,7 @@ class EncryptingSensitiveFieldDaoTest {
     fun findingsInsertStoresCiphertextAndKeepsCategoryPlaintext() =
         runTest {
             val delegate = StoringProfileFindingsDao()
-            val dao = EncryptingProfileFindingsDao(delegate, healer(unlocked = true))
+            val dao = EncryptingProfileFindingsDao(delegate, healer(unlocked = true), NoopRepairSink)
             dao.insert(
                 ProfileFindingsEntity(
                     id = "finding-1",
@@ -125,9 +180,14 @@ class EncryptingSensitiveFieldDaoTest {
         )
 }
 
+private object NoopRepairSink : SensitiveRoomRepairSink {
+    override suspend fun apply(repairs: List<SensitiveRoomReadRepair>) = Unit
+}
+
 private class StoringProfileCorpusDao : ProfileCorpusDao {
     val conversations = mutableListOf<ProfileCorpusConversationEntity>()
     val messages = mutableListOf<ProfileCorpusMessageEntity>()
+    var messageReads: Int = 0
 
     override suspend fun insertConversation(entity: ProfileCorpusConversationEntity) {
         conversations.removeAll { it.id == entity.id }
@@ -148,11 +208,20 @@ private class StoringProfileCorpusDao : ProfileCorpusDao {
     override suspend fun getConversationsForRun(runId: String): List<ProfileCorpusConversationEntity> =
         conversations.filter { it.corpusRunId == runId }
 
+    override suspend fun getConversationById(id: String): ProfileCorpusConversationEntity? = conversations.firstOrNull { it.id == id }
+
+    override suspend fun getMessageById(id: String): ProfileCorpusMessageEntity? = messages.firstOrNull { it.id == id }
+
     override suspend fun getSelectedConversations(runId: String): List<ProfileCorpusConversationEntity> =
         conversations.filter { it.corpusRunId == runId && it.selectedForAnalysis }
 
-    override suspend fun getMessagesForConversation(conversationId: String): List<ProfileCorpusMessageEntity> =
-        messages.filter { it.conversationId == conversationId }.sortedBy { it.orderIndex }
+    override suspend fun getMessagesForConversation(conversationId: String): List<ProfileCorpusMessageEntity> {
+        messageReads += 1
+        return messages.filter { it.conversationId == conversationId }.sortedBy { it.orderIndex }
+    }
+
+    override suspend fun getUserMessagesForRun(runId: String): List<ProfileCorpusMessageEntity> =
+        messages.filter { it.corpusRunId == runId && it.role == "USER" }.sortedBy { it.orderIndex }
 
     override suspend fun getConversationCount(runId: String): Int = getConversationsForRun(runId).size
 
@@ -206,6 +275,8 @@ private class StoringProfileFindingsDao : ProfileFindingsDao {
         rows += entity
         return 1L
     }
+
+    override suspend fun getById(id: String): ProfileFindingsEntity? = rows.firstOrNull { it.id == id }
 
     override suspend fun getAll(runId: String): List<ProfileFindingsEntity> = rows.filter { it.corpusRunId == runId }
 

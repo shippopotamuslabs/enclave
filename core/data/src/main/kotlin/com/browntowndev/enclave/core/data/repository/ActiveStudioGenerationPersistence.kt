@@ -27,8 +27,9 @@ class ActiveStudioGenerationPersistence
 
         suspend fun persist(generation: ActiveStudioGeneration) {
             val encoded = ActiveStudioGenerationCodec.encode(generation)
+            val stored = encryptPayload(encoded)
             dataStore.edit { preferences ->
-                preferences[activeGenerationKey] = localEncryption.encryptString(encoded, payloadAad)
+                preferences[activeGenerationKey] = stored
             }
         }
 
@@ -48,12 +49,26 @@ class ActiveStudioGenerationPersistence
                 persist(legacy)
                 return legacy
             }
-            val json =
-                try {
-                    localEncryption.decryptString(raw, payloadAad)
-                } catch (locked: EncryptionLockedException) {
-                    throw SensitivePersistenceLockedException("Vault locked").also { it.initCause(locked) }
-                }
+            val json = decryptStoredPayload(raw) ?: return null
             return ActiveStudioGenerationCodec.decode(json)
         }
+
+        private fun encryptPayload(plaintext: String): String =
+            try {
+                localEncryption.encryptString(plaintext, payloadAad)
+            } catch (locked: EncryptionLockedException) {
+                throwVaultLocked(locked)
+            }
+
+        private fun decryptStoredPayload(raw: String): String? =
+            try {
+                localEncryption.decryptString(raw, payloadAad)
+            } catch (locked: EncryptionLockedException) {
+                throwVaultLocked(locked)
+            } catch (_: Exception) {
+                null
+            }
+
+        private fun throwVaultLocked(cause: Exception): Nothing =
+            throw SensitivePersistenceLockedException("Vault locked").also { it.initCause(cause) }
     }

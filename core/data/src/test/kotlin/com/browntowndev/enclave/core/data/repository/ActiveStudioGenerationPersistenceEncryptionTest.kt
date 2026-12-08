@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -82,6 +83,43 @@ class ActiveStudioGenerationPersistenceEncryptionTest {
             val stored = dataStore.data.first()[activeGenerationKey]
             assertTrue(stored?.startsWith("PCENC:v1:aes-gcm:") == true)
             assertFalse(stored!!.contains("legacy prompt"))
+        }
+
+    @Test
+    fun persistWhileLockedThrowsSensitivePersistenceLockedException() =
+        runTest {
+            val persistence =
+                ActiveStudioGenerationPersistence(
+                    dataStore = InMemoryPreferencesDataStore(),
+                    localEncryption = PrefixLocalDataEncryptionService(unlocked = false),
+                )
+
+            val thrown =
+                try {
+                    persistence.persist(sample(prompt = "secret prompt"))
+                    null
+                } catch (error: Throwable) {
+                    error
+                }
+
+            assertTrue(thrown is SensitivePersistenceLockedException)
+            assertFalse(thrown?.message.orEmpty().contains("secret prompt"))
+        }
+
+    @Test
+    fun loadOfMalformedEnvelopeReturnsNull() =
+        runTest {
+            val dataStore =
+                InMemoryPreferencesDataStore(
+                    preferencesOf(activeGenerationKey to "PCENC:v1:aes-gcm:%%%"),
+                )
+            val persistence =
+                ActiveStudioGenerationPersistence(
+                    dataStore = dataStore,
+                    localEncryption = PrefixLocalDataEncryptionService(),
+                )
+
+            assertNull(persistence.load())
         }
 
     private fun sample(prompt: String) =

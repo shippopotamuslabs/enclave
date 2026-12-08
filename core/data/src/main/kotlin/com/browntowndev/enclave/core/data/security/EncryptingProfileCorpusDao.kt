@@ -6,12 +6,14 @@ import com.browntowndev.enclave.core.data.local.ProfileCorpusMessageEntity
 
 /**
  * Encrypts imported corpus title, seed text, and message content in the existing string columns.
- * Search cannot use SQL LIKE once those columns are ciphertext, so it filters after decrypt.
+ * Search cannot use SQL LIKE once those columns are ciphertext, so it filters after a single
+ * batch decrypt and keeps the selected-conversation ordering.
  */
 @Suppress("TooManyFunctions")
 class EncryptingProfileCorpusDao(
     private val delegate: ProfileCorpusDao,
     private val healer: SensitivePersistenceSelfHealer,
+    private val readRepairApplier: SensitiveRoomRepairSink,
 ) : ProfileCorpusDao {
     override suspend fun insertConversation(entity: ProfileCorpusConversationEntity) {
         delegate.insertConversation(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
@@ -25,6 +27,11 @@ class EncryptingProfileCorpusDao(
         delegate.insertMessages(entities.map { SensitiveEntityFieldEncryptors.encrypt(it, healer) })
     }
 
+    override suspend fun getConversationById(id: String): ProfileCorpusConversationEntity? =
+        delegate.getConversationById(id)?.let { decryptConversation(it) }
+
+    override suspend fun getMessageById(id: String): ProfileCorpusMessageEntity? = delegate.getMessageById(id)?.let { decryptMessage(it) }
+
     override suspend fun getConversationsForRun(runId: String): List<ProfileCorpusConversationEntity> =
         delegate.getConversationsForRun(runId).map { decryptConversation(it) }
 
@@ -33,6 +40,9 @@ class EncryptingProfileCorpusDao(
 
     override suspend fun getMessagesForConversation(conversationId: String): List<ProfileCorpusMessageEntity> =
         delegate.getMessagesForConversation(conversationId).map { decryptMessage(it) }
+
+    override suspend fun getUserMessagesForRun(runId: String): List<ProfileCorpusMessageEntity> =
+        delegate.getUserMessagesForRun(runId).map { decryptMessage(it) }
 
     override suspend fun getConversationCount(runId: String): Int = delegate.getConversationCount(runId)
 
@@ -77,13 +87,22 @@ class EncryptingProfileCorpusDao(
         limit: Int,
     ): List<ProfileCorpusConversationEntity> {
         val needle = query.removePrefix("%").removeSuffix("%")
-        val selected = getSelectedConversations(runId)
+        val selected =
+            delegate
+                .getSelectedConversations(runId)
+                .map { decryptConversation(it, persistRepairs = false) }
+                .sortedWith(selectedConversationOrder)
         if (needle.isEmpty()) return selected.take(limit)
+        val userContentByConversation =
+            delegate
+                .getUserMessagesForRun(runId)
+                .map { decryptMessage(it, persistRepairs = false) }
+                .groupBy { it.conversationId }
         return selected
             .filter { conversation ->
                 conversation.title.contains(needle, ignoreCase = true) ||
-                    getMessagesForConversation(conversation.id).any { message ->
-                        message.role == "USER" && message.content.contains(needle, ignoreCase = true)
+                    userContentByConversation[conversation.id].orEmpty().any { message ->
+                        message.content.contains(needle, ignoreCase = true)
                     }
             }.take(limit)
     }
@@ -94,45 +113,30 @@ class EncryptingProfileCorpusDao(
         offset: Int,
     ): List<ProfileCorpusMessageEntity> = delegate.getMessagesPage(conversationId, pageSize, offset).map { decryptMessage(it) }
 
-    private suspend fun decryptConversation(raw: ProfileCorpusConversationEntity): ProfileCorpusConversationEntity {
-        val repairs = mutableListOf<SensitiveRoomReadRepair>()
-        val decrypted = SensitiveEntityFieldEncryptors.decrypt(raw, healer, repairs)
-        if (repairs.isNotEmpty()) {
-            delegate.updateConversation(applyConversationRepairs(raw, repairs))
-        }
-        return decrypted
-    }
-
-    private suspend fun decryptMessage(raw: ProfileCorpusMessageEntity): ProfileCorpusMessageEntity {
-        val repairs = mutableListOf<SensitiveRoomReadRepair>()
-        val decrypted = SensitiveEntityFieldEncryptors.decrypt(raw, healer, repairs)
-        if (repairs.isNotEmpty()) {
-            delegate.insertMessages(listOf(applyMessageRepairs(raw, repairs)))
-        }
-        return decrypted
-    }
-
-    private fun applyConversationRepairs(
+    private suspend fun decryptConversation(
         raw: ProfileCorpusConversationEntity,
-        repairs: List<SensitiveRoomReadRepair>,
+        persistRepairs: Boolean = true,
     ): ProfileCorpusConversationEntity {
-        var updated = raw
-        for (repair in repairs) {
-            updated =
-                when (repair.ref.field) {
-                    "title" -> updated.copy(title = repair.encryptedValue)
-                    "embeddingSeedText" -> updated.copy(embeddingSeedText = repair.encryptedValue)
-                    else -> updated
-                }
-        }
-        return updated
+        val repairs = mutableListOf<SensitiveRoomReadRepair>()
+        val decrypted = SensitiveEntityFieldEncryptors.decrypt(raw, healer, repairs)
+        if (persistRepairs) readRepairApplier.apply(repairs)
+        return decrypted
     }
 
-    private fun applyMessageRepairs(
+    private suspend fun decryptMessage(
         raw: ProfileCorpusMessageEntity,
-        repairs: List<SensitiveRoomReadRepair>,
+        persistRepairs: Boolean = true,
     ): ProfileCorpusMessageEntity {
-        val content = repairs.firstOrNull { it.ref.field == "content" }?.encryptedValue ?: return raw
-        return raw.copy(content = content)
+        val repairs = mutableListOf<SensitiveRoomReadRepair>()
+        val decrypted = SensitiveEntityFieldEncryptors.decrypt(raw, healer, repairs)
+        if (persistRepairs) readRepairApplier.apply(repairs)
+        return decrypted
+    }
+
+    private companion object {
+        val selectedConversationOrder: Comparator<ProfileCorpusConversationEntity> =
+            compareByDescending<ProfileCorpusConversationEntity> { conversation ->
+                conversation.signalScore ?: Float.NEGATIVE_INFINITY
+            }.thenByDescending { conversation -> conversation.createdAtMs ?: Long.MIN_VALUE }
     }
 }

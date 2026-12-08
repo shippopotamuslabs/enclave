@@ -2,10 +2,9 @@ package com.browntowndev.enclave.core.data.inference
 
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
+import com.browntowndev.enclave.core.data.security.EncryptionLockedException
 import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
-import com.browntowndev.enclave.core.data.security.SensitiveEntityFieldEncryptors
-import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
-import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepair
+import com.browntowndev.enclave.core.data.security.SensitivePersistenceLockedException
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
@@ -25,8 +24,7 @@ class RoomCommittedInferencePromptStore
         private val dao: MessageCommittedInferencePromptDao,
         @param:ApplicationScope private val scope: CoroutineScope,
         private val logger: LoggingPort,
-        private val healer: SensitivePersistenceSelfHealer =
-            SensitivePersistenceSelfHealer(LocalDataEncryptionService.NoOp, logger),
+        private val localEncryption: LocalDataEncryptionService = LocalDataEncryptionService.NoOp,
     ) : CommittedInferencePromptPort {
         private val cache = ConcurrentHashMap<MessageId, String>()
 
@@ -34,20 +32,21 @@ class RoomCommittedInferencePromptStore
             userMessageId: MessageId,
             content: String,
         ) {
+            if (!localEncryption.isUnlocked()) {
+                throwVaultLocked()
+            }
             cache[userMessageId] = content
             scope.launch(Dispatchers.IO) {
                 try {
                     dao.insertOrUpdate(
-                        SensitiveEntityFieldEncryptors.encrypt(
-                            MessageCommittedInferencePromptEntity(
-                                messageId = userMessageId,
-                                inferenceContent = content,
-                                updatedAt = System.currentTimeMillis(),
-                            ),
-                            healer,
+                        MessageCommittedInferencePromptEntity(
+                            messageId = userMessageId,
+                            inferenceContent = content,
+                            updatedAt = System.currentTimeMillis(),
                         ),
                     )
                 } catch (e: Exception) {
+                    cache.remove(userMessageId, content)
                     logger.error(
                         "RoomCommittedInferencePromptStore",
                         "Failed to commit prompt for message: $userMessageId",
@@ -58,28 +57,25 @@ class RoomCommittedInferencePromptStore
         }
 
         override fun get(userMessageId: MessageId): String? {
+            if (!localEncryption.isUnlocked()) {
+                throwVaultLocked()
+            }
             val cached = cache[userMessageId]
             if (cached != null) {
                 return cached
             }
             return try {
                 runBlocking(Dispatchers.IO) {
-                    val entity = dao.getByMessageId(userMessageId)
-                    if (entity != null) {
-                        val repairs = mutableListOf<SensitiveRoomReadRepair>()
-                        val plaintext =
-                            SensitiveEntityFieldEncryptors
-                                .decrypt(entity, healer, repairs)
-                                .inferenceContent
-                        if (repairs.isNotEmpty()) {
-                            dao.insertOrUpdate(entity.copy(inferenceContent = repairs.first().encryptedValue))
-                        }
+                    val plaintext = dao.getByMessageId(userMessageId)?.inferenceContent
+                    if (plaintext != null) {
                         cache[userMessageId] = plaintext
-                        plaintext
-                    } else {
-                        null
                     }
+                    plaintext
                 }
+            } catch (locked: SensitivePersistenceLockedException) {
+                throwVaultLocked(locked)
+            } catch (locked: EncryptionLockedException) {
+                throwVaultLocked(locked)
             } catch (e: Exception) {
                 logger.error(
                     "RoomCommittedInferencePromptStore",
@@ -103,5 +99,11 @@ class RoomCommittedInferencePromptStore
                     )
                 }
             }
+        }
+
+        private fun throwVaultLocked(cause: Exception? = null): Nothing {
+            val locked = SensitivePersistenceLockedException("Vault locked")
+            if (cause != null) locked.initCause(cause)
+            throw locked
         }
     }

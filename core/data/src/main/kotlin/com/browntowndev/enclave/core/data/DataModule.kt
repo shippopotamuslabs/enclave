@@ -107,11 +107,13 @@ import com.browntowndev.enclave.core.data.update.DataStoreUpdateCheckPreferences
 import com.browntowndev.enclave.core.data.update.GitHubLatestReleaseClient
 import com.browntowndev.enclave.core.data.security.ApiKeyProviderImpl
 import com.browntowndev.enclave.core.data.security.CryptoAtRestEncryptionService
+import com.browntowndev.enclave.core.data.security.EncryptingMessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.data.security.EncryptingProfileCorpusDao
 import com.browntowndev.enclave.core.data.security.EncryptingProfileFindingsDao
 import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.data.security.LocalVaultMetadataStore
 import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.data.security.SensitiveRoomRepairSink
 import com.browntowndev.enclave.core.data.security.SensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.sync.SyncOrchestratorImpl
@@ -342,20 +344,30 @@ object DataModule {
     fun provideCleanupDao(database: EnclaveDatabase): CleanupDao = database.cleanupDao()
 
     @Provides
-    fun provideMessageCommittedInferencePromptDao(database: EnclaveDatabase): MessageCommittedInferencePromptDao =
-        database.messageCommittedInferencePromptDao()
+    fun provideMessageCommittedInferencePromptDao(
+        database: EnclaveDatabase,
+        healer: SensitivePersistenceSelfHealer,
+        readRepairApplier: SensitiveRoomRepairSink,
+    ): MessageCommittedInferencePromptDao =
+        EncryptingMessageCommittedInferencePromptDao(
+            database.messageCommittedInferencePromptDao(),
+            healer,
+            readRepairApplier,
+        )
 
     @Provides
     fun provideProfileCorpusDao(
         database: EnclaveDatabase,
         healer: SensitivePersistenceSelfHealer,
-    ): ProfileCorpusDao = EncryptingProfileCorpusDao(database.profileCorpusDao(), healer)
+        readRepairApplier: SensitiveRoomRepairSink,
+    ): ProfileCorpusDao = EncryptingProfileCorpusDao(database.profileCorpusDao(), healer, readRepairApplier)
 
     @Provides
     fun provideProfileFindingsDao(
         database: EnclaveDatabase,
         healer: SensitivePersistenceSelfHealer,
-    ): ProfileFindingsDao = EncryptingProfileFindingsDao(database.profileFindingsDao(), healer)
+        readRepairApplier: SensitiveRoomRepairSink,
+    ): ProfileFindingsDao = EncryptingProfileFindingsDao(database.profileFindingsDao(), healer, readRepairApplier)
 
     @Provides
     fun provideProfileAnalysisRunDao(database: EnclaveDatabase): ProfileAnalysisRunDao = database.profileAnalysisRunDao()
@@ -786,6 +798,11 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCommittedInferencePromptPort(impl: RoomCommittedInferencePromptStore): CommittedInferencePromptPort
+
+    @Binds
+    abstract fun bindSensitiveRoomRepairSink(
+        impl: com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepairApplier,
+    ): SensitiveRoomRepairSink
 
     @Binds
     @Singleton
