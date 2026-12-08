@@ -9,6 +9,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.settings.ByokConfigureRoute
 import com.browntowndev.enclave.feature.settings.ByokCustomHeadersRoute
@@ -33,31 +34,36 @@ internal fun NavGraphBuilder.settingsMainRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        SettingsRoute(
-            onCloseClick = { onPopBackStack() },
-            onNavigateToProfileBuilder = onNavigateToProfileBuilder,
-            onNavigateToByokConfigure = {
-                onNavigate(SettingsDestination.BYOK_CONFIGURE)
-            },
-            onNavigateToTtsConfigure = {
-                onNavigate(SettingsDestination.TTS_CONFIGURE)
-            },
-            onNavigateToLiveVoiceConfigure = {
-                onNavigate(SettingsDestination.LIVE_VOICE_CONFIGURE)
-            },
-            onNavigateToLocalModelConfigure = {
-                onNavigate(SettingsDestination.LOCAL_MODEL_CONFIGURE)
-            },
-            onNavigateToModelConfigure = { modelType ->
-                onNavigate(
-                    SettingsDestination.MODEL_CONFIGURE.replace("{modelType}", modelType.name),
-                )
-            },
-            onNavigateToMediaConfigure = {
-                onNavigate(SettingsDestination.MEDIA_CONFIGURE)
-            },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the settings main route (ENC-430, ENC-423/425
+        // precedent): one shared HazeState for the glazed top bar; the Neo
+        // family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            SettingsRoute(
+                onCloseClick = { onPopBackStack() },
+                onNavigateToProfileBuilder = onNavigateToProfileBuilder,
+                onNavigateToByokConfigure = {
+                    onNavigate(SettingsDestination.BYOK_CONFIGURE)
+                },
+                onNavigateToTtsConfigure = {
+                    onNavigate(SettingsDestination.TTS_CONFIGURE)
+                },
+                onNavigateToLiveVoiceConfigure = {
+                    onNavigate(SettingsDestination.LIVE_VOICE_CONFIGURE)
+                },
+                onNavigateToLocalModelConfigure = {
+                    onNavigate(SettingsDestination.LOCAL_MODEL_CONFIGURE)
+                },
+                onNavigateToModelConfigure = { modelType ->
+                    onNavigate(
+                        SettingsDestination.MODEL_CONFIGURE.replace("{modelType}", modelType.name),
+                    )
+                },
+                onNavigateToMediaConfigure = {
+                    onNavigate(SettingsDestination.MEDIA_CONFIGURE)
+                },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
