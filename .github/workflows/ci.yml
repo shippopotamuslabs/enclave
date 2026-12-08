@@ -666,6 +666,25 @@ jobs:
       - name: agent_core unit tests
         working-directory: third_party/agent_core
         run: cargo test
+      # ENC-309: the lalr-harness scenario family is gated behind the
+      # dev-only `lalr-harness` cargo feature, which `cargo test` above
+      # does not enable — so tests/compaction_boundary_test.rs (and its
+      # sibling lalr suites) were silently skipped by CI and rotted red
+      # (3 of 6 compaction-boundary tests failing on stale harness specs).
+      # Run every lalr-gated suite here, on the same triggers as the
+      # unit tests above.
+      - name: agent_core lalr-harness tests (ENC-309)
+        working-directory: third_party/agent_core
+        run: >-
+          cargo test --locked --features lalr-harness
+          --test compaction_boundary_test
+          --test transcript_revision_test
+          --test sidecar_budget_test
+          --test prefix_stability_test
+          --test long_loop_policy_test
+          --test adaptive_thresholds_test
+          --test pending_work_reminder_path_test
+          --test long_agent_loop_test
       - name: Tool catalog parity checks
         run: |
           chmod +x scripts/check-tool-catalog-sync.sh scripts/check-catalog-schema-parity.py
