@@ -19,6 +19,7 @@ import com.browntowndev.enclave.core.data.download.DownloadSpeedTracker
 import com.browntowndev.enclave.core.data.download.HashingService
 import com.browntowndev.enclave.core.data.download.ModelConfigFetcherImpl
 import com.browntowndev.enclave.core.data.download.ModelDownloadOrchestratorImpl
+import com.browntowndev.enclave.core.data.download.ModelFileIntegrityVerifierImpl
 import com.browntowndev.enclave.core.data.download.ModelFileScanner
 import com.browntowndev.enclave.core.data.download.ModelPackVerifierImpl
 import com.browntowndev.enclave.core.data.download.Sd15QnnPackInstaller
@@ -570,6 +571,12 @@ abstract class DataRepositoryModule {
     abstract fun bindOutboundToolConfirmationPort(
         impl: OutboundToolConfirmationCoordinator,
     ): com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
+
+    @Binds
+    @Singleton
+    abstract fun bindModelFileIntegrityVerifier(
+        impl: ModelFileIntegrityVerifierImpl,
+    ): com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
 
     @Binds
     @Singleton

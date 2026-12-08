@@ -124,6 +124,7 @@ class LlamaInferenceServiceImplToolTest {
             modelType = ModelType.FAST,
             toolEnvelopeParserPort = fakePort,
             toolStreamGatePort = FakeToolStreamGatePort(),
+            modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
         )
 
     private fun stubGeneration(fullText: String) {

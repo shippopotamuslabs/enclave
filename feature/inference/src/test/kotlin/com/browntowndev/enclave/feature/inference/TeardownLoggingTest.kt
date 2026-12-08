@@ -63,6 +63,7 @@ class TeardownLoggingTest {
                 loggingPort = loggingPort,
                 toolExecutor = toolExecutor,
                 embeddingEnginePort = FakeEmbeddingEngine(),
+                modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
             )
 
         manager.engineCreatorHolder.override = { _, _, _, _, _ -> mockEngine }

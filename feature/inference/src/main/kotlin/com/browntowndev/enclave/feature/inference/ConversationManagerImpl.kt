@@ -8,6 +8,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.domain.port.inference.AgentPolicyPort
 import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
@@ -60,6 +62,7 @@ class ConversationManagerImpl
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
     ) : ConversationManager {
         private val cache = ConversationSignatureCache()
         private val cancellationGate = ConversationCancellationGate()
@@ -159,6 +162,13 @@ class ConversationManagerImpl
                             )
 
                     val modelPath = getModelPath(asset.metadata.localFileName)
+                    if (cache.engine == null || cache.currentModelPath != modelPath) {
+                        modelIntegrityVerifier.verifyFile(
+                            filePath = modelPath,
+                            expectedSha256 = asset.metadata.sha256,
+                            expectedSizeInBytes = asset.metadata.sizeInBytes,
+                        )
+                    }
 
                     sessionCoordinator.getConversation(
                         modelType = modelType,

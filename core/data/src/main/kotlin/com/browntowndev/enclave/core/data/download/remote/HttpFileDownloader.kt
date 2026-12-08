@@ -9,6 +9,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -32,6 +33,7 @@ class HttpFileDownloader
             private const val SYNC_INTERVAL_BYTES = 64L * 1024 * 1024
             private const val HTTP_RANGE_NOT_SATISFIABLE = 416
             private const val HTTP_PARTIAL_CONTENT = 206
+            private const val MAX_REDIRECTS = 5
         }
 
         @Suppress("CyclomaticComplexMethod")
@@ -75,7 +77,7 @@ class HttpFileDownloader
                             }
                         }.build()
 
-                val initialResponse = okHttpClient.newCall(request).execute()
+                val initialResponse = executeWithTrustedRedirects(request)
                 if (initialResponse.code == HTTP_RANGE_NOT_SATISFIABLE) {
                     initialResponse.close()
                     logger.warning(
@@ -250,11 +252,7 @@ class HttpFileDownloader
                     committedOffset = 0L,
                 )
 
-                okHttpClient.newCall(request).execute().use { response ->
-                    if (response.priorResponse?.isRedirect == true) {
-                        DownloadSecurity.requireTrustedRedirect(request.url, response.request.url)
-                    }
-
+                executeWithTrustedRedirects(request).use { response ->
                     if (!response.isSuccessful) {
                         val errorMsg = "HTTP ${response.code}: ${response.message}"
                         logger.error(TAG, "Download retry failed for $filename: $errorMsg")
@@ -357,6 +355,48 @@ class HttpFileDownloader
                 }
             }
 
+        private fun executeWithTrustedRedirects(initialRequest: Request): Response {
+            var currentRequest = initialRequest
+            val rangeHeader = initialRequest.header("Range")
+            var hop = 0
+            while (hop <= MAX_REDIRECTS) {
+                val response = okHttpClient.newCall(currentRequest).execute()
+                if (!response.isRedirect) {
+                    if (response.priorResponse?.isRedirect == true) {
+                        DownloadSecurity.requireTrustedRedirect(initialRequest.url, response.request.url)
+                    }
+                    return response
+                }
+                val location = response.header("Location")
+                response.close()
+                if (location.isNullOrBlank() || hop >= MAX_REDIRECTS) {
+                    val reason =
+                        if (location.isNullOrBlank()) {
+                            "Redirect response HTTP ${response.code} missing Location header"
+                        } else {
+                            "Too many redirects while downloading ${initialRequest.url}"
+                        }
+                    throw IOException(reason)
+                }
+                val nextUrl =
+                    currentRequest.url.resolve(location)
+                        ?: throw SecurityException("Invalid redirect target: $location")
+                DownloadSecurity.requireTrustedRedirect(initialRequest.url, nextUrl)
+                currentRequest =
+                    Request
+                        .Builder()
+                        .url(nextUrl)
+                        .method(initialRequest.method, initialRequest.body)
+                        .apply {
+                            if (rangeHeader != null) {
+                                addHeader("Range", rangeHeader)
+                            }
+                        }.build()
+                hop++
+            }
+            error("Unreachable redirect loop termination")
+        }
+
         private fun openWriteChannel(
             tempFile: File,
             isResuming: Boolean,
@@ -389,10 +429,7 @@ class HttpFileDownloader
                             .head()
                             .build()
 
-                    okHttpClient.newCall(request).execute().use { response ->
-                        if (response.priorResponse?.isRedirect == true) {
-                            DownloadSecurity.requireTrustedRedirect(requestUrl, response.request.url)
-                        }
+                    executeWithTrustedRedirects(request).use { response ->
                         if (response.isSuccessful) {
                             response.header("Content-Length")?.toLongOrNull()
                         } else {

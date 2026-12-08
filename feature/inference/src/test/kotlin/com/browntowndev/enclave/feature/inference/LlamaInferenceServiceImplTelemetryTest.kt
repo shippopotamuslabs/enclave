@@ -130,6 +130,7 @@ class LlamaInferenceServiceImplTelemetryTest {
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
                     telemetrySupport = telemetrySupport,
+                    modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
                 )
 
             val result =

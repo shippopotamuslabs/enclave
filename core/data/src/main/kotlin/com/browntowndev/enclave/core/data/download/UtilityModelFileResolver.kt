@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.domain.port.download.HashingPort
@@ -24,22 +25,45 @@ class UtilityModelFileResolver
         @param:ApplicationContext private val context: Context,
         private val utilityModelRepository: UtilityModelRepositoryPort,
         private val hashingPort: HashingPort,
+        private val manifestStore: QnnPackManifestStore = QnnPackManifestStore(context),
     ) : UtilityModelFilePort {
         override suspend fun resolveUtilityModelPath(utilityType: UtilityType): String? =
             withContext(Dispatchers.IO) {
                 val metadata = utilityModelRepository.getByUtilityType(utilityType) ?: return@withContext null
                 val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
                 if (utilityType == UtilityType.SD15_QNN_PACK) {
-                    val packDir = File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR)
-                    return@withContext packDir.takeIf(LocalImageGenerationPaths::hasSd15QnnArtifacts)?.absolutePath
+                    val packSubdir =
+                        if (Sd15QnnPackCatalog.variantForAsset(metadata.sha256, metadata.localFileName)?.isCpuMnn == true) {
+                            LocalImageGenerationPaths.SD15_CPU_SUBDIR
+                        } else {
+                            LocalImageGenerationPaths.SD15_QNN_SUBDIR
+                        }
+                    val artifactsCheck =
+                        if (packSubdir == LocalImageGenerationPaths.SD15_CPU_SUBDIR) {
+                            LocalImageGenerationPaths::hasMnnArtifacts
+                        } else {
+                            LocalImageGenerationPaths::hasSd15QnnArtifacts
+                        }
+                    val packDir = File(modelsDir, packSubdir)
+                    return@withContext verifiedPackPath(packSubdir, metadata.sha256, packDir, artifactsCheck)
                 }
                 if (utilityType == UtilityType.SDXL_QNN_PACK) {
                     val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
-                    return@withContext packDir.takeIf(LocalImageGenerationPaths::hasSdxlQnnArtifacts)?.absolutePath
+                    return@withContext verifiedPackPath(
+                        LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                        metadata.sha256,
+                        packDir,
+                        LocalImageGenerationPaths::hasSdxlQnnArtifacts,
+                    )
                 }
                 if (utilityType == UtilityType.JUGGERNAUT_XL_QNN_PACK) {
                     val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-                    return@withContext packDir.takeIf(LocalImageGenerationPaths::hasJuggernautXlQnnArtifacts)?.absolutePath
+                    return@withContext verifiedPackPath(
+                        LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR,
+                        metadata.sha256,
+                        packDir,
+                        LocalImageGenerationPaths::hasJuggernautXlQnnArtifacts,
+                    )
                 }
                 val file = safeFile(modelsDir, metadata.localFileName)
                 if (file.matches(metadata.sizeInBytes, metadata.sha256)) {
@@ -55,17 +79,21 @@ class UtilityModelFileResolver
                 val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
                 SdxlQnnPackCatalog.findBySha256(metadata.sha256)?.let {
                     val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
-                    packDir
-                        .takeIf(LocalImageGenerationPaths::hasSdxlQnnArtifacts)
-                        ?.absolutePath
-                        ?.let { return@withContext it }
+                    verifiedPackPath(
+                        LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                        metadata.sha256,
+                        packDir,
+                        LocalImageGenerationPaths::hasSdxlQnnArtifacts,
+                    )?.let { return@withContext it }
                 }
                 JuggernautXlQnnPackCatalog.findBySha256(metadata.sha256)?.let {
                     val packDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-                    packDir
-                        .takeIf(LocalImageGenerationPaths::hasJuggernautXlQnnArtifacts)
-                        ?.absolutePath
-                        ?.let { return@withContext it }
+                    verifiedPackPath(
+                        LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR,
+                        metadata.sha256,
+                        packDir,
+                        LocalImageGenerationPaths::hasJuggernautXlQnnArtifacts,
+                    )?.let { return@withContext it }
                 }
                 val file = safeFile(modelsDir, metadata.localFileName)
                 if (file.matches(metadata.sizeInBytes, metadata.sha256)) {
@@ -73,6 +101,18 @@ class UtilityModelFileResolver
                 } else {
                     null
                 }
+            }
+
+        private fun verifiedPackPath(
+            packSubdir: String,
+            expectedPackSha256: String,
+            packDir: File,
+            artifactsPresent: (File) -> Boolean,
+        ): String? =
+            if (artifactsPresent(packDir) && manifestStore.verifyPack(packSubdir, expectedPackSha256, packDir)) {
+                packDir.absolutePath
+            } else {
+                null
             }
 
         private fun isSafeChildOf(

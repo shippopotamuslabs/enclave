@@ -133,6 +133,7 @@ class LlamaInferenceServiceImplPortContractTest {
             modelType = ModelType.FAST,
             toolEnvelopeParserPort = fakePort,
             toolStreamGatePort = FakeToolStreamGatePort(),
+            modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
         )
 
     @Test
