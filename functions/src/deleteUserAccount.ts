@@ -1,5 +1,10 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
+import {
+    assertAppCheckIfEnforced,
+    DELETE_ACCOUNT_RATE_LIMIT,
+    enforceCallableRateLimit,
+} from './security/callableGuard';
 
 const SHARED_MEDIA_PREFIX = 'shared_chat_media/';
 
@@ -10,6 +15,7 @@ export interface DeleteUserAccountDeps {
     recursiveDeleteUserDoc(uid: string): Promise<void>;
     deleteShareRateLimitDoc(uid: string): Promise<void>;
     deleteTelemetryRateLimitDoc?(uid: string): Promise<void>;
+    deleteCallableRateLimitDoc?(uid: string): Promise<void>;
     deleteAuthUser(uid: string): Promise<void>;
 }
 
@@ -37,6 +43,7 @@ export async function handleDeleteUserAccount(
     await deps.recursiveDeleteUserDoc(uid);
     await deps.deleteShareRateLimitDoc(uid);
     await deps.deleteTelemetryRateLimitDoc?.(uid);
+    await deps.deleteCallableRateLimitDoc?.(uid);
 
     try {
         await deps.deleteAuthUser(uid);
@@ -53,6 +60,7 @@ export async function handleDeleteUserAccount(
 }
 
 export const deleteUserAccount = functions.https.onCall(async (_data, context) => {
+    assertAppCheckIfEnforced(context);
     if (!context.auth?.uid) {
         throw new functions.https.HttpsError(
             'unauthenticated',
@@ -61,6 +69,7 @@ export const deleteUserAccount = functions.https.onCall(async (_data, context) =
     }
 
     const uid = context.auth.uid;
+    await enforceCallableRateLimit(uid, DELETE_ACCOUNT_RATE_LIMIT);
     const firestore = admin.firestore();
     const bucket = admin.storage().bucket();
 
@@ -86,6 +95,9 @@ export const deleteUserAccount = functions.https.onCall(async (_data, context) =
         },
         deleteTelemetryRateLimitDoc: async (ownerId) => {
             await firestore.collection('telemetry_rate_limits').doc(ownerId).delete();
+        },
+        deleteCallableRateLimitDoc: async (ownerId) => {
+            await firestore.collection('callable_rate_limits').doc(ownerId).delete();
         },
         deleteAuthUser: async (ownerId) => {
             await admin.auth().deleteUser(ownerId);

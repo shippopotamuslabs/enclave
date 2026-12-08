@@ -1,6 +1,12 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
+import { v4 as uuidv4 } from 'uuid';
 import { assertUserEntitled } from './entitlement/assertEntitled';
+import {
+    assertAppCheckIfEnforced,
+    BACKFILL_SYNC_FEED_RATE_LIMIT,
+    enforceCallableRateLimit,
+} from './security/callableGuard';
 
 export interface SyncEntityWriteInput {
     uid: string;
@@ -36,7 +42,13 @@ export interface SyncFeedState {
     feedEpoch?: number;
     oldestRetainedSequence?: number;
     backfilledAtMillis?: number | null;
+    backfillInProgress?: boolean;
+    backfillLeaseId?: string | null;
+    backfillLeaseExpiresAtMillis?: number | null;
 }
+
+export const BACKFILL_LEASE_TTL_MS = 10 * 60 * 1000;
+export const BACKFILL_PAGE_SIZE = 200;
 
 export interface SyncFeedStatus {
     nextSequence: number;
@@ -132,6 +144,15 @@ export function normalizeSyncFeedState(raw: Partial<SyncFeedState> | undefined):
         feedEpoch: raw?.feedEpoch ?? 1,
         oldestRetainedSequence: raw?.oldestRetainedSequence ?? 1,
         backfilledAtMillis: raw?.backfilledAtMillis ?? null,
+        ...(raw?.backfillInProgress !== undefined
+            ? { backfillInProgress: raw.backfillInProgress }
+            : {}),
+        ...(raw?.backfillLeaseId !== undefined
+            ? { backfillLeaseId: raw.backfillLeaseId }
+            : {}),
+        ...(raw?.backfillLeaseExpiresAtMillis !== undefined
+            ? { backfillLeaseExpiresAtMillis: raw.backfillLeaseExpiresAtMillis }
+            : {}),
     };
 }
 
@@ -345,15 +366,46 @@ export class InMemorySyncFeedDocumentReader implements SyncFeedDocumentReader {
 export class FirestoreSyncFeedDocumentReader implements SyncFeedDocumentReader {
     constructor(private readonly firestore: admin.firestore.Firestore) {}
 
-    async listCollectionDocuments(
+    async listCollectionPage(
         uid: string,
         collectionPath: string,
+        pageSize: number = BACKFILL_PAGE_SIZE,
+        startAfterDocId?: string,
     ): Promise<Array<{ entityId: string; data: Record<string, unknown> }>> {
-        const snapshot = await this.firestore.collection(`users/${uid}/${collectionPath}`).get();
+        let query = this.firestore
+            .collection(`users/${uid}/${collectionPath}`)
+            .orderBy(admin.firestore.FieldPath.documentId())
+            .limit(pageSize);
+        if (startAfterDocId !== undefined) {
+            query = query.startAfter(startAfterDocId);
+        }
+        const snapshot = await query.get();
         return snapshot.docs.map((doc) => ({
             entityId: doc.id,
             data: doc.data() as Record<string, unknown>,
         }));
+    }
+
+    async listCollectionDocuments(
+        uid: string,
+        collectionPath: string,
+    ): Promise<Array<{ entityId: string; data: Record<string, unknown> }>> {
+        const all: Array<{ entityId: string; data: Record<string, unknown> }> = [];
+        let lastDocId: string | undefined;
+        while (true) {
+            const page = await this.listCollectionPage(
+                uid,
+                collectionPath,
+                BACKFILL_PAGE_SIZE,
+                lastDocId,
+            );
+            all.push(...page);
+            if (page.length < BACKFILL_PAGE_SIZE) {
+                break;
+            }
+            lastDocId = page[page.length - 1].entityId;
+        }
+        return all;
     }
 }
 
@@ -457,12 +509,41 @@ export async function persistBackfillResult(
 
 const BACKFILL_WRITE_BATCH_LIMIT = 400;
 
-async function commitBackfillWrites(
+function buildBackfillSyncEvent(
+    uid: string,
+    collectionPath: string,
+    entityId: string,
+    sequence: number,
+    sourceData: Record<string, unknown>,
+    emittedAtMillis: number,
+): SyncEventDocument {
+    return {
+        sequence,
+        schemaVersion: 1,
+        operation: 'upsert',
+        collectionPath,
+        entityType: collectionPath,
+        entityId,
+        entityPath: `users/${uid}/${collectionPath}/${entityId}`,
+        sourceExists: true,
+        sourceUpdatedAt: (readField<number>(sourceData, 'updated_at') ?? 0) as number,
+        sourceDeleted: false,
+        deviceId: (readField<string>(sourceData, '_sync_device_id') ?? null) as string | null,
+        clientMutationId: (readField<string>(sourceData, '_sync_client_mutation_id') ?? null) as
+            | string
+            | null,
+        triggerEventId: `backfill:${collectionPath}:${entityId}`,
+        emittedAtMillis,
+    };
+}
+
+async function commitBackfillEventsChunk(
     firestore: admin.firestore.Firestore,
     uid: string,
     events: SyncEventDocument[],
-    meta: SyncFeedState,
+    processedAtMillis: number,
 ): Promise<number> {
+    if (events.length === 0) return 0;
     let batch = firestore.batch();
     let operations = 0;
     let eventsWritten = 0;
@@ -474,35 +555,23 @@ async function commitBackfillWrites(
         operations = 0;
     };
 
-    const enqueue = async (write: (current: admin.firestore.WriteBatch) => void) => {
-        if (operations >= BACKFILL_WRITE_BATCH_LIMIT) {
+    for (const event of events) {
+        if (operations + 2 > BACKFILL_WRITE_BATCH_LIMIT) {
             await flush();
         }
-        write(batch);
-        operations += 1;
-    };
-
-    await enqueue((current) => {
-        current.set(firestore.doc(`users/${uid}/sync_meta/state`), meta, { merge: true });
-    });
-
-    for (const event of events) {
-        await enqueue((current) => {
-            current.set(
-                firestore.doc(`users/${uid}/sync_events/${paddedSequence(event.sequence)}`),
-                event,
-            );
-        });
-        await enqueue((current) => {
-            current.set(
-                firestore.doc(`users/${uid}/sync_processed_events/${hashEventId(event.triggerEventId)}`),
-                {
-                    triggerEventId: event.triggerEventId,
-                    sequence: event.sequence,
-                    processedAtMillis: Date.now(),
-                },
-            );
-        });
+        batch.set(
+            firestore.doc(`users/${uid}/sync_events/${paddedSequence(event.sequence)}`),
+            event,
+        );
+        batch.set(
+            firestore.doc(`users/${uid}/sync_processed_events/${hashEventId(event.triggerEventId)}`),
+            {
+                triggerEventId: event.triggerEventId,
+                sequence: event.sequence,
+                processedAtMillis,
+            },
+        );
+        operations += 2;
         eventsWritten += 1;
     }
 
@@ -510,53 +579,212 @@ async function commitBackfillWrites(
     return eventsWritten;
 }
 
+async function commitBackfillWrites(
+    firestore: admin.firestore.Firestore,
+    uid: string,
+    events: SyncEventDocument[],
+    meta: SyncFeedState,
+): Promise<number> {
+    const eventsWritten = await commitBackfillEventsChunk(firestore, uid, events, Date.now());
+    await firestore.doc(`users/${uid}/sync_meta/state`).set(meta, { merge: true });
+    return eventsWritten;
+}
+
+export interface RunBackfillSyncFeedOptions {
+    migrationOnly?: boolean;
+    pageSize?: number;
+    leaseTtlMs?: number;
+    nowMs?: () => number;
+    generateLeaseId?: () => string;
+}
+
+type LeaseAcquisitionOutcome =
+    | { kind: 'short_circuit'; result: BackfillSyncFeedResult }
+    | { kind: 'acquired'; initialMeta: SyncFeedState };
+
 export async function runProductionBackfillSyncFeed(
     firestore: admin.firestore.Firestore,
     uid: string,
-    options: { migrationOnly?: boolean } = {},
+    options: RunBackfillSyncFeedOptions = {},
 ): Promise<BackfillSyncFeedResult> {
     const metaRef = firestore.doc(`users/${uid}/sync_meta/state`);
-    const metaSnap = await metaRef.get();
-    const existingMeta = normalizeSyncFeedState(metaSnap.data() as Partial<SyncFeedState> | undefined);
-    if (existingMeta.feedInitialized) {
-        return {
-            status: 'already_initialized',
-            eventsWritten: 0,
-            nextSequence: existingMeta.nextSequence,
-        };
+    const nowMs = options.nowMs ?? (() => Date.now());
+    const generateLeaseId = options.generateLeaseId ?? (() => uuidv4());
+    const pageSize = Math.max(1, options.pageSize ?? BACKFILL_PAGE_SIZE);
+    const leaseTtlMs = Math.max(1, options.leaseTtlMs ?? BACKFILL_LEASE_TTL_MS);
+    const leaseId = generateLeaseId();
+
+    const acquisition = await firestore.runTransaction(
+        async (tx): Promise<LeaseAcquisitionOutcome> => {
+            const metaSnap = await tx.get(metaRef);
+            const existingMeta = normalizeSyncFeedState(
+                metaSnap.data() as Partial<SyncFeedState> | undefined,
+            );
+            const now = nowMs();
+
+            if (existingMeta.feedInitialized) {
+                return {
+                    kind: 'short_circuit',
+                    result: {
+                        status: 'already_initialized',
+                        eventsWritten: 0,
+                        nextSequence: existingMeta.nextSequence,
+                    },
+                };
+            }
+
+            if (options.migrationOnly || existingMeta.nextSequence > 0) {
+                const migratedMeta: SyncFeedState = {
+                    ...existingMeta,
+                    feedInitialized: true,
+                    backfilledAtMillis: now,
+                    updatedAtMillis: now,
+                    backfillInProgress: false,
+                    backfillLeaseId: null,
+                    backfillLeaseExpiresAtMillis: null,
+                };
+                tx.set(metaRef, migratedMeta, { merge: true });
+                return {
+                    kind: 'short_circuit',
+                    result: {
+                        status: 'initialized',
+                        eventsWritten: 0,
+                        nextSequence: existingMeta.nextSequence,
+                    },
+                };
+            }
+
+            const activeLeaseExpires = existingMeta.backfillLeaseExpiresAtMillis;
+            if (
+                existingMeta.backfillInProgress === true &&
+                typeof activeLeaseExpires === 'number' &&
+                activeLeaseExpires > now
+            ) {
+                throw new functions.https.HttpsError(
+                    'aborted',
+                    'Sync feed backfill is already in progress.',
+                );
+            }
+
+            const leasedMeta: SyncFeedState = {
+                ...existingMeta,
+                backfillInProgress: true,
+                backfillLeaseId: leaseId,
+                backfillLeaseExpiresAtMillis: now + leaseTtlMs,
+                updatedAtMillis: now,
+            };
+            tx.set(metaRef, leasedMeta, { merge: true });
+            return { kind: 'acquired', initialMeta: leasedMeta };
+        },
+    );
+
+    if (acquisition.kind === 'short_circuit') {
+        return acquisition.result;
     }
 
-    if (options.migrationOnly || existingMeta.nextSequence > 0) {
-        const nowMillis = Date.now();
-        const migratedMeta: SyncFeedState = {
-            ...existingMeta,
-            feedInitialized: true,
-            backfilledAtMillis: nowMillis,
-            updatedAtMillis: nowMillis,
-        };
-        await metaRef.set(migratedMeta, { merge: true });
+    const reader = new FirestoreSyncFeedDocumentReader(firestore);
+    let nextSequence = acquisition.initialMeta.nextSequence;
+    let eventsWritten = 0;
+
+    try {
+        for (const collectionPath of BACKFILL_COLLECTION_ORDER) {
+            if (!SYNC_FEED_ALLOWLIST.includes(collectionPath)) continue;
+            let lastDocId: string | undefined;
+            while (true) {
+                const page = await reader.listCollectionPage(
+                    uid,
+                    collectionPath,
+                    pageSize,
+                    lastDocId,
+                );
+                if (page.length === 0) break;
+
+                const pageTimestamp = nowMs();
+                const pageEvents = page.map((document) => {
+                    nextSequence += 1;
+                    return buildBackfillSyncEvent(
+                        uid,
+                        collectionPath,
+                        document.entityId,
+                        nextSequence,
+                        document.data,
+                        pageTimestamp,
+                    );
+                });
+                eventsWritten += await commitBackfillEventsChunk(
+                    firestore,
+                    uid,
+                    pageEvents,
+                    pageTimestamp,
+                );
+                if (page.length < pageSize) break;
+                lastDocId = page[page.length - 1].entityId;
+            }
+        }
+
+        await firestore.runTransaction(async (tx) => {
+            const snap = await tx.get(metaRef);
+            const current = snap.data() as Partial<SyncFeedState> | undefined;
+            if (current?.backfillLeaseId !== leaseId) {
+                throw new functions.https.HttpsError(
+                    'aborted',
+                    'Sync feed backfill lease was lost.',
+                );
+            }
+            const completedAt = nowMs();
+            tx.set(
+                metaRef,
+                {
+                    ...normalizeSyncFeedState(current),
+                    nextSequence,
+                    feedInitialized: true,
+                    backfilledAtMillis: completedAt,
+                    updatedAtMillis: completedAt,
+                    backfillInProgress: false,
+                    backfillLeaseId: null,
+                    backfillLeaseExpiresAtMillis: null,
+                },
+                { merge: true },
+            );
+        });
+
         return {
             status: 'initialized',
-            eventsWritten: 0,
-            nextSequence: existingMeta.nextSequence,
+            eventsWritten,
+            nextSequence,
         };
+    } catch (error) {
+        try {
+            await firestore.runTransaction(async (tx) => {
+                const snap = await tx.get(metaRef);
+                const current = snap.data() as Partial<SyncFeedState> | undefined;
+                if (current?.backfillLeaseId === leaseId) {
+                    tx.set(
+                        metaRef,
+                        {
+                            backfillInProgress: false,
+                            backfillLeaseId: null,
+                            backfillLeaseExpiresAtMillis: null,
+                            updatedAtMillis: nowMs(),
+                        },
+                        { merge: true },
+                    );
+                }
+            });
+        } catch {
+            // Preserve the original failure rather than masking it with cleanup errors.
+        }
+        throw error;
     }
-
-    const store = new InMemorySyncFeedFirestore();
-    store.syncMeta = existingMeta;
-    const reader = new FirestoreSyncFeedDocumentReader(firestore);
-    const result = await handleBackfillSyncFeed(store, reader, uid);
-    if (result.status === 'already_initialized') {
-        return result;
-    }
-    return persistBackfillResult(firestore, uid, store);
 }
 
 export const backfillSyncFeedCallable = functions.https.onCall(async (data, context) => {
+    assertAppCheckIfEnforced(context);
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be logged in.');
     }
     await assertUserEntitled(context.auth.uid);
+    await enforceCallableRateLimit(context.auth.uid, BACKFILL_SYNC_FEED_RATE_LIMIT);
     const migrationOnly = data?.migrationOnly === true;
     return runProductionBackfillSyncFeed(admin.firestore(), context.auth.uid, { migrationOnly });
 });

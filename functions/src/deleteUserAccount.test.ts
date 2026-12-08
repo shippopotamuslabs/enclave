@@ -48,6 +48,9 @@ describe('deleteUserAccount (ENC-350)', () => {
             deleteTelemetryRateLimitDoc: async (uid) => {
                 calls.push(`deleteTelemetryRateLimitDoc:${uid}`);
             },
+            deleteCallableRateLimitDoc: async (uid) => {
+                calls.push(`deleteCallableRateLimitDoc:${uid}`);
+            },
             deleteAuthUser: async (uid) => {
                 calls.push(`deleteAuthUser:${uid}`);
             },
@@ -69,6 +72,7 @@ describe('deleteUserAccount (ENC-350)', () => {
             'recursiveDeleteUserDoc:uid-123',
             'deleteShareRateLimitDoc:uid-123',
             'deleteTelemetryRateLimitDoc:uid-123',
+            'deleteCallableRateLimitDoc:uid-123',
             'deleteAuthUser:uid-123',
         ]);
     });

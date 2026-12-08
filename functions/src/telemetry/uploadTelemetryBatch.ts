@@ -1,6 +1,7 @@
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
+import { assertAppCheckIfEnforced } from '../security/callableGuard';
 
 export const MAX_TELEMETRY_PAYLOAD_BYTES = 256 * 1024;
 export const MAX_TELEMETRY_RESOURCE_LOGS = 200;
@@ -292,6 +293,7 @@ export function resetTelemetryUploadDepsFactory(): void {
 export const uploadTelemetryBatch = functions
     .runWith({ secrets: TELEMETRY_SECRETS })
     .https.onCall(async (data, context) => {
+        assertAppCheckIfEnforced(context);
         if (!context.auth) {
             throw new functions.https.HttpsError(
                 'unauthenticated',

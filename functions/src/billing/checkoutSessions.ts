@@ -1,5 +1,11 @@
 import * as functions from 'firebase-functions/v1';
 import {
+    assertAppCheckIfEnforced,
+    CHECKOUT_SESSION_RATE_LIMIT,
+    enforceCallableRateLimit,
+    PORTAL_SESSION_RATE_LIMIT,
+} from '../security/callableGuard';
+import {
     CheckoutConfig,
     createFirestoreBillingRepository,
     createStripeClient,
@@ -41,12 +47,14 @@ function readStripeSecretKey(): string {
 export const createCheckoutSession = functions
     .runWith({ secrets: STRIPE_SECRET })
     .https.onCall(async (data, context) => {
+        assertAppCheckIfEnforced(context);
         if (!context.auth) {
             throw new functions.https.HttpsError(
                 'unauthenticated',
                 'User must be logged in to start checkout.',
             );
         }
+        await enforceCallableRateLimit(context.auth.uid, CHECKOUT_SESSION_RATE_LIMIT);
         return handleCreateCheckoutSession(
             context.auth.uid,
             createFirestoreBillingRepository(),
@@ -58,12 +66,14 @@ export const createCheckoutSession = functions
 export const createPortalSession = functions
     .runWith({ secrets: STRIPE_SECRET })
     .https.onCall(async (data, context) => {
+        assertAppCheckIfEnforced(context);
         if (!context.auth) {
             throw new functions.https.HttpsError(
                 'unauthenticated',
                 'User must be logged in to manage billing.',
             );
         }
+        await enforceCallableRateLimit(context.auth.uid, PORTAL_SESSION_RATE_LIMIT);
         return handleCreatePortalSession(
             context.auth.uid,
             createFirestoreBillingRepository(),

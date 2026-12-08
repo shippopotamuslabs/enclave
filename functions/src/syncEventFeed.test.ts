@@ -1,13 +1,17 @@
 import { expect } from 'chai';
 import 'mocha';
+import * as admin from 'firebase-admin';
+import * as functions from 'firebase-functions/v1';
 import {
     BACKFILL_COLLECTION_ORDER,
+    BACKFILL_LEASE_TTL_MS,
     buildSyncFeedStatus,
     handleBackfillSyncFeed,
     handleSyncEntityWrite,
     InMemorySyncFeedDocumentReader,
     InMemorySyncFeedFirestore,
     normalizeSyncFeedState,
+    runProductionBackfillSyncFeed,
     SYNC_FEED_ALLOWLIST,
 } from './syncEventFeed';
 
@@ -283,6 +287,272 @@ describe('sync event feed entitlement exclusion', () => {
 
         expect(store.syncEvents).to.have.length(1);
         expect(store.syncMeta.nextSequence).to.equal(1);
+    });
+});
+
+interface FakePaginatedFirestoreState {
+    docs: Map<string, Record<string, unknown>>;
+    maxSingleQueryLimitSeen: number;
+    queryCount: number;
+    batchCommitCount: number;
+    throwOnCollection?: string;
+    onBeforeFinalize?: () => void;
+}
+
+function createFakePaginatedFirestore(
+    state: FakePaginatedFirestoreState,
+): admin.firestore.Firestore {
+    const applyWrite = (path: string, data: Record<string, unknown>, merge?: boolean) => {
+        const prev = merge ? (state.docs.get(path) ?? {}) : {};
+        state.docs.set(path, { ...prev, ...data });
+    };
+
+    const buildQuery = (
+        collectionPath: string,
+        limitCount?: number,
+        afterDocId?: string,
+    ): unknown => ({
+        orderBy: () => buildQuery(collectionPath, limitCount, afterDocId),
+        limit: (n: number) => buildQuery(collectionPath, n, afterDocId),
+        startAfter: (docId: string) => buildQuery(collectionPath, limitCount, docId),
+        get: async () => {
+            state.queryCount += 1;
+            if (state.throwOnCollection && collectionPath.endsWith(`/${state.throwOnCollection}`)) {
+                throw new Error('simulated firestore scan failure');
+            }
+            if (limitCount !== undefined) {
+                state.maxSingleQueryLimitSeen = Math.max(state.maxSingleQueryLimitSeen, limitCount);
+            }
+            const prefix = `${collectionPath}/`;
+            const entries = Array.from(state.docs.entries())
+                .filter(([path]) => path.startsWith(prefix))
+                .map(([path, data]) => ({
+                    id: path.substring(prefix.length),
+                    data,
+                }))
+                .filter((entry) => !entry.id.includes('/'))
+                .sort((a, b) => a.id.localeCompare(b.id));
+            const filtered =
+                afterDocId === undefined
+                    ? entries
+                    : entries.filter((entry) => entry.id.localeCompare(afterDocId) > 0);
+            const sliced =
+                limitCount === undefined ? filtered : filtered.slice(0, limitCount);
+            return {
+                docs: sliced.map((entry) => ({
+                    id: entry.id,
+                    data: () => entry.data,
+                })),
+            };
+        },
+    });
+
+    return {
+        doc: (path: string) => ({
+            path,
+            get: async () => {
+                const d = state.docs.get(path);
+                return { exists: d !== undefined, data: () => d };
+            },
+            set: async (data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+                applyWrite(path, data, opts?.merge);
+            },
+        }),
+        collection: (collectionPath: string) => buildQuery(collectionPath),
+        batch: () => {
+            const ops: Array<{
+                path: string;
+                data: Record<string, unknown>;
+                merge?: boolean;
+            }> = [];
+            return {
+                set: (
+                    ref: { path: string },
+                    data: Record<string, unknown>,
+                    opts?: { merge?: boolean },
+                ) => {
+                    ops.push({ path: ref.path, data, merge: opts?.merge });
+                },
+                commit: async () => {
+                    state.batchCommitCount += 1;
+                    for (const op of ops) {
+                        applyWrite(op.path, op.data, op.merge);
+                    }
+                },
+            };
+        },
+        runTransaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
+            const pending: Array<{
+                path: string;
+                data: Record<string, unknown>;
+                merge?: boolean;
+            }> = [];
+            const tx = {
+                get: async (ref: { path: string }) => {
+                    if (
+                        state.onBeforeFinalize &&
+                        ref.path.endsWith('/sync_meta/state') &&
+                        state.batchCommitCount > 0
+                    ) {
+                        state.onBeforeFinalize();
+                    }
+                    const d = state.docs.get(ref.path);
+                    return { exists: d !== undefined, data: () => d };
+                },
+                set: (
+                    ref: { path: string },
+                    data: Record<string, unknown>,
+                    opts?: { merge?: boolean },
+                ) => {
+                    pending.push({ path: ref.path, data, merge: opts?.merge });
+                },
+            };
+            const result = await fn(tx);
+            for (const op of pending) {
+                applyWrite(op.path, op.data, op.merge);
+            }
+            return result;
+        },
+    } as unknown as admin.firestore.Firestore;
+}
+
+describe('runProductionBackfillSyncFeed lease & pagination (ENC-355)', () => {
+    it('rejects concurrent backfill while lease is active', async () => {
+        const state: FakePaginatedFirestoreState = {
+            docs: new Map([
+                [
+                    'users/alice/sync_meta/state',
+                    {
+                        nextSequence: 0,
+                        schemaVersion: 1,
+                        feedInitialized: false,
+                        backfillInProgress: true,
+                        backfillLeaseId: 'lease-other',
+                        backfillLeaseExpiresAtMillis: 1_700_000_500_000,
+                        updatedAtMillis: 1_700_000_000_000,
+                    },
+                ],
+            ]),
+            maxSingleQueryLimitSeen: 0,
+            queryCount: 0,
+            batchCommitCount: 0,
+        };
+        const firestore = createFakePaginatedFirestore(state);
+
+        let caught: unknown;
+        try {
+            await runProductionBackfillSyncFeed(firestore, 'alice', {
+                nowMs: () => 1_700_000_100_000,
+            });
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.be.instanceOf(functions.https.HttpsError);
+        expect((caught as functions.https.HttpsError).code).to.equal('aborted');
+    });
+
+    it('takes over expired lease and streams paginated batches without full unpaged .get()', async () => {
+        const docs = new Map<string, Record<string, unknown>>();
+        docs.set('users/alice/sync_meta/state', {
+            nextSequence: 0,
+            schemaVersion: 1,
+            feedInitialized: false,
+            backfillInProgress: true,
+            backfillLeaseId: 'stale-lease',
+            backfillLeaseExpiresAtMillis: 1_700_000_000_000 - BACKFILL_LEASE_TTL_MS,
+            updatedAtMillis: 1_700_000_000_000 - BACKFILL_LEASE_TTL_MS,
+        });
+        for (let i = 1; i <= 5; i++) {
+            docs.set(`users/alice/chats/chat-${i}`, { updated_at: 1000 + i });
+        }
+        docs.set('users/alice/messages/msg-1', { updated_at: 2001 });
+
+        const state: FakePaginatedFirestoreState = {
+            docs,
+            maxSingleQueryLimitSeen: 0,
+            queryCount: 0,
+            batchCommitCount: 0,
+        };
+        const firestore = createFakePaginatedFirestore(state);
+
+        const result = await runProductionBackfillSyncFeed(firestore, 'alice', {
+            pageSize: 2,
+            nowMs: () => 1_700_000_000_000,
+            generateLeaseId: () => 'fresh-lease',
+        });
+
+        expect(result).to.deep.equal({
+            status: 'initialized',
+            eventsWritten: 6,
+            nextSequence: 6,
+        });
+        expect(state.maxSingleQueryLimitSeen).to.equal(2);
+        expect(state.batchCommitCount).to.be.greaterThan(2);
+        const finalMeta = docs.get('users/alice/sync_meta/state');
+        expect(finalMeta?.feedInitialized).to.equal(true);
+        expect(finalMeta?.backfillInProgress).to.equal(false);
+        expect(finalMeta?.backfillLeaseId).to.equal(null);
+    });
+
+    it('releases lease when streaming scan throws mid-backfill', async () => {
+        const docs = new Map<string, Record<string, unknown>>();
+        const state: FakePaginatedFirestoreState = {
+            docs,
+            maxSingleQueryLimitSeen: 0,
+            queryCount: 0,
+            batchCommitCount: 0,
+            throwOnCollection: 'messages',
+        };
+        const firestore = createFakePaginatedFirestore(state);
+
+        let caught: unknown;
+        try {
+            await runProductionBackfillSyncFeed(firestore, 'alice', {
+                pageSize: 2,
+                nowMs: () => 1_700_000_000_000,
+                generateLeaseId: () => 'lease-fail',
+            });
+        } catch (error) {
+            caught = error;
+        }
+        expect((caught as Error).message).to.equal('simulated firestore scan failure');
+        const meta = docs.get('users/alice/sync_meta/state');
+        expect(meta?.feedInitialized).to.equal(false);
+        expect(meta?.backfillInProgress).to.equal(false);
+        expect(meta?.backfillLeaseId).to.equal(null);
+    });
+
+    it('aborts finalization cleanly if lease ownership changed before completion', async () => {
+        const docs = new Map<string, Record<string, unknown>>();
+        docs.set('users/alice/chats/chat-1', { updated_at: 1001 });
+        const state: FakePaginatedFirestoreState = {
+            docs,
+            maxSingleQueryLimitSeen: 0,
+            queryCount: 0,
+            batchCommitCount: 0,
+            onBeforeFinalize: () => {
+                const meta = docs.get('users/alice/sync_meta/state') ?? {};
+                docs.set('users/alice/sync_meta/state', {
+                    ...meta,
+                    backfillLeaseId: 'hijacked-lease',
+                });
+            },
+        };
+        const firestore = createFakePaginatedFirestore(state);
+
+        let caught: unknown;
+        try {
+            await runProductionBackfillSyncFeed(firestore, 'alice', {
+                pageSize: 2,
+                nowMs: () => 1_700_000_000_000,
+                generateLeaseId: () => 'lease-lost',
+            });
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.be.instanceOf(functions.https.HttpsError);
+        expect((caught as functions.https.HttpsError).code).to.equal('aborted');
+        expect(docs.get('users/alice/sync_meta/state')?.feedInitialized).to.equal(false);
     });
 });
 
