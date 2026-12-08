@@ -96,7 +96,6 @@ subprojects {
         ) {
             useJUnit()
         }
-        jvmArgs("-noverify")
         configure<JacocoTaskExtension> {
             isIncludeNoLocationClasses = true
             excludes = listOf("jdk.internal.*")
