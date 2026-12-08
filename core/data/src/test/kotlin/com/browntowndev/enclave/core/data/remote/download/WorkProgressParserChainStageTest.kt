@@ -1,12 +1,11 @@
 package com.browntowndev.enclave.core.data.remote.download
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import androidx.work.Data
-import androidx.work.WorkInfo
-import com.browntowndev.enclave.core.data.download.DownloadSessionManager
+import com.browntowndev.enclave.core.data.download.DownloadProgressFields
 import com.browntowndev.enclave.core.data.download.DownloadWorkKeys
+import com.browntowndev.enclave.core.data.download.ObservedDownloadState
+import com.browntowndev.enclave.core.data.download.ObservedDownloadWork
 import com.browntowndev.enclave.core.data.download.WorkProgressParser
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
@@ -20,9 +19,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
-import java.util.UUID
 
 /**
  * TDD Red Phase Tests for WorkProgressParser Chain-Aware Stage Semantics.
@@ -40,14 +36,12 @@ import java.util.UUID
  * EXPECTED: These tests FAIL against current code.
  * EXPECTED: These tests PASS after refactor.
  *
- * ENC-28: WorkInfo/Data are real instances; the session manager is the real
- * [DownloadSessionManager] over a Robolectric context — [SESSION_ID] is the id of
- * the session created in setup (the non-stale one), any other id is stale.
+ * Session staleness uses [FakeDownloadSessionState]. [sessionId] is the id created
+ * in setup (the non-stale one); any other id is stale.
  */
-@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class WorkProgressParserChainStageTest {
-    private lateinit var sessionManager: DownloadSessionManager
+    private lateinit var sessionManager: FakeDownloadSessionState
     private lateinit var parser: WorkProgressParser
 
     /** The current (non-stale) session id, created fresh per test in setup. */
@@ -66,28 +60,32 @@ class WorkProgressParserChainStageTest {
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        sessionManager = DownloadSessionManager(context)
+        sessionManager = FakeDownloadSessionState()
         sessionId = sessionManager.createNewSession()
 
-        parser = WorkProgressParser(sessionManager, TestClock())
+        parser = WorkProgressParser(sessionManager, TestClock(), FakeLoggingPort())
     }
 
     private fun workInfo(
-        state: WorkInfo.State,
-        outputData: Data = Data.EMPTY,
-        progress: Data = Data.EMPTY,
-    ): WorkInfo = WorkInfo(UUID.randomUUID(), state, emptySet(), outputData, progress, 0, 0)
+        state: ObservedDownloadState,
+        outputData: DownloadProgressFields = DownloadProgressFields.EMPTY,
+        progress: DownloadProgressFields = DownloadProgressFields.EMPTY,
+    ): ObservedDownloadWork =
+        ObservedDownloadWork(
+            state = state,
+            outputData = outputData,
+            progress = progress,
+        )
 
     private fun outputData(
         session: String,
         stage: String,
         downloadedShas: Array<String?>? = null,
         errorMessage: String? = null,
-    ): Data {
+    ): DownloadProgressFields {
         val builder =
-            Data
-                .Builder()
+            DownloadProgressFields
+                .builder()
                 .putString(DownloadWorkKeys.KEY_SESSION_ID, session)
                 .putString(KEY_WORKER_STAGE, stage)
         if (downloadedShas != null) builder.putStringArray(KEY_DOWNLOADED_SHAS, downloadedShas)
@@ -114,7 +112,7 @@ class WorkProgressParserChainStageTest {
         // Given: WorkInfo with SUCCEEDED state and DOWNLOAD stage
         val workInfo =
             workInfo(
-                state = WorkInfo.State.SUCCEEDED,
+                state = ObservedDownloadState.SUCCEEDED,
                 outputData = outputData(sessionId, STAGE_DOWNLOAD, downloadedShas = arrayOf("sha1", "sha2")),
             )
 
@@ -165,7 +163,7 @@ class WorkProgressParserChainStageTest {
         // Given: WorkInfo with SUCCEEDED state and FINALIZE stage
         val workInfo =
             workInfo(
-                state = WorkInfo.State.SUCCEEDED,
+                state = ObservedDownloadState.SUCCEEDED,
                 outputData = outputData(sessionId, STAGE_FINALIZE, downloadedShas = arrayOf("sha1", "sha2")),
             )
         val currentDownloads =
@@ -206,7 +204,7 @@ class WorkProgressParserChainStageTest {
         // Given: WorkInfo with FAILED state and DOWNLOAD stage
         val workInfo =
             workInfo(
-                state = WorkInfo.State.FAILED,
+                state = ObservedDownloadState.FAILED,
                 outputData = outputData(sessionId, STAGE_DOWNLOAD, errorMessage = "Network error during download"),
             )
 
@@ -235,7 +233,7 @@ class WorkProgressParserChainStageTest {
         // Given: WorkInfo with FAILED state and FINALIZE stage
         val workInfo =
             workInfo(
-                state = WorkInfo.State.FAILED,
+                state = ObservedDownloadState.FAILED,
                 outputData = outputData(sessionId, STAGE_FINALIZE, errorMessage = "Failed to restore soft-deleted model"),
             )
 
@@ -261,7 +259,7 @@ class WorkProgressParserChainStageTest {
         // Given: WorkInfo with SUCCEEDED state and STALE session
         val workInfo =
             workInfo(
-                state = WorkInfo.State.SUCCEEDED,
+                state = ObservedDownloadState.SUCCEEDED,
                 outputData = outputData("stale-session", STAGE_FINALIZE),
             )
 
@@ -285,7 +283,7 @@ class WorkProgressParserChainStageTest {
         // Given: WorkInfo with FAILED state and STALE session
         val workInfo =
             workInfo(
-                state = WorkInfo.State.FAILED,
+                state = ObservedDownloadState.FAILED,
                 outputData = outputData("stale-session", STAGE_FINALIZE),
             )
 
@@ -312,11 +310,11 @@ class WorkProgressParserChainStageTest {
         // Given: WorkInfo with RUNNING state and FINALIZE stage
         val workInfo =
             workInfo(
-                state = WorkInfo.State.RUNNING,
+                state = ObservedDownloadState.RUNNING,
                 outputData = outputData(sessionId, STAGE_FINALIZE),
                 progress =
-                    Data
-                        .Builder()
+                    DownloadProgressFields
+                        .builder()
                         .putFloat(DownloadKey.OVERALL_PROGRESS.key, 0.5f)
                         .putInt(DownloadKey.MODELS_COMPLETE.key, 0)
                         .putInt(DownloadKey.MODELS_TOTAL.key, 0)
@@ -369,7 +367,7 @@ class WorkProgressParserChainStageTest {
         val downloadedShas: Array<String?> = arrayOf("sha1", "sha2", "sha3")
         val workInfo =
             workInfo(
-                state = WorkInfo.State.SUCCEEDED,
+                state = ObservedDownloadState.SUCCEEDED,
                 outputData = outputData(sessionId, STAGE_FINALIZE, downloadedShas = downloadedShas),
             )
 

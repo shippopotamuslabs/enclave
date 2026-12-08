@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.core.data.download
 
-import android.content.Context
-import android.content.ContextWrapper
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -12,6 +10,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
@@ -22,40 +21,29 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 
-@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class ModelFileScannerTest {
     @TempDir
     lateinit var tempDir: File
 
-    private lateinit var context: Context
     private lateinit var modelsDir: File
     private lateinit var scanner: ModelFileScanner
 
     @BeforeEach
     fun setup() {
-        // Robolectric context whose external files dir is the @TempDir sandbox;
-        // android.util.Log is shadowed by Robolectric (no static mocking needed).
-        val appContext = ApplicationProvider.getApplicationContext<Context>()
-        context =
-            object : ContextWrapper(appContext) {
-                override fun getExternalFilesDir(type: String?): File = tempDir
-            }
-
         modelsDir = File(tempDir, ModelConfig.MODELS_DIR)
         modelsDir.deleteRecursively()
         modelsDir.mkdirs()
 
         scanner =
             ModelFileScanner(
-                context = context,
+                externalFilesDirectory = ExternalFilesDirectoryPort { tempDir },
                 localModelRepository = FakeLocalModelRepository(),
                 activeModelProvider = FakeActiveModelProvider(),
+                logger = FakeLoggingPort(),
             )
     }
 

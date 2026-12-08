@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.core.data.profile
 
-import android.content.Context
-import android.net.Uri
 import com.browntowndev.enclave.core.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.data.local.ProfileCorpusMessageEntity
@@ -10,8 +8,8 @@ import com.browntowndev.enclave.core.data.profile.parse.ProviderExportDetector
 import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
 import com.browntowndev.enclave.domain.port.profile.ProfileExportIngestionPort
+import com.browntowndev.enclave.domain.port.profile.ProfileExportStoragePort
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -27,7 +25,7 @@ private const val SEED_TEXT_PREVIEW_CHARS = 300
 class ProfileExportIngestionService
     @Inject
     constructor(
-        @ApplicationContext private val context: Context,
+        private val storage: ProfileExportStoragePort,
         private val dao: ProfileCorpusDao,
         private val findingsDao: com.browntowndev.enclave.core.data.local.ProfileFindingsDao,
         private val runDao: com.browntowndev.enclave.core.data.local.ProfileAnalysisRunDao,
@@ -79,8 +77,7 @@ class ProfileExportIngestionService
             corpusRunId: String,
         ): List<ParseHealthReport> {
             val reports = mutableListOf<ParseHealthReport>()
-            val androidUri = Uri.parse(uri)
-            val stream = context.contentResolver.openInputStream(androidUri) ?: return reports
+            val stream = storage.openInputStream(uri) ?: return reports
 
             ZipInputStream(stream.buffered()).use { zip ->
                 var entry = zip.nextEntry
@@ -193,5 +190,5 @@ class ProfileExportIngestionService
             }
         }
 
-        private fun tempDirForRun(corpusRunId: String): File = File(context.cacheDir, "profile_corpus_$corpusRunId")
+        private fun tempDirForRun(corpusRunId: String): File = File(storage.cacheDir(), "profile_corpus_$corpusRunId")
     }

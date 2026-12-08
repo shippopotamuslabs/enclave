@@ -1,17 +1,13 @@
 package com.browntowndev.enclave.core.data.remote.download
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import androidx.work.Constraints
-import androidx.work.Data
-import androidx.work.NetworkType
-import androidx.work.WorkInfo
-import androidx.work.workDataOf
 import com.browntowndev.enclave.core.data.download.DownloadFinalizeWorker
-import com.browntowndev.enclave.core.data.download.DownloadSessionManager
+import com.browntowndev.enclave.core.data.download.DownloadProgressFields
 import com.browntowndev.enclave.core.data.download.DownloadWorkKeys
 import com.browntowndev.enclave.core.data.download.ModelDownloadWorker
+import com.browntowndev.enclave.core.data.download.ObservedDownloadState
+import com.browntowndev.enclave.core.data.download.ObservedDownloadWork
 import com.browntowndev.enclave.core.data.download.WorkProgressParser
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
@@ -25,40 +21,41 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
-import java.util.UUID
 
 /**
  * Unit tests for WorkProgressParser.
  * Tests parsing of file progress strings including sha256 extraction and role re-mapping.
  *
- * ENC-28: WorkInfo/Data are real instances; the session manager is the real
- * [DownloadSessionManager] over a Robolectric context (a freshly created session
- * is the non-stale one); android.util.Log is shadowed by Robolectric.
+ * Session staleness uses [FakeDownloadSessionState], the same rule as
+ * [com.browntowndev.enclave.core.data.download.DownloadSessionManager.isSessionStale].
  */
-@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class WorkProgressParserTest {
-    private lateinit var sessionManager: DownloadSessionManager
+    private lateinit var sessionManager: FakeDownloadSessionState
     private lateinit var testClock: TestClock
     private lateinit var parser: WorkProgressParser
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        sessionManager = DownloadSessionManager(context)
+        sessionManager = FakeDownloadSessionState()
         testClock = TestClock()
-        parser = WorkProgressParser(sessionManager, testClock)
+        parser = WorkProgressParser(sessionManager, testClock, FakeLoggingPort())
     }
 
     private fun workInfo(
-        state: WorkInfo.State,
+        state: ObservedDownloadState,
         tags: Set<String> = emptySet(),
-        outputData: Data = Data.EMPTY,
-        progress: Data = Data.EMPTY,
-        constraints: Constraints = Constraints.NONE,
-    ): WorkInfo = WorkInfo(UUID.randomUUID(), state, tags, outputData, progress, 0, 0, constraints)
+        outputData: DownloadProgressFields = DownloadProgressFields.EMPTY,
+        progress: DownloadProgressFields = DownloadProgressFields.EMPTY,
+        requiresUnmeteredNetwork: Boolean = false,
+    ): ObservedDownloadWork =
+        ObservedDownloadWork(
+            state = state,
+            tags = tags,
+            outputData = outputData,
+            progress = progress,
+            requiresUnmeteredNetwork = requiresUnmeteredNetwork,
+        )
 
     private fun progressData(
         overallProgress: Float,
@@ -67,10 +64,10 @@ class WorkProgressParserTest {
         speedMbps: Double,
         etaSeconds: Long,
         filesProgress: Array<String?>?,
-    ): Data {
+    ): DownloadProgressFields {
         val builder =
-            Data
-                .Builder()
+            DownloadProgressFields
+                .builder()
                 .putFloat(DownloadKey.OVERALL_PROGRESS.key, overallProgress)
                 .putInt(DownloadKey.MODELS_COMPLETE.key, modelsComplete)
                 .putInt(DownloadKey.MODELS_TOTAL.key, modelsTotal)
@@ -79,6 +76,12 @@ class WorkProgressParserTest {
         if (filesProgress != null) {
             builder.putStringArray(DownloadKey.FILES_PROGRESS.key, filesProgress)
         }
+        return builder.build()
+    }
+
+    private fun outputFields(vararg pairs: Pair<String, String>): DownloadProgressFields {
+        val builder = DownloadProgressFields.builder()
+        pairs.forEach { (key, value) -> builder.putString(key, value) }
         return builder.build()
     }
 
@@ -158,7 +161,7 @@ class WorkProgressParserTest {
         // And - WorkInfo with progress for "vision.litertlm" (carrying the sha256)
         val workInfo =
             workInfo(
-                state = WorkInfo.State.RUNNING,
+                state = ObservedDownloadState.RUNNING,
                 progress =
                     progressData(
                         overallProgress = 0.5f,
@@ -194,8 +197,8 @@ class WorkProgressParserTest {
         val sessionId = sessionManager.createNewSession()
         val workInfo =
             workInfo(
-                state = WorkInfo.State.SUCCEEDED,
-                outputData = workDataOf(DownloadWorkKeys.KEY_SESSION_ID to sessionId),
+                state = ObservedDownloadState.SUCCEEDED,
+                outputData = outputFields(DownloadWorkKeys.KEY_SESSION_ID to sessionId),
             )
 
         val currentDownloads =
@@ -225,9 +228,9 @@ class WorkProgressParserTest {
         val sessionId = sessionManager.createNewSession()
         val workInfo =
             workInfo(
-                state = WorkInfo.State.FAILED,
+                state = ObservedDownloadState.FAILED,
                 outputData =
-                    workDataOf(
+                    outputFields(
                         DownloadWorkKeys.KEY_SESSION_ID to sessionId,
                         DownloadWorkKeys.KEY_ERROR_MESSAGE to "Network error",
                     ),
@@ -247,11 +250,8 @@ class WorkProgressParserTest {
         val sessionId = sessionManager.createNewSession()
         val workInfo =
             workInfo(
-                state = WorkInfo.State.CANCELLED,
-                outputData =
-                    workDataOf(
-                        DownloadWorkKeys.KEY_SESSION_ID to sessionId,
-                    ),
+                state = ObservedDownloadState.CANCELLED,
+                outputData = outputFields(DownloadWorkKeys.KEY_SESSION_ID to sessionId),
             )
 
         val result = parser.parse(workInfo, emptyList())
@@ -266,7 +266,7 @@ class WorkProgressParserTest {
         // This must NOT surface as WIFI_BLOCKED — it would incorrectly freeze the UI.
         val workInfo =
             workInfo(
-                state = WorkInfo.State.BLOCKED,
+                state = ObservedDownloadState.BLOCKED,
                 tags = setOf(DownloadFinalizeWorker::class.java.name),
             )
 
@@ -279,13 +279,9 @@ class WorkProgressParserTest {
     fun `parse returns CHECKING for ENQUEUED downloader within debounce window`() {
         val workInfo =
             workInfo(
-                state = WorkInfo.State.ENQUEUED,
+                state = ObservedDownloadState.ENQUEUED,
                 tags = setOf(ModelDownloadWorker::class.java.name),
-                constraints =
-                    Constraints
-                        .Builder()
-                        .setRequiredNetworkType(NetworkType.UNMETERED)
-                        .build(),
+                requiresUnmeteredNetwork = true,
             )
         testClock.setTime(1_000L)
 
@@ -299,13 +295,9 @@ class WorkProgressParserTest {
     fun `parse returns WIFI_BLOCKED for ENQUEUED downloader after debounce with UNMETERED constraint`() {
         val workInfo =
             workInfo(
-                state = WorkInfo.State.ENQUEUED,
+                state = ObservedDownloadState.ENQUEUED,
                 tags = setOf(ModelDownloadWorker::class.java.name),
-                constraints =
-                    Constraints
-                        .Builder()
-                        .setRequiredNetworkType(NetworkType.UNMETERED)
-                        .build(),
+                requiresUnmeteredNetwork = true,
             )
         // First call sets firstEnqueuedTime = 0
         testClock.setTime(0L)
@@ -325,13 +317,9 @@ class WorkProgressParserTest {
         // Constraint is CONNECTED (not UNMETERED), so WIFI_BLOCKED should never fire
         val workInfo =
             workInfo(
-                state = WorkInfo.State.ENQUEUED,
+                state = ObservedDownloadState.ENQUEUED,
                 tags = setOf(ModelDownloadWorker::class.java.name),
-                constraints =
-                    Constraints
-                        .Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build(),
+                requiresUnmeteredNetwork = false,
             )
         testClock.setTime(0L)
         parser.parse(workInfo, emptyList())
@@ -347,17 +335,13 @@ class WorkProgressParserTest {
     fun `parse resets debounce timer when state transitions away from ENQUEUED`() {
         val enqueuedWorkInfo =
             workInfo(
-                state = WorkInfo.State.ENQUEUED,
+                state = ObservedDownloadState.ENQUEUED,
                 tags = setOf(ModelDownloadWorker::class.java.name),
-                constraints =
-                    Constraints
-                        .Builder()
-                        .setRequiredNetworkType(NetworkType.UNMETERED)
-                        .build(),
+                requiresUnmeteredNetwork = true,
             )
         val runningWorkInfo =
             workInfo(
-                state = WorkInfo.State.RUNNING,
+                state = ObservedDownloadState.RUNNING,
                 tags = setOf(ModelDownloadWorker::class.java.name),
                 progress =
                     progressData(
@@ -388,7 +372,7 @@ class WorkProgressParserTest {
         // This happens when the worker reports aggregate progress without per-file data
         val workInfo =
             workInfo(
-                state = WorkInfo.State.RUNNING,
+                state = ObservedDownloadState.RUNNING,
                 progress =
                     progressData(
                         overallProgress = 0.3f,
@@ -428,7 +412,7 @@ class WorkProgressParserTest {
         // Given: WorkInfo in RUNNING state with FILES_PROGRESS set
         val workInfo =
             workInfo(
-                state = WorkInfo.State.RUNNING,
+                state = ObservedDownloadState.RUNNING,
                 progress =
                     progressData(
                         overallProgress = 0.5f,
@@ -472,7 +456,7 @@ class WorkProgressParserTest {
     fun `parseRunning with failed file returns error status and message`() {
         val workInfo =
             workInfo(
-                state = WorkInfo.State.RUNNING,
+                state = ObservedDownloadState.RUNNING,
                 progress =
                     progressData(
                         overallProgress = 0f,
@@ -512,7 +496,7 @@ class WorkProgressParserTest {
         // Given: WorkInfo in RUNNING state with empty FILES_PROGRESS array
         val workInfo =
             workInfo(
-                state = WorkInfo.State.RUNNING,
+                state = ObservedDownloadState.RUNNING,
                 progress =
                     progressData(
                         overallProgress = 0f,

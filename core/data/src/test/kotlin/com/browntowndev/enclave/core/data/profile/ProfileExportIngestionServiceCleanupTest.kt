@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.data.profile
 
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.FakeProfileAnalysisRunDao
 import com.browntowndev.enclave.core.data.FakeProfileCorpusDao
 import com.browntowndev.enclave.core.data.FakeProfileFindingsDao
@@ -9,29 +8,39 @@ import com.browntowndev.enclave.core.data.profile.parse.GenericFallbackParser
 import com.browntowndev.enclave.core.data.profile.parse.GoogleExportParser
 import com.browntowndev.enclave.core.data.profile.parse.OpenAiExportParser
 import com.browntowndev.enclave.core.data.profile.parse.XaiExportParser
+import com.browntowndev.enclave.domain.port.profile.ProfileExportStoragePort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.io.InputStream
 
-@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class ProfileExportIngestionServiceCleanupTest {
     private val corpusDao = FakeProfileCorpusDao()
     private val findingsDao = FakeProfileFindingsDao()
     private val runDao = FakeProfileAnalysisRunDao()
+
+    @TempDir
+    lateinit var cacheDir: File
+
     private lateinit var service: ProfileExportIngestionService
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val storage =
+            object : ProfileExportStoragePort {
+                override fun cacheDir(): File = cacheDir
+
+                override fun openInputStream(uri: String): InputStream? = null
+            }
         service =
             ProfileExportIngestionService(
-                context = context,
+                storage = storage,
                 dao = corpusDao,
                 findingsDao = findingsDao,
                 runDao = runDao,

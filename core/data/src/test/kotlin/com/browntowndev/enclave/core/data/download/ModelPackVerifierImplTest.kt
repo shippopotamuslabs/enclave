@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.data.download
 
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -21,6 +20,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKi
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.domain.port.download.HashingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -30,11 +30,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class ModelPackVerifierImplTest {
     /** Hand-written [HashingPort] fake (ENC-28) with a scripted SHA-256 result and call recording. */
@@ -50,14 +48,15 @@ class ModelPackVerifierImplTest {
         }
     }
 
+    @TempDir
+    lateinit var externalFilesDir: File
+
     private lateinit var hashingPort: FakeHashingPort
     private lateinit var verifier: ModelPackVerifierImpl
-    private lateinit var appContext: android.content.Context
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
 
     @BeforeEach
     fun setup() {
-        appContext = ApplicationProvider.getApplicationContext()
         hashingPort = FakeHashingPort()
         capabilityPort = FakeLocalImageGenerationCapability()
         capabilityPort.capabilities =
@@ -70,7 +69,12 @@ class ModelPackVerifierImplTest {
                 recommendedModelId = LocalImageGenerationModelId.SD15_QNN,
                 diagnostics = emptyList(),
             )
-        verifier = ModelPackVerifierImpl(appContext, hashingPort, capabilityPort)
+        verifier =
+            ModelPackVerifierImpl(
+                ExternalFilesDirectoryPort { externalFilesDir },
+                hashingPort,
+                capabilityPort,
+            )
     }
 
     @Test
@@ -79,7 +83,7 @@ class ModelPackVerifierImplTest {
         runTest {
             val fileName = "pack-member-test.gguf"
             val expectedSize = 16L
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             modelsDir.mkdirs()
             val modelFile = File(modelsDir, fileName)
             modelFile.writeBytes(ByteArray(expectedSize.toInt()) { 0xAB.toByte() })
@@ -99,7 +103,7 @@ class ModelPackVerifierImplTest {
         runTest {
             val fileName = "pack-member-integrity.gguf"
             val expectedSize = 8L
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             modelsDir.mkdirs()
             File(modelsDir, fileName).writeBytes(ByteArray(expectedSize.toInt()))
 
@@ -116,7 +120,7 @@ class ModelPackVerifierImplTest {
     @DisplayName("SD15 QNN pack verifies installed artifact directory after zip deletion")
     fun sd15QnnPackVerificationUsesInstalledArtifactDirectory() =
         runTest {
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             val packDir = File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR).apply { mkdirs() }
             listOf("clip_v2.mnn", "token_emb.bin", "pos_emb.bin", "unet.bin", "vae_decoder.bin", "tokenizer.json").forEach { name ->
                 File(packDir, name).writeBytes(byteArrayOf(1))
@@ -131,7 +135,7 @@ class ModelPackVerifierImplTest {
     @Test
     fun sdxlQnnPackVerificationUsesInstalledArtifactDirectory() =
         runTest {
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
             listOf(
                 "clip.mnn",
@@ -156,7 +160,7 @@ class ModelPackVerifierImplTest {
     @Test
     fun sdxlQnnPackVerificationFailsIfIncomplete() =
         runTest {
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
             // Missing tokenizer.json
             listOf(
@@ -181,7 +185,7 @@ class ModelPackVerifierImplTest {
     @Test
     fun sdxlFullPackZipOnlyDoesNotCountAsInstalled() =
         runTest {
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             modelsDir.mkdirs()
             val zipFile = File(modelsDir, ModelPackTestFixtures.SDXL_QNN_PACK_FILE)
             zipFile.writeBytes(ByteArray(1024))
@@ -196,7 +200,7 @@ class ModelPackVerifierImplTest {
     @Test
     fun sdxlFullPackCountsBothMembersWhenArtifactsInstalled() =
         runTest {
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
             LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { name ->
                 File(packDir, name).writeBytes(byteArrayOf(1))
@@ -284,7 +288,7 @@ class ModelPackVerifierImplTest {
     @DisplayName("DL-008 ASG-001 SD15 SDXL and Juggernaut packs verify complete simultaneously")
     fun dl008_asg001_allThreeQnnPacksVerifyComplete() =
         runTest {
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             val sd15Dir = File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR).apply { mkdirs() }
             listOf("clip_v2.mnn", "token_emb.bin", "pos_emb.bin", "unet.bin", "vae_decoder.bin", "tokenizer.json").forEach { name ->
                 File(sd15Dir, name).writeBytes(byteArrayOf(1))
@@ -308,7 +312,7 @@ class ModelPackVerifierImplTest {
     @DisplayName("DL-017 Juggernaut IMAGE_EDIT pack requires vae_encoder.bin for completeness")
     fun dl017_juggernautImageEditPackRequiresVaeEncoder() =
         runTest {
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             val juggernautDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR).apply { mkdirs() }
             LocalImageGenerationPaths.REQUIRED_SDXL_QNN_FILES.forEach { name ->
                 File(juggernautDir, name).writeBytes(byteArrayOf(1))
@@ -321,7 +325,7 @@ class ModelPackVerifierImplTest {
     @DisplayName("DL-018 Juggernaut completes when artifacts incl vae_encoder live in a nested subdir")
     fun dl018_juggernautCompletesWithNestedArtifacts() =
         runTest {
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             // QNN packs may extract into a nested artifact folder; vae_encoder.bin sits there too.
             val nestedDir =
                 File(
@@ -403,7 +407,7 @@ class ModelPackVerifierImplTest {
                     diagnostics = emptyList(),
                 )
 
-            val modelsDir = File(appContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDir, ModelConfig.MODELS_DIR)
             val cpuDir = File(modelsDir, LocalImageGenerationPaths.SD15_CPU_SUBDIR).apply { mkdirs() }
 
             // Initially empty, should be incomplete

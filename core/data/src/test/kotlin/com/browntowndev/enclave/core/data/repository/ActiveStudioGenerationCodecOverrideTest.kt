@@ -11,10 +11,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class ActiveStudioGenerationCodecOverrideTest {
     @Test
@@ -35,6 +32,10 @@ class ActiveStudioGenerationCodecOverrideTest {
 
         val roundTripped = requireNotNull(decoded) { "decode failed for: $encoded" }
         assertEquals(override, roundTripped.override)
+        assertEquals(
+            """{"id":"gen-42","prompt":"sunset over mountains","mediaType":"IMAGE","settingsKind":"image","aspectRatio":"ONE_ONE","quality":"SPEED","seed":"","generationCount":2,"img2ImgDenoiseStrength":0.75,"override":{"displayName":"Fal Aura","kind":"media_provider","id":"fal-1"}}""",
+            encoded,
+        )
     }
 
     @Test

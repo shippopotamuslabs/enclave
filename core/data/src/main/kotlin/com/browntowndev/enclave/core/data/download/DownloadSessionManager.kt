@@ -12,7 +12,7 @@ class DownloadSessionManager
     @Inject
     constructor(
         @param:ApplicationContext private val context: Context,
-    ) {
+    ) : DownloadSessionState {
         companion object {
             private const val PREFS_NAME = "model_download_prefs"
             private const val KEY_PERSISTENT_SESSION_ID = "download_session_id"
@@ -51,7 +51,7 @@ class DownloadSessionManager
                 .apply()
         }
 
-        fun isSessionStale(workSessionId: String?): Boolean {
+        override fun isSessionStale(workSessionId: String?): Boolean {
             // Terminal WorkManager output without a matching in-app session is from a prior run.
             if (workSessionId == null) return true
             val current = currentSessionId ?: return true

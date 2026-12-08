@@ -13,8 +13,11 @@ import androidx.work.WorkManager
 import com.browntowndev.enclave.core.data.auth.FirebaseGoogleAuthManager
 import com.browntowndev.enclave.core.data.device.AndroidDeviceMemoryProbePort
 import com.browntowndev.enclave.core.data.device.SnapdragonTierPortImpl
+import com.browntowndev.enclave.core.data.download.AndroidExternalFilesDirectory
 import com.browntowndev.enclave.core.data.download.DownloadNotificationManager
 import com.browntowndev.enclave.core.data.download.DownloadProgressTracker
+import com.browntowndev.enclave.core.data.download.DownloadSessionManager
+import com.browntowndev.enclave.core.data.download.DownloadSessionState
 import com.browntowndev.enclave.core.data.download.DownloadSpeedTracker
 import com.browntowndev.enclave.core.data.download.HashingService
 import com.browntowndev.enclave.core.data.download.ModelConfigFetcherImpl
@@ -803,6 +806,22 @@ abstract class DataRepositoryModule {
     abstract fun bindSensitiveRoomRepairSink(
         impl: com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepairApplier,
     ): SensitiveRoomRepairSink
+
+    @Binds
+    @Singleton
+    abstract fun bindExternalFilesDirectory(
+        impl: AndroidExternalFilesDirectory,
+    ): com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
+
+    @Binds
+    @Singleton
+    abstract fun bindDownloadSessionState(impl: DownloadSessionManager): DownloadSessionState
+
+    @Binds
+    @Singleton
+    abstract fun bindProfileExportStorage(
+        impl: com.browntowndev.enclave.core.data.profile.AndroidProfileExportStorage,
+    ): com.browntowndev.enclave.domain.port.profile.ProfileExportStoragePort
 
     @Binds
     @Singleton
