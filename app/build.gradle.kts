@@ -96,9 +96,8 @@ android {
                 enableBaselineProfile = false
             }
         }
-        debug {
-            enableUnitTestCoverage = true
-        }
+        // Unit-test coverage is owned by the root build (ENC-402): off unless
+        // -Pcoverage is set or a jacoco report task is requested.
     }
     flavorDimensions += "distribution"
     productFlavors {
