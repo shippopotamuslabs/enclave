@@ -18,9 +18,9 @@ internal open class FirestoreSyncFeedCallableClient(
     constructor(functions: FirebaseFunctions, loggingPort: LoggingPort) : this(
         loggingPort,
         { name, data ->
-            runCatching {
+            try {
                 functions.getHttpsCallable(name).call(data).await().data
-            }.getOrElse { failure ->
+            } catch (failure: Throwable) {
                 if (failure.isPermissionDenied()) throw PermissionDenied(failure)
                 throw failure
             }
