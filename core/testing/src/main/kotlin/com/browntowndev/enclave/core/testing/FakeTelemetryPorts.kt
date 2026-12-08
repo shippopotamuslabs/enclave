@@ -14,19 +14,26 @@ class FakeTelemetryEventPort : TelemetryEventPort {
     val emittedToolOutcomes = mutableListOf<ToolOutcome>()
     val emittedProviderMetrics = mutableListOf<ProviderMetric>()
 
+    /** When set, every emit throws this (ENC-315 silent-degradation tests). */
+    var emitFailure: Throwable? = null
+
     override suspend fun emitInferenceOutcome(outcome: InferenceOutcome) {
+        emitFailure?.let { throw it }
         emittedInferenceOutcomes += outcome
     }
 
     override suspend fun emitToolOutcome(outcome: ToolOutcome) {
+        emitFailure?.let { throw it }
         emittedToolOutcomes += outcome
     }
 
     override suspend fun emitException(record: ExceptionRecord) {
+        emitFailure?.let { throw it }
         emittedExceptions += record
     }
 
     override suspend fun emitProviderMetric(metric: ProviderMetric) {
+        emitFailure?.let { throw it }
         emittedProviderMetrics += metric
     }
 }

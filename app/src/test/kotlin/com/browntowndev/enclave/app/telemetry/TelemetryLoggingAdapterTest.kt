@@ -68,6 +68,27 @@ class TelemetryLoggingAdapterTest {
             assertEquals(listOf(FakeLoggingPort.ErrorCall("BoundaryTag", "unhandled", error)), delegate.exceptionalCalls)
         }
 
+    @Test
+    fun `exception record emit failure warns through delegate instead of vanishing`() =
+        runTest {
+            val gate = FakeAutomaticErrorTrackingGate(enabled = true)
+            val telemetryPort =
+                FakeTelemetryEventPort().apply { emitFailure = IllegalStateException("db exploded") }
+            val delegate = FakeLoggingPort()
+            val adapter =
+                TelemetryLoggingAdapter(
+                    delegate = delegate,
+                    telemetryEventPort = telemetryPort,
+                    errorTrackingGate = gate,
+                    applicationScope = this,
+                )
+            adapter.recordExceptionalFailure("BoundaryTag", "unhandled", IllegalStateException("boom"))
+            advanceUntilIdle()
+
+            assertEquals(1, delegate.warningCalls.size)
+            assertEquals("TelemetryLoggingAdapter", delegate.warningCalls.single().first)
+        }
+
     private fun adapter(
         scope: CoroutineScope,
         gate: FakeAutomaticErrorTrackingGate,

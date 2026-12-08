@@ -13,7 +13,6 @@ class ExceptionRecordFactoryTest {
                 tag = "ChatRepo",
                 message = "failed for user@example.com",
                 throwable = throwable,
-                detailedTrackingEnabled = true,
             )
 
         assertEquals("ChatRepo", record.tag)
@@ -21,22 +20,5 @@ class ExceptionRecordFactoryTest {
         assertEquals(throwable::class.java.name, record.throwableType)
         assertEquals(TelemetrySeverity.ERROR, record.severity)
         assert(record.stackTrace.contains("IllegalStateException"))
-    }
-
-    @Test
-    fun `create with detailed tracking disabled redacts diagnostic fields but keeps throwable type`() {
-        val throwable = IllegalStateException("secret exception")
-        val record =
-            ExceptionRecordFactory.create(
-                tag = "ChatRepo",
-                message = "failed for user@example.com",
-                throwable = throwable,
-                detailedTrackingEnabled = false,
-            )
-
-        assertEquals(ExceptionRecordFactory.REDACTED, record.tag)
-        assertEquals(ExceptionRecordFactory.REDACTED, record.message)
-        assertEquals(ExceptionRecordFactory.REDACTED, record.stackTrace)
-        assertEquals(throwable::class.java.name, record.throwableType)
     }
 }

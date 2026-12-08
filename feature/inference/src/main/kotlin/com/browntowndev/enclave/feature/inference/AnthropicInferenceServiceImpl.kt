@@ -245,6 +245,7 @@ class AnthropicInferenceServiceImpl(
                     inputTokens = response.inputTokens,
                     cacheReadInputTokens = response.cacheReadInputTokens,
                     baseUrl = baseUrl,
+                    loggingPort = loggingPort,
                 )
             }
         } catch (e: CancellationException) {
@@ -258,6 +259,7 @@ class AnthropicInferenceServiceImpl(
                 severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
+                loggingPort = loggingPort,
             )
             throw e
         } catch (e: java.io.IOException) {
@@ -270,6 +272,7 @@ class AnthropicInferenceServiceImpl(
                 severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
+                loggingPort = loggingPort,
             )
             throw InferenceNetworkException(
                 provider = PROVIDER,
@@ -286,6 +289,7 @@ class AnthropicInferenceServiceImpl(
                 severity = TelemetrySeverity.ERROR,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
+                loggingPort = loggingPort,
             )
             throw e
         }

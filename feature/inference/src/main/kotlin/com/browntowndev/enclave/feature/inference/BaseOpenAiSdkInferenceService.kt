@@ -853,6 +853,7 @@ abstract class BaseOpenAiSdkInferenceService(
                     inputTokens = response.inputTokens,
                     cacheReadInputTokens = response.cacheReadInputTokens,
                     baseUrl = baseUrl,
+                    loggingPort = loggingPort,
                 )
             }
         } catch (e: CancellationException) {
@@ -866,6 +867,7 @@ abstract class BaseOpenAiSdkInferenceService(
                 severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
+                loggingPort = loggingPort,
             )
             throw e
         } catch (e: java.io.IOException) {
@@ -878,6 +880,7 @@ abstract class BaseOpenAiSdkInferenceService(
                 severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
+                loggingPort = loggingPort,
             )
             throw InferenceNetworkException(
                 provider = provider,
@@ -894,6 +897,7 @@ abstract class BaseOpenAiSdkInferenceService(
                 severity = TelemetrySeverity.ERROR,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
+                loggingPort = loggingPort,
             )
             throw e
         }

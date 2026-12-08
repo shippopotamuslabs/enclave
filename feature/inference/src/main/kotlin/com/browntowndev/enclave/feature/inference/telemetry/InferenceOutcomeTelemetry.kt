@@ -4,7 +4,9 @@ import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -23,6 +25,9 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
     // the emit source. Expected provider failures are WARNING; only an
     // unclassified/unexpected failure (generic catch at the call site) is ERROR.
     severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
+    // ENC-315: emit failures are surfaced once at this boundary via the caller's
+    // logging port instead of being swallowed (canon section 10/E4).
+    loggingPort: LoggingPort? = null,
 ) {
     val port = this ?: return
     val completedAtMs = System.currentTimeMillis()
@@ -63,8 +68,15 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
             completedAtMs = completedAtMs,
             baseUrl = baseUrl,
         )
+    }.onFailure { error ->
+        loggingPort?.warning(
+            TAG,
+            "Failed to emit inference outcome telemetry: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
+        )
     }
 }
+
+private const val TAG = "InferenceOutcomeTelemetry"
 
 private suspend fun emitProviderExecutionMetrics(
     port: TelemetryEventPort,

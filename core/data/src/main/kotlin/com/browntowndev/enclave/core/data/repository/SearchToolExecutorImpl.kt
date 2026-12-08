@@ -1,11 +1,10 @@
 package com.browntowndev.enclave.core.data.repository
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
-
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
@@ -17,7 +16,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -81,6 +79,7 @@ open class SearchToolExecutorImpl
                         success = false,
                         severity = TelemetrySeverity.WARNING,
                         errorMessage = e.message,
+                        loggingPort = loggingPort,
                     )
                     return ToolExecutionResult(
                         toolName = request.toolName,
@@ -104,6 +103,7 @@ open class SearchToolExecutorImpl
                 startedAtMs = startedAtMs,
                 toolName = request.toolName,
                 success = true,
+                loggingPort = loggingPort,
             )
 
             return ToolExecutionResult(

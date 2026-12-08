@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.core.data.repository
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
-
 import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import kotlinx.coroutines.CancellationException
@@ -52,6 +52,8 @@ class CompositeToolExecutor
         private val mediaToolExecutor: MediaToolExecutor,
         private val eventBus: ToolExecutionEventBus,
         private val telemetryEventPort: TelemetryEventPort,
+        // ENC-315: used to surface tool-outcome emit failures exactly once.
+        private val loggingPort: LoggingPort? = null,
     ) : ToolExecutorPort {
         override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
             val startedAtMs = System.currentTimeMillis()
@@ -90,6 +92,7 @@ class CompositeToolExecutor
                             errorMessage = toolResultErrorMessage(result.resultJson),
                             provider = request.provider,
                             modelId = request.modelId ?: request.modelType.name,
+                            loggingPort = loggingPort,
                         )
                     } else {
                         telemetryEventPort.emitToolExecutionOutcome(
@@ -98,6 +101,7 @@ class CompositeToolExecutor
                             success = true,
                             provider = request.provider,
                             modelId = request.modelId ?: request.modelType.name,
+                            loggingPort = loggingPort,
                         )
                     }
                 }
@@ -115,6 +119,7 @@ class CompositeToolExecutor
                         errorMessage = e.message,
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
+                        loggingPort = loggingPort,
                     )
                 }
                 eventBus.emit(

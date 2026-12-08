@@ -3,7 +3,9 @@ package com.browntowndev.enclave.core.data.repository
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.util.UUID
 
 internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
@@ -16,6 +18,8 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
     // ENC-312: expected tool failures (returned success:false values, network
     // errors) are WARNING; only unexpected failures are stamped ERROR by callers.
     severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
+    // ENC-315: surface emit failures once via the caller's logging port.
+    loggingPort: LoggingPort? = null,
 ) {
     val port = this ?: return
     val completedAtMs = System.currentTimeMillis()
@@ -32,6 +36,11 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
                 provider = provider,
                 modelId = modelId,
             ),
+        )
+    }.onFailure { error ->
+        loggingPort?.warning(
+            "ToolOutcomeTelemetry",
+            "Failed to emit tool outcome telemetry: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
         )
     }
 }

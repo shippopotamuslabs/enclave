@@ -269,6 +269,7 @@ class GoogleInferenceServiceImpl(
                     success = true,
                     tokenCount = response.completionTokens ?: outputTokenEstimate,
                     baseUrl = baseUrl,
+                    loggingPort = loggingPort,
                 )
             }
         } catch (e: CancellationException) {
@@ -282,6 +283,7 @@ class GoogleInferenceServiceImpl(
                 severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
+                loggingPort = loggingPort,
             )
             throw e
         } catch (e: java.io.IOException) {
@@ -294,6 +296,7 @@ class GoogleInferenceServiceImpl(
                 severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
+                loggingPort = loggingPort,
             )
             throw InferenceNetworkException(
                 provider = PROVIDER,
@@ -310,6 +313,7 @@ class GoogleInferenceServiceImpl(
                 severity = TelemetrySeverity.ERROR,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
+                loggingPort = loggingPort,
             )
             throw e
         }
