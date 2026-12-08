@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -39,15 +40,18 @@ internal fun ByokCustomHeadersRoute(
         onNavigateBack()
     }
 
+    val headers = uiState.apiProviderEditor.presetDraft?.customHeaders ?: emptyList()
+    val isDoneEnabled = headers.all { it.key.isNotBlank() && it.value.isNotBlank() }
+
     ByokCustomHeadersScreen(
-        headers = uiState.apiProviderEditor.presetDraft?.customHeaders ?: emptyList(),
+        headers = headers,
         onNavigateBack = handleBack,
         onAddHeader = viewModel::onAddCustomHeader,
         onDeleteHeader = viewModel::onDeleteCustomHeader,
         onHeaderChange = viewModel::onCustomHeaderChange,
     )
 
-    BackHandler(onBack = handleBack)
+    BackHandler(enabled = isDoneEnabled, onBack = handleBack)
 }
 
 @Composable
@@ -111,10 +115,9 @@ fun ByokCustomHeadersScreen(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .padding(top = chrome.top),
+                        .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 16.dp),
+                contentPadding = PaddingValues(top = chrome.top + 16.dp, bottom = 16.dp),
             ) {
                 itemsIndexed(headers) { index, header ->
                     HeaderRow(
@@ -132,6 +135,7 @@ fun ByokCustomHeadersScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(vertical = 16.dp),
             )
         }
