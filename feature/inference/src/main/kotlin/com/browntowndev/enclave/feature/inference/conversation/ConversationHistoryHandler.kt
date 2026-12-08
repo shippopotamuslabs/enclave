@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.inference.conversation
 
-import android.util.Log
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.usecase.chat.ToolCallStrategy
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -19,6 +19,7 @@ internal object ConversationHistoryHandler {
     fun applyHistoryUpdate(
         cache: ConversationSignatureCache,
         messages: List<ChatMessage>,
+        loggingPort: LoggingPort,
         closeConversation: () -> Unit,
     ) {
         val isContinuation =
@@ -31,7 +32,7 @@ internal object ConversationHistoryHandler {
 
         when {
             resetsNativeContextToEmpty -> {
-                Log.d(
+                loggingPort.debug(
                     TAG,
                     "Empty rehydrated history requires native conversation reset. " +
                         "(oldSize=${cache.history.size}, newSize=${messages.size})",
@@ -39,14 +40,14 @@ internal object ConversationHistoryHandler {
                 closeConversation()
             }
             !isContinuation && cache.conversation != null -> {
-                Log.d(
+                loggingPort.debug(
                     TAG,
                     "History discontinuity detected. Recreating conversation. (oldSize=${cache.history.size}, newSize=${messages.size})",
                 )
                 closeConversation()
             }
             isContinuation -> {
-                Log.d(
+                loggingPort.debug(
                     TAG,
                     "History is a continuation. Reusing conversation. (oldSize=${cache.history.size}, newSize=${messages.size})",
                 )

@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -26,14 +24,9 @@ import com.google.genai.types.Part
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class GoogleInferenceServiceImplTest {
     private val loggingPort = FakeLoggingPort()
 
@@ -390,7 +383,7 @@ class GoogleInferenceServiceImplTest {
 
     private fun fakeTelemetrySupport(): FakeInferenceTelemetrySupport {
         val telemetrySupport =
-            FakeInferenceTelemetrySupport(ApplicationProvider.getApplicationContext<Context>())
+            FakeInferenceTelemetrySupport()
         telemetrySupport.openAiTelemetryBuilder = { call ->
             val cc = call.context
             TurnTelemetry(

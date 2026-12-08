@@ -1,32 +1,32 @@
 package com.browntowndev.enclave.feature.inference.moderation
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.port.inference.ImageModerationResult
 import com.browntowndev.enclave.feature.inference.FakeUtilityModelFilePort
+import com.browntowndev.enclave.feature.inference.utilityonnx.FakeUtilityModelAssets
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Config(manifest = Config.NONE)
-@Tag("slow")
 class OnnxImageSafetyClassifierTest {
-    private lateinit var context: Context
     private lateinit var classifier: OnnxImageSafetyClassifier
 
     @BeforeEach
     fun setup() {
-        context = ApplicationProvider.getApplicationContext()
         // No path seeded: the fake resolves null, so the classifier degrades silently.
         val utilityModelFilePort = FakeUtilityModelFilePort()
-        classifier = OnnxImageSafetyClassifier(context, utilityModelFilePort)
+        classifier =
+            OnnxImageSafetyClassifier(
+                assets =
+                    FakeUtilityModelAssets(
+                        "models/image_safety_classifier/model_config.json" to
+                            """{"model_path":"model.onnx","labels":["safe","unsafe"]}""",
+                    ),
+                utilityModelFilePort = utilityModelFilePort,
+                loggingPort = FakeLoggingPort(),
+            )
     }
 
     @Test

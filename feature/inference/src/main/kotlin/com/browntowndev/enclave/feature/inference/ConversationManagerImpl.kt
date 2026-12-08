@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -33,7 +31,7 @@ import com.browntowndev.enclave.feature.inference.conversation.LiteRtConversatio
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtToolCallLoop
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtToolContext
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtTurnSnapshot
-
+import com.browntowndev.enclave.feature.inference.conversation.MemoryDiagnostics
 import com.browntowndev.enclave.feature.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.feature.inference.conversation.resolveModelPath
 import com.google.ai.edge.litertlm.Backend
@@ -43,21 +41,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import javax.inject.Inject
+import java.io.File
 
 /**
  * Thin facade over LiteRT conversation lifecycle. Delegates engine creation, tool execution,
  * signature caching, and history management to focused collaborators in `conversation/`.
  */
 class ConversationManagerImpl
-    @Inject
     constructor(
-        private val context: Context,
+        private val externalFilesDir: () -> File?,
         private val localModelRepository: LocalModelRepositoryPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val loggingPort: LoggingPort,
         private val toolExecutor: ToolExecutorPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
+        private val imageToPngBytes: suspend (String) -> ByteArray,
+        nativeHeapAllocatedBytes: () -> Long = { 0L },
         private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
@@ -65,6 +64,7 @@ class ConversationManagerImpl
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
     ) : ConversationManager {
         private val cache = ConversationSignatureCache()
+        private val memoryDiagnostics = MemoryDiagnostics(nativeHeapAllocatedBytes)
         private val cancellationGate = ConversationCancellationGate()
 
         init {
@@ -80,7 +80,12 @@ class ConversationManagerImpl
         internal val engineCreatorHolder = ConversationEngineCreatorHolder()
 
         private val factory: LiteRtConversationFactory by lazy {
-            LiteRtConversationFactory(context, cache) { modelPath, backend, visionBackend, contextWindow, cacheDir ->
+            LiteRtConversationFactory(
+                externalFilesDir = externalFilesDir,
+                cache = cache,
+                loggingPort = loggingPort,
+                memoryDiagnostics = memoryDiagnostics,
+            ) { modelPath, backend, visionBackend, contextWindow, cacheDir ->
                 engineCreatorHolder.create(
                     modelPath = modelPath,
                     backend = backend,
@@ -112,6 +117,9 @@ class ConversationManagerImpl
                 factory = factory,
                 toolLoop = toolLoop,
                 cancellationGate = cancellationGate,
+                loggingPort = loggingPort,
+                memoryDiagnostics = memoryDiagnostics,
+                imageToPngBytes = imageToPngBytes,
             )
         }
         private val mutex = Mutex()
@@ -127,15 +135,15 @@ class ConversationManagerImpl
         }
 
         override fun cancelCurrentGeneration() {
-            Log.d(TAG, "cancelCurrentGeneration called")
+            loggingPort.debug(TAG, "cancelCurrentGeneration called")
             cancellationGate.cancelCurrentGeneration()
         }
 
         override fun cancelProcess() {
-            Log.i(TAG, "cancelProcess requested - resetting manager state")
+            loggingPort.info(TAG, "cancelProcess requested - resetting manager state")
             cancellationGate.cancelProcess()
             cache.conversationPort?.let { port ->
-                Log.d(TAG, "Triggering native cancelProcess on active port")
+                loggingPort.debug(TAG, "Triggering native cancelProcess on active port")
                 port.cancelProcess()
             }
         }
@@ -199,6 +207,7 @@ class ConversationManagerImpl
                 ConversationHistoryHandler.applyHistoryUpdate(
                     cache = cache,
                     messages = messages,
+                    loggingPort = loggingPort,
                     closeConversation = { factory.closeConversation() },
                 )
             }
@@ -217,7 +226,7 @@ class ConversationManagerImpl
         }
 
         @VisibleForTesting
-        internal fun getModelPath(filename: String): String = resolveModelPath(context, filename)
+        internal fun getModelPath(filename: String): String = resolveModelPath(externalFilesDir(), filename)
 
         @VisibleForTesting
         internal fun createEngine(

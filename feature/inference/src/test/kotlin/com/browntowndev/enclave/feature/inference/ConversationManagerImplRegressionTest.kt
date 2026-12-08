@@ -3,8 +3,6 @@
 
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
@@ -20,13 +18,8 @@ import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class ConversationManagerImplRegressionTest {
     private val localModelRepository = FakeLocalModelRepository()
     private val activeModelProvider = FakeActiveModelProvider()
@@ -35,7 +28,8 @@ class ConversationManagerImplRegressionTest {
 
     private fun createManager(policy: AgentPolicyPort? = null): ConversationManagerImpl =
         ConversationManagerImpl(
-            context = ApplicationProvider.getApplicationContext<Context>(),
+            externalFilesDir = { null },
+            imageToPngBytes = { error("No image expected") },
             localModelRepository = localModelRepository,
             activeModelProvider = activeModelProvider,
             loggingPort = loggingPort,

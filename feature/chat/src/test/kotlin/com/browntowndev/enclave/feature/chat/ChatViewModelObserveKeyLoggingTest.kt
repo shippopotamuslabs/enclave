@@ -14,20 +14,13 @@ class ChatViewModelObserveKeyLoggingTest {
     fun scPerf15_observeKeyComputeLogGuardedByBuildConfigDebug() {
         val source = readChatViewModelSource()
         val debugGuardIndex = source.indexOf("if (BuildConfig.DEBUG)")
-        val logIndex = source.indexOf("Log.d(\n                    \"ObserveKeyCompute\"")
-        val logIndexAlt = source.indexOf("Log.d(\"ObserveKeyCompute\"")
-        val observeLogIndex =
-            when {
-                logIndex >= 0 -> logIndex
-                logIndexAlt >= 0 -> logIndexAlt
-                else -> source.indexOf("\"ObserveKeyCompute\"")
-            }
+        val observeLogIndex = Regex("loggingPort\\.debug\\(\\s*\"ObserveKeyCompute\"").find(source)?.range?.first ?: -1
 
         assertTrue(debugGuardIndex >= 0, "Expected if (BuildConfig.DEBUG) guard in ChatViewModel")
-        assertTrue(observeLogIndex >= 0, "Expected ObserveKeyCompute Log.d in ChatViewModel")
+        assertTrue(observeLogIndex >= 0, "Expected ObserveKeyCompute logging through LoggingPort in ChatViewModel")
         assertTrue(
             debugGuardIndex < observeLogIndex,
-            "ObserveKeyCompute Log.d must appear inside BuildConfig.DEBUG block",
+            "ObserveKeyCompute logging must appear inside BuildConfig.DEBUG block",
         )
     }
 

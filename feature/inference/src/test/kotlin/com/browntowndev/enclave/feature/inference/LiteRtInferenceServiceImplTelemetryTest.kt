@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -16,13 +17,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class LiteRtInferenceServiceImplTelemetryTest {
     private lateinit var conversationManager: FakeConversationManager
     private lateinit var conversation: FakeLiteRtConversation
@@ -46,6 +42,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
                 processThinkingTokens = ProcessThinkingTokensUseCase(),
                 toolExecutionEventPort = toolExecutionEventPort,
                 modelType = ModelType.FAST,
+                loggingPort = FakeLoggingPort(),
                 telemetrySupport = telemetrySupport,
             )
     }

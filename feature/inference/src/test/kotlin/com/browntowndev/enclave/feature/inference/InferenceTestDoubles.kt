@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
 import com.anthropic.client.AnthropicClient
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
@@ -219,14 +218,13 @@ class FakeFalOutputSchemaResolver : FalOutputSchemaResolver(FakeApiModelCatalogP
 /**
  * Recording subclass fake for [InferenceTelemetrySupport]: every builder is
  * knob-driven so capture tests assert on the support's outputs, not stubs.
- * Construct with a Robolectric application context. Set a result var for a
- * fixed return, or a builder lambda to derive the [TurnTelemetry] from the
- * recorded call arguments (the MockK `answers {}` replacement).
+ * Set a fixed result or supply a builder that derives [TurnTelemetry] from the
+ * recorded arguments.
  */
-class FakeInferenceTelemetrySupport(context: Context) :
+class FakeInferenceTelemetrySupport :
     InferenceTelemetrySupport(
         ProviderTelemetryNormalizer(ProviderCostEstimator(SavedApiModelPricingEstimator())),
-        TelemetryClientBuildProvider(context),
+        TelemetryClientBuildProvider(testTelemetryClientBuild()),
     ) {
     data class OpenAiTelemetryCall(
         val context: CaptureContext,

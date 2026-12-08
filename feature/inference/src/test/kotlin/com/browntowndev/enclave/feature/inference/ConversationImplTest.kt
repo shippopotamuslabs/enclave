@@ -3,8 +3,7 @@
 
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.google.ai.edge.litertlm.BenchmarkInfo
 import com.google.ai.edge.litertlm.Content
@@ -22,22 +21,21 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class ConversationImplTest {
     private lateinit var mockLiteRtConversation: Conversation
     private lateinit var conversationImpl: ConversationImpl
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         mockLiteRtConversation = mockk(relaxed = true)
-        conversationImpl = ConversationImpl(context, mockLiteRtConversation)
+        conversationImpl =
+            ConversationImpl(
+                conversation = mockLiteRtConversation,
+                loggingPort = FakeLoggingPort(),
+                imageToPngBytes = { error("No image expected") },
+            )
     }
 
     @Test

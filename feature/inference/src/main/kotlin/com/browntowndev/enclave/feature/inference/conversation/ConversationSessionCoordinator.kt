@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.inference.conversation
 
-import android.util.Log
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SamplerConfig
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.feature.inference.LiteRtConversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,6 +16,9 @@ internal class ConversationSessionCoordinator(
     private val factory: LiteRtConversationFactory,
     private val toolLoop: LiteRtToolCallLoop,
     private val cancellationGate: ConversationCancellationGate,
+    private val loggingPort: LoggingPort,
+    private val memoryDiagnostics: MemoryDiagnostics,
+    private val imageToPngBytes: suspend (String) -> ByteArray,
 ) {
     suspend fun getConversation(
         modelType: ModelType,
@@ -84,7 +87,12 @@ internal class ConversationSessionCoordinator(
         ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled immediately after conversation setup")
 
         val liteRtConversation = cache.conversation ?: throw IllegalStateException("Conversation not initialized")
-        val port = cache.wrapConversation(factory.context, liteRtConversation)
+        val port =
+            cache.wrapConversation(
+                liteRtConversation = liteRtConversation,
+                loggingPort = loggingPort,
+                imageToPngBytes = imageToPngBytes,
+            )
 
         updateCacheAfterSuccess(
             desiredSignature = desiredSignature,
@@ -120,28 +128,29 @@ internal class ConversationSessionCoordinator(
             engineChanged -> {
                 ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled before engine creation")
                 onLoadingStarted()
-                Log.d(
+                loggingPort.debug(
                     TAG,
-                    "Recreating LiteRT engine for modelType=$modelType, modelPath=$modelPath memory=${MemoryDiagnostics.snapshot()}",
+                    "Recreating LiteRT engine for modelType=$modelType, modelPath=$modelPath " +
+                        "memory=${memoryDiagnostics.snapshot()}",
                 )
                 factory.closeEngine()
                 cache.clearTransientToolResults()
             }
             conversationChanged -> {
-                Log.d(
+                loggingPort.debug(
                     TAG,
                     "Recreating LiteRT conversation for modelType=$modelType, configId=$configId, " +
                         "thinkingEnabled=$resolvedThinkingEnabled, hasTransientToolResults=${cache.hasTransientToolResults} " +
-                        "memory=${MemoryDiagnostics.snapshot()}",
+                        "memory=${memoryDiagnostics.snapshot()}",
                 )
                 factory.closeConversation()
                 cache.clearTransientToolResults()
             }
             else -> {
-                Log.d(
+                loggingPort.debug(
                     TAG,
                     "Reusing LiteRT conversation for modelType=$modelType, configId=$configId, " +
-                        "thinkingEnabled=$resolvedThinkingEnabled memory=${MemoryDiagnostics.snapshot()}",
+                        "thinkingEnabled=$resolvedThinkingEnabled memory=${memoryDiagnostics.snapshot()}",
                 )
             }
         }
@@ -157,7 +166,10 @@ internal class ConversationSessionCoordinator(
             !cancellationGate.isRequestActive(requestId) ||
             cancellationGate.cancellationEpoch.get() != requestCancellationEpoch
         ) {
-            Log.w(TAG, "getConversation cancelled after engine initialization - closing engine before returning")
+            loggingPort.warning(
+                TAG,
+                "getConversation cancelled after engine initialization - closing engine before returning",
+            )
             factory.closeEngine()
             throw CancellationException("Cancelled after engine initialization")
         }
@@ -223,15 +235,15 @@ internal class ConversationSessionCoordinator(
 
         ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled during conversation setup")
 
-        Log.d(
+        loggingPort.debug(
             TAG,
             "Creating LiteRT conversation for modelType=$modelType historySize=${cache.history.size} " +
-                "hasSearchTool=${desiredSignature.hasSearchTool} memoryBeforeCreate=${MemoryDiagnostics.snapshot()}",
+                "hasSearchTool=${desiredSignature.hasSearchTool} memoryBeforeCreate=${memoryDiagnostics.snapshot()}",
         )
         cache.conversation = engine.createConversation(conversationConfig)
-        Log.d(
+        loggingPort.debug(
             TAG,
-            "LiteRT conversation created for modelType=$modelType memoryAfterCreate=${MemoryDiagnostics.snapshot()}",
+            "LiteRT conversation created for modelType=$modelType memoryAfterCreate=${memoryDiagnostics.snapshot()}",
         )
 
         if (
@@ -239,7 +251,7 @@ internal class ConversationSessionCoordinator(
             !cancellationGate.isRequestActive(requestId) ||
             cancellationGate.cancellationEpoch.get() != requestCancellationEpoch
         ) {
-            Log.w(TAG, "getConversation cancelled after conversation creation - cleaning up")
+            loggingPort.warning(TAG, "getConversation cancelled after conversation creation - cleaning up")
             factory.closeConversation()
             throw CancellationException("Cancelled immediately after conversation setup")
         }
@@ -271,12 +283,12 @@ internal class ConversationSessionCoordinator(
         cache.toolSearchIndex = options?.toolSearchIndex
         cache.toolCallStrategy = options?.toolCallStrategy ?: cache.toolCallStrategy
 
-        Log.d(
+        loggingPort.debug(
             TAG,
             "getConversation decision: modelType=$modelType, configId=$configId, thinkingEnabled=$resolvedThinkingEnabled, " +
                 "systemPrompt=${resolvedSystemPrompt.take(ConversationSignatureCache.LOG_TRUNCATE_LENGTH)}, " +
                 "samplerConfig=$targetSamplerConfig, engineRecreated=$engineChanged, " +
-                "conversationRecreated=$conversationRecreated, memory=${MemoryDiagnostics.snapshot()}",
+                "conversationRecreated=$conversationRecreated, memory=${memoryDiagnostics.snapshot()}",
         )
     }
 
@@ -290,7 +302,7 @@ internal class ConversationSessionCoordinator(
             !cancellationGate.isRequestActive(requestId) ||
             cancellationGate.cancellationEpoch.get() != requestCancellationEpoch
         ) {
-            Log.w(
+            loggingPort.warning(
                 TAG,
                 "getConversation cancelled reason=$reason isActive=${currentCoroutineContext().isActive} " +
                     "requestId=$requestId currentRequestId=${cancellationGate.currentRequestId()} " +

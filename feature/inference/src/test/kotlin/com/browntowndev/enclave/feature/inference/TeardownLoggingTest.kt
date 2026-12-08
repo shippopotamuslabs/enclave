@@ -3,9 +3,6 @@
 
 package com.browntowndev.enclave.feature.inference
 
-import android.content.Context
-import android.util.Log
-import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -33,15 +30,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.shadows.ShadowLog
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
 class TeardownLoggingTest {
     private val localModelRepository = FakeLocalModelRepository()
     private val activeModelProvider = FakeActiveModelProvider()
@@ -54,10 +45,10 @@ class TeardownLoggingTest {
 
     @BeforeEach
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         manager =
             ConversationManagerImpl(
-                context = context,
+                externalFilesDir = { null },
+                imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
                 loggingPort = loggingPort,
@@ -110,7 +101,7 @@ class TeardownLoggingTest {
                 }
             }
 
-            // Then: Log.w is called for the teardown failure
+            // Then: A warning records the teardown failure
             assertTrue(
                 warnLogLogged(
                     tag = "ConversationManager",
@@ -148,11 +139,9 @@ class TeardownLoggingTest {
 
             // And: Teardown failure was logged
             assertTrue(
-                ShadowLog
-                    .getLogsForTag("ConversationManager")
-                    .any {
-                        it.type == Log.WARN && it.msg.contains("cleanup") && it.throwable === teardownError
-                    },
+                loggingPort.warningWithThrowableCalls.any {
+                    it.tag == "ConversationManager" && it.message.contains("cleanup") && it.throwable === teardownError
+                },
             )
         }
 
@@ -167,6 +156,7 @@ class TeardownLoggingTest {
                     processThinkingTokens = ProcessThinkingTokensUseCase(),
                     toolExecutionEventPort = FakeToolExecutionEventPort(),
                     modelType = ModelType.FAST,
+                    loggingPort = loggingPort,
                 )
 
             // And: Inference fails, requiring reset
@@ -190,7 +180,7 @@ class TeardownLoggingTest {
                     awaitComplete()
                 }
 
-            // Then: Log.w is called for the reset teardown failure
+            // Then: A warning records the reset teardown failure
             assertTrue(
                 warnLogLogged(
                     tag = "LiteRtInferenceService",
@@ -205,9 +195,9 @@ class TeardownLoggingTest {
         message: String,
         throwable: Throwable,
     ): Boolean =
-        ShadowLog
-            .getLogsForTag(tag)
-            .any { it.type == Log.WARN && it.msg == message && it.throwable === throwable }
+        loggingPort.warningWithThrowableCalls.any {
+            it.tag == tag && it.message == message && it.throwable === throwable
+        }
 
     private fun registerAsset(
         configId: LocalModelConfigurationId,

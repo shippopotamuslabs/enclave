@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.app
 
 import android.content.Context
+import android.os.Debug
 import com.browntowndev.enclave.domain.port.config.DistributionConfigurationPort
 import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
@@ -18,21 +19,27 @@ import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.profile.ProfileAnalysisInferencePort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.feature.inference.AndroidLlamaInferenceFiles
 import com.browntowndev.enclave.feature.inference.ConversationManager
 import com.browntowndev.enclave.feature.inference.ConversationManagerImpl
+import com.browntowndev.enclave.feature.inference.ImageDownscaler
 import com.browntowndev.enclave.feature.inference.InferenceFactoryImpl
+import com.browntowndev.enclave.feature.inference.LlamaInferenceFiles
 import com.browntowndev.enclave.feature.inference.OnDeviceInferenceCancellationImpl
 import com.browntowndev.enclave.feature.inference.ProfileAnalysisInferenceAdapter
 import com.browntowndev.enclave.feature.inference.moderation.NoOpPromptModerationPort
 import com.browntowndev.enclave.feature.inference.moderation.ResponseModerationClassifier
 import com.browntowndev.enclave.feature.inference.compaction.OnnxCompactionSummarizer
 import com.browntowndev.enclave.feature.inference.titlegen.OnnxChatTitleGenerator
+import com.browntowndev.enclave.feature.inference.utilityonnx.AndroidUtilityModelAssets
+import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityModelAssets
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
@@ -46,6 +53,12 @@ abstract class EngineModule {
     @Binds
     @Singleton
     abstract fun bindInferenceFactory(impl: InferenceFactoryImpl): InferenceFactoryPort
+
+    @Binds
+    abstract fun bindLlamaInferenceFiles(impl: AndroidLlamaInferenceFiles): LlamaInferenceFiles
+
+    @Binds
+    abstract fun bindUtilityModelAssets(impl: AndroidUtilityModelAssets): UtilityModelAssets
 
     @Binds
     @Singleton
@@ -79,12 +92,11 @@ abstract class EngineModule {
         @Provides
         @Singleton
         fun providePromptModerationPort(
-            @ApplicationContext context: Context,
             distributionConfig: DistributionConfigurationPort,
-            utilityModelFilePort: com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort,
+            classifier: Provider<ResponseModerationClassifier>,
         ): PromptModerationPort =
             if (distributionConfig.isPlayStoreFlavor) {
-                ResponseModerationClassifier(context, utilityModelFilePort)
+                classifier.get()
             } else {
                 NoOpPromptModerationPort
             }
@@ -103,7 +115,7 @@ abstract class EngineModule {
             outboundToolConfirmationPort: OutboundToolConfirmationPort,
         ): ConversationManager =
             ConversationManagerImpl(
-                context = context,
+                externalFilesDir = { context.getExternalFilesDir(null) },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
                 loggingPort = loggingPort,
@@ -113,6 +125,8 @@ abstract class EngineModule {
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                 outboundToolConfirmationPort = outboundToolConfirmationPort,
                 modelIntegrityVerifier = modelIntegrityVerifier,
+                imageToPngBytes = { uri -> ImageDownscaler.downscaleToPngBytes(context, uri) },
+                nativeHeapAllocatedBytes = Debug::getNativeHeapAllocatedSize,
             )
     }
 }

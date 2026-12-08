@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.inference
 
-import android.util.LruCache
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.browntowndev.enclave.domain.model.inference.GoogleApiConstants
@@ -48,20 +47,8 @@ interface GoogleGenAiClientProviderPort {
 class OpenAiInferenceClientProvider
     @Inject
     constructor() : OpenAiClientProviderPort {
-        private val clientCache =
-            object : LruCache<String, OpenAIClient>(8) {
-                override fun entryRemoved(
-                    evicted: Boolean,
-                    key: String,
-                    oldValue: OpenAIClient,
-                    newValue: OpenAIClient?,
-                ) {
-                    // Do not close evicted clients: in-flight inference may still hold a reference.
-                    if (!evicted && newValue == null) {
-                        oldValue.close()
-                    }
-                }
-            }
+        // An in-flight request can still hold an evicted client.
+        private val clientCache = ApiClientCache<OpenAIClient>()
 
         override fun getClient(
             apiKey: String,
@@ -73,35 +60,27 @@ class OpenAiInferenceClientProvider
             val normalizedHeaders = headers.normalizedHeaderCacheKey()
             val key = "${apiKey.sha256Hex()}_${baseUrl}_${organizationId}_${projectId}_$normalizedHeaders"
 
-            var client = clientCache.get(key)
-            if (client == null) {
-                synchronized(this) {
-                    client = clientCache.get(key)
-                    if (client == null) {
-                        val builder =
-                            OpenAIOkHttpClient
-                                .builder()
-                                .apiKey(apiKey)
-                                .apply {
-                                    if (!baseUrl.isNullOrBlank()) {
-                                        baseUrl(baseUrl)
-                                    }
-                                    if (!organizationId.isNullOrBlank()) {
-                                        organization(organizationId)
-                                    }
-                                    if (!projectId.isNullOrBlank()) {
-                                        project(projectId)
-                                    }
-                                }
-                        headers
-                            .filterValues { it.isNotBlank() }
-                            .forEach { (name, value) -> builder.putHeader(name, value) }
-                        client = builder.build()
-                        clientCache.put(key, client)
-                    }
-                }
+            return clientCache.getOrCreate(key) {
+                val builder =
+                    OpenAIOkHttpClient
+                        .builder()
+                        .apiKey(apiKey)
+                        .apply {
+                            if (!baseUrl.isNullOrBlank()) {
+                                baseUrl(baseUrl)
+                            }
+                            if (!organizationId.isNullOrBlank()) {
+                                organization(organizationId)
+                            }
+                            if (!projectId.isNullOrBlank()) {
+                                project(projectId)
+                            }
+                        }
+                headers
+                    .filterValues { it.isNotBlank() }
+                    .forEach { (name, value) -> builder.putHeader(name, value) }
+                builder.build()
             }
-            return requireNotNull(client) { "OpenAI client cache returned null after creation" }
         }
     }
 
@@ -109,19 +88,7 @@ class OpenAiInferenceClientProvider
 class AnthropicInferenceClientProvider
     @Inject
     constructor() : AnthropicClientProviderPort {
-        private val clientCache =
-            object : LruCache<String, AnthropicClient>(8) {
-                override fun entryRemoved(
-                    evicted: Boolean,
-                    key: String,
-                    oldValue: AnthropicClient,
-                    newValue: AnthropicClient?,
-                ) {
-                    if (!evicted && newValue == null) {
-                        oldValue.close()
-                    }
-                }
-            }
+        private val clientCache = ApiClientCache<AnthropicClient>()
 
         override fun getClient(
             apiKey: String,
@@ -132,27 +99,19 @@ class AnthropicInferenceClientProvider
             val normalizedHeaders = headers.normalizedHeaderCacheKey()
             val key = "${apiKey.sha256Hex()}_${normalizedBaseUrl}_$normalizedHeaders"
 
-            var client = clientCache.get(key)
-            if (client == null) {
-                synchronized(this) {
-                    client = clientCache.get(key)
-                    if (client == null) {
-                        val builder =
-                            AnthropicOkHttpClient
-                                .builder()
-                                .apiKey(apiKey)
-                        if (!normalizedBaseUrl.isNullOrBlank()) {
-                            builder.baseUrl(normalizedBaseUrl)
-                        }
-                        headers
-                            .filterValues { it.isNotBlank() }
-                            .forEach { (name, value) -> builder.putHeader(name, value) }
-                        client = builder.build()
-                        clientCache.put(key, client)
-                    }
+            return clientCache.getOrCreate(key) {
+                val builder =
+                    AnthropicOkHttpClient
+                        .builder()
+                        .apiKey(apiKey)
+                if (!normalizedBaseUrl.isNullOrBlank()) {
+                    builder.baseUrl(normalizedBaseUrl)
                 }
+                headers
+                    .filterValues { it.isNotBlank() }
+                    .forEach { (name, value) -> builder.putHeader(name, value) }
+                builder.build()
             }
-            return requireNotNull(client) { "Anthropic client cache returned null after creation" }
         }
     }
 
@@ -160,19 +119,7 @@ class AnthropicInferenceClientProvider
 class GoogleGenAiInferenceClientProvider
     @Inject
     constructor() : GoogleGenAiClientProviderPort {
-        private val clientCache =
-            object : LruCache<String, Client>(8) {
-                override fun entryRemoved(
-                    evicted: Boolean,
-                    key: String,
-                    oldValue: Client,
-                    newValue: Client?,
-                ) {
-                    if (!evicted && newValue == null) {
-                        oldValue.close()
-                    }
-                }
-            }
+        private val clientCache = ApiClientCache<Client>()
 
         override fun getClient(
             apiKey: String,
@@ -183,33 +130,24 @@ class GoogleGenAiInferenceClientProvider
             val normalizedHeaders = headers.normalizedHeaderCacheKey()
             val key = "${apiKey.sha256Hex()}_${baseUrl}_${apiVersion}_$normalizedHeaders"
 
-            var client = clientCache.get(key)
-            if (client == null) {
-                synchronized(this) {
-                    client = clientCache.get(key)
-                    if (client == null) {
-                        val httpOptions =
-                            HttpOptions
-                                .builder()
-                                .apiVersion(apiVersion)
-                                .headers(headers.filterValues { it.isNotBlank() })
-                                .apply {
-                                    if (!baseUrl.isNullOrBlank()) {
-                                        baseUrl(baseUrl)
-                                    }
-                                }.build()
+            return clientCache.getOrCreate(key) {
+                val httpOptions =
+                    HttpOptions
+                        .builder()
+                        .apiVersion(apiVersion)
+                        .headers(headers.filterValues { it.isNotBlank() })
+                        .apply {
+                            if (!baseUrl.isNullOrBlank()) {
+                                baseUrl(baseUrl)
+                            }
+                        }.build()
 
-                        client =
-                            Client
-                                .builder()
-                                .apiKey(apiKey)
-                                .httpOptions(httpOptions)
-                                .build()
-                        clientCache.put(key, client)
-                    }
-                }
+                Client
+                    .builder()
+                    .apiKey(apiKey)
+                    .httpOptions(httpOptions)
+                    .build()
             }
-            return requireNotNull(client) { "Google GenAI client cache returned null after creation" }
         }
     }
 

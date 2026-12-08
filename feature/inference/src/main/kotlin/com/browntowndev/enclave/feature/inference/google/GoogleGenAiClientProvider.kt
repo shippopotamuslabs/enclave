@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.inference.google
 
-import android.util.LruCache
 import com.browntowndev.enclave.domain.model.inference.GoogleApiConstants
 import com.google.genai.Client
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.ListModelsConfig
 import com.google.genai.types.Model
+import com.browntowndev.enclave.feature.inference.ApiClientCache
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,17 +18,7 @@ open class GoogleGenAiClientProvider
             const val GEMINI_API_VERSION = GoogleApiConstants.DEFAULT_API_VERSION
         }
 
-        private val clientCache =
-            object : LruCache<String, Client>(8) {
-                override fun entryRemoved(
-                    evicted: Boolean,
-                    key: String,
-                    oldValue: Client,
-                    newValue: Client?,
-                ) {
-                    oldValue.close()
-                }
-            }
+        private val clientCache = ApiClientCache(onEvicted = Client::close)
 
         fun getClient(
             apiKey: String,
@@ -44,33 +34,24 @@ open class GoogleGenAiClientProvider
                     .joinToString(separator = "|") { (name, value) -> "$name=$value" }
             val key = "${apiKey.sha256Hex()}_${baseUrl}_${apiVersion}_$normalizedHeaders"
 
-            var client = clientCache.get(key)
-            if (client == null) {
-                synchronized(this) {
-                    client = clientCache.get(key)
-                    if (client == null) {
-                        val httpOptions =
-                            HttpOptions
-                                .builder()
-                                .apiVersion(apiVersion)
-                                .headers(headers.filterValues { it.isNotBlank() })
-                                .apply {
-                                    if (!baseUrl.isNullOrBlank()) {
-                                        baseUrl(baseUrl)
-                                    }
-                                }.build()
+            return clientCache.getOrCreate(key) {
+                val httpOptions =
+                    HttpOptions
+                        .builder()
+                        .apiVersion(apiVersion)
+                        .headers(headers.filterValues { it.isNotBlank() })
+                        .apply {
+                            if (!baseUrl.isNullOrBlank()) {
+                                baseUrl(baseUrl)
+                            }
+                        }.build()
 
-                        client =
-                            Client
-                                .builder()
-                                .apiKey(apiKey)
-                                .httpOptions(httpOptions)
-                                .build()
-                        clientCache.put(key, client)
-                    }
-                }
+                Client
+                    .builder()
+                    .apiKey(apiKey)
+                    .httpOptions(httpOptions)
+                    .build()
             }
-            return client!!
         }
 
         open fun listModels(

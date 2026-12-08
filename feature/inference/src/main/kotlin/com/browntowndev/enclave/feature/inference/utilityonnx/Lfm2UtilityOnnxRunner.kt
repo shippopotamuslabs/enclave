@@ -1,8 +1,7 @@
 package com.browntowndev.enclave.feature.inference.utilityonnx
 
 import ai.onnxruntime.OrtEnvironment
-import android.content.Context
-import android.util.Log
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.feature.inference.titlegen.Lfm2BpeTokenizer
 import com.browntowndev.enclave.feature.inference.titlegen.TitleGenAssetConfig
@@ -15,9 +14,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 internal class Lfm2UtilityOnnxRunner(
-    private val context: Context,
+    private val assets: UtilityModelAssets,
     private val utilityModelFilePort: UtilityModelFilePort,
     private val loadCoordinator: UtilityOnnxLoadCoordinator,
+    private val loggingPort: LoggingPort,
     private val logTag: String,
 ) {
     private val cacheMutex = Mutex()
@@ -55,7 +55,7 @@ internal class Lfm2UtilityOnnxRunner(
                         session.close()
                     }
                 } catch (e: Exception) {
-                    Log.w(logTag, "Utility ONNX generation failed", e)
+                    loggingPort.warning(logTag, "Utility ONNX generation failed", e)
                     null
                 }
             }
@@ -65,7 +65,7 @@ internal class Lfm2UtilityOnnxRunner(
         configCache[configAssetPath]
             ?: cacheMutex.withLock {
                 configCache[configAssetPath]
-                    ?: TitleGenAssetConfig.parse(readAssetText(configAssetPath))
+                    ?: TitleGenAssetConfig.parse(assets.readText(configAssetPath))
                         .also { configCache[configAssetPath] = it }
             }
 
@@ -74,7 +74,4 @@ internal class Lfm2UtilityOnnxRunner(
             cachedTokenizer ?: Lfm2BpeTokenizer.fromTokenizerJson(File(tokenizerPath).readText())
                 .also { cachedTokenizer = it }
         }
-
-    private fun readAssetText(path: String): String =
-        context.assets.open(path).bufferedReader().use { reader -> reader.readText() }
 }

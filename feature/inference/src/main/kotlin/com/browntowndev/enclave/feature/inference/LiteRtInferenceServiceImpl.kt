@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.inference
 
-import android.util.Log
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
@@ -32,6 +32,7 @@ class LiteRtInferenceServiceImpl
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val toolExecutionEventPort: ToolExecutionEventPort,
         private val modelType: ModelType,
+        private val loggingPort: LoggingPort,
         private val telemetrySupport: InferenceTelemetrySupport? = null,
     ) : LlmInferencePort {
         companion object {
@@ -113,7 +114,10 @@ class LiteRtInferenceServiceImpl
                         send(InferenceEvent.Processing(targetModelType))
 
                         if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "Sending prompt promptChars=${prompt.length} modelType=$targetModelType")
+                            loggingPort.debug(
+                                TAG,
+                                "Sending prompt promptChars=${prompt.length} modelType=$targetModelType",
+                            )
                         }
 
                         val timing = telemetrySupport?.let { InferenceTurnTiming() }
@@ -196,16 +200,19 @@ class LiteRtInferenceServiceImpl
                         // CancellationException on JVM. Emit Finished for UI cleanup; rethrow
                         // for structured concurrency. Do not call cancelProcess() here — that
                         // would bump the epoch and break a newer in-flight request.
-                        Log.i(TAG, "LiteRT inference cancelled for modelType=$targetModelType", e)
+                        loggingPort.info(
+                            TAG,
+                            "LiteRT inference cancelled for modelType=$targetModelType\n${e.stackTraceToString()}",
+                        )
                         send(InferenceEvent.Finished(targetModelType))
                         throw e
                     } catch (e: Exception) {
                         if (retryOnFail) {
-                            Log.w(TAG, "LiteRT inference failed; resetting engine and retrying once", e)
+                            loggingPort.warning(TAG, "LiteRT inference failed; resetting engine and retrying once", e)
                             try {
                                 conversationManager.closeEngine()
                             } catch (teardownError: Throwable) {
-                                Log.w(TAG, "Failed to close engine during inference reset", teardownError)
+                                loggingPort.warning(TAG, "Failed to close engine during inference reset", teardownError)
                             }
 
                             // Reset accumulators before retry
@@ -216,7 +223,7 @@ class LiteRtInferenceServiceImpl
 
                             attemptInference(retryOnFail = false)
                         } else {
-                            Log.e(TAG, "Error sending prompt (retry failed)", e)
+                            loggingPort.error(TAG, "Error sending prompt (retry failed)", e)
                             send(InferenceEvent.Error(e, targetModelType))
                         }
                     }

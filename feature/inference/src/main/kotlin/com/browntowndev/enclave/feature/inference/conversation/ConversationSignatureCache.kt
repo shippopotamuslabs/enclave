@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.feature.inference.conversation
 
-import android.os.Debug
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SamplerConfig
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.usecase.chat.ToolCallStrategy
 import com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.feature.inference.ConversationImpl
@@ -106,15 +106,19 @@ internal class ConversationSignatureCache {
     }
 
     fun wrapConversation(
-        context: android.content.Context,
         liteRtConversation: Conversation,
+        loggingPort: LoggingPort,
+        imageToPngBytes: suspend (String) -> ByteArray,
     ): LiteRtConversation {
         val existing = conversationPort
         if (existing != null && conversation === liteRtConversation) {
             return existing
         }
-        conversationPort = ConversationImpl(context, liteRtConversation)
-        return conversationPort!!
+        return ConversationImpl(
+            conversation = liteRtConversation,
+            loggingPort = loggingPort,
+            imageToPngBytes = imageToPngBytes,
+        ).also { conversationPort = it }
     }
 
     companion object {
@@ -126,15 +130,19 @@ internal class ConversationSignatureCache {
     }
 }
 
-internal object MemoryDiagnostics {
-    private const val BYTES_PER_MEGABYTE = 1024 * 1024
-
+internal class MemoryDiagnostics(
+    private val nativeHeapAllocatedBytes: () -> Long,
+) {
     fun snapshot(): String {
         val runtime = Runtime.getRuntime()
         val usedJvmMb = (runtime.totalMemory() - runtime.freeMemory()) / BYTES_PER_MEGABYTE
         val totalJvmMb = runtime.totalMemory() / BYTES_PER_MEGABYTE
         val maxJvmMb = runtime.maxMemory() / BYTES_PER_MEGABYTE
-        val nativeHeapMb = Debug.getNativeHeapAllocatedSize() / BYTES_PER_MEGABYTE
+        val nativeHeapMb = nativeHeapAllocatedBytes() / BYTES_PER_MEGABYTE
         return "jvmUsedMb=$usedJvmMb jvmTotalMb=$totalJvmMb jvmMaxMb=$maxJvmMb nativeHeapMb=$nativeHeapMb"
+    }
+
+    companion object {
+        private const val BYTES_PER_MEGABYTE = 1024 * 1024
     }
 }

@@ -1,36 +1,32 @@
 package com.browntowndev.enclave.feature.inference.titlegen
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.feature.inference.FakeUtilityModelFilePort
+import com.browntowndev.enclave.feature.inference.utilityonnx.FakeUtilityModelAssets
 import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityOnnxLoadCoordinator
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Config(manifest = Config.NONE)
-@Tag("slow")
 class OnnxChatTitleGeneratorTest {
-    private lateinit var context: Context
     private lateinit var utilityModelFilePort: FakeUtilityModelFilePort
     private lateinit var titleGenerator: OnnxChatTitleGenerator
 
     @BeforeEach
     fun setup() {
-        context = ApplicationProvider.getApplicationContext()
         utilityModelFilePort = FakeUtilityModelFilePort()
         titleGenerator =
             OnnxChatTitleGenerator(
-                context = context,
+                assets =
+                    FakeUtilityModelAssets(
+                        "models/chat_title_generator/model_config.json" to
+                            """{"instruction":"Generate a title: "}""",
+                    ),
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = UtilityOnnxLoadCoordinator(),
+                loggingPort = FakeLoggingPort(),
             )
     }
 

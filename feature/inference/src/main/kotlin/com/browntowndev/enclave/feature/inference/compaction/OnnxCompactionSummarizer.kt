@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.inference.compaction
 
-import android.content.Context
 import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.feature.inference.utilityonnx.Lfm2UtilityOnnxRunner
+import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityModelAssets
 import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityOnnxLoadCoordinator
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -13,15 +13,17 @@ import javax.inject.Singleton
 class OnnxCompactionSummarizer
     @Inject
     constructor(
-        @param:ApplicationContext context: Context,
+        assets: UtilityModelAssets,
         utilityModelFilePort: UtilityModelFilePort,
         loadCoordinator: UtilityOnnxLoadCoordinator,
+        loggingPort: LoggingPort,
     ) : CompactionSummarizerPort {
         private val runner =
             Lfm2UtilityOnnxRunner(
-                context = context,
+                assets = assets,
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = loadCoordinator,
+                loggingPort = loggingPort,
                 logTag = TAG,
             )
 
