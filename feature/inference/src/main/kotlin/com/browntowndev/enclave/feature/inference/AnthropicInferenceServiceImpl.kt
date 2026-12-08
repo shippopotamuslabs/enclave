@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.feature.inference
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.anthropic.client.AnthropicClient
@@ -254,6 +255,7 @@ class AnthropicInferenceServiceImpl(
                 provider = providerLabel,
                 modelId = resolvedModelId,
                 success = false,
+                severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
             )
@@ -265,6 +267,7 @@ class AnthropicInferenceServiceImpl(
                 provider = providerLabel,
                 modelId = resolvedModelId,
                 success = false,
+                severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
             )
@@ -280,6 +283,7 @@ class AnthropicInferenceServiceImpl(
                 provider = providerLabel,
                 modelId = resolvedModelId,
                 success = false,
+                severity = TelemetrySeverity.ERROR,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
             )

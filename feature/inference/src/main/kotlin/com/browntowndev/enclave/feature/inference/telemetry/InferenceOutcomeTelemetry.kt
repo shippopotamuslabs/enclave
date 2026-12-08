@@ -19,6 +19,10 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
     inputTokens: Int? = null,
     cacheReadInputTokens: Int? = null,
     baseUrl: String? = null,
+    // ENC-312: severity is a property of the classified outcome value, set at
+    // the emit source. Expected provider failures are WARNING; only an
+    // unclassified/unexpected failure (generic catch at the call site) is ERROR.
+    severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
 ) {
     val port = this ?: return
     val completedAtMs = System.currentTimeMillis()
@@ -47,7 +51,7 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
                 costUsd = costUsd,
                 success = success,
                 errorMessage = errorMessage,
-                severity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.ERROR,
+                severity = severity,
             ),
         )
         emitProviderExecutionMetrics(
