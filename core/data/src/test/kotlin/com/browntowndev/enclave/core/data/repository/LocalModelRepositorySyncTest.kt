@@ -1,9 +1,8 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.LocalModelEntity
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
@@ -12,7 +11,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -20,8 +18,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-class LocalModelRepositorySyncTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class LocalModelRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private lateinit var configsDao: LocalModelConfigurationsDao
@@ -31,12 +29,8 @@ class LocalModelRepositorySyncTest {
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         syncTrigger = RecordingCloudSyncTrigger()
         configsDao = database.localModelConfigurationsDao()
         repository =
@@ -49,11 +43,6 @@ class LocalModelRepositorySyncTest {
                 healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                 readRepairApplier = database.realReadRepairApplier(),
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     /** Seeds the parent local-model row the configuration table's foreign key requires. */

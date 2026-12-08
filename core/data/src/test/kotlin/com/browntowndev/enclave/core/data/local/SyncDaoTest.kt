@@ -1,14 +1,11 @@
 package com.browntowndev.enclave.core.data.local
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -17,8 +14,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 import java.util.UUID
 
-@ExtendWith(RobolectricExtension::class)
-class SyncDaoTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class SyncDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var chatDao: ChatDao
     private lateinit var messageDao: MessageDao
@@ -27,20 +24,10 @@ class SyncDaoTest {
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         chatDao = database.chatDao()
         messageDao = database.messageDao()
         firestoreSyncPlaceholderDao = database.firestoreSyncPlaceholderDao()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     // ========== Phase 1: Chat and Message DAO ==========

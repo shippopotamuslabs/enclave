@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.data.repository
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.UtilityModelEntity
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
@@ -10,7 +10,6 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -18,8 +17,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-class UtilityModelRepositoryImplTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class UtilityModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private lateinit var repository: UtilityModelRepositoryImpl
@@ -28,22 +27,12 @@ class UtilityModelRepositoryImplTest {
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         repository =
             UtilityModelRepositoryImpl(
                 utilityModelsDao = database.utilityModelsDao(),
                 syncTrigger = syncTrigger,
             )
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     @Test

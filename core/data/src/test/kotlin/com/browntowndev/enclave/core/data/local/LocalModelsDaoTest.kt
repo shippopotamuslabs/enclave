@@ -1,14 +1,11 @@
 package com.browntowndev.enclave.core.data.local
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -19,26 +16,16 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.UUID
 
-@ExtendWith(RobolectricExtension::class)
-class LocalModelsDaoTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class LocalModelsDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var dao: LocalModelsDao
 
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         dao = database.localModelsDao()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     private fun nextId() = LocalModelId(UUID.randomUUID().toString())

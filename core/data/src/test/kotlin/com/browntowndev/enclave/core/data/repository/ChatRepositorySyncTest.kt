@@ -1,11 +1,10 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.ChatDao
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.dao.message.MessageDao
 import com.browntowndev.enclave.core.data.local.messageDao
@@ -17,7 +16,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -28,8 +26,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class)
-class ChatRepositorySyncTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class ChatRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private lateinit var transactionProvider: FakeTransactionProvider
@@ -40,22 +38,13 @@ class ChatRepositorySyncTest {
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         syncTrigger = RecordingCloudSyncTrigger()
         transactionProvider = FakeTransactionProvider()
         chatDao = database.chatDao()
         messageDao = database.messageDao()
         repository = database.chatRepositoryImpl(syncTrigger, transactionProvider)
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test

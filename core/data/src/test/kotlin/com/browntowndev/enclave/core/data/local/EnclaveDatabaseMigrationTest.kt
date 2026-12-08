@@ -13,6 +13,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
+/**
+ * Each case opens its own database (ENC-400). [MigrationTestHelper] and the
+ * schema checks need a fresh database at a specific version. Clearing one
+ * shared database would hide the migration under test.
+ */
 @ExtendWith(RobolectricExtension::class)
 class EnclaveDatabaseMigrationTest {
     @Test

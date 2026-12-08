@@ -1,12 +1,11 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.DocumentDao
 import com.browntowndev.enclave.core.data.local.DocumentEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.core.data.security.CryptoAtRestEncryptionService
@@ -17,7 +16,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -26,8 +24,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class)
-class ChatRepositoryImplArtifactPersistTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class ChatRepositoryImplArtifactPersistTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var documentDao: DocumentDao
     private lateinit var repository: ChatRepositoryImpl
@@ -35,12 +33,8 @@ class ChatRepositoryImplArtifactPersistTest {
     @BeforeEach
     fun setup() =
         runTest {
-            val context = ApplicationProvider.getApplicationContext<Context>()
             database =
-                Room
-                    .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                    .allowMainThreadQueries()
-                    .build()
+                currentInMemoryEnclaveDatabase()
             documentDao = database.documentDao()
             repository = database.chatRepositoryImpl(RecordingCloudSyncTrigger())
 
@@ -60,11 +54,6 @@ class ChatRepositoryImplArtifactPersistTest {
                 ),
             )
         }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
-    }
 
     @Test
     fun `FAAL-AR-01 blank accumulator does not wipe DAO json`() =

@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.data.sync
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -12,6 +11,8 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.core.data.local.DocumentEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageDao
 import com.browntowndev.enclave.core.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
@@ -27,15 +28,14 @@ import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-class EmbeddingRegenerationTddRedTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var workManager: WorkManager
     private lateinit var database: EnclaveDatabase
@@ -55,21 +55,17 @@ class EmbeddingRegenerationTddRedTest {
         val config =
             Configuration
                 .Builder()
-                .setTaskExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .setExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .build()
+                .setTaskExecutor(
+                    androidx.work.impl.utils
+                        .SynchronousExecutor(),
+                ).setExecutor(
+                    androidx.work.impl.utils
+                        .SynchronousExecutor(),
+                ).build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
+            currentInMemoryEnclaveDatabase()
     }
 
     private fun messageDao(): MessageDao =
@@ -163,7 +159,12 @@ class EmbeddingRegenerationTddRedTest {
             testScheduler.advanceTimeBy(501)
             // First debounce fires → one unique work request scheduled.
             assertEquals(1, regenWorkCount())
-            val firstWorkId = workManager.getWorkInfosForUniqueWork("enclave_embedding_regen").get().single().id
+            val firstWorkId =
+                workManager
+                    .getWorkInfosForUniqueWork("enclave_embedding_regen")
+                    .get()
+                    .single()
+                    .id
 
             // Simulate: worker consumes, processing fails → items re-queued via markFailed.
             val pending = coordinator.consumePending()

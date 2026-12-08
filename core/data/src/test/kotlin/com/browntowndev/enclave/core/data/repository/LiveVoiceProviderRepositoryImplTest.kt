@@ -1,9 +1,10 @@
 package com.browntowndev.enclave.core.data.repository
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
@@ -15,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -23,8 +23,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-class LiveVoiceProviderRepositoryImplTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class LiveVoiceProviderRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var liveVoiceProviderDao: LiveVoiceProviderDao
     private lateinit var apiKeyManager: ApiKeyManager
@@ -34,10 +34,7 @@ class LiveVoiceProviderRepositoryImplTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         liveVoiceProviderDao = database.liveVoiceProviderDao()
         apiKeyManager =
             testApiKeyManager(
@@ -53,11 +50,6 @@ class LiveVoiceProviderRepositoryImplTest {
                 testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                 database.realReadRepairApplier(),
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test

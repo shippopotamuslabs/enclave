@@ -3,6 +3,8 @@ package com.browntowndev.enclave.core.data.repository
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -14,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -29,8 +30,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * incidental read-repair applier is the real implementation over an
  * in-memory Room database.
  */
-@ExtendWith(RobolectricExtension::class)
-class TtsProviderRepositoryImplTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class TtsProviderRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private val ttsProviderDao = FakeTtsProviderDao()
     private lateinit var apiKeyManager: ApiKeyManager
@@ -40,7 +41,7 @@ class TtsProviderRepositoryImplTest {
     @BeforeEach
     fun setUp() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = createInMemoryEnclaveDatabase()
+        database = currentInMemoryEnclaveDatabase()
         val context = ApplicationProvider.getApplicationContext<Context>()
         apiKeyManager =
             testApiKeyManager(context, CoroutineScope(SupervisorJob() + Dispatchers.Default), "tts_provider_test_prefs")
@@ -52,11 +53,6 @@ class TtsProviderRepositoryImplTest {
                 testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
                 database.realReadRepairApplier(),
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test

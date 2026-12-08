@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MemoriesEntity
 import com.browntowndev.enclave.core.data.local.MemoryEmbeddingMatch
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -11,7 +13,6 @@ import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -27,8 +28,8 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * read-repair applier are the real implementations over an in-memory Room
  * database.
  */
-@ExtendWith(RobolectricExtension::class)
-class MemoriesRepositoryTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class MemoriesRepositoryTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var memoriesDao: FakeMemoriesDao
     private lateinit var embeddingDao: FakeEmbeddingDao
@@ -40,7 +41,7 @@ class MemoriesRepositoryTest {
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = createInMemoryEnclaveDatabase()
+        database = currentInMemoryEnclaveDatabase()
         memoriesDao = FakeMemoriesDao()
         embeddingDao = FakeEmbeddingDao()
         embeddingEngine = FakeEmbeddingEngine()
@@ -55,11 +56,6 @@ class MemoriesRepositoryTest {
                 cleanupDao = database.cleanupDao(),
                 transactionProvider = FakeTransactionProvider(),
             )
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     @Test
@@ -354,7 +350,12 @@ class MemoriesRepositoryTest {
             val result = repository.insertMemory(category, content)
 
             // Stored entity must have encrypted content
-            assertTrue(memoriesDao.insertCalls.single().content.startsWith("PCENC:v1:aes-gcm:"))
+            assertTrue(
+                memoriesDao.insertCalls
+                    .single()
+                    .content
+                    .startsWith("PCENC:v1:aes-gcm:"),
+            )
 
             // getMemoryById should return plaintext domain content
             val encryptedContent = "PCENC:v1:aes-gcm:$content"

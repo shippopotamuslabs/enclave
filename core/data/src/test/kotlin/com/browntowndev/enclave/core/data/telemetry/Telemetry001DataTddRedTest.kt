@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.data.telemetry
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.NetworkType
@@ -10,34 +9,22 @@ import androidx.work.WorkManager
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.core.data.DataModule
+import com.browntowndev.enclave.core.data.FakeTelemetryEventDao
+import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
+import com.browntowndev.enclave.core.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.data.mapper.telemetry.toDomain
 import com.browntowndev.enclave.core.data.mapper.telemetry.toEntity
+import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClientImpl
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpTransport
 import com.browntowndev.enclave.core.data.repository.CompositeToolExecutor
-import com.browntowndev.enclave.core.data.repository.ExtractToolExecutorImpl
-import com.browntowndev.enclave.core.data.repository.SearchToolExecutorImpl
-import com.browntowndev.enclave.core.data.repository.TelemetryEventRepositoryImpl
-import com.browntowndev.enclave.core.data.sync.TelemetryUploadConfig
-import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
-import com.browntowndev.enclave.core.data.sync.TelemetryUploadWorker
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
-import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
-import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
-import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.core.data.FakeTelemetryEventDao
-import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
-import com.browntowndev.enclave.core.data.artifact.SearchArtifactToolExecutor
-import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.repository.ExaSearchRepository
+import com.browntowndev.enclave.core.data.repository.ExtractToolExecutorImpl
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.data.repository.GetMessageContextToolExecutor
 import com.browntowndev.enclave.core.data.repository.ImageInspectToolExecutor
@@ -45,7 +32,9 @@ import com.browntowndev.enclave.core.data.repository.ManageMemoriesToolExecutor
 import com.browntowndev.enclave.core.data.repository.MediaToolExecutor
 import com.browntowndev.enclave.core.data.repository.SearchChatHistoryToolExecutor
 import com.browntowndev.enclave.core.data.repository.SearchChatToolExecutor
+import com.browntowndev.enclave.core.data.repository.SearchToolExecutorImpl
 import com.browntowndev.enclave.core.data.repository.TavilySearchRepository
+import com.browntowndev.enclave.core.data.repository.TelemetryEventRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.ToolExecutionEventBus
 import com.browntowndev.enclave.core.data.repository.XGetThreadToolExecutor
 import com.browntowndev.enclave.core.data.repository.XMentionSearchToolExecutor
@@ -56,13 +45,16 @@ import com.browntowndev.enclave.core.data.repository.XUserTimelineFetcher
 import com.browntowndev.enclave.core.data.repository.XUserTweetsToolExecutor
 import com.browntowndev.enclave.core.data.repository.testApiKeyManager
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.data.sync.TelemetryUploadConfig
+import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
+import com.browntowndev.enclave.core.data.sync.TelemetryUploadWorker
 import com.browntowndev.enclave.core.data.testWorkerParameters
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeDocumentValidationPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
@@ -79,6 +71,15 @@ import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
+import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.domain.usecase.inference.BuildXQueryUseCase
@@ -91,15 +92,12 @@ import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedImageGenerat
 import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedMediaProviderUseCase
 import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
 import com.browntowndev.enclave.domain.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import okhttp3.OkHttpClient
-import com.browntowndev.enclave.domain.util.SystemClock
-import java.util.concurrent.Executor
-import javax.inject.Provider
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
+import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -115,7 +113,9 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import javax.inject.Provider
 import kotlin.io.path.readText
 import kotlin.reflect.full.memberFunctions
 
@@ -123,26 +123,16 @@ import kotlin.reflect.full.memberFunctions
  * TELEMETRY-001 TDD Red — data layer scenarios TEL-009..TEL-012, TEL-013..TEL-036, TEL-045..TEL-048,
  * TEL-058..TEL-061, TEL-063.
  */
-@ExtendWith(RobolectricExtension::class)
-class Telemetry001DataTddRedTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var telemetryEventDao: TelemetryEventDao
 
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         telemetryEventDao = database.telemetryEventDao()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
     }
 
     @Test
@@ -1120,9 +1110,7 @@ class Telemetry001DataTddRedTest {
         var nextResult: com.browntowndev.enclave.domain.model.inference.ToolExecutionResult? = null
         var nextFailure: Throwable? = null
 
-        override suspend fun execute(
-            request: ToolCallRequest,
-        ): com.browntowndev.enclave.domain.model.inference.ToolExecutionResult {
+        override suspend fun execute(request: ToolCallRequest): com.browntowndev.enclave.domain.model.inference.ToolExecutionResult {
             nextFailure?.let { throw it }
             return nextResult ?: error("ScriptedExtractToolExecutor: no nextResult programmed")
         }

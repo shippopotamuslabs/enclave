@@ -1,8 +1,5 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
@@ -11,6 +8,8 @@ import com.browntowndev.enclave.core.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.DefaultModelEntity
 import com.browntowndev.enclave.core.data.local.DefaultModelsDao
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationEntity
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.LocalModelEntity
@@ -31,7 +30,6 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -39,8 +37,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-class DefaultModelRepositoryImplTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class DefaultModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var repo: DefaultModelRepositoryImpl
     private lateinit var database: EnclaveDatabase
     private lateinit var defaultModelsDao: DefaultModelsDao
@@ -55,12 +53,8 @@ class DefaultModelRepositoryImplTest {
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+            currentInMemoryEnclaveDatabase()
         defaultModelsDao = database.defaultModelsDao()
         localConfigsDao = database.localModelConfigurationsDao()
         localModelsDao = database.localModelsDao()
@@ -70,11 +64,6 @@ class DefaultModelRepositoryImplTest {
         mediaProviderDao = database.mediaProviderDao()
         syncTrigger = RecordingCloudSyncTrigger()
         repo = buildRepository(localEncryption)
-    }
-
-    @AfterEach
-    fun tearDown() {
-        database.close()
     }
 
     private fun buildRepository(encryption: FakeLocalDataEncryptionService) =

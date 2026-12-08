@@ -1,22 +1,20 @@
 package com.browntowndev.enclave.core.data.inference
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -26,25 +24,15 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@ExtendWith(RobolectricExtension::class)
-class RoomCommittedInferencePromptStoreTest {
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+class RoomCommittedInferencePromptStoreTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private val logger = FakeLoggingPort()
 
     @BeforeEach
     fun setup() {
         database =
-            Room
-                .inMemoryDatabaseBuilder(
-                    ApplicationProvider.getApplicationContext(),
-                    EnclaveDatabase::class.java,
-                ).allowMainThreadQueries()
-                .build()
-    }
-
-    @AfterEach
-    fun teardown() {
-        database.close()
+            currentInMemoryEnclaveDatabase()
     }
 
     private suspend fun insertMessage(messageId: MessageId) {
@@ -79,7 +67,8 @@ class RoomCommittedInferencePromptStoreTest {
      */
     private suspend fun TestScope.awaitBackgroundWrites() {
         val currentJob = kotlin.coroutines.coroutineContext[Job]
-        this.coroutineContext[Job]!!.children
+        this.coroutineContext[Job]!!
+            .children
             .filter { it != currentJob }
             .toList()
             .joinAll()
