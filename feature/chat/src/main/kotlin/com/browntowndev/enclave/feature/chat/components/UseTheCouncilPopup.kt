@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -53,7 +52,7 @@ fun UseTheCouncilPopup(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .enclaveSurface(
-                        backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                         borderColor = enclaveBorderColor(),
                         shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
                     ).clickable(onClick = onUseTheCouncil)
@@ -66,7 +65,7 @@ fun UseTheCouncilPopup(
                     imageVector = Icons.Default.Psychology,
                     contentDescription = null,
                     modifier = Modifier.size(32.dp),
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = EnclaveThemeAccessor.colors.textPrimary,
                 )
 
                 // Text content
@@ -78,12 +77,12 @@ fun UseTheCouncilPopup(
                         text = stringResource(R.string.use_the_council),
                         style = EnclaveThemeAccessor.spec.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = EnclaveThemeAccessor.colors.textPrimary,
                     )
                     Text(
                         text = stringResource(R.string.use_the_council_subtitle),
                         style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                        color = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.7f),
                     )
                 }
 
@@ -93,7 +92,7 @@ fun UseTheCouncilPopup(
                     icon = Icons.Default.Close,
                     contentDescription = "Dismiss",
                     size = 24.dp,
-                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f),
+                    iconTint = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.5f),
                 )
         }
     }

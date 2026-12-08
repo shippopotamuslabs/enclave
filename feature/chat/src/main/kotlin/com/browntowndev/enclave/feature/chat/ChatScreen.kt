@@ -4,28 +4,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
-import com.browntowndev.enclave.feature.chat.components.InputBar
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
+import com.browntowndev.enclave.feature.chat.components.InputBar
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
 import com.browntowndev.enclave.feature.chat.components.ShareBottomSheet
 import com.browntowndev.enclave.feature.chat.components.ShieldOverlay
 import com.browntowndev.enclave.feature.chat.components.StreamingResponseHapticEffect
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ProvideDetailBottomSheet
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageList
+import com.browntowndev.enclave.feature.chat.components.messagelist.MessageListTopContentPaddingDp
 
 @Suppress("LongParameterList")
 @Composable
@@ -107,8 +104,16 @@ fun ChatScreen(
 
     ProvideDetailBottomSheet {
         Box(modifier = Modifier.fillMaxSize()) {
-            Scaffold(
-                containerColor = EnclaveThemeAccessor.colors.surfaceBase,
+            // Glass-host route (ENC-423, ENC-421 seam): with an EnclaveGlassHost
+            // above (ChatNavGraph) and the Tonal family, the content column is
+            // the shared haze source and ChatTopBar glazes over the message
+            // list scrolling beneath it; without a host (previews) or under
+            // Neo the seam stays inactive and the bar renders solid in-flow.
+            // The input dock rides the bottomBar slot: content padding comes
+            // from the scaffold's measured chrome (GlassChromePadding), and
+            // UniversalInputBar renders its glass bottom-bar treatment under
+            // the same host gate.
+            EnclaveTabScaffold(
                 topBar = {
                     ChatTopBar(
                         selectedMode = uiState.selectedMode,
@@ -121,68 +126,7 @@ fun ChatScreen(
                         onViewChatStatsClick = onViewChatStatsClick,
                     )
                 },
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            ) { innerPadding ->
-                ShareBottomSheet(
-                    shareState = uiState.shareState,
-                    onShareTurn = onShareTurn,
-                    onShareFullChat = onShareFullChat,
-                    onDismiss = onDismissShareSheet,
-                )
-
-                if (uiState.isModelOverrideSheetVisible) {
-                    AssignmentSelectionBottomSheet(
-                        slotLabel = "Other",
-                        localAssets = uiState.modelOverrideSheetLocalAssets,
-                        apiAssets = uiState.modelOverrideSheetApiAssets,
-                        ttsAssets = emptyList(),
-                        liveVoiceAssets = emptyList(),
-                        mediaAssets = emptyList(),
-                        onDismiss = onDismissModelOverrideSheet,
-                        onSelect = onModelOverrideSelected,
-                    )
-                }
-
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(top = innerPadding.calculateTopPadding()),
-                ) {
-                    // Message area — shrinks via weight(1f) when keyboard opens
-                    Box(modifier = Modifier.weight(1f)) {
-                        MessageList(
-                            modifier = Modifier.fillMaxSize(),
-                            messages = uiState.messages,
-                            hasActiveIndicator = uiState.hasActiveIndicator,
-                            activeToolCallBanner = uiState.activeToolCallBanner,
-                            activeIndicatorMessageId = uiState.activeIndicatorMessageId?.value,
-                            hasTtsProviderAssigned = uiState.hasTtsProviderAssigned,
-                            isPlayingTts = uiState.isPlayingTts,
-                            isLoadingTts = uiState.isLoadingTts,
-                            isPausedTts = uiState.isPausedTts,
-                            chatMode = uiState.selectedMode,
-                            onEditMessage = onEditMessage,
-                            onPlayAudio = onPlayAudio,
-                            onPauseAudio = onPauseAudio,
-                            onArtifactCardClick = onArtifactCardClick,
-                            onNavigateToStudio = onNavigateToStudio,
-                            onShareClick = onShareClick,
-                            onStatsClick = onStatsClick,
-                        )
-
-                        if (uiState.shieldReason != null) {
-                            ShieldOverlay(
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(16.dp),
-                                reason = uiState.shieldReason ?: "",
-                                onTap = onShieldTap,
-                            )
-                        }
-                    }
-
+                bottomBar = {
                     if (!uiState.isReadOnly) {
                         InputBar(
                             modifier = Modifier.fillMaxWidth(),
@@ -227,6 +171,66 @@ fun ChatScreen(
                             onClearFile = onClearFile,
                             onMicClick = onMicClick,
                             onLiveVoiceClick = onStartLiveVoice,
+                        )
+                    }
+                },
+                overlayTopBar = true,
+                horizontalPadding = 0.dp,
+            ) { chrome ->
+                ShareBottomSheet(
+                    shareState = uiState.shareState,
+                    onShareTurn = onShareTurn,
+                    onShareFullChat = onShareFullChat,
+                    onDismiss = onDismissShareSheet,
+                )
+
+                if (uiState.isModelOverrideSheetVisible) {
+                    AssignmentSelectionBottomSheet(
+                        slotLabel = "Other",
+                        localAssets = uiState.modelOverrideSheetLocalAssets,
+                        apiAssets = uiState.modelOverrideSheetApiAssets,
+                        ttsAssets = emptyList(),
+                        liveVoiceAssets = emptyList(),
+                        mediaAssets = emptyList(),
+                        onDismiss = onDismissModelOverrideSheet,
+                        onSelect = onModelOverrideSelected,
+                    )
+                }
+
+                // Message area — shrinks via weight(1f) when keyboard opens.
+                // Under the glazed overlay the list's top content padding grows
+                // by the measured chrome clearance so the first row rests below
+                // the bar at scroll-top and scrolls beneath it afterwards.
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    MessageList(
+                        modifier = Modifier.fillMaxSize(),
+                        topContentPadding = MessageListTopContentPaddingDp + chrome.top,
+                        messages = uiState.messages,
+                        hasActiveIndicator = uiState.hasActiveIndicator,
+                        activeToolCallBanner = uiState.activeToolCallBanner,
+                        activeIndicatorMessageId = uiState.activeIndicatorMessageId?.value,
+                        hasTtsProviderAssigned = uiState.hasTtsProviderAssigned,
+                        isPlayingTts = uiState.isPlayingTts,
+                        isLoadingTts = uiState.isLoadingTts,
+                        isPausedTts = uiState.isPausedTts,
+                        chatMode = uiState.selectedMode,
+                        onEditMessage = onEditMessage,
+                        onPlayAudio = onPlayAudio,
+                        onPauseAudio = onPauseAudio,
+                        onArtifactCardClick = onArtifactCardClick,
+                        onNavigateToStudio = onNavigateToStudio,
+                        onShareClick = onShareClick,
+                        onStatsClick = onStatsClick,
+                    )
+
+                    if (uiState.shieldReason != null) {
+                        ShieldOverlay(
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(16.dp),
+                            reason = uiState.shieldReason ?: "",
+                            onTap = onShieldTap,
                         )
                     }
                 }
