@@ -6,23 +6,15 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -30,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -42,6 +33,8 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChevronCard
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -84,16 +77,23 @@ fun ModelConfigurationScreen(
     ) -> Unit,
     onShowAssignmentDialog: (Boolean, ModelType?) -> Unit,
 ) {
-    Scaffold(
-        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    // Glass-host detail route (ENC-437, ENC-431/432/433/434/435/436 seam):
+    // with an EnclaveGlassHost above and the Tonal family, the content
+    // list is the haze source and the back header glazes over the
+    // assignment rows scrolling beneath it; without a host or under Neo
+    // the header renders solid in-flow (chrome.top = 0 there). The
+    // scaffold owns the horizontal screen padding, replacing the old
+    // content inset.
+    EnclaveTabScaffold(
+        horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
+        overlayTopBar = true,
         topBar = {
             EnclaveBackScreenHeader(
                 title = "Model Role Assignments",
                 onBackClick = onNavigateBack,
             )
         },
-    ) { padding ->
+    ) { chrome ->
         val shimmerBaseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f)
         val shimmerHighlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f)
 
@@ -114,9 +114,9 @@ fun ModelConfigurationScreen(
         LazyColumn(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = chrome.top),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             val generalChatTypes = listOf(ModelType.FAST, ModelType.THINKING)
@@ -381,24 +381,16 @@ private fun ModelCard(
     isSelected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = subtitle?.let { { Text(it) } },
+    // Preview-only card (ENC-437): spec-sourced on the canonical
+    // selection card instead of a raw ListItem with literal corners.
+    EnclaveSelectionCard(
+        title = title,
+        subtitle = subtitle,
+        isSelected = isSelected,
+        onClick = onClick,
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .let { m ->
-                    if (isSelected) {
-                        m.border(
-                            width = 2.dp,
-                            color = EnclaveThemeAccessor.colors.accent,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                    } else {
-                        m
-                    }
-                }.clickable(onClick = onClick)
                 .defaultMinSize(minHeight = 48.dp),
     )
 }
@@ -431,8 +423,8 @@ fun PreviewDefaultAssignmentsCard() {
                 onEditAssignment = {},
                 isLoading = false,
                 shimmerProgress = remember { mutableStateOf(0f) },
-                shimmerBaseColor = Color.LightGray,
-                shimmerHighlightColor = Color.Gray,
+                shimmerBaseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f),
+                shimmerHighlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f),
                 skeletonCount = 2,
             )
         }
