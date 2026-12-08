@@ -24,9 +24,13 @@ class HttpOtlpProxyTransportTest {
     private class CapturingInterceptor(
         var statusCode: Int = 200,
         var failure: IOException? = null,
+        var redirectLocation: String? = null,
     ) : Interceptor {
         var request: Request? = null
         var requestBody: String? = null
+        val requests = mutableListOf<Request>()
+        val requestBodies = mutableListOf<String?>()
+        private var redirectsServed = 0
 
         override fun intercept(chain: Interceptor.Chain): Response {
             val captured = chain.request()
@@ -37,7 +41,22 @@ class HttpOtlpProxyTransportTest {
                     body.writeTo(buffer)
                     buffer.readUtf8()
                 }
+            requests.add(captured)
+            requestBodies.add(requestBody)
             failure?.let { throw it }
+            val location = redirectLocation
+            if (location != null && redirectsServed == 0) {
+                redirectsServed++
+                return Response
+                    .Builder()
+                    .request(captured)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(307)
+                    .message("fake redirect")
+                    .header("Location", location)
+                    .body("".toResponseBody("text/plain".toMediaType()))
+                    .build()
+            }
             return Response
                 .Builder()
                 .request(captured)
@@ -53,13 +72,20 @@ class HttpOtlpProxyTransportTest {
         interceptor: CapturingInterceptor,
         token: String?,
         enabled: Boolean = true,
+        loggingPort: FakeLoggingPort = FakeLoggingPort(),
     ): HttpOtlpProxyTransport =
         HttpOtlpProxyTransport(
-            client = OkHttpClient.Builder().addInterceptor(interceptor).build(),
+            client =
+                OkHttpClient
+                    .Builder()
+                    .addInterceptor(interceptor)
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .build(),
             config = TelemetryUploadConfig(enabled = enabled),
             proxyBaseUrl = "https://us-central1-test-project.cloudfunctions.net/otelProxy",
             idTokenProvider = FirebaseIdTokenProvider { token },
-            loggingPort = FakeLoggingPort(),
+            loggingPort = loggingPort,
         )
 
     @Test
@@ -114,13 +140,7 @@ class HttpOtlpProxyTransportTest {
             val interceptor = CapturingInterceptor(statusCode = 403)
             val loggingPort = FakeLoggingPort()
             val transport =
-                HttpOtlpProxyTransport(
-                    client = OkHttpClient.Builder().addInterceptor(interceptor).build(),
-                    config = TelemetryUploadConfig(enabled = true),
-                    proxyBaseUrl = "https://us-central1-test-project.cloudfunctions.net/otelProxy",
-                    idTokenProvider = FirebaseIdTokenProvider { "secretBearerTokenValue" },
-                    loggingPort = loggingPort,
-                )
+                transport(interceptor, token = "secretBearerTokenValue", loggingPort = loggingPort)
 
             val result = transport.send("""{"resourceLogs":[]}""")
 
@@ -139,13 +159,7 @@ class HttpOtlpProxyTransportTest {
                 )
             val loggingPort = FakeLoggingPort()
             val transport =
-                HttpOtlpProxyTransport(
-                    client = OkHttpClient.Builder().addInterceptor(interceptor).build(),
-                    config = TelemetryUploadConfig(enabled = true),
-                    proxyBaseUrl = "https://us-central1-test-project.cloudfunctions.net/otelProxy",
-                    idTokenProvider = FirebaseIdTokenProvider { "id-token-123" },
-                    loggingPort = loggingPort,
-                )
+                transport(interceptor, token = "id-token-123", loggingPort = loggingPort)
 
             val result = transport.send("""{"resourceLogs":[]}""")
 
@@ -155,6 +169,25 @@ class HttpOtlpProxyTransportTest {
             val warning = loggingPort.warningCalls.single().second
             assertFalse(warning.contains("secretTransportToken12345"))
             assertTrue(warning.contains(TelemetryPiiScrubber.REDACTED_SECRET))
+        }
+
+
+    @Test
+    fun `send re-issues POST with body and authorization after alias redirect`() =
+        runTest {
+            val canonical = "https://otelproxy-abc123-uc.a.run.app/v1/logs"
+            val interceptor = CapturingInterceptor(redirectLocation = canonical)
+            val payload = """{"resourceLogs":[]}"""
+
+            val result = transport(interceptor, token = "id-token-123").send(payload)
+
+            assertTrue(result.isSuccess)
+            assertEquals(2, interceptor.requests.size)
+            val redirected = interceptor.requests[1]
+            assertEquals("POST", redirected.method)
+            assertEquals(canonical, redirected.url.toString())
+            assertEquals("Bearer id-token-123", redirected.header("Authorization"))
+            assertEquals(payload, interceptor.requestBodies[1])
         }
 
     @Test

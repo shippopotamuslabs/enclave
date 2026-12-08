@@ -22,7 +22,6 @@ import {
  */
 
 export const MAX_OTLP_PROXY_BODY_BYTES = 256 * 1024;
-export const OTEL_PROXY_RATE_LIMIT_WINDOW_MS = OTEL_PROXY_RATE_LIMIT.windowMs;
 export const MAX_OTLP_PROXY_REQUESTS_PER_WINDOW = OTEL_PROXY_RATE_LIMIT.maxRequests;
 export const OTLP_SIGNALS = ['logs', 'traces', 'metrics'] as const;
 export type OtlpSignal = (typeof OTLP_SIGNALS)[number];
@@ -299,8 +298,6 @@ export class FetchOtlpRawForwarder implements OtlpRawForwarder {
     }
 }
 
-type OtlpProxyDepsFactory = () => OtlpProxyDeps;
-
 function defaultOtlpProxyDeps(): OtlpProxyDeps {
     return {
         config: {
@@ -318,15 +315,24 @@ function defaultOtlpProxyDeps(): OtlpProxyDeps {
     };
 }
 
-let otlpProxyDepsFactory: OtlpProxyDepsFactory = defaultOtlpProxyDeps;
-
-/** Test seam: swap dependencies constructed by the HTTPS wrapper. */
-export function setOtelProxyDepsFactory(factory: OtlpProxyDepsFactory): void {
-    otlpProxyDepsFactory = factory;
-}
-
-export function resetOtelProxyDepsFactory(): void {
-    otlpProxyDepsFactory = defaultOtlpProxyDeps;
+/**
+ * Extracts the raw request body for forwarding: the untouched bytes when
+ * available, else a serialized fallback for string/object bodies.
+ */
+export function rawBodyFromRequest(req: { rawBody?: unknown; body?: unknown }): Buffer {
+    if (Buffer.isBuffer(req.rawBody)) {
+        return req.rawBody;
+    }
+    if (Buffer.isBuffer(req.body)) {
+        return req.body;
+    }
+    if (typeof req.body === 'string') {
+        return Buffer.from(req.body);
+    }
+    if (req.body !== undefined && req.body !== null) {
+        return Buffer.from(JSON.stringify(req.body));
+    }
+    return Buffer.alloc(0);
 }
 
 export const otelProxy = onRequest(
@@ -336,15 +342,7 @@ export const otelProxy = onRequest(
         secrets: [grafanaApiKey],
     },
     async (req, res) => {
-        const rawBody = Buffer.isBuffer(req.rawBody)
-            ? req.rawBody
-            : Buffer.isBuffer(req.body)
-              ? req.body
-              : typeof req.body === 'string'
-                ? Buffer.from(req.body)
-                : req.body !== undefined && req.body !== null
-                  ? Buffer.from(JSON.stringify(req.body))
-                  : Buffer.alloc(0);
+        const rawBody = rawBodyFromRequest(req);
         const response = await handleOtlpProxyRequest(
             {
                 method: req.method ?? '',
@@ -357,7 +355,7 @@ export const otelProxy = onRequest(
                 authorization: req.headers.authorization,
                 body: rawBody,
             },
-            otlpProxyDepsFactory(),
+            defaultOtlpProxyDeps(),
         );
         if (response.contentType) {
             res.set('Content-Type', response.contentType);

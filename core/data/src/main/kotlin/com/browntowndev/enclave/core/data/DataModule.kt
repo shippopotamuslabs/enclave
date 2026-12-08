@@ -180,6 +180,7 @@ import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
+import com.browntowndev.enclave.domain.qualifier.TelemetryHttpClient
 import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.qualifier.PipelineDataStore
 import com.browntowndev.enclave.domain.qualifier.StudioActiveGenerationDataStore
@@ -289,13 +290,14 @@ object DataModule {
     fun provideTelemetryOtlpTransport(
         @ApplicationContext context: Context,
         firebaseAuth: FirebaseAuth,
+        @TelemetryHttpClient okHttpClient: OkHttpClient,
         config: TelemetryUploadConfig,
         @InternalTelemetryLogging loggingPort: LoggingPort,
     ): TelemetryOtlpTransport {
         FirebaseAvailability.ensureFirebaseApp(context)
         val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId.orEmpty()
         return HttpOtlpProxyTransport(
-            client = OkHttpClient(),
+            client = okHttpClient,
             config = config,
             proxyBaseUrl = otlpProxyBaseUrl(projectId),
             idTokenProvider = FirebaseAuthIdTokenProvider(firebaseAuth),

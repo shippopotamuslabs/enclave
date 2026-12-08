@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.app
 
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
+import com.browntowndev.enclave.domain.qualifier.TelemetryHttpClient
 import com.browntowndev.enclave.feature.inference.withSafeRedirects
 import dagger.Module
 import dagger.Provides
@@ -33,6 +34,24 @@ object NetworkModule {
     @Singleton
     @DownloadHttpClient
     fun provideDownloadOkHttpClient(): OkHttpClient =
+        OkHttpClient
+            .Builder()
+            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+            .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+
+    /**
+     * Telemetry upload client (ENC-482). Redirects are never auto-followed:
+     * the transport re-issues redirected POSTs itself so the Firebase ID
+     * token and body survive any alias canonicalization redirect.
+     */
+    @Provides
+    @Singleton
+    @TelemetryHttpClient
+    fun provideTelemetryOkHttpClient(): OkHttpClient =
         OkHttpClient
             .Builder()
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)

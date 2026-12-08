@@ -16,6 +16,7 @@ import {
     OtlpRawForwarder,
     otlpSignalFromPath,
     parseBearerToken,
+    rawBodyFromRequest,
     resolveOtlpSignalEndpoint,
 } from './otelProxy';
 
@@ -264,6 +265,18 @@ describe('otelProxy (ENC-482)', () => {
             const withoutOrg = `glc_${Buffer.from('{"n":"k"}').toString('base64')}`;
             expect(buildOtlpAuthHeader(withoutOrg)).to.equal(`Bearer ${withoutOrg}`);
             expect(buildOtlpAuthHeader('raw-b64')).to.equal('Basic raw-b64');
+        });
+    });
+
+    describe('raw body extraction', () => {
+        it('prefers rawBody bytes and falls back through body shapes', () => {
+            const raw = Buffer.from([0x01, 0xff]);
+            expect(rawBodyFromRequest({ rawBody: raw, body: 'ignored' }).equals(raw)).to.equal(true);
+            expect(rawBodyFromRequest({ body: raw }).equals(raw)).to.equal(true);
+            expect(rawBodyFromRequest({ body: 'text' }).toString('utf8')).to.equal('text');
+            expect(rawBodyFromRequest({ body: { a: 1 } }).toString('utf8')).to.equal('{"a":1}');
+            expect(rawBodyFromRequest({}).byteLength).to.equal(0);
+            expect(rawBodyFromRequest({ body: null }).byteLength).to.equal(0);
         });
     });
 
