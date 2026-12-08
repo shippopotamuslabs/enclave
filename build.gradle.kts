@@ -85,6 +85,31 @@ subprojects {
         }
     }
 
+    // ENC-399: share test classes across forks, and give each fork a heap
+    // that can finish :core:data. forkEvery stays at Gradle's default (0)
+    // so a fork reuses one JVM and one Robolectric sandbox per config.
+    // -Ptest.maxParallelForks overrides the processor-derived count (CI pins 1).
+    // -Ptest.maxHeapSize overrides the heap (CI keeps 3g).
+    val testMaxParallelForks = run {
+        val raw = findProperty("test.maxParallelForks") as String?
+        if (raw.isNullOrBlank()) {
+            maxOf(1, Runtime.getRuntime().availableProcessors() / 2)
+        } else {
+            val parsed = raw.toIntOrNull()
+            require(parsed != null && parsed >= 1) {
+                "test.maxParallelForks must be a positive integer, was '$raw'"
+            }
+            parsed
+        }
+    }
+    // Heap measured on a 4-core/16GB machine against :core:data:testDebugUnitTest:
+    // 512m dies with Java heap space on one fork; 2g x two forks is SIGKILL'd
+    // (exit 137) because each Robolectric fork holds several GB of native RSS.
+    // 1g x two forks finishes the suite.
+    val testMaxHeapSize = (findProperty("test.maxHeapSize") as String?)
+        ?.takeIf { it.isNotBlank() }
+        ?: "1g"
+
     tasks.withType<Test> {
         // Screenshot plugin generates JUnit4 tests; keep its tasks on useJUnit().
         if (
@@ -96,6 +121,8 @@ subprojects {
         ) {
             useJUnit()
         }
+        maxParallelForks = testMaxParallelForks
+        maxHeapSize = testMaxHeapSize
         configure<JacocoTaskExtension> {
             isIncludeNoLocationClasses = true
             excludes = listOf("jdk.internal.*")
