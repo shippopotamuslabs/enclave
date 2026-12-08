@@ -3,6 +3,7 @@ package com.browntowndev.enclave.app.telemetry
 import com.browntowndev.enclave.app.AppBindingModule
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import dagger.Binds
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -62,6 +63,22 @@ class Telemetry001AppTddRedTest {
             source.contains("telemetryUploadScheduler.schedule()"),
             "EnclaveApplication.onCreate must call telemetryUploadScheduler.schedule() exactly once",
         )
+    }
+
+    @Test
+    fun `ENC-354 AndroidManifest disables Firebase Analytics and Crashlytics auto-collection`() {
+        val manifest = projectRoot().resolve("app/src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("firebase_analytics_collection_enabled"))
+        assertTrue(manifest.contains("google_analytics_adid_collection_enabled"))
+        assertTrue(manifest.contains("firebase_crashlytics_collection_enabled"))
+    }
+
+    @Test
+    fun `ENC-354 app build script removes static OTLP secrets and firebase-analytics`() {
+        val gradle = projectRoot().resolve("app/build.gradle.kts").readText()
+        assertFalse(gradle.contains("TELEMETRY_OTLP_API_KEY"))
+        assertFalse(gradle.contains("TELEMETRY_OTLP_ENDPOINT"))
+        assertFalse(gradle.contains("firebase.analytics"))
     }
 
     private fun projectRoot(): Path {

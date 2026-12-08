@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.port.repository.EntitlementPort
+import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,12 +21,14 @@ class TelemetryUploadScheduler
         private val workManager: WorkManager,
         private val config: TelemetryUploadConfig,
         private val entitlementPort: EntitlementPort,
+        private val errorTrackingGate: AutomaticErrorTrackingGate,
     ) {
         fun schedule() {
             if (!config.isConfigured) {
                 return
             }
             if (isUploadBlocked()) {
+                cancel()
                 return
             }
             val constraints =
@@ -60,10 +63,7 @@ class TelemetryUploadScheduler
         }
 
         fun triggerImmediateUpload() {
-            if (!config.isConfigured) {
-                return
-            }
-            if (isUploadBlocked()) {
+            if (!config.isConfigured || isUploadBlocked()) {
                 return
             }
             val constraints =
@@ -84,12 +84,18 @@ class TelemetryUploadScheduler
             )
         }
 
+        fun cancel() {
+            workManager.cancelUniqueWork(WORK_NAME)
+            workManager.cancelUniqueWork(ONE_TIME_WORK_NAME)
+        }
+
         /**
-         * Telemetry uploads only for subscribers: when the subscription state is
-         * [EntitlementState.NotEntitled] nothing is enqueued. All other states
-         * (Entitled, Unknown, SignedOut) enqueue exactly as before.
+         * Telemetry uploads only when the user has explicitly opted in and is not
+         * [EntitlementState.NotEntitled].
          */
-        private fun isUploadBlocked(): Boolean = entitlementPort.entitlementState.value is EntitlementState.NotEntitled
+        private fun isUploadBlocked(): Boolean =
+            !errorTrackingGate.isAutomaticErrorTrackingEnabled() ||
+                entitlementPort.entitlementState.value is EntitlementState.NotEntitled
 
         companion object {
             const val WORK_NAME = "telemetry_upload"

@@ -69,7 +69,7 @@ import com.browntowndev.enclave.core.data.media.AndroidVoiceChatAudioRoute
 import com.browntowndev.enclave.core.data.media.AudioRecordFactory
 import com.browntowndev.enclave.core.data.media.CachedImageAttachmentStorage
 import com.browntowndev.enclave.core.data.remote.FirestoreDataSource
-import com.browntowndev.enclave.core.data.remote.telemetry.OkHttpTelemetryOtlpTransport
+import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseTelemetryOtlpTransport
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClientImpl
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpTransport
@@ -281,10 +281,10 @@ object DataModule {
     @Provides
     @Singleton
     fun provideTelemetryOtlpTransport(
-        okHttpClient: OkHttpClient,
+        firebaseFunctions: FirebaseFunctions,
         config: TelemetryUploadConfig,
         @InternalTelemetryLogging loggingPort: LoggingPort,
-    ): TelemetryOtlpTransport = OkHttpTelemetryOtlpTransport(okHttpClient, config, loggingPort)
+    ): TelemetryOtlpTransport = FirebaseTelemetryOtlpTransport(firebaseFunctions, config, loggingPort)
 
     @Provides
     @Singleton

@@ -9,6 +9,7 @@ export interface DeleteUserAccountDeps {
     deleteShareDoc(shareId: string): Promise<void>;
     recursiveDeleteUserDoc(uid: string): Promise<void>;
     deleteShareRateLimitDoc(uid: string): Promise<void>;
+    deleteTelemetryRateLimitDoc?(uid: string): Promise<void>;
     deleteAuthUser(uid: string): Promise<void>;
 }
 
@@ -35,6 +36,7 @@ export async function handleDeleteUserAccount(
     await deps.deleteStoragePrefix(`users/${uid}/`);
     await deps.recursiveDeleteUserDoc(uid);
     await deps.deleteShareRateLimitDoc(uid);
+    await deps.deleteTelemetryRateLimitDoc?.(uid);
 
     try {
         await deps.deleteAuthUser(uid);
@@ -81,6 +83,9 @@ export const deleteUserAccount = functions.https.onCall(async (_data, context) =
         },
         deleteShareRateLimitDoc: async (ownerId) => {
             await firestore.collection('share_rate_limits').doc(ownerId).delete();
+        },
+        deleteTelemetryRateLimitDoc: async (ownerId) => {
+            await firestore.collection('telemetry_rate_limits').doc(ownerId).delete();
         },
         deleteAuthUser: async (ownerId) => {
             await admin.auth().deleteUser(ownerId);

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.EntitlementPort
+import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -23,6 +24,7 @@ class TelemetryUploadWorker
         private val otlpClient: TelemetryOtlpClient,
         private val loggingPort: LoggingPort,
         private val entitlementPort: EntitlementPort,
+        private val errorTrackingGate: AutomaticErrorTrackingGate,
     ) : CoroutineWorker(context, params) {
         companion object {
             private const val TAG = "TelemetryUploadWorker"
@@ -30,8 +32,10 @@ class TelemetryUploadWorker
         }
 
         override suspend fun doWork(): ListenableWorker.Result {
-            // Non-subscribers upload nothing: succeed without touching the DAO or transport.
-            if (entitlementPort.entitlementState.value is EntitlementState.NotEntitled) {
+            // Opted-out users and non-subscribers upload nothing: succeed without touching the DAO or transport.
+            if (!errorTrackingGate.isAutomaticErrorTrackingEnabled() ||
+                entitlementPort.entitlementState.value is EntitlementState.NotEntitled
+            ) {
                 return ListenableWorker.Result.success()
             }
             return try {
