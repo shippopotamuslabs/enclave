@@ -146,10 +146,16 @@ internal fun NavGraphBuilder.settingsMediaConfigureRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        MediaConfigureRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the media-configure detail route (ENC-435,
+        // ENC-431/432/433/434 precedent): one shared HazeState for the
+        // glazed back header; the Neo family ignores it (glass disabled
+        // in spec).
+        EnclaveGlassHost {
+            MediaConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -19,8 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -40,6 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -127,10 +125,16 @@ fun MediaConfigureScreen(
             .orEmpty()
     val locksTaskToggles = draft.provider.locksMediaTaskToggles(discoveredTasksForModel)
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    // Glass-host detail route (ENC-435, ENC-431/432/433/434 seam): with an
+    // EnclaveGlassHost above and the Tonal family, the content column is
+    // the haze source and the back header glazes over the form scrolling
+    // beneath it; without a host or under Neo the header renders solid
+    // in-flow (chrome.top = 0 there). The scaffold owns the horizontal
+    // screen padding, replacing the old content inset.
+    EnclaveTabScaffold(
+        snackbarHostState = snackbarHostState,
+        horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
+        overlayTopBar = true,
         topBar = {
             EnclaveBackScreenHeader(
                 title = "Media Generation Models",
@@ -150,13 +154,13 @@ fun MediaConfigureScreen(
                         .padding(bottom = 20.dp),
             )
         },
-    ) { padding ->
+    ) { chrome ->
         Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = chrome.top)
                     .imePadding()
                     .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
@@ -182,6 +186,7 @@ fun MediaConfigureScreen(
                 ExposedDropdownMenu(
                     expanded = providerDropdownExpanded,
                     onDismissRequest = { providerDropdownExpanded = false },
+                    modifier = Modifier.enclaveMenuSurface(),
                 ) {
                     listOf(ApiProvider.OPENAI, ApiProvider.XAI, ApiProvider.GOOGLE, ApiProvider.FAL).forEach { provider ->
                         DropdownMenuItem(
@@ -220,6 +225,7 @@ fun MediaConfigureScreen(
                 ExposedDropdownMenu(
                     expanded = capabilityDropdownExpanded,
                     onDismissRequest = { capabilityDropdownExpanded = false },
+                    modifier = Modifier.enclaveMenuSurface(),
                 ) {
                     MediaCapability.entries.forEach { capability ->
                         DropdownMenuItem(
@@ -302,6 +308,7 @@ fun MediaConfigureScreen(
                 Text(
                     text = "Supported Tasks",
                     style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -316,6 +323,7 @@ fun MediaConfigureScreen(
                         Text(
                             text = mediaTaskDisplayLabel(task),
                             style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                            color = EnclaveThemeAccessor.colors.textPrimary,
                         )
                         Switch(
                             checked = isChecked,
@@ -342,6 +350,7 @@ fun MediaConfigureScreen(
                     Text(
                         text = "Use as Default",
                         style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                        color = EnclaveThemeAccessor.colors.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
