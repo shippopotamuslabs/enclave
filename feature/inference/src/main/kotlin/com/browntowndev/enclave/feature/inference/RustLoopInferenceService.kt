@@ -777,9 +777,15 @@ class RustLoopInferenceService(
                     userMessageId = options.userMessageId,
                     assistantMessageId = options.assistantMessageId,
                 )
-            loggingPort.info(TAG, "Executing tool call: name=${call.name} callId=${call.callId} args=${call.argumentsJson}")
+            loggingPort.info(
+                TAG,
+                "Executing tool call: name=${call.name} callId=${call.callId} argsChars=${call.argumentsJson.length}",
+            )
             val result = toolExecutor.execute(request)
-            loggingPort.info(TAG, "Tool call completed: name=${call.name} callId=${call.callId} result=${result.resultJson}")
+            loggingPort.info(
+                TAG,
+                "Tool call completed: name=${call.name} callId=${call.callId} resultChars=${result.resultJson.length}",
+            )
             AgentToolResult(
                 callId = call.callId,
                 resultJson = result.resultJson,

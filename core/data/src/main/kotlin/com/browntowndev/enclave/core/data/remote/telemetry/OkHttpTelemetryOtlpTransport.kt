@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.data.remote.telemetry
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -40,10 +41,11 @@ class OkHttpTelemetryOtlpTransport
                             .build()
                     okHttpClient.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) {
-                            val errorBody = response.body.string()
+                            val bodyChars = response.body.string().length
+                            val scrubbedStatus = TelemetryPiiScrubber.scrub(response.message).orEmpty()
                             loggingPort.warning(
                                 TAG,
-                                "Telemetry upload failed: HTTP ${response.code}. Message: ${response.message}. Response: $errorBody",
+                                "Telemetry upload failed: HTTP ${response.code}. Message: $scrubbedStatus. bodyChars=$bodyChars",
                             )
                             throw IOException("Telemetry upload failed with HTTP ${response.code}")
                         }
@@ -51,14 +53,20 @@ class OkHttpTelemetryOtlpTransport
                 }.fold(
                     onSuccess = { Result.success(Unit) },
                     onFailure = { error ->
+                        val scrubbedError = TelemetryPiiScrubber.scrub(error.message).orEmpty()
                         loggingPort.warning(
                             TAG,
-                            "Telemetry upload failed with error: ${error.message}",
+                            "Telemetry upload failed with error: $scrubbedError",
                         )
                         if (error is IOException) {
-                            Result.failure(error)
+                            Result.failure(IOException(scrubbedError.ifBlank { "Telemetry upload failed" }, error.cause))
                         } else {
-                            Result.failure(IOException(error.message ?: "Telemetry upload failed", error))
+                            Result.failure(
+                                IOException(
+                                    scrubbedError.ifBlank { "Telemetry upload failed" },
+                                    TelemetryPiiScrubber.sanitizeThrowable(error),
+                                ),
+                            )
                         }
                     },
                 )

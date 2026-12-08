@@ -168,10 +168,8 @@ internal object PromptCachePrefixDiagnostics {
             .take(maxMessages)
             .joinToString(" | ") { param ->
                 when {
-                    param.isSystem() ->
-                        "sys:${param.asSystem().content().wireContentText().take(WIRE_HEAD_PREVIEW_CHARS)}"
-                    param.isUser() ->
-                        "user:${param.asUser().content().wireContentText().take(WIRE_HEAD_PREVIEW_CHARS)}"
+                    param.isSystem() -> "sys(${param.asSystem().content().wireContentText().length})"
+                    param.isUser() -> "user(${param.asUser().content().wireContentText().length})"
                     param.isAssistant() -> "asst"
                     param.isTool() -> "tool"
                     else -> "other"
@@ -242,6 +240,4 @@ internal object PromptCachePrefixDiagnostics {
         val bytes = digest.digest(value.toByteArray(Charsets.UTF_8))
         return bytes.take(8).joinToString("") { "%02x".format(it) }
     }
-
-    private const val WIRE_HEAD_PREVIEW_CHARS = 40
 }

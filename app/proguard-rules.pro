@@ -5,17 +5,31 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Retain line numbers for Crashlytics stack traces while hiding original source file names.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Strip verbose, debug, and info Android log calls from release bytecode.
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Google GenAI SDK reflective access in GoogleVideoGenerationAdapter (video/uri/response/done/error).
+-keep class com.google.genai.** { *; }
+-dontwarn com.google.protobuf.**
+
+# JNA & UniFFI native bindings for agent_core / docgen_core.
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-dontwarn java.awt.**
+-keep class uniffi.** { *; }
+-keep class com.browntowndev.enclave.core.agent.** { *; }
+-keep class com.browntowndev.enclave.core.docgen.** { *; }
+
+# JNI native library wrappers (llama-android, local-image-gen-android, whisper-android).
+-keep class com.browntowndev.enclave.llama.** { *; }
+-keep class com.browntowndev.enclave.localimagegen.** { *; }
+-keep class com.whispercpp.** { *; }

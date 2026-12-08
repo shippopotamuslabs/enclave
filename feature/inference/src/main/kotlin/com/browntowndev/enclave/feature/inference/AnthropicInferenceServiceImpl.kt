@@ -31,7 +31,6 @@ import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySu
 import com.browntowndev.enclave.feature.inference.telemetry.emitInferenceExecutionOutcome
 import com.browntowndev.enclave.feature.inference.wire.describeInferenceException
 import com.browntowndev.enclave.feature.inference.wire.lastNonToolResultUserIndex
-import com.browntowndev.enclave.feature.inference.wire.truncateForLogs
 import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.CancellationException
@@ -330,9 +329,8 @@ class AnthropicInferenceServiceImpl(
     private fun logRequest(params: com.anthropic.models.messages.MessageCreateParams) {
         loggingPort.debug(
             TAG,
-            "Messages API request provider=$PROVIDER model=$modelId baseUrl=${baseUrl ?: "<default>"} body=${
-                truncateForLogs(params.toString())
-            }",
+            "Messages API request provider=$PROVIDER model=$modelId baseUrl=${baseUrl ?: "<default>"} " +
+                "messages=${params.messages().size} maxTokens=${params.maxTokens()}",
         )
     }
 

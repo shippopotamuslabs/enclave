@@ -139,9 +139,8 @@ class ChatInferenceRequestPreparer(
                                 TAG,
                                 "Search intent classification decision: requiresSearch=true " +
                                     "(probability=$probability, threshold=${SearchIntentPolicy.PRE_RETRIEVAL_THRESHOLD}) " +
-                                    "for prompt: \"$prompt\"",
+                                    "promptChars=${prompt.length}",
                             )
-                            loggingPort.info(TAG, "Search intent detected for prompt: $prompt")
                             try {
                                 val argumentsJson =
                                     Json.encodeToString(
@@ -163,7 +162,7 @@ class ChatInferenceRequestPreparer(
                                 val webSources = WebSearchResultParser.parse(assistantMessageId, searchResult.resultJson)
                                 loggingPort.info(
                                     TAG,
-                                    "Retrieved ${webSources.size} results from search tool for query: \"$prompt\"",
+                                    "Retrieved ${webSources.size} results from search tool queryChars=${prompt.length}",
                                 )
                                 webSources to searchResult.resultJson
                             } catch (e: Exception) {
@@ -604,7 +603,6 @@ class ChatInferenceRequestPreparer(
         modelType: ModelType,
     ) {
         val containsImageDescription = prompt.contains("Attached image description:")
-        val chunks = prompt.chunked(PROMPT_LOG_CHUNK_SIZE)
         loggingPort.debug(
             TAG,
             "Local prompt handoff modelType=$modelType chars=${prompt.length} " +
@@ -612,17 +610,10 @@ class ChatInferenceRequestPreparer(
                 "containsDataUri=${prompt.contains("data:image", ignoreCase = true)} " +
                 "containsBase64Marker=${prompt.contains("base64,", ignoreCase = true)}",
         )
-        chunks.forEachIndexed { index, chunk ->
-            loggingPort.debug(
-                TAG,
-                "Local prompt handoff chunk ${index + 1}/${chunks.size} modelType=$modelType:\n$chunk",
-            )
-        }
     }
 
     companion object {
         private const val TAG = "GenerateChatResponse"
-        private const val PROMPT_LOG_CHUNK_SIZE = 2_000
 
         private val PRELOADED_TOOL_NAMES =
             setOf(

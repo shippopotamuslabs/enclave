@@ -366,9 +366,7 @@ internal object PromptCacheSidecarDiagnostics {
             )
         return "fullMatch=${fullBreak.matchChars}/${fullBreak.newChars}(${fullBreak.matchPct}%) " +
             "block0Match=${blockBreak.matchChars}/${blockBreak.newChars}(${blockBreak.matchPct}%) " +
-            "block0Div@${blockBreak.divergenceIndex} " +
-            "block0Old=${PromptCachePrefixDiagnostics.sanitizeForLog(blockBreak.oldSnippet)} " +
-            "block0New=${PromptCachePrefixDiagnostics.sanitizeForLog(blockBreak.newSnippet)}"
+            "block0Div@${blockBreak.divergenceIndex}"
     }
 
     fun slotFrom(

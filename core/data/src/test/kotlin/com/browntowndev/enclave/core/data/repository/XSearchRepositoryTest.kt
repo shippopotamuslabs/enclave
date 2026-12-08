@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.data.repository
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -10,9 +11,17 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
+import java.io.IOException
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -379,5 +388,47 @@ class XSearchRepositoryTest {
         // User Two is verified and has huge followers, should rank first with significantly higher score
         assertEquals("2", posts[0].jsonObject["id"]?.jsonPrimitive?.content)
         assertTrue(post1Score > post2Score, "Giant verified user should have higher impact score than standard user for same likes")
+    }
+
+    @Test
+    fun `getTrends scrubs secrets and truncates error response body`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val apiKeyManager =
+            testApiKeyManager(context, CoroutineScope(SupervisorJob() + Dispatchers.Default), "x_search_err_prefs")
+        apiKeyManager.save(ApiKeyManager.X_SEARCH_ALIAS, "xai-test-key-123456")
+
+        val client =
+            OkHttpClient
+                .Builder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        Response
+                            .Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(401)
+                            .message("Unauthorized")
+                            .body(
+                                ("Invalid Authorization: Bearer secretBearerToken12345 " + "y".repeat(600))
+                                    .toResponseBody("text/plain".toMediaType()),
+                            ).build()
+                    },
+                ).build()
+        val repoWithStubHttp =
+            XSearchRepository(
+                okHttpClient = client,
+                apiKeyManager = apiKeyManager,
+                userTimelineFetcher = XUserTimelineFetcher(client, apiKeyManager),
+            )
+
+        val thrown =
+            assertThrows(IOException::class.java) {
+                repoWithStubHttp.getTrends("worldwide")
+            }
+
+        val message = thrown.message.orEmpty()
+        assertTrue(message.contains(TelemetryPiiScrubber.REDACTED_SECRET))
+        assertFalse(message.contains("secretBearerToken12345"))
+        assertTrue(message.length < 350)
     }
 }

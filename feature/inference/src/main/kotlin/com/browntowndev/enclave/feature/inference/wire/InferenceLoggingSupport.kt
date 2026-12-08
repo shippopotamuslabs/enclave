@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.inference.wire
 
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+
 /**
  * Shared logging helpers for inference provider services.
  *
@@ -36,6 +38,6 @@ fun describeInferenceException(throwable: Throwable): String =
         append(throwable::class.java.simpleName)
         throwable.message?.takeIf { it.isNotBlank() }?.let {
             append(" message=")
-            append(it)
+            append(TelemetryPiiScrubber.scrub(it).orEmpty())
         }
     }

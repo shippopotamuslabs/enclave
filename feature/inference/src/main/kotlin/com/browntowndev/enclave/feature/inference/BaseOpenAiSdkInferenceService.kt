@@ -333,10 +333,7 @@ abstract class BaseOpenAiSdkInferenceService(
                 tag,
                 "PROMPT_CACHE_BREAK seq=$sequenceIndex chat=$stateKey " +
                     "match=${breakReport.matchChars}/${breakReport.newChars} (${breakReport.matchPct}%) " +
-                    "prevLen=${previousBody.length} " +
-                    "before=${PromptCachePrefixDiagnostics.sanitizeForLog(breakReport.contextBefore)} " +
-                    "old=${PromptCachePrefixDiagnostics.sanitizeForLog(breakReport.oldSnippet)} " +
-                    "new=${PromptCachePrefixDiagnostics.sanitizeForLog(breakReport.newSnippet)}",
+                    "prevLen=${previousBody.length}",
             )
         }
         previous?.wireJsonBody?.let { previousJson ->
@@ -350,10 +347,7 @@ abstract class BaseOpenAiSdkInferenceService(
                 tag,
                 "PROMPT_CACHE_JSON_BREAK seq=$sequenceIndex chat=$stateKey " +
                     "match=${jsonBreakReport.matchChars}/${jsonBreakReport.newChars} (${jsonBreakReport.matchPct}%) " +
-                    "prevLen=${previousJson.length} " +
-                    "before=${PromptCachePrefixDiagnostics.sanitizeForLog(jsonBreakReport.contextBefore)} " +
-                    "old=${PromptCachePrefixDiagnostics.sanitizeForLog(jsonBreakReport.oldSnippet)} " +
-                    "new=${PromptCachePrefixDiagnostics.sanitizeForLog(jsonBreakReport.newSnippet)}",
+                    "prevLen=${previousJson.length}",
             )
         }
         promptCacheDiagnosticsState[stateKey] =
@@ -1396,22 +1390,18 @@ abstract class BaseOpenAiSdkInferenceService(
     )
 
     private fun logChatRequest(params: ChatCompletionCreateParams) {
+        val bodyChars = serializeBody(params._body()).length
         loggingPort.debug(
             tag,
-            @Suppress("MaxLineLength")
-            "Chat Completions request provider=$provider model=$modelId baseUrl=${baseUrl ?: "<default>"} body=${truncateForLogs(
-                serializeBody(params._body()),
-            )}",
+            "Chat Completions request provider=$provider model=$modelId baseUrl=${baseUrl ?: "<default>"} bodyChars=$bodyChars",
         )
     }
 
     private fun logResponsesRequest(params: ResponseCreateParams) {
+        val bodyChars = serializeBody(params._body()).length
         loggingPort.debug(
             tag,
-            @Suppress("MaxLineLength")
-            "Responses request provider=$provider model=$modelId baseUrl=${baseUrl ?: "<default>"} body=${truncateForLogs(
-                serializeBody(params._body()),
-            )}",
+            "Responses request provider=$provider model=$modelId baseUrl=${baseUrl ?: "<default>"} bodyChars=$bodyChars",
         )
     }
 
@@ -1449,7 +1439,13 @@ abstract class BaseOpenAiSdkInferenceService(
             val body = safeSerializeBody(e)
             if (body.isNotBlank()) {
                 append(" body=")
-                append(truncateForLogs(body))
+                append(
+                    truncateForLogs(
+                        com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+                            .scrub(body)
+                            .orEmpty(),
+                    ),
+                )
             }
         }
     }

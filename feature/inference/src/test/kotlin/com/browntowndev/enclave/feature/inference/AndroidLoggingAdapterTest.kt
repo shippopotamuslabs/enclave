@@ -13,6 +13,7 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -34,7 +35,7 @@ class AndroidLoggingAdapterTest {
         crashlytics = mockk(relaxed = true)
         every { FirebaseCrashlytics.getInstance() } returns crashlytics
         errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true)
-        adapter = AndroidLoggingAdapter(errorTrackingGate)
+        adapter = AndroidLoggingAdapter(errorTrackingGate = errorTrackingGate, isDebug = true)
     }
 
     @AfterEach
@@ -43,16 +44,54 @@ class AndroidLoggingAdapterTest {
     }
 
     @Test
-    fun `error with throwable calls Crashlytics when tracking enabled`() {
+    fun `debug and info are suppressed in release mode and enabled in debug mode`() {
+        val releaseAdapter = AndroidLoggingAdapter(errorTrackingGate = errorTrackingGate, isDebug = false)
+
+        releaseAdapter.debug("GateTag", "secret prompt")
+        releaseAdapter.info("GateTag", "secret info")
+        assertTrue(ShadowLog.getLogsForTag("GateTag").isEmpty())
+
+        adapter.debug("GateTag", "debug msg")
+        adapter.info("GateTag", "info msg")
+        assertEquals(2, ShadowLog.getLogsForTag("GateTag").size)
+    }
+
+    @Test
+    fun `warning scrubs secrets and PII before logging`() {
+        adapter.warning("WarnTag", "Failed Authorization: Bearer secretToken123456 for user@example.com")
+
+        val logs = ShadowLog.getLogsForTag("WarnTag")
+        assertEquals(1, logs.size)
+        assertFalse(logs.single().msg.contains("secretToken123456"))
+        assertFalse(logs.single().msg.contains("user@example.com"))
+        assertTrue(logs.single().msg.contains(TelemetryPiiScrubber.REDACTED_SECRET))
+        assertTrue(logs.single().msg.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+    }
+
+    @Test
+    fun `error with throwable calls Crashlytics with sanitized throwable when tracking enabled`() {
         val tag = "TestTag"
-        val message = "Test message"
-        val throwable = RuntimeException("Test exception")
+        val message = "Failed with Bearer secretTokenValue123"
+        val throwable = RuntimeException("Upstream failed x-api-key=sk-ant-secretKey12345678")
 
         adapter.error(tag, message, throwable)
 
         verify {
-            crashlytics.log(match { it.contains(tag) && it.contains(message) })
-            crashlytics.recordException(throwable)
+            crashlytics.log(
+                match {
+                    it.contains(tag) &&
+                        it.contains(TelemetryPiiScrubber.REDACTED_SECRET) &&
+                        !it.contains("secretTokenValue123")
+                },
+            )
+            crashlytics.recordException(
+                match {
+                    val msg = it.message.orEmpty()
+                    msg.contains("RuntimeException") &&
+                        msg.contains(TelemetryPiiScrubber.REDACTED_SECRET) &&
+                        !msg.contains("sk-ant-secretKey12345678")
+                },
+            )
         }
     }
 
@@ -88,7 +127,7 @@ class AndroidLoggingAdapterTest {
 
         val tag = "TestTag"
         val message = "Test message"
-        val throwable = RuntimeException("Test exception")
+        val throwable = RuntimeException("Test exception with Bearer secretBearerToken999")
 
         adapter.error(tag, message, throwable)
 
@@ -96,6 +135,8 @@ class AndroidLoggingAdapterTest {
         assertEquals(1, logs.size)
         assertEquals(Log.ERROR, logs.single().type)
         assertEquals("Crashlytics not available. Error: $message", logs.single().msg)
-        assertTrue(logs.single().throwable === throwable)
+        val loggedThrowableMsg = logs.single().throwable?.message.orEmpty()
+        assertFalse(loggedThrowableMsg.contains("secretBearerToken999"))
+        assertTrue(loggedThrowableMsg.contains(TelemetryPiiScrubber.REDACTED_SECRET))
     }
 }

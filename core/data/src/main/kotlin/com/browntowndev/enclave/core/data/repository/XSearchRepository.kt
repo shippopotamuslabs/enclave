@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -106,6 +107,15 @@ open class XSearchRepository
             private const val MAX_CONVERSATION_SEARCH_PAGES = 5
             private const val TWEET_LOOKUP_EXPANSIONS =
                 "author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id"
+            private const val MAX_ERROR_BODY_CHARS = 256
+        }
+
+        private fun buildHttpFailure(
+            statusCode: Int,
+            errorBody: String,
+        ): IOException {
+            val scrubbed = TelemetryPiiScrubber.scrub(errorBody.take(MAX_ERROR_BODY_CHARS)).orEmpty()
+            return IOException("X request failed with HTTP $statusCode: $scrubbed")
         }
 
         private data class ResolvedAuthor(
@@ -160,8 +170,7 @@ open class XSearchRepository
 
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    val errorBody = response.body.string()
-                    throw IOException("X request failed with HTTP ${response.code}: $errorBody")
+                    throw buildHttpFailure(response.code, response.body.string())
                 }
                 return response.body.string()
             }
@@ -690,8 +699,7 @@ open class XSearchRepository
 
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    val errorBody = response.body.string()
-                    throw IOException("X request failed with HTTP ${response.code}: $errorBody")
+                    throw buildHttpFailure(response.code, response.body.string())
                 }
                 val body = response.body.string()
                 return xApiJson.decodeFromString<XSearchResponse>(body)
@@ -735,8 +743,7 @@ open class XSearchRepository
 
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    val errorBody = response.body.string()
-                    throw IOException("X request failed with HTTP ${response.code}: $errorBody")
+                    throw buildHttpFailure(response.code, response.body.string())
                 }
                 val body = response.body.string()
                 val parsed = json.decodeFromString<XTrendsResponse>(body)
