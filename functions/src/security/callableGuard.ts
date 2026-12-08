@@ -20,8 +20,8 @@ const CLOCK_SKEW_TOLERANCE_MS = 60_000;
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 export const CALLABLE_RATE_LIMITS_COLLECTION = 'callable_rate_limits';
 
-export const MODEL_DOWNLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
-    bucket: 'mintModelDownloadUrl',
+export const GEMMA_DOWNLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
+    bucket: 'resolveGemmaDownloadUrl',
     windowMs: RATE_LIMIT_WINDOW_MS,
     maxRequests: 60,
 });

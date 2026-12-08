@@ -5,8 +5,10 @@ import kotlinx.serialization.Serializable
 
 /**
  * Enum representing the source of model file downloads.
- * - HUGGING_FACE: Download from Hugging Face resolve URL.
- * - CLOUDFLARE_R2: Download from Cloudflare R2 bucket.
+ * - HUGGING_FACE: Download from Hugging Face resolve URL directly (public repos).
+ * - HUGGING_FACE_PROXY: Resolve a short-lived HF CDN signed URL through the
+ *   entitlement-gated `resolveGemmaDownloadUrl` Firebase callable, whose
+ *   server-held HF token never reaches the client (Gemma only).
  */
 @Serializable
 enum class DownloadSource(
@@ -15,8 +17,8 @@ enum class DownloadSource(
     @SerialName("HF")
     HUGGING_FACE("HF"),
 
-    @SerialName("R2")
-    CLOUDFLARE_R2("R2"),
+    @SerialName("HF_PROXY")
+    HUGGING_FACE_PROXY("HF_PROXY"),
     ;
 
     companion object {

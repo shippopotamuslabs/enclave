@@ -285,7 +285,7 @@ class ModelConfigFetcherImplTest {
                         sha256 = "abc123",
                         sizeInBytes = 1000000L,
                         modelFileFormat = ModelFileFormat.GGUF,
-                        source = DownloadSource.CLOUDFLARE_R2,
+                        source = DownloadSource.HUGGING_FACE_PROXY,
                         configurations =
                             listOf(
                                 RemoteModelConfiguration(
@@ -309,7 +309,7 @@ class ModelConfigFetcherImplTest {
             val modelAssets = fetcher.toLocalModelAssets(remoteAssets)
 
             // Then
-            assertEquals(DownloadSource.CLOUDFLARE_R2, modelAssets[0].metadata.source)
+            assertEquals(DownloadSource.HUGGING_FACE_PROXY, modelAssets[0].metadata.source)
         }
 
     @Test
@@ -387,7 +387,7 @@ class ModelConfigFetcherImplTest {
                       "fileName": "model.gguf",
                       "sha256": "abc123",
                       "sizeInBytes": 1000000,
-                      "source": "R2",
+                      "source": "HF_PROXY",
                       "isMultimodal": true,
                       "configurations": [
                         {
@@ -420,7 +420,7 @@ class ModelConfigFetcherImplTest {
             val assets = result.getOrNull()!!
             assertEquals(1, assets.size)
             assertEquals("model.gguf", assets[0].metadata.localFileName)
-            assertEquals(DownloadSource.CLOUDFLARE_R2, assets[0].metadata.source)
+            assertEquals(DownloadSource.HUGGING_FACE_PROXY, assets[0].metadata.source)
             assertTrue(assets[0].metadata.isMultimodal)
             assertEquals(1, assets[0].configurations.size)
             assertEquals("Test Model", assets[0].configurations[0].displayName)
@@ -1060,7 +1060,7 @@ class ModelConfigFetcherImplTest {
                         sha256 = "title-sha",
                         sizeInBytes = 183_442L,
                         modelFileFormat = ModelFileFormat.ONNX,
-                        source = DownloadSource.CLOUDFLARE_R2,
+                        source = DownloadSource.HUGGING_FACE,
                         utilityType = UtilityType.TITLE_GENERATOR_ENCODER,
                         configurations = emptyList(),
                     ),
@@ -1071,7 +1071,7 @@ class ModelConfigFetcherImplTest {
                         sha256 = "embedding-sha",
                         sizeInBytes = 142_975_672L,
                         modelFileFormat = ModelFileFormat.ONNX,
-                        source = DownloadSource.CLOUDFLARE_R2,
+                        source = DownloadSource.HUGGING_FACE,
                         utilityType = UtilityType.ONNX_MODEL,
                         configurations = emptyList(),
                     ),

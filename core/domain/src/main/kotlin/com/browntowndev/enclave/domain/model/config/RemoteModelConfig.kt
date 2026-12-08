@@ -17,7 +17,7 @@ import kotlinx.serialization.Serializable
  * @property sha256 SHA256 hash for integrity verification
  * @property sizeInBytes Exact file size in bytes for validation
  * @property modelFileFormat The file format of the model (LITERTLM, GGUF, or TASK)
- * @property source The source to download the model from (HF, R2)
+ * @property source The source to download the model from (HF, HF_PROXY)
  * @property utilityType Utility model kind for zero-configuration support assets
  * @property isMultimodal Whether this model is capable of image understanding (multimodal input)
  * @property mmprojFileName Remote filename of the multimodal projector file (llama.cpp only)

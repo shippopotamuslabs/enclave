@@ -15,76 +15,76 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-class FirebaseModelDownloadUrlMinterTest {
+class FirebaseGemmaModelDownloadUrlResolverTest {
     private val functions = mockk<FirebaseFunctions>()
-    private lateinit var minter: FirebaseModelDownloadUrlMinter
+    private lateinit var resolver: FirebaseGemmaModelDownloadUrlResolver
 
     @BeforeEach
     fun setup() {
-        minter = FirebaseModelDownloadUrlMinter(functions)
+        resolver = FirebaseGemmaModelDownloadUrlResolver(functions)
     }
 
     @Test
-    fun `mint sends filePath and parses url plus expiresAtMillis`() =
+    fun `resolve sends fileName and parses url plus expiresAtMillis`() =
         runTest {
             val callable = mockk<HttpsCallableReference>()
             every {
-                functions.getHttpsCallable(FirebaseModelDownloadUrlMinter.CALLABLE_NAME)
+                functions.getHttpsCallable(FirebaseGemmaModelDownloadUrlResolver.CALLABLE_NAME)
             } returns callable
-            every { callable.call(mapOf("filePath" to "models/foo.gguf")) } returns
+            every { callable.call(mapOf("fileName" to "gemma-4-E4B-it.litertlm")) } returns
                 Tasks.forResult(callableResult(mapOf(
-                    "url" to "https://abc123.r2.cloudflarestorage.com/models/foo.gguf?sig=test",
+                    "url" to "https://us.aws.cdn.hf.co/xet/gemma-4-E4B-it.litertlm?Expires=1796843902&Signature=test",
                     "expiresAtMillis" to 1_700_000_000_123L,
                 )))
 
-            val result = minter.mintModelDownloadUrl("models/foo.gguf")
+            val result = resolver.resolveGemmaDownloadUrl("gemma-4-E4B-it.litertlm")
 
             assertEquals(
-                "https://abc123.r2.cloudflarestorage.com/models/foo.gguf?sig=test",
+                "https://us.aws.cdn.hf.co/xet/gemma-4-E4B-it.litertlm?Expires=1796843902&Signature=test",
                 result.url,
             )
             assertEquals(1_700_000_000_123L, result.expiresAtMillis)
-            verify(exactly = 1) { callable.call(mapOf("filePath" to "models/foo.gguf")) }
+            verify(exactly = 1) { callable.call(mapOf("fileName" to "gemma-4-E4B-it.litertlm")) }
         }
 
     @Test
-    fun `mint rejects response missing url`() =
+    fun `resolve rejects response missing url`() =
         runTest {
             val callable = mockk<HttpsCallableReference>()
             every {
-                functions.getHttpsCallable(FirebaseModelDownloadUrlMinter.CALLABLE_NAME)
+                functions.getHttpsCallable(FirebaseGemmaModelDownloadUrlResolver.CALLABLE_NAME)
             } returns callable
             every { callable.call(any()) } returns
                 Tasks.forResult(callableResult(mapOf("expiresAtMillis" to 1L)))
 
-            val error = runCatching { minter.mintModelDownloadUrl("models/foo.gguf") }.exceptionOrNull()
+            val error = runCatching { resolver.resolveGemmaDownloadUrl("gemma-4-E4B-it.litertlm") }.exceptionOrNull()
             assertTrue(error is IllegalStateException)
         }
 
     @Test
-    fun `mint rejects response missing expiresAtMillis`() =
+    fun `resolve rejects response missing expiresAtMillis`() =
         runTest {
             val callable = mockk<HttpsCallableReference>()
             every {
-                functions.getHttpsCallable(FirebaseModelDownloadUrlMinter.CALLABLE_NAME)
+                functions.getHttpsCallable(FirebaseGemmaModelDownloadUrlResolver.CALLABLE_NAME)
             } returns callable
             every { callable.call(any()) } returns
-                Tasks.forResult(callableResult(mapOf("url" to "https://example.com/x")))
+                Tasks.forResult(callableResult(mapOf("url" to "https://us.aws.cdn.hf.co/x")))
 
-            val error = runCatching { minter.mintModelDownloadUrl("models/foo.gguf") }.exceptionOrNull()
+            val error = runCatching { resolver.resolveGemmaDownloadUrl("gemma-4-E4B-it.litertlm") }.exceptionOrNull()
             assertTrue(error is IllegalStateException)
         }
 
     @Test
-    fun `mint propagates callable failure`() =
+    fun `resolve propagates callable failure`() =
         runTest {
             val callable = mockk<HttpsCallableReference>()
             every {
-                functions.getHttpsCallable(FirebaseModelDownloadUrlMinter.CALLABLE_NAME)
+                functions.getHttpsCallable(FirebaseGemmaModelDownloadUrlResolver.CALLABLE_NAME)
             } returns callable
             every { callable.call(any()) } returns Tasks.forException(RuntimeException("UNAVAILABLE"))
 
-            val error = runCatching { minter.mintModelDownloadUrl("models/foo.gguf") }.exceptionOrNull()
+            val error = runCatching { resolver.resolveGemmaDownloadUrl("gemma-4-E4B-it.litertlm") }.exceptionOrNull()
             assertTrue(error is RuntimeException)
             assertEquals("UNAVAILABLE", error?.message)
         }

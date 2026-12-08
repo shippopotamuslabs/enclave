@@ -85,7 +85,7 @@
       "modelFileFormat": "LITERTLM",
       "sha256": "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",
       "sizeInBytes": 3659530240,
-      "source": "R2",
+      "source": "HF_PROXY",
       "isMultimodal": true,
       "configurations": [
         {
@@ -219,24 +219,24 @@
     },
     {
       "displayName": "Chat Title Model",
-      "huggingFaceModelName": null,
-      "huggingFacePath": "chat_title_generator",
+      "huggingFaceModelName": "LiquidAI/LFM2.5-350M-ONNX",
+      "huggingFacePath": "onnx",
       "fileName": "model_q4.onnx",
       "sha256": "d1a705712e93aafaba1346b32245fa59e7857a46e2272003c0e8c524977e0de8",
       "sizeInBytes": 183442,
-      "source": "R2",
+      "source": "HF",
       "utilityType": "title_generator_encoder",
       "isMultimodal": false,
       "configurations": []
     },
     {
       "displayName": "Chat Title Weights",
-      "huggingFaceModelName": null,
-      "huggingFacePath": "chat_title_generator",
+      "huggingFaceModelName": "LiquidAI/LFM2.5-350M-ONNX",
+      "huggingFacePath": "onnx",
       "fileName": "model_q4.onnx_data",
       "sha256": "71ec6ad38a4c463dcb3dba671d06a1d9861be3a23e51290d818b95c0b7d2a5db",
       "sizeInBytes": 293629952,
-      "source": "R2",
+      "source": "HF",
       "utilityType": "title_generator_decoder",
       "isMultimodal": false,
       "configurations": []
@@ -305,12 +305,12 @@
     },
     {
       "displayName": "Chat Title Tokenizer",
-      "huggingFaceModelName": null,
-      "huggingFacePath": "chat_title_generator",
+      "huggingFaceModelName": "LiquidAI/LFM2.5-350M-ONNX",
+      "huggingFacePath": null,
       "fileName": "tokenizer.json",
       "sha256": "29d43b4be8e8a896fefd7cd836ca6d6b4eedd249f823866ce0453b368e646f49",
       "sizeInBytes": 3297793,
-      "source": "R2",
+      "source": "HF",
       "utilityType": "title_generator_tokenizer",
       "isMultimodal": false,
       "configurations": []

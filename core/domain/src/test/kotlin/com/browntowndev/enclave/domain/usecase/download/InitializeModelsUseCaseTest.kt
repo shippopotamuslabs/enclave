@@ -209,8 +209,8 @@ class InitializeModelsUseCaseTest {
             val sha = "sha256-hash"
             val fileName = "model.gguf"
 
-            // Remote config says R2
-            val remoteAsset = createMockAsset(sha, fileName, source = DownloadSource.CLOUDFLARE_R2)
+            // Remote config says HF_PROXY
+            val remoteAsset = createMockAsset(sha, fileName, source = DownloadSource.HUGGING_FACE_PROXY)
             val remoteAssets = listOf(remoteAsset)
             modelConfigFetcher.parsedCatalogResult = Result.success(catalogOf(remoteAssets))
 
@@ -234,7 +234,7 @@ class InitializeModelsUseCaseTest {
 
             // Then
             val reconciledAsset = result.availableToRedownload.find { it.metadata.sha256 == sha }
-            assertEquals(DownloadSource.CLOUDFLARE_R2, reconciledAsset?.metadata?.source)
+            assertEquals(DownloadSource.HUGGING_FACE_PROXY, reconciledAsset?.metadata?.source)
         }
 
     @Test
@@ -536,7 +536,7 @@ class InitializeModelsUseCaseTest {
     @DisplayName("MPK-025 Catalog failure still excludes pack for API IMAGE_GENERATION")
     fun mpk025_catalogFailureStillExcludesPackForApiImageGeneration() =
         runTest {
-            val mainAsset = createMockAsset("main-sha", "main.gguf", DownloadSource.CLOUDFLARE_R2)
+            val mainAsset = createMockAsset("main-sha", "main.gguf", DownloadSource.HUGGING_FACE)
             val localConfig =
                 activeConfig(
                     isLocal = true,

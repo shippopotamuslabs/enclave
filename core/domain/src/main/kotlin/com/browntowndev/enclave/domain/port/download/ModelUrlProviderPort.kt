@@ -6,8 +6,9 @@ import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
  * Port (interface) for providing model download URLs.
  * Abstracts the storage backend (R2, HuggingFace, S3, etc.) from the domain.
  *
- * The config URL (for model_config.json) always comes from R2 (your Cloudflare bucket).
- * Model download URLs can come from different backends based on implementation.
+ * The config URL (for model_config.json) always comes from the public config
+ * bucket behind config.enclave-app.com. Model download URLs come from
+ * different backends based on implementation.
  */
 interface ModelUrlProviderPort {
     /**
@@ -19,8 +20,9 @@ interface ModelUrlProviderPort {
     /**
      * Get the download URL for a specific file spec.
      * Uses the spec's source and huggingFaceModelName to determine the URL.
-     * CLOUDFLARE_R2 specs mint a short-lived presigned URL via the
-     * `mintModelDownloadUrl` Firebase callable, so this is suspend.
+     * HUGGING_FACE_PROXY specs (Gemma) resolve a short-lived HF CDN signed URL
+     * via the entitlement-gated `resolveGemmaDownloadUrl` Firebase callable,
+     * so this is suspend.
      * @param spec The download file spec containing remote file info and source
      * @return The full URL to download the file
      */
