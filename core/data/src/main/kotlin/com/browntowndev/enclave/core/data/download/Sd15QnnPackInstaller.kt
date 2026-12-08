@@ -32,6 +32,7 @@ class Sd15QnnPackInstaller
     constructor(
         @param:ApplicationContext private val context: Context,
         private val logger: LoggingPort,
+        private val manifestStore: QnnPackManifestStore = QnnPackManifestStore(context),
     ) : QnnPackInstallerPort {
         companion object {
             private const val TAG = "Sd15QnnPackInstaller"
@@ -105,8 +106,8 @@ class Sd15QnnPackInstaller
         ): Boolean {
             val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
             val packDir = File(modelsDir, packSubdir)
-            if (artifactsPresent(packDir)) {
-                logger.debug(TAG, "$label QNN pack already present at ${packDir.absolutePath}")
+            if (artifactsPresent(packDir) && manifestStore.verifyPack(packSubdir, metadata.sha256, packDir)) {
+                logger.debug(TAG, "$label QNN pack already present and verified at ${packDir.absolutePath}")
                 deleteZipIfPresent(modelsDir, metadata.localFileName)
                 progressListener?.onProgress(metadata.sizeInBytes, metadata.sizeInBytes)
                 return true
@@ -138,6 +139,7 @@ class Sd15QnnPackInstaller
             }
             val ready = artifactsPresent(packDir)
             if (ready) {
+                manifestStore.writeManifest(packSubdir, metadata.sha256, packDir)
                 deleteZipIfPresent(modelsDir, metadata.localFileName)
                 logger.info(TAG, "Installed $label QNN pack to ${packDir.absolutePath}")
                 progressListener?.onProgress(totalBytes, totalBytes)

@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.inference.ConversationManagerImpl
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
@@ -80,5 +81,12 @@ class EngineModuleTest {
     fun `model type defaults to main for unknown values`() {
         assertEquals(ModelType.MAIN, ModelType.fromApiValue("unknown"))
         assertEquals(ModelType.MAIN, ModelType.fromApiValue(""))
+    }
+
+    @Test
+    fun `download okHttpClient disables automatic redirects`() {
+        val downloadClient = NetworkModule.provideDownloadOkHttpClient()
+        assertFalse(downloadClient.followRedirects)
+        assertFalse(downloadClient.followSslRedirects)
     }
 }

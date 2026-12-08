@@ -2,6 +2,8 @@ package com.browntowndev.enclave.app
 
 import android.content.Context
 import com.browntowndev.enclave.domain.port.config.DistributionConfigurationPort
+import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.update.InstalledAppVersionPort
 import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
@@ -97,6 +99,8 @@ abstract class EngineModule {
             embeddingEnginePort: EmbeddingEnginePort,
             monotonicToolActivation: MonotonicToolActivationPort,
             toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,
+            modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
+            outboundToolConfirmationPort: OutboundToolConfirmationPort,
         ): ConversationManager =
             ConversationManagerImpl(
                 context = context,
@@ -107,6 +111,8 @@ abstract class EngineModule {
                 embeddingEnginePort = embeddingEnginePort,
                 monotonicToolActivation = monotonicToolActivation,
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
+                outboundToolConfirmationPort = outboundToolConfirmationPort,
+                modelIntegrityVerifier = modelIntegrityVerifier,
             )
     }
 }

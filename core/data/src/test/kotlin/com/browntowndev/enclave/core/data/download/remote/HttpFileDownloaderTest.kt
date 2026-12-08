@@ -1032,4 +1032,72 @@ class HttpFileDownloaderTest {
             val tempFile = File(tempDir, "test-model.gguf.tmp")
             assertTrue(tempFile.exists(), "Temp file should be preserved for resume")
         }
+
+    @Test
+    fun downloadFile_stopsUntrusted302RedirectBeforeConnectingToRedirectTarget() {
+        val testConfig = createTestConfig("trusted")
+        val requestedUrl = "https://huggingface.co/user/repo/resolve/main/model.gguf"
+        val dispatchedUrls = mutableListOf<String>()
+
+        handler = { request ->
+            dispatchedUrls += request.url.toString()
+            response(
+                request = request,
+                code = 302,
+                message = "Found",
+                headers = mapOf("Location" to "https://evil.example/payload.gguf"),
+            )
+        }
+
+        assertThrows(SecurityException::class.java) {
+            kotlinx.coroutines.test.runTest {
+                httpFileDownloader.downloadFile(
+                    config = testConfig,
+                    downloadUrl = requestedUrl,
+                    targetDirPath = tempDir.absolutePath,
+                    existingBytes = 0L,
+                    progressCallback = null,
+                )
+            }
+        }
+
+        assertEquals(listOf(requestedUrl), dispatchedUrls)
+    }
+
+    @Test
+    fun downloadFile_followsTrustedRedirectAndCompletes() =
+        kotlinx.coroutines.test.runTest {
+            val testContent = "redirected trusted weights"
+            val contentBytes = testContent.toByteArray(StandardCharsets.UTF_8)
+            val testConfig = createTestConfig(testContent)
+            val requestedUrl = "https://huggingface.co/user/repo/resolve/main/model.gguf"
+            val cdnUrl = "https://cdn-lfs.huggingface.co/model.gguf"
+            val dispatchedUrls = mutableListOf<String>()
+
+            handler = { request ->
+                dispatchedUrls += request.url.toString()
+                if (request.url.toString() == requestedUrl) {
+                    response(
+                        request = request,
+                        code = 302,
+                        message = "Found",
+                        headers = mapOf("Location" to cdnUrl),
+                    )
+                } else {
+                    contentResponse(request, contentBytes)
+                }
+            }
+
+            val result =
+                httpFileDownloader.downloadFile(
+                    config = testConfig,
+                    downloadUrl = requestedUrl,
+                    targetDirPath = tempDir.absolutePath,
+                    existingBytes = 0L,
+                    progressCallback = null,
+                )
+
+            assertEquals(listOf(requestedUrl, cdnUrl), dispatchedUrls)
+            assertEquals(contentBytes.size.toLong(), result.bytesDownloaded)
+        }
 }

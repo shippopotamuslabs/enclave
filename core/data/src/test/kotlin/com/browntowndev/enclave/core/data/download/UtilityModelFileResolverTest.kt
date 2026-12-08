@@ -136,6 +136,7 @@ class UtilityModelFileResolverTest {
             }
             val repository = repositoryReturning(sd15QnnPackMetadata())
             val resolver = resolver(repository)
+            seedManifest(LocalImageGenerationPaths.SD15_QNN_SUBDIR, sd15QnnPackMetadata().sha256, packDir)
 
             val path = resolver.resolveUtilityModelPath(UtilityType.SD15_QNN_PACK)
 
@@ -153,6 +154,7 @@ class UtilityModelFileResolverTest {
             }
             val repository = repositoryReturning(sdxlQnnPackMetadata())
             val resolver = resolver(repository)
+            seedManifest(LocalImageGenerationPaths.SDXL_QNN_SUBDIR, sdxlQnnPackMetadata().sha256, packDir)
 
             val path = resolver.resolveUtilityModelPath(UtilityType.SDXL_QNN_PACK)
 
@@ -170,6 +172,7 @@ class UtilityModelFileResolverTest {
             }
             val repository = repositoryReturning(juggernautQnnPackMetadata())
             val resolver = resolver(repository)
+            seedManifest(LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR, juggernautQnnPackMetadata().sha256, packDir)
 
             val path = resolver.resolveUtilityModelPath(UtilityType.JUGGERNAUT_XL_QNN_PACK)
 
@@ -185,6 +188,11 @@ class UtilityModelFileResolverTest {
                 File(packDir, name).writeBytes(byteArrayOf(1))
             }
             val resolver = resolver()
+            seedManifest(
+                LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
+                "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83",
+                packDir,
+            )
 
             val path =
                 resolver.resolveLocalModelPath(
@@ -275,11 +283,44 @@ class UtilityModelFileResolverTest {
         modelFileFormat = ModelFileFormat.GGUF,
     )
 
+    @Test
+    fun resolveUtilityModelPath_returnsNullWhenQnnManifestMissingOrFileTampered() =
+        runTest {
+            val modelsDir = File(tempDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SD15_QNN_SUBDIR).apply { mkdirs() }
+            listOf("clip_v2.mnn", "token_emb.bin", "pos_emb.bin", "unet.bin", "vae_decoder.bin", "tokenizer.json").forEach { name ->
+                File(packDir, name).writeBytes(byteArrayOf(1))
+            }
+            val repository = repositoryReturning(sd15QnnPackMetadata())
+            val resolver = resolver(repository)
+
+            // Missing internal manifest -> rejected
+            assertNull(resolver.resolveUtilityModelPath(UtilityType.SD15_QNN_PACK))
+
+            // With manifest -> allowed; then tamper one byte -> rejected
+            seedManifest(LocalImageGenerationPaths.SD15_QNN_SUBDIR, sd15QnnPackMetadata().sha256, packDir)
+            assertEquals(packDir.absolutePath, resolver.resolveUtilityModelPath(UtilityType.SD15_QNN_PACK))
+
+            File(packDir, "unet.bin").writeBytes(byteArrayOf(9))
+            assertNull(resolver.resolveUtilityModelPath(UtilityType.SD15_QNN_PACK))
+        }
+
+    private fun seedManifest(
+        packSubdir: String,
+        expectedSha256: String,
+        packDir: File,
+    ) {
+        QnnPackManifestStore(fakeContext()).writeManifest(packSubdir, expectedSha256, packDir)
+    }
+
     /** Robolectric context whose external files dir is the @TempDir sandbox (ENC-28). */
     private fun fakeContext(): Context {
         val appContext = ApplicationProvider.getApplicationContext<Context>()
+        val internalDir = File(tempDir, "internal").apply { mkdirs() }
         return object : ContextWrapper(appContext) {
             override fun getExternalFilesDir(type: String?): File = tempDir
+
+            override fun getFilesDir(): File = internalDir
         }
     }
 

@@ -573,5 +573,6 @@ class LlamaInferenceServiceImplTest {
             modelType = modelType,
             toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
             toolStreamGatePort = FakeToolStreamGatePort(),
+            modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
         )
 }

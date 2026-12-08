@@ -10,6 +10,8 @@ import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
 import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
@@ -95,6 +97,7 @@ class InferenceFactoryImpl
         private val compactionSummarizer: CompactionSummarizerPort,
         private val deviceMemoryProbe: DeviceMemoryProbePort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
     ) : InferenceFactoryPort {
         companion object {
             private const val TAG = "InferenceFactory"
@@ -316,6 +319,7 @@ class InferenceFactoryImpl
                                         toolEnvelopeParserPort = toolEnvelopeParserPort,
                                         toolStreamGatePort = toolStreamGatePort,
                                         telemetrySupport = telemetrySupport,
+                                        modelIntegrityVerifier = modelIntegrityVerifier,
                                     ),
                                 provider = "LLAMA",
                                 modelType = overrideSlot,
@@ -527,6 +531,7 @@ class InferenceFactoryImpl
                                         toolEnvelopeParserPort = toolEnvelopeParserPort,
                                         toolStreamGatePort = toolStreamGatePort,
                                         telemetrySupport = telemetrySupport,
+                                        modelIntegrityVerifier = modelIntegrityVerifier,
                                     ),
                                 provider = "LLAMA",
                                 modelType = modelType,

@@ -15,6 +15,8 @@ import com.browntowndev.enclave.domain.model.inference.LlamaSamplingConfig
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort
@@ -64,6 +66,7 @@ class LlamaInferenceServiceImpl
         @Suppress("UnusedPrivateProperty") // Injected for mutation tests; streaming holdback lives in core/agent.
         private val toolStreamGatePort: ToolStreamGatePort,
         private val telemetrySupport: InferenceTelemetrySupport? = null,
+        private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
     ) : RustCompatibleInferenceService {
         companion object {
             private const val TAG = "LlamaInferenceService"
@@ -165,6 +168,11 @@ class LlamaInferenceServiceImpl
                 sessionManager.shutdown()
                 isInitialized = false
                 val modelPath = getModelPath(asset.metadata.localFileName)
+                modelIntegrityVerifier.verifyFile(
+                    filePath = modelPath,
+                    expectedSha256 = asset.metadata.sha256,
+                    expectedSizeInBytes = asset.metadata.sizeInBytes,
+                )
                 val mmprojPath = asset.metadata.mmprojLocalFileName?.let(::getModelPath)
                 val requiresMmproj =
                     options.imageUris.isNotEmpty() &&
@@ -172,6 +180,13 @@ class LlamaInferenceServiceImpl
                         asset.metadata.modelFileFormat == ModelFileFormat.GGUF
                 if (requiresMmproj && mmprojPath.isNullOrBlank()) {
                     throw IllegalStateException("Vision-capable GGUF model requires an mmproj companion file.")
+                }
+                if (mmprojPath != null) {
+                    modelIntegrityVerifier.verifyFile(
+                        filePath = mmprojPath,
+                        expectedSha256 = asset.metadata.mmprojSha256.orEmpty(),
+                        expectedSizeInBytes = asset.metadata.mmprojSizeInBytes,
+                    )
                 }
                 val systemPrompt = activeConfig.systemPrompt ?: "You are a helpful assistant."
                 val samplingConfig =

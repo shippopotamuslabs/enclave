@@ -35,8 +35,11 @@ class Sd15QnnPackInstallerTest {
     /** Robolectric context whose external files dir is the given @TempDir folder (ENC-28). */
     private fun fakeContext(filesDir: File): Context {
         val appContext = ApplicationProvider.getApplicationContext<Context>()
+        val internalDir = File(tempDir, "internal").apply { mkdirs() }
         return object : ContextWrapper(appContext) {
             override fun getExternalFilesDir(type: String?): File = filesDir
+
+            override fun getFilesDir(): File = internalDir
         }
     }
 
