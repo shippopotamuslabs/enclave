@@ -113,6 +113,15 @@ subprojects {
         toolVersion = jacocoVersion
     }
 
+    // ENC-402: plain test runs do not attach the JaCoCo agent. Opt in with
+    // -Pcoverage (or -Pcoverage=true) or by requesting a jacoco* report task,
+    // which depends on the test task and needs the execution data.
+    // CI does not request a report and does not pass -Pcoverage.
+    val coverageProperty = findProperty("coverage") as String?
+    val coverageEnabled = gradle.startParameter.taskNames.any { taskName ->
+        taskName.contains("jacoco", ignoreCase = true)
+    } || (coverageProperty != null && !coverageProperty.equals("false", ignoreCase = true))
+
     // Centralized screenshot-test wiring (ENC-19): covered modules opt in with
     // `alias(libs.plugins.screenshot)`; the experimental flag and test deps come
     // from here so new modules copy nothing.
@@ -185,6 +194,7 @@ subprojects {
         maxHeapSize = testMaxHeapSize
         usesService(testJvmBudget)
         configure<JacocoTaskExtension> {
+            isEnabled = coverageEnabled
             isIncludeNoLocationClasses = true
             excludes = listOf("jdk.internal.*")
         }
@@ -249,7 +259,7 @@ subprojects {
         extensions.configure<com.android.build.api.dsl.LibraryExtension> {
             buildTypes {
                 getByName("debug") {
-                    enableUnitTestCoverage = true
+                    enableUnitTestCoverage = coverageEnabled
                 }
             }
         }
@@ -264,7 +274,7 @@ subprojects {
         extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
             buildTypes {
                 getByName("debug") {
-                    enableUnitTestCoverage = true
+                    enableUnitTestCoverage = coverageEnabled
                 }
             }
         }
