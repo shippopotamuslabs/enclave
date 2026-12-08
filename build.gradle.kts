@@ -1,6 +1,9 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 import java.util.Locale
 
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
@@ -13,6 +16,35 @@ plugins {
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
     id("jacoco")
+}
+
+// One permit per Test task. maxParallelForks stays at processors/2 inside that
+// task. The permit count is 1 because a full testDebugUnitTest on this machine
+// ran several modules at once: dmesg at the cgroup OOM (limit 15706873856
+// bytes, about 14.63 GiB, swap 0) showed 7 java processes whose RSS summed to
+// that limit, including test workers at about 4 GiB RSS on a 1g heap.
+// -Ptest.maxConcurrentTestTasks raises the cap (CI does; it already pins one
+// fork per task).
+abstract class TestJvmBudget : BuildService<BuildServiceParameters.None>
+
+val testMaxConcurrentTasks = run {
+    val raw = findProperty("test.maxConcurrentTestTasks") as String?
+    if (raw.isNullOrBlank()) {
+        1
+    } else {
+        val parsed = raw.toIntOrNull()
+        require(parsed != null && parsed >= 1) {
+            "test.maxConcurrentTestTasks must be a positive integer, was '$raw'"
+        }
+        parsed
+    }
+}
+
+val testJvmBudget = gradle.sharedServices.registerIfAbsent(
+    "testJvmBudget",
+    TestJvmBudget::class.java,
+) {
+    maxParallelUsages.set(testMaxConcurrentTasks)
 }
 
 val jacocoVersion = libs.versions.jacocoVersion.get()
@@ -123,6 +155,7 @@ subprojects {
         }
         maxParallelForks = testMaxParallelForks
         maxHeapSize = testMaxHeapSize
+        usesService(testJvmBudget)
         configure<JacocoTaskExtension> {
             isIncludeNoLocationClasses = true
             excludes = listOf("jdk.internal.*")
