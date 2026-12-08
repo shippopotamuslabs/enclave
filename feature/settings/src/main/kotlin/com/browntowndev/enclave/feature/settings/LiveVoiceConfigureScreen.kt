@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -27,8 +25,6 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,7 +42,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeade
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -91,10 +89,16 @@ fun LiveVoiceConfigureScreen(
             draft.voiceName.isNotBlank() &&
             (apiKey.isNotBlank() || isKeySaved)
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    // Glass-host detail route (ENC-434, ENC-431/432 seam): with an
+    // EnclaveGlassHost above and the Tonal family, the content column is
+    // the haze source and the back header glazes over the form scrolling
+    // beneath it; without a host or under Neo the header renders solid
+    // in-flow (chrome.top = 0 there). The scaffold owns the horizontal
+    // screen padding, replacing the old content inset.
+    EnclaveTabScaffold(
+        snackbarHostState = snackbarHostState,
+        horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
+        overlayTopBar = true,
         topBar = {
             EnclaveBackScreenHeader(
                 title = "Live Voice Provider",
@@ -114,13 +118,13 @@ fun LiveVoiceConfigureScreen(
                         .padding(bottom = 20.dp),
             )
         },
-    ) { padding ->
+    ) { chrome ->
         Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = chrome.top)
                     .imePadding()
                     .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
@@ -145,6 +149,7 @@ fun LiveVoiceConfigureScreen(
                 ExposedDropdownMenu(
                     expanded = providerDropdownExpanded,
                     onDismissRequest = { providerDropdownExpanded = false },
+                    modifier = Modifier.enclaveMenuSurface(),
                 ) {
                     ApiProvider.entries.filter { it.supportsRealtimeVoice }.forEach { provider ->
                         DropdownMenuItem(
@@ -294,6 +299,7 @@ fun LiveVoiceConfigureScreen(
                 ExposedDropdownMenu(
                     expanded = voiceDropdownExpanded,
                     onDismissRequest = { voiceDropdownExpanded = false },
+                    modifier = Modifier.enclaveMenuSurface(),
                 ) {
                     voices.forEach { voice ->
                         DropdownMenuItem(
@@ -319,6 +325,7 @@ fun LiveVoiceConfigureScreen(
                     Text(
                         text = "Use as Default",
                         style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                        color = EnclaveThemeAccessor.colors.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
