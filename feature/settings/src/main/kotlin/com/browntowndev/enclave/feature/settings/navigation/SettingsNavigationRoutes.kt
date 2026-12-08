@@ -123,10 +123,15 @@ internal fun NavGraphBuilder.settingsLiveVoiceConfigureRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        LiveVoiceConfigureRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the live-voice configure detail route (ENC-434,
+        // ENC-431/432 precedent): one shared HazeState for the glazed
+        // back header; the Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            LiveVoiceConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
