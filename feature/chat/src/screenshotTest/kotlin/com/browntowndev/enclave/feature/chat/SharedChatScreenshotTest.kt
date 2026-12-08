@@ -1,18 +1,10 @@
 package com.browntowndev.enclave.feature.chat
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
-import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
 
 /**
  * ENC-424 shared-chat (deep link) entry goldens.
@@ -35,7 +27,14 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 @Composable
 fun SharedChatHostedTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        SharedChatSample(useHost = true)
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = true,
+                    secondMessageText = "Show me the shared chat",
+                ),
+            useHost = true,
+        )
     }
 }
 
@@ -44,7 +43,14 @@ fun SharedChatHostedTonalLightPreview() {
 @Composable
 fun SharedChatHostedTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SharedChatSample(useHost = true)
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = true,
+                    secondMessageText = "Show me the shared chat",
+                ),
+            useHost = true,
+        )
     }
 }
 
@@ -53,7 +59,14 @@ fun SharedChatHostedTonalDarkPreview() {
 @Composable
 fun SharedChatHostedNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SharedChatSample(useHost = true)
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = true,
+                    secondMessageText = "Show me the shared chat",
+                ),
+            useHost = true,
+        )
     }
 }
 
@@ -62,7 +75,14 @@ fun SharedChatHostedNeoLightPreview() {
 @Composable
 fun SharedChatHostedNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        SharedChatSample(useHost = true)
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = true,
+                    secondMessageText = "Show me the shared chat",
+                ),
+            useHost = true,
+        )
     }
 }
 
@@ -71,7 +91,14 @@ fun SharedChatHostedNeoDarkPreview() {
 @Composable
 fun SharedChatSolidTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        SharedChatSample(useHost = false)
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = true,
+                    secondMessageText = "Show me the shared chat",
+                ),
+            useHost = false,
+        )
     }
 }
 
@@ -80,63 +107,13 @@ fun SharedChatSolidTonalLightPreview() {
 @Composable
 fun SharedChatSolidTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        SharedChatSample(useHost = false)
-    }
-}
-
-private val SharedChatSampleState =
-    ChatUiState(
-        messages =
-            listOf(
-                ChatMessage(
-                    id = MessageId("1"),
-                    chatId = ChatId("1"),
-                    role = MessageRole.User,
-                    content = ContentUi(text = "Hello!"),
-                    formattedTimestamp = "10:30 AM",
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = true,
+                    secondMessageText = "Show me the shared chat",
                 ),
-                // User rows only: the full assistant markdown path renders
-                // blank in the preview harness (verified on ENC-423 record),
-                // same constraint as the hosted Chat sample.
-                ChatMessage(
-                    id = MessageId("2"),
-                    chatId = ChatId("1"),
-                    role = MessageRole.User,
-                    content = ContentUi(text = "Show me the shared chat"),
-                    formattedTimestamp = "10:31 AM",
-                ),
-            ),
-        selectedModeModelName = "Gemma 4 E4B",
-        isReadOnly = true,
-    )
-
-@Composable
-private fun SharedChatSample(useHost: Boolean) {
-    val content: @Composable () -> Unit = {
-        Box(modifier = Modifier.width(360.dp).height(640.dp)) {
-            ChatScreen(
-                uiState = SharedChatSampleState,
-                onNavigateToHistory = {},
-                onNewChat = {},
-                onSendMessage = {},
-                onStopGenerating = {},
-                onModeChange = {},
-                onInputChange = {},
-                onEditMessage = {},
-                onPlayAudio = {},
-                onPauseAudio = {},
-                onImagesSelected = {},
-                onRemoveImage = {},
-                onFileSelected = {},
-                onClearFile = {},
-                onShieldTap = {},
-                onMicClick = {},
-            )
-        }
-    }
-    if (useHost) {
-        EnclaveGlassHost(content = content)
-    } else {
-        content()
+            useHost = false,
+        )
     }
 }
