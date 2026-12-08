@@ -189,7 +189,9 @@ internal class GoogleGenAiSdkClientImpl(
                 )
             }
         } catch (e: Exception) {
-            loggingPort.error(TAG, "SDK request failed: ${e.message}", e)
+            // ENC-269 (canon E2): propagate without logging; the boundary records
+            // exceptional failures exactly once. Cancellation also flows through
+            // here and must never be error-logged.
             throw e
         }
 

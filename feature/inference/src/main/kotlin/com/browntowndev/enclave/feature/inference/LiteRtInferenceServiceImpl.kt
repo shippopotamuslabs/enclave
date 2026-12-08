@@ -223,7 +223,6 @@ class LiteRtInferenceServiceImpl
 
                             attemptInference(retryOnFail = false)
                         } else {
-                            loggingPort.error(TAG, "Error sending prompt (retry failed)", e)
                             send(InferenceEvent.Error(e, targetModelType))
                         }
                     }
