@@ -30,12 +30,10 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class ModelPackVerifierImplTest {
     /** Hand-written [HashingPort] fake (ENC-28) with a scripted SHA-256 result and call recording. */
     private class FakeHashingPort : HashingPort {

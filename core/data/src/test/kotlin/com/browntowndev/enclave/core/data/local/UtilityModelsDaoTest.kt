@@ -14,11 +14,9 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class UtilityModelsDaoTest {
     private lateinit var database: EnclaveDatabase
     private lateinit var dao: UtilityModelsDao

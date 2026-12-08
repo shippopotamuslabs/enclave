@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 /**
@@ -32,7 +31,6 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * InputBar to show the "stop" icon on existing chats opened in a new session.
  */
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class MessageFirestoreMapperTest {
     private lateinit var ctx: FirestoreSyncContext
 

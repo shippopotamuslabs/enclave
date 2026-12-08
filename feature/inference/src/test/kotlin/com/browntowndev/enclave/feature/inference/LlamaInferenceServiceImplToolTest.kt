@@ -32,7 +32,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -47,7 +46,6 @@ import kotlin.test.assertTrue
  */
 @Suppress("LongMethod")
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class LlamaInferenceServiceImplToolTest {
     private val sessionManager = FakeLlamaChatSessionManager()
     private val loggingPort = FakeLoggingPort()

@@ -13,7 +13,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
-import org.robolectric.annotation.Config as RoboConfig
 
 /**
  * Translated from MockK to a real in-memory Room database (ENC-28): messages
@@ -22,7 +21,6 @@ import org.robolectric.annotation.Config as RoboConfig
  * real persistence behavior rather than stubbed DAO outputs.
  */
 @ExtendWith(RobolectricExtension::class)
-@RoboConfig(sdk = [34])
 class MessageRepositoryImplGetMessagesForChatTest {
     private lateinit var database: EnclaveDatabase
     private lateinit var repository: MessageRepositoryImpl

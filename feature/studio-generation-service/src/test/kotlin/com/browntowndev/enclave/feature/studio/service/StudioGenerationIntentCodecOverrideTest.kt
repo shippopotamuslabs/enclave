@@ -10,10 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class StudioGenerationIntentCodecOverrideTest {
     @Test
     fun `S04-4 and E06b — MediaProvider override round trips through intent extras`() {

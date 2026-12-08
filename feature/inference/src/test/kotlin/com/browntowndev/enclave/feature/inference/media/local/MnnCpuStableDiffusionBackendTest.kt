@@ -18,7 +18,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34], shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
+@Config(shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
 class MnnCpuStableDiffusionBackendTest {
     @TempDir
     lateinit var tempDir: File

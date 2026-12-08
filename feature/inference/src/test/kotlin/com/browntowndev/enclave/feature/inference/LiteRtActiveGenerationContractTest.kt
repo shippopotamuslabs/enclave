@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 /**
@@ -27,7 +26,6 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * `finally` block must not cancel or epoch-bump state owned by a newer request.
  */
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class LiteRtActiveGenerationContractTest {
     private val localModelRepository = FakeLocalModelRepository()
     private val activeModelProvider = FakeActiveModelProvider()

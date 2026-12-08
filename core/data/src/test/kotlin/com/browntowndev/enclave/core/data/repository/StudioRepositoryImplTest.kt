@@ -28,7 +28,6 @@ import org.robolectric.Shadows.shadowOf
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.ByteArrayInputStream
 import java.io.File
-import org.robolectric.annotation.Config as RoboConfig
 
 /**
  * Translated from MockK to hand-written fakes (ENC-28): recording DAO
@@ -39,7 +38,6 @@ import org.robolectric.annotation.Config as RoboConfig
  * database.
  */
 @ExtendWith(RobolectricExtension::class)
-@RoboConfig(sdk = [34])
 class StudioRepositoryImplTest {
     private lateinit var database: EnclaveDatabase
     private val callLog = mutableListOf<String>()

@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
-@Config(manifest = Config.NONE, sdk = [34])
+@Config(manifest = Config.NONE)
 class OnnxChatTitleGeneratorTest {
     private lateinit var context: Context
     private lateinit var utilityModelFilePort: FakeUtilityModelFilePort

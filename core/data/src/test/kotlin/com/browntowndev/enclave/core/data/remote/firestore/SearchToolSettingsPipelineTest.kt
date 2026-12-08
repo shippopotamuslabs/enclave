@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 /**
@@ -36,7 +35,6 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * and asserts the path, payload shape, and post-write queue state.
  */
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class SearchToolSettingsPipelineTest {
     @TempDir
     lateinit var tempDir: Path

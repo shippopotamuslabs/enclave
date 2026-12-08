@@ -16,11 +16,9 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.nio.file.Path
-import org.robolectric.annotation.Config as RoboConfig
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
-@RoboConfig(sdk = [34])
 class SettingsRepositoryOnboardingTest {
     @TempDir
     lateinit var tempDir: Path

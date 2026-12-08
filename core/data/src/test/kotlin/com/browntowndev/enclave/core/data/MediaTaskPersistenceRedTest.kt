@@ -43,12 +43,10 @@ import org.objectweb.asm.AnnotationVisitor
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.Opcodes
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.concurrent.atomic.AtomicBoolean
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class MediaTaskPersistenceRedTest {
     private val mediaProviderDao = FakeMediaProviderDao()
 

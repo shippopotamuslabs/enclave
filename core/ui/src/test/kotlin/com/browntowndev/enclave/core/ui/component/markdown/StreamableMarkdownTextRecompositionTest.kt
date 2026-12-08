@@ -14,7 +14,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * Verifies that darkMarkdownTheme() is memoised inside StreamableMarkdownText so the
@@ -26,7 +25,6 @@ import org.robolectric.annotation.Config
  * `isStreaming` or other inputs change.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class StreamableMarkdownTextRecompositionTest {
     @get:Rule
     val composeTestRule = createComposeRule()

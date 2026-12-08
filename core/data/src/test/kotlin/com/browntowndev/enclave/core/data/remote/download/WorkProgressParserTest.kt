@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.UUID
 
@@ -38,7 +37,6 @@ import java.util.UUID
  * is the non-stale one); android.util.Log is shadowed by Robolectric.
  */
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class WorkProgressParserTest {
     private lateinit var sessionManager: DownloadSessionManager
     private lateinit var testClock: TestClock

@@ -54,7 +54,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * scripted through [HeadroomPowerManagerShadow].
  */
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34], shadows = [HeadroomPowerManagerShadow::class])
+@Config(shadows = [HeadroomPowerManagerShadow::class])
 @OptIn(ExperimentalCoroutinesApi::class)
 class InferenceServiceTest {
     private lateinit var service: InferenceService

@@ -36,7 +36,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 /**
@@ -58,7 +57,6 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * class-name tags first, so they are pinned here for determinism).
  */
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class DownloadWorkRepositoryChainTest {
     companion object {
         const val KEY_WORKER_STAGE = "worker_stage"

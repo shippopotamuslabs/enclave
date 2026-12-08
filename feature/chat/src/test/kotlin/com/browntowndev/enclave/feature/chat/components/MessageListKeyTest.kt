@@ -19,7 +19,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * Verifies that key(message.id) in the active-interaction Column causes Compose to track
@@ -34,7 +33,6 @@ import org.robolectric.annotation.Config
  * and a fresh node is created for the new ID.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class MessageListKeyTest {
     @get:Rule
     val composeTestRule = createComposeRule()

@@ -23,7 +23,7 @@ import org.robolectric.util.ReflectionHelpers
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34], shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
+@Config(shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
 class LocalImageGenerationDevicePolicyTest {
     private lateinit var context: Context
     private lateinit var nativeRuntime: NativeLocalImageGenRuntime

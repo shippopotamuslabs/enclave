@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34], shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
+@Config(shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
 class LocalStableDiffusionImageGeneratorLockTest {
     @Test
     fun `busy shared on-device lock rejects image generation before native launch`() =

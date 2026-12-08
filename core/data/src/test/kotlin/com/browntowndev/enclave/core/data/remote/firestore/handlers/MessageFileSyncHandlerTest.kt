@@ -18,11 +18,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class MessageFileSyncHandlerTest {
     @Test
     fun `toFirestore includes chat id required by fromFirestore and dependency resolution`() =

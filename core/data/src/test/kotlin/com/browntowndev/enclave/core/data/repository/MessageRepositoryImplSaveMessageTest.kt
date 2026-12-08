@@ -15,7 +15,6 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.UUID
-import org.robolectric.annotation.Config as RoboConfig
 
 /**
  * Translated from MockK to a real in-memory Room database (ENC-28):
@@ -24,7 +23,6 @@ import org.robolectric.annotation.Config as RoboConfig
  * trigger so the message insert must roll back.
  */
 @ExtendWith(RobolectricExtension::class)
-@RoboConfig(sdk = [34])
 class MessageRepositoryImplSaveMessageTest {
     private lateinit var database: EnclaveDatabase
     private lateinit var repository: MessageRepositoryImpl

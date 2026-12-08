@@ -80,7 +80,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * Assertions read the fakes' recorded state (ENC-27 state-based style).
  */
 @ExtendWith(MainDispatcherRule::class, RobolectricExtension::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@Config(application = android.app.Application::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelTest {
     private val testDispatcher = StandardTestDispatcher()

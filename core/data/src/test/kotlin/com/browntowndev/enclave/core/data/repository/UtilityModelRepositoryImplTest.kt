@@ -17,10 +17,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
-import org.robolectric.annotation.Config as RoboConfig
 
 @ExtendWith(RobolectricExtension::class)
-@RoboConfig(sdk = [34])
 class UtilityModelRepositoryImplTest {
     private lateinit var database: EnclaveDatabase
     private lateinit var syncTrigger: RecordingCloudSyncTrigger

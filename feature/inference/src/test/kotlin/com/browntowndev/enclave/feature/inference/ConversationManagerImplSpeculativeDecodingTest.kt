@@ -31,12 +31,10 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @OptIn(ExperimentalApi::class)
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34])
 class ConversationManagerImplSpeculativeDecodingTest {
     private val localModelRepository = FakeLocalModelRepository()
     private val activeModelProvider = FakeActiveModelProvider()

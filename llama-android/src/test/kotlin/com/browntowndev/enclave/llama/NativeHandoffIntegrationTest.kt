@@ -3,7 +3,6 @@ package com.browntowndev.enclave.llama
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -13,7 +12,6 @@ import kotlin.test.assertTrue
  * rather than triggering fatal SIGSEGV crashes.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class NativeHandoffIntegrationTest {
 
     @Test

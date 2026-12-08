@@ -22,7 +22,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
-import org.robolectric.annotation.Config as RoboConfig
 
 /**
  * Translated from MockK to hand-written fakes (ENC-28): a recording DAO
@@ -32,7 +31,6 @@ import org.robolectric.annotation.Config as RoboConfig
  * in-memory Room database.
  */
 @ExtendWith(RobolectricExtension::class)
-@RoboConfig(sdk = [34])
 class MediaProviderRepositoryImplTest {
     private lateinit var database: EnclaveDatabase
     private val mediaProviderDao = FakeMediaProviderDao()

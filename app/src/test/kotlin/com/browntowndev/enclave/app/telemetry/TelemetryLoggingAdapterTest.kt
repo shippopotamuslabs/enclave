@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@Config(application = android.app.Application::class)
 class TelemetryLoggingAdapterTest {
     @Test
     fun `error with throwable emits detailed ExceptionRecord when tracking enabled`() =
