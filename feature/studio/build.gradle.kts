@@ -86,5 +86,8 @@ dependencies {
     testImplementation(project(":core:testing"))
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(libs.turbine)
+    // Shared staged-sheet screenshot harness (ENC-444); gallery detail
+    // sheet goldens stage through it (ENC-429).
+    screenshotTestImplementation(testFixtures(project(":core:ui")))
     testRuntimeOnly(libs.junit.vintage.engine)
 }
