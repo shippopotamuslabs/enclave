@@ -60,6 +60,11 @@ class SensitivePersistenceSelfHealer
             if (value == null) return null
             if (!localEncryption.isEncrypted(value)) {
                 val repaired = repairString(ref = ref, entityId = entityId, value = value, sourceSide = sourceSide)
+                // A locked vault must not return stored plaintext. Writers already fail closed via
+                // requireEncrypted; reads used to fall through to `return value` on DEFERRED_LOCKED.
+                if (repaired.action == SensitiveRepairAction.DEFERRED_LOCKED) {
+                    throwVaultLocked()
+                }
                 val repairedForRoom =
                     repaired.action == SensitiveRepairAction.REPAIRED &&
                         repaired.value != null &&
@@ -105,6 +110,8 @@ class SensitivePersistenceSelfHealer
         }
 
         fun isEncrypted(value: String?): Boolean = value == null || localEncryption.isEncrypted(value)
+
+        private fun throwVaultLocked(): Nothing = throw SensitivePersistenceLockedException("Vault locked")
 
         private fun logRepair(event: SensitiveRepairEvent) {
             loggingPort.warning(

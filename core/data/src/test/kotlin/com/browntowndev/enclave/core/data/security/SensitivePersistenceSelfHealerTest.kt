@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -37,6 +38,48 @@ class SensitivePersistenceSelfHealerTest {
         assertEquals(SensitiveRepairAction.DEFERRED_LOCKED, result.action)
         assertEquals("secret text", result.value)
         assertTrue(loggingPort.warningCalls.any { (_, message) -> message.contains("DEFERRED_LOCKED") })
+    }
+
+    @Test
+    fun decryptForRead_plaintextLocked_throwsAndDoesNotReturnPlaintext() {
+        val healer = SensitivePersistenceSelfHealer(LockedLocalDataEncryptionService(), loggingPort)
+        val secret = "imported-corpus-plaintext"
+
+        val thrown =
+            assertThrows(SensitivePersistenceLockedException::class.java) {
+                healer.decryptForRead(messageContentRef, "msg-1", secret)
+            }
+
+        assertEquals("Vault locked", thrown.message)
+        assertFalse(thrown.message.orEmpty().contains(secret))
+        assertTrue(loggingPort.warningCalls.any { (_, message) -> message.contains("DEFERRED_LOCKED") })
+        assertFalse(loggingPort.warningCalls.any { (_, message) -> message.contains(secret) })
+    }
+
+    @Test
+    fun decryptForRead_plaintextLockedOnDataStoreBoundary_throws() {
+        val healer = SensitivePersistenceSelfHealer(LockedLocalDataEncryptionService(), loggingPort)
+        val dataStoreRef = SensitiveFieldRef("StudioGeneration", "prompt", PersistenceBoundary.DATASTORE)
+
+        assertThrows(SensitivePersistenceLockedException::class.java) {
+            healer.decryptForRead(dataStoreRef, "gen-1", "draw the vault")
+        }
+    }
+
+    @Test
+    fun decryptForRead_encryptedValueLocked_throwsInsteadOfDecrypting() {
+        val healer = SensitivePersistenceSelfHealer(LockedLocalDataEncryptionService(), loggingPort)
+
+        assertThrows(SensitivePersistenceLockedException::class.java) {
+            healer.decryptForRead(messageContentRef, "msg-1", "PCENC:v1:aes-gcm:ciphertext")
+        }
+    }
+
+    @Test
+    fun decryptForRead_nullWhileLocked_returnsNull() {
+        val healer = SensitivePersistenceSelfHealer(LockedLocalDataEncryptionService(), loggingPort)
+
+        assertNull(healer.decryptForRead(messageContentRef, "msg-1", null))
     }
 
     @Test
