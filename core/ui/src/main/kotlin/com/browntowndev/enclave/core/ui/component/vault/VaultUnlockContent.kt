@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,13 +61,20 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveButtonShadowOff
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Stateless vault-unlock UI body. Contains the full password + biometric-toggle + Google
  * sign-in UI used by both the full-screen `UnlockVaultScreen` and the `VaultReauthBottomSheet`
  * surfaced from Settings. Keeps `Surface` / `Scaffold` chrome to the host so the same body
  * can render fullscreen, inside a sheet, or anywhere else.
+ *
+ * Renders from the spec in both families (ENC-439): every color, shape,
+ * and text style reads `EnclaveThemeAccessor.spec`, except the warning
+ * row's `errorContainer`/`onErrorContainer` pair, which stays bridge-fed
+ * (no spec role carries it; the ENC-445 settings precedent). This is a
+ * trust surface: no glass chrome is added over or behind the credential
+ * field (glass law — never haze directly behind body text).
  *
  * The host is responsible for:
  *  - Outer background colour and system-bar / IME insets.
@@ -104,6 +112,8 @@ fun VaultUnlockContent(
     // toggle state. Plain `remember { mutableStateOf(initial) }` only used the first value and
     // stayed stale after AnimatedContent / unlocking transitions or prop corrections.
     var enableBiometric by remember(initialBiometricEnabled) { mutableStateOf(initialBiometricEnabled) }
+    val spec = EnclaveThemeAccessor.spec
+    val colors = spec.colors
     val showUnlockingUi =
         rememberUnlockingUiVisible(
             isUnlocking = isUnlocking,
@@ -126,8 +136,12 @@ fun VaultUnlockContent(
                         modifier =
                             Modifier
                                 .size(80.dp)
-                                .clip(EnclaveNeoTokens.shape)
-                                .border(EnclaveNeoTokens.borderWidth, enclaveBorderColor(), EnclaveNeoTokens.shape),
+                                .clip(spec.shapes.panel)
+                                .border(
+                                    spec.surfacePolicy.outlinedBorderWidth,
+                                    enclaveBorderColor(),
+                                    spec.shapes.panel,
+                                ),
                     )
                 } else {
                     Box(
@@ -135,7 +149,7 @@ fun VaultUnlockContent(
                             Modifier
                                 .size(80.dp)
                                 .enclaveSurface(
-                                    backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    backgroundColor = colors.surfaceSunken,
                                     borderColor = enclaveBorderColor(),
                                 ),
                         contentAlignment = Alignment.Center,
@@ -144,22 +158,22 @@ fun VaultUnlockContent(
                             imageVector = Icons.Default.AccountCircle,
                             contentDescription = null,
                             modifier = Modifier.size(52.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = colors.textMuted,
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = "Welcome back, ${authState.user.displayName ?: "User"}",
-                    style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.5.sp),
+                    style = spec.typography.titleLarge.copy(letterSpacing = 0.5.sp),
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = colors.textPrimary,
                 )
                 authState.user.email?.let { email ->
                     Text(
                         text = email,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = spec.typography.bodyMedium,
+                        color = colors.textMuted,
                     )
                 }
             }
@@ -169,7 +183,7 @@ fun VaultUnlockContent(
                         Modifier
                             .size(80.dp)
                             .enclaveSurface(
-                                backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                                backgroundColor = colors.surfaceSunken,
                                 borderColor = enclaveBorderColor(),
                             ),
                     contentAlignment = Alignment.Center,
@@ -178,30 +192,30 @@ fun VaultUnlockContent(
                         imageVector = Icons.Default.AccountCircle,
                         contentDescription = null,
                         modifier = Modifier.size(52.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = colors.textMuted,
                     )
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
                     text = "Unlock Enclave",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = spec.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = colors.textPrimary,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "Enter your Enclave password to decrypt local data. Google sign-in is optional and enables cloud sync.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = spec.typography.bodyMedium,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textMuted,
                 )
 
                 if (authState is VaultAuthUiState.Error) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = authState.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        style = spec.typography.bodySmall,
+                        color = colors.error,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -243,7 +257,7 @@ fun VaultUnlockContent(
                             Modifier
                                 .size(64.dp)
                                 .enclaveSurface(
-                                    backgroundColor = MaterialTheme.colorScheme.primary,
+                                    backgroundColor = colors.accent,
                                     borderColor = enclaveBorderColor(),
                                     withShadow = true,
                                     shadowColor = enclaveShadowColor(),
@@ -254,23 +268,23 @@ fun VaultUnlockContent(
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = "Signing in",
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = colors.onAccent,
                             modifier = Modifier.size(32.dp),
                         )
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = unlockSyncStatus ?: "Signing In...",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = spec.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textMuted,
                         modifier = Modifier.testTag("unlock_sync_status_text"),
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     if (errorMessage != null) {
                         Text(
                             text = errorMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            style = spec.typography.bodySmall,
+                            color = colors.error,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.testTag("unlock_sync_error_text"),
                         )
@@ -280,22 +294,26 @@ fun VaultUnlockContent(
                         val progressValue = unlockSyncProgress
                         LinearProgressIndicator(
                             progress = { progressValue },
+                            color = colors.accent,
+                            trackColor = colors.surfaceSunken,
                             strokeCap = StrokeCap.Butt,
                             gapSize = 0.dp,
                             drawStopIndicator = {},
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(EnclaveNeoTokens.shape)
+                                    .clip(spec.shapes.panel)
                                     .testTag("unlock_sync_progress_indicator"),
                         )
                     } else {
                         LinearProgressIndicator(
+                            color = colors.accent,
+                            trackColor = colors.surfaceSunken,
                             strokeCap = StrokeCap.Butt,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(EnclaveNeoTokens.shape)
+                                    .clip(spec.shapes.panel)
                                     .testTag("unlock_sync_progress_indicator_indeterminate"),
                         )
                     }
@@ -310,7 +328,7 @@ fun VaultUnlockContent(
                             Modifier
                                 .size(64.dp)
                                 .enclaveSurface(
-                                    backgroundColor = MaterialTheme.colorScheme.primary,
+                                    backgroundColor = colors.accent,
                                     borderColor = enclaveBorderColor(),
                                     withShadow = true,
                                     shadowColor = enclaveShadowColor(),
@@ -321,7 +339,7 @@ fun VaultUnlockContent(
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = "Vault Lock",
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = colors.onAccent,
                             modifier = Modifier.size(32.dp),
                         )
                     }
@@ -329,16 +347,17 @@ fun VaultUnlockContent(
 
                     Text(
                         text = "Unlock Your Vault",
-                        style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 0.5.sp),
+                        style = spec.typography.headlineSmall.copy(letterSpacing = 0.5.sp),
                         fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
                         text = "Your password protects the local vault key.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = spec.typography.bodyMedium,
                         textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textMuted,
                     )
                     Spacer(modifier = Modifier.height(24.dp))
 
@@ -348,7 +367,7 @@ fun VaultUnlockContent(
                                 .fillMaxWidth()
                                 .enclaveSurface(
                                     backgroundColor = MaterialTheme.colorScheme.errorContainer,
-                                    borderColor = MaterialTheme.colorScheme.error,
+                                    borderColor = colors.error,
                                     withShadow = false,
                                 ).padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -356,12 +375,12 @@ fun VaultUnlockContent(
                         Icon(
                             imageVector = Icons.Default.WarningAmber,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = colors.error,
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "Store your password in a secure place. Enclave does not store your password and it cannot be recovered if lost.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = spec.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
@@ -400,7 +419,7 @@ fun VaultUnlockContent(
                             } else {
                                 null
                             },
-                        shape = EnclaveNeoTokens.shape,
+                        shape = RoundedCornerShape(spec.shapes.extraSmallCorner),
                         colors = enclaveOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -413,8 +432,8 @@ fun VaultUnlockContent(
                                 text = "Use Biometrics",
                                 onClick = onBiometricUnlockClick,
                                 icon = Icons.Default.Fingerprint,
-                                backgroundColor = MaterialTheme.colorScheme.background,
-                                contentColor = MaterialTheme.colorScheme.primary,
+                                backgroundColor = colors.surfaceBase,
+                                contentColor = colors.accent,
                                 modifier = Modifier.testTag("use_biometrics_button"),
                             )
                         } else {

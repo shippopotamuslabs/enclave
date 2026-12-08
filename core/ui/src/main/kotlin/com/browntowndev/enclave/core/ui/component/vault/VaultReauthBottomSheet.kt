@@ -6,14 +6,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 
 /**
- * Settings re-auth surface. Wraps [VaultUnlockContent] inside a [ModalBottomSheet] so the user
- * can re-enter their vault password without leaving the Settings screen — needed after a
+ * Settings re-auth surface. Wraps [VaultUnlockContent] inside the canonical
+ * [EnclaveModalBottomSheet] spec chrome (ENC-439: sheet shape, `surfaceRaised`
+ * container, spec drag handle and scrim) so the user can re-enter their vault
+ * password without leaving the Settings screen — needed after a
  * post-Settings sign-in so the cloud DEK can be reconciled before the Firestore listener
  * starts.
  *
@@ -37,7 +39,7 @@ fun VaultReauthBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    EnclaveModalBottomSheet(
         onDismissRequest = {
             if (!isReconciling) onDismiss()
         },
