@@ -41,20 +41,17 @@ import kotlinx.coroutines.launch
 
 // ~2–3 message rows ahead/behind at typical density; avoids retaining ~30 screens off-screen.
 private val MessageListLazyCacheWindow = 360.dp
-private val MessageListTopContentPadding = 12.dp
+internal val MessageListTopContentPadding = 12.dp
 
 /** Test-visible alias for [MessageListLazyCacheWindow]. */
 internal val MessageListLazyCacheWindowDp = MessageListLazyCacheWindow
-
-/** Test-visible alias for [MessageListTopContentPadding]. */
-internal val MessageListTopContentPaddingDp = MessageListTopContentPadding
 
 @OptIn(ExperimentalFoundationApi::class)
 @Suppress("LongParameterList")
 @Composable
 fun MessageList(
     modifier: Modifier = Modifier,
-    topContentPadding: Dp = MessageListTopContentPaddingDp,
+    topContentPadding: Dp = MessageListTopContentPadding,
     messages: List<ChatMessage>,
     hasActiveIndicator: Boolean,
     activeToolCallBanner: ToolCallBannerUi? = null,
@@ -124,7 +121,11 @@ fun MessageList(
     )
 
     if (messages.isEmpty() && !hasActiveIndicator) {
-        MessageListEmptyState(modifier = modifier)
+        // Only clearance beyond the default in-flow padding shifts the empty
+        // state, so the default (non-overlay) rendering is unchanged while
+        // the glazed overlay bar gets its measured clearance.
+        val emptyStateTopClearance = (topContentPadding - MessageListTopContentPadding).coerceAtLeast(0.dp)
+        MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
     } else {
         MessageListContent(
             modifier = modifier,

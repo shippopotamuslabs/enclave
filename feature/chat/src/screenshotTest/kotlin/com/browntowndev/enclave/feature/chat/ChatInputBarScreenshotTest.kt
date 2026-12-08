@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
@@ -95,16 +96,11 @@ private fun ChatInputBarGlassSample() {
     EnclaveGlassHost {
         Box(modifier = Modifier.width(360.dp).height(340.dp)) {
             val hazeState = rememberGlassHazeState()
-            Column(
+            ChatGlassBands(
                 modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier),
-            ) {
-                Box(Modifier.fillMaxWidth().height(110.dp).background(Color(0xFFE5484D)))
-                Box(Modifier.fillMaxWidth().height(110.dp).background(Color(0xFF3E63DD)))
-                Box(Modifier.fillMaxWidth().height(120.dp).background(Color(0xFF30A46C)))
-            }
+                    Modifier.then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier),
+                bandHeights = listOf(110.dp, 110.dp, 120.dp),
+            )
             Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 ChatInputBarContent()
             }
@@ -112,14 +108,33 @@ private fun ChatInputBarGlassSample() {
     }
 }
 
+private val ChatGlassBandColors =
+    listOf(
+        Color(0xFFE5484D),
+        Color(0xFF3E63DD),
+        Color(0xFF30A46C),
+    )
+
 @Composable
-private fun ChatInputBarContent() {
+internal fun ChatGlassBands(
+    modifier: Modifier = Modifier,
+    bandHeights: List<Dp>,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        bandHeights.forEachIndexed { index, bandHeight ->
+            Box(Modifier.fillMaxWidth().height(bandHeight).background(ChatGlassBandColors[index]))
+        }
+    }
+}
+
+@Composable
+internal fun ChatInputBarContent(selectedFileName: String? = "test_file.txt") {
     InputBar(
         modifier = Modifier.fillMaxWidth(),
         inputText = "Hello World",
         speechState = ChatSpeechStateUi.Idle,
         selectedImageUris = emptyList(),
-        selectedFileName = "test_file.txt",
+        selectedFileName = selectedFileName,
         isPhotoAttachmentEnabled = true,
         photoAttachmentMaxItems = 1,
         photoAttachmentDisabledReason = null,
