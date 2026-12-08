@@ -39,20 +39,4 @@ class ApiCredentialsIdentityTest {
         assertEquals(signature, signatureAgain)
     }
 
-    @Test
-    fun `SCN-MUT-001 Signature Must Not Include ModelId`() {
-        val sigA =
-            buildApiCredentialsIdentitySignature(
-                provider = "DEEPSEEK",
-                baseUrl = "https://api.deepseek.com",
-                apiKey = "same-key",
-            )
-        val sigB =
-            buildApiCredentialsIdentitySignature(
-                provider = "DEEPSEEK",
-                baseUrl = "https://api.deepseek.com",
-                apiKey = "same-key",
-            )
-        assertEquals(sigA, sigB)
-    }
 }

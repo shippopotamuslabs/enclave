@@ -83,7 +83,34 @@ class FirebaseGoogleAuthManagerTest {
     @Test
     fun `signOut calls firebase signOut`() =
         runTest {
+            val listenerSlot = slot<FirebaseAuth.AuthStateListener>()
+            every { firebaseAuth.addAuthStateListener(capture(listenerSlot)) } returns Unit
+
+            val mockUser =
+                mockk<FirebaseUser> {
+                    every { uid } returns "test-uid"
+                    every { displayName } returns "Test User"
+                    every { email } returns "test@example.com"
+                    every { photoUrl } returns null
+                }
+            every { firebaseAuth.currentUser } returns mockUser
+
+            // Re-init to trigger listener registration, then sign in via the listener
+            authManager =
+                FirebaseGoogleAuthManager(
+                    context = context,
+                    firebaseAuth = firebaseAuth,
+                    credentialManager = credentialManager,
+                    externalScope = testScope,
+                )
+            listenerSlot.captured.onAuthStateChanged(firebaseAuth)
+            assertTrue(authManager.authState.value is AuthState.Authenticated)
+
+            // After sign-out the SDK reports no user; the state must follow.
+            every { firebaseAuth.currentUser } returns null
             authManager.signOut()
             verify { firebaseAuth.signOut() }
+            listenerSlot.captured.onAuthStateChanged(firebaseAuth)
+            assertTrue(authManager.authState.value is AuthState.Unauthenticated)
         }
 }

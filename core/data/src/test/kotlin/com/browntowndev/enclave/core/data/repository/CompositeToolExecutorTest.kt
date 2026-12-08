@@ -345,17 +345,24 @@ class CompositeToolExecutorTest {
                         modelType = ModelType.FAST,
                     )
 
-                try {
-                    compositeToolExecutor.execute(request)
-                } catch (e: IllegalArgumentException) {
-                    if (e.message?.startsWith("Unsupported tool") == true) {
-                        org.junit.jupiter.api.Assertions.fail<Unit>(
-                            "Tool ${tool.name} is defined in ToolDefinition.ALL_TOOLS but not supported by CompositeToolExecutor",
-                        )
-                    }
-                    // Other IllegalArgumentExceptions are okay (e.g. from ToolCallRequest decoding)
-                } catch (e: Exception) {
-                    // Other exceptions are fine, they mean the routing worked but execution failed (expected)
+                if (tool == ToolDefinition.SEARCH_TOOLS) {
+                    // The one deliberate exception: tool discovery is intercepted by
+                    // the inference host, and the composite executor must refuse it.
+                    val thrown =
+                        org.junit.jupiter.api.assertThrows<IllegalStateException> {
+                            compositeToolExecutor.execute(request)
+                        }
+                    assertEquals(
+                        "tool_discovery_tool must be handled by the inference host, not CompositeToolExecutor",
+                        thrown.message,
+                    )
+                } else {
+                    // Every fake returns "{}" (scripted above or by default), so a
+                    // supported tool must route and return it. An "Unsupported tool"
+                    // failure or any other exception now fails the test instead of
+                    // being swallowed.
+                    val result = compositeToolExecutor.execute(request)
+                    assertEquals("{}", result.resultJson, "Tool ${tool.name} should route to a scripted executor")
                 }
             }
         }
