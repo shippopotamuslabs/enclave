@@ -137,9 +137,11 @@ subprojects {
     // ENC-399: forkEvery stays at Gradle's default (0) so a fork reuses one
     // JVM. -Ptest.maxParallelForks overrides the count (CI pins 1).
     // -Ptest.maxHeapSize overrides the heap (CI keeps 3g).
-    // Without an override, fork count is how many 6 GiB workers fit beside a
-    // 4 GiB daemon inside the cgroup. On this 14.63 GiB limit that is 1.
-    // A larger limit keeps up to processors/2.
+    // Without an override, fork count is how many 10 GiB workers fit beside a
+    // 4 GiB daemon inside the cgroup. One :core:data fork with -Xmx1g peaked
+    // at 9.6 GiB RSS (anon; the Java heap stayed inside 1g, metaspace used
+    // grew past 3.7 GiB). On this 14.63 GiB limit that is 1 fork. A larger
+    // limit keeps up to processors/2.
     val testMaxParallelForks = run {
         val raw = findProperty("test.maxParallelForks") as String?
         if (raw.isNullOrBlank()) {
@@ -148,7 +150,7 @@ subprojects {
             if (limit == null) {
                 byCpu
             } else {
-                val perWorker = 6L * 1024 * 1024 * 1024
+                val perWorker = 10L * 1024 * 1024 * 1024
                 val daemonReserve = 4L * 1024 * 1024 * 1024
                 ((limit - daemonReserve) / perWorker).toInt().coerceIn(1, byCpu)
             }
