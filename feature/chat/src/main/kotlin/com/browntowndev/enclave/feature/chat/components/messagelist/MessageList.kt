@@ -28,6 +28,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -53,6 +54,7 @@ internal val MessageListTopContentPaddingDp = MessageListTopContentPadding
 @Composable
 fun MessageList(
     modifier: Modifier = Modifier,
+    topContentPadding: Dp = MessageListTopContentPaddingDp,
     messages: List<ChatMessage>,
     hasActiveIndicator: Boolean,
     activeToolCallBanner: ToolCallBannerUi? = null,
@@ -126,6 +128,7 @@ fun MessageList(
     } else {
         MessageListContent(
             modifier = modifier,
+            topContentPadding = topContentPadding,
             messages = messages,
             chatId = chatId,
             latestUserMessageIndex = latestUserMessageIndex,
@@ -143,9 +146,11 @@ fun MessageList(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun MessageListContent(
     modifier: Modifier,
+    topContentPadding: Dp,
     messages: List<ChatMessage>,
     chatId: ChatId?,
     latestUserMessageIndex: Int,
@@ -161,7 +166,6 @@ private fun MessageListContent(
     isPreview: Boolean,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val topContentPadding = MessageListTopContentPadding
         val bottomContentPadding = 16.dp
         val itemSpacing = 12.dp
         val activeInteractionMinHeight =
