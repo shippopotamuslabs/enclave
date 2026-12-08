@@ -179,11 +179,11 @@ internal fun OpenRouterProvidersSheetContent(
                                 Modifier
                                     .background(
                                         color = chipBgColor,
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = EnclaveThemeAccessor.spec.shapes.thumbnailCorner,
                                     ).border(
                                         width = 1.dp,
                                         color = cardBorderColor,
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = EnclaveThemeAccessor.spec.shapes.thumbnailCorner,
                                     ).clickable { currentSortOption = option }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
@@ -330,7 +330,7 @@ fun MiniChip(
             modifier
                 .background(
                     color = EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = EnclaveThemeAccessor.spec.shapes.thumbnailCorner,
                 ).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -442,12 +442,15 @@ fun OpenRouterEndpointCard(
                     text = "Offline",
                     style = EnclaveThemeAccessor.spec.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color.Red,
+                    color = EnclaveThemeAccessor.colors.error,
                     modifier =
                         Modifier
                             .background(
-                                color = Color.Red.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(4.dp),
+                                color = EnclaveThemeAccessor.colors.error.copy(alpha = 0.15f),
+                                shape =
+                                    RoundedCornerShape(
+                                        EnclaveThemeAccessor.spec.shapes.extraSmallCorner,
+                                    ),
                             ).padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
