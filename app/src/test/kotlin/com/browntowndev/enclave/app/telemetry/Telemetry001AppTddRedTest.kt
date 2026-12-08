@@ -37,12 +37,7 @@ class Telemetry001AppTddRedTest {
                     function.returnType.classifier == TelemetryEventPort::class
             }
         assertNotNull(bindsMethod, "App module must bind TelemetryEventPort")
-        val returnType = bindsMethod!!.returnType.classifier
-        assertTrue(
-            returnType == TelemetryEventPort::class,
-            "Expected bind return type TelemetryEventPort but was $returnType",
-        )
-        val bindsAnnotation = bindsMethod.findAnnotation<Binds>()
+        val bindsAnnotation = bindsMethod!!.findAnnotation<Binds>()
         assertNotNull(bindsAnnotation)
     }
 

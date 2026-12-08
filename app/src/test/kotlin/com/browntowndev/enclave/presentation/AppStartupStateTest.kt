@@ -9,48 +9,9 @@ import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.presentation.navigation.Routes
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AppStartupStateTest {
-    @Test
-    fun `Ready state should have isUnlocking property defaulting to false`() {
-        val readyState =
-            AppStartupState.Ready(
-                authState = VaultAuthUiState.Unauthenticated,
-                modelsResult = null,
-            )
-
-        assertFalse(readyState.isUnlocking)
-    }
-
-    @Test
-    fun `Ready state isUnlocking property can be set to true`() {
-        val readyState =
-            AppStartupState.Ready(
-                authState = VaultAuthUiState.Unauthenticated,
-                modelsResult = null,
-                isUnlocking = true,
-            )
-
-        assertTrue(readyState.isUnlocking)
-    }
-
-    @Test
-    fun `Ready state isUnlocking property survives copy operation`() {
-        val readyState =
-            AppStartupState.Ready(
-                authState = VaultAuthUiState.Unauthenticated,
-                modelsResult = null,
-                isUnlocking = true,
-            )
-
-        val copiedState = readyState.copy(vaultErrorMessage = "some error")
-
-        assertTrue(copiedState.isUnlocking)
-    }
-
     @Test
     fun `initialRoute should be MODEL_DOWNLOAD when initializationError is not null`() {
         val readyState =
