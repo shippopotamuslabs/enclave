@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.settings.ConfiguredModelUi
 
 @Composable
@@ -28,14 +29,22 @@ internal fun ModelSelectStep(
         modifier =
             Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(vertical = 16.dp),
     ) {
         EnclaveSectionHeader(text = "Select analysis model")
-        Text("Choose one of your configured API models. This model will run all four analysis passes.")
+        Text(
+            text = "Choose one of your configured API models. This model will run all four analysis passes.",
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
         Spacer(Modifier.height(12.dp))
 
         if (models.isEmpty()) {
-            Text("No API models configured. Go to Settings → Models to add one.")
+            Text(
+                text = "No API models configured. Go to Settings → Models to add one.",
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
         } else {
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(models, key = { it.id }) { config ->
