@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessageRepository
 import com.browntowndev.enclave.core.testing.FakePipelineStateRepository
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
+import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -220,6 +221,8 @@ class InferenceServiceTest {
             val gate = CompletableDeferred<Unit>()
             inferenceFactory.blockGate = gate
 
+            val (firstChatStates, collectJob) = collectPipelineStates("chat-123")
+
             service.onStartCommand(startIntent("chat-123", "hello"), 0, 1)
             testDispatcher.scheduler.advanceTimeBy(500) // let first job run and block
 
@@ -227,8 +230,21 @@ class InferenceServiceTest {
             service.onStartCommand(startIntent("chat-456", "world"), 0, 2)
             gate.complete(Unit) // unblock (the first job is already cancelled)
             advanceUntilIdle()
+            collectJob.cancel()
 
-            // Then: the surviving job ran to completion and stopped the service
+            // Then: the first job was cancelled — it never completed a step and
+            // never emitted a terminal state for chat-123. Had it survived, the
+            // released gate would have let it run to a terminal state.
+            assertTrue(
+                firstChatStates.none { it is MessageGenerationState.StepCompleted },
+                "Cancelled job must not complete steps, got $firstChatStates",
+            )
+            assertTrue(
+                firstChatStates.none { it.isPipelineTerminal },
+                "Cancelled job must not emit a terminal state, got $firstChatStates",
+            )
+
+            // And: the surviving job ran to completion and stopped the service
             assertTrue(shadowOf(service).isStoppedBySelf)
         }
 

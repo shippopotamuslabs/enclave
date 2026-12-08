@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -238,6 +239,7 @@ class StudioMediaTasksRedTest {
         composeReferenceDock(mediaType = MediaCapability.IMAGE, hasImageEditModel = false)
 
         composeTestRule.onNodeWithContentDescription("Reference image").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
         composeTestRule.onNodeWithText(STUDIO_REFERENCE_IMAGE_EDIT_UNAVAILABLE).assertDoesNotExist()
     }
 
@@ -254,6 +256,7 @@ class StudioMediaTasksRedTest {
         composeReferenceDock(mediaType = MediaCapability.VIDEO, hasImageToVideoModel = false)
 
         composeTestRule.onNodeWithContentDescription("Reference image").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Reference image").assertIsNotEnabled()
         composeTestRule.onNodeWithText(STUDIO_REFERENCE_I2V_UNAVAILABLE).assertDoesNotExist()
     }
 
