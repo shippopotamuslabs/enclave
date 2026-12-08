@@ -24,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,6 +36,7 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaDetailScaffold
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaPagerContent
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaViewer
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 
@@ -205,17 +205,18 @@ private fun DetailMedia(
         )
 
         if (isLoading) {
+            val colors = EnclaveThemeAccessor.colors
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.42f))
+                        .background(colors.mediaStage.copy(alpha = 0.42f))
                         .semantics { contentDescription = "Animating image" },
                 contentAlignment = Alignment.Center,
             ) {
                 EnclaveCircularProgressIndicator(
-                    color = Color.White,
-                    trackColor = Color.White.copy(alpha = 0.3f),
+                    color = colors.onMedia,
+                    trackColor = colors.onMedia.copy(alpha = 0.3f),
                 )
             }
         }

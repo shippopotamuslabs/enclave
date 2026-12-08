@@ -22,6 +22,8 @@ object NeoBrutalistSpec {
                 textMuted = DarkOnSurfaceVariant,
                 error = ErrorRed,
                 onError = OnErrorWhite,
+                mediaStage = Color.Black,
+                onMedia = Color.White,
             )
         return EnclaveThemeSpec(
             id = EnclaveThemeId.NeoBrutalist,
@@ -58,6 +60,8 @@ object NeoBrutalistSpec {
                 textMuted = LightOnBackground,
                 error = ErrorRed,
                 onError = OnErrorWhite,
+                mediaStage = Color.Black,
+                onMedia = Color.White,
             )
         return EnclaveThemeSpec(
             id = EnclaveThemeId.NeoBrutalist,
