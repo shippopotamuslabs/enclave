@@ -164,7 +164,7 @@ class LlamaInferenceServiceImpl
                     expectedSha256 = asset.metadata.sha256,
                     expectedSizeInBytes = asset.metadata.sizeInBytes,
                 )
-                val mmprojPath = asset.metadata.mmprojLocalFileName?.let(::getModelPath)
+                val mmprojPath = asset.metadata.mmprojLocalFileName?.let(files::modelPath)
                 val requiresMmproj =
                     options.imageUris.isNotEmpty() &&
                         asset.metadata.isMultimodal &&
