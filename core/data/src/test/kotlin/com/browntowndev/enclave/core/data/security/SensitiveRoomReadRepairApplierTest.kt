@@ -133,11 +133,29 @@ class SensitiveRoomReadRepairApplierTest {
     @DisplayName("Scenario 1.2: Empty Batch Early-Exit")
     fun testEmptyBatchEarlyExit() =
         runTest {
-            // Given: No repairs
-            val repairs = emptyList<SensitiveRoomReadRepair>()
+            // Given: A seeded chat and no repairs
+            val chatId = ChatId("chat-1")
+            val chatEntity =
+                ChatEntity(
+                    id = chatId,
+                    name = "Old Chat Name",
+                    created = Date(),
+                    lastModified = Date(),
+                    pinned = false,
+                    pendingSync = 0,
+                    updatedAt = 1000L,
+                )
+            database.chatDao().upsert(chatEntity)
 
-            // When/Then: apply should execute cleanly without interacting with DB
-            applier.apply(repairs)
+            // When: Applying an empty batch
+            applier.apply(emptyList())
+
+            // Then: The stored entity is completely unchanged
+            val stored = database.chatDao().getChatById(chatId)
+            assertNotNull(stored)
+            assertEquals("Old Chat Name", stored?.name)
+            assertEquals(0, stored?.pendingSync)
+            assertEquals(1000L, stored?.updatedAt)
         }
 
     @Test

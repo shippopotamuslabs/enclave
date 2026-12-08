@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -33,30 +34,23 @@ class AndroidAudioPlayerTest {
 
     @Test
     fun `stop is safe when player has not been used`() {
-        // Calling stop() on a fresh player should not throw
-        player.stop()
-        player.stop() // Idempotent - calling twice is safe
-    }
-
-    @Test
-    fun `stop is safe after repeated calls`() {
-        // Repeated stop calls should not throw
-        player.stop()
-        player.stop()
-        player.stop()
+        // Calling stop() on a fresh player must not throw, and stop is idempotent:
+        // repeated calls are equally safe.
+        assertDoesNotThrow {
+            player.stop()
+            player.stop()
+            player.stop()
+        }
     }
 
     @Test
     fun `playAudio handles empty audio data gracefully`(): Unit =
         runTest {
-            // Empty byte array should be handled without crashing
-            try {
-                player.playAudio(byteArrayOf())
-            } catch (e: Exception) {
-                // Empty audio data may cause a MediaPlayer error, which is expected.
-                // The important thing is that the player doesn't crash on stop() afterward.
-            }
-            player.stop() // Should be safe regardless of playAudio result
+            // playAudio contains MediaPlayer errors internally and returns normally
+            // even for empty data; if it ever threw, this call would fail the test.
+            player.playAudio(byteArrayOf())
+            // stop() afterward must be safe regardless of how playback ended.
+            assertDoesNotThrow { player.stop() }
         }
 
     @Test
@@ -70,32 +64,16 @@ class AndroidAudioPlayerTest {
             // Use a small valid WAV header for Robolectric
             val audioBytes = createMinimalWavBytes()
 
-            try {
-                player.playAudio(audioBytes)
-            } catch (e: Exception) {
-                // Robolectric may not fully support MediaPlayer - that's OK
-                // We just need to verify stop() is safe afterward
+            // playAudio returns normally when playback completes (its error and
+            // completion listeners release the MediaPlayer and resume).
+            player.playAudio(audioBytes)
+
+            // stop() must not throw even though the completion listener already
+            // released the MediaPlayer, and a double stop is equally safe.
+            assertDoesNotThrow {
+                player.stop()
+                player.stop()
             }
-
-            // This should NOT throw even if MediaPlayer was released by completion listener
-            player.stop()
-            player.stop() // Double stop should also be safe
-        }
-
-    @Test
-    fun `stop called during playAudio cancels playback safely`(): Unit =
-        runTest {
-            // Verify that calling stop() during playback doesn't crash
-            val audioBytes = createMinimalWavBytes()
-
-            try {
-                player.playAudio(audioBytes)
-            } catch (e: Exception) {
-                // Expected in Robolectric
-            }
-
-            // Stop should be safe even if called "during" or "after" playback
-            player.stop()
         }
 
     private fun createMinimalWavBytes(): ByteArray {

@@ -114,49 +114,6 @@ class ModelDownloadWorkerTest {
             .build()
 
     @Nested
-    @DisplayName("Worker Initialization Tests")
-    inner class WorkerInitializationTests {
-        @Test
-        @DisplayName("Worker is correctly instantiated with all dependencies")
-        fun worker_isCorrectlyInstantiated() {
-            assertNotNull(worker)
-        }
-
-        @Test
-        @DisplayName("All dependencies are properly injected including FileDownloaderPort and ModelUrlProviderPort")
-        fun allDependencies_areProperlyInjected() {
-            assertNotNull(context)
-            assertNotNull(worker.inputData)
-            assertNotNull(logger)
-            assertNotNull(notificationManager)
-            assertNotNull(progressTracker)
-            assertNotNull(fileDownloader)
-            assertNotNull(modelUrlProvider)
-        }
-
-        @Test
-        @DisplayName("Relaxed mocks work for logger")
-        fun relaxedMocks_workForLogger() {
-            logger.debug("tag", "message")
-            assertEquals(listOf("tag" to "message"), logger.debugCalls)
-        }
-
-        @Test
-        @DisplayName("FileDownloaderPort is injected and accessible")
-        fun fileDownloader_isInjected() {
-            // Verify fileDownloader is set (this would fail if FileDownloaderPort was not added as dependency)
-            assertNotNull(fileDownloader)
-        }
-
-        @Test
-        @DisplayName("ModelUrlProviderPort is injected and accessible")
-        fun modelUrlProvider_isInjected() {
-            // Verify modelUrlProvider is set (this would fail if ModelUrlProviderPort was not added as dependency)
-            assertNotNull(modelUrlProvider)
-        }
-    }
-
-    @Nested
     @DisplayName("Input Data Tests")
     inner class InputDataTests {
         @Test

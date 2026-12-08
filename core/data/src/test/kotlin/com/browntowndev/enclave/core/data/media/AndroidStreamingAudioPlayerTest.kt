@@ -62,8 +62,10 @@ class AndroidStreamingAudioPlayerTest {
             player.initialize(config)
             player.startPlayback()
 
-            // Should not throw for valid PCM data
+            // Valid PCM data is accepted (a throw here fails the test) and the
+            // player stays initialized afterward.
             player.enqueueChunk(byteArrayOf(0, 1, 0, 1)) // 2 samples of 16-bit PCM
+            assertTrue(player.isInitialized())
         }
 
     @Test
@@ -124,16 +126,21 @@ class AndroidStreamingAudioPlayerTest {
         }
 
     @Test
-    fun `multiple enqueueChunk calls write cumulative data`(): Unit =
+    fun `multiple enqueueChunk calls keep the player initialized`(): Unit =
         runBlocking {
             val config = StreamingAudioConfig.PCM_16_24KHZ_MONO
             player.initialize(config)
             player.startPlayback()
 
-            // Multiple chunks should not throw
+            // Successive chunks are all accepted (a throw fails the test); the
+            // port exposes no byte counter, so the observable contract is that
+            // the player remains initialized and stops cleanly afterward.
             player.enqueueChunk(byteArrayOf(0, 1, 0, 1))
             player.enqueueChunk(byteArrayOf(2, 3, 2, 3))
             player.enqueueChunk(byteArrayOf(4, 5, 4, 5))
+            assertTrue(player.isInitialized())
+            player.stop()
+            assertFalse(player.isInitialized())
         }
 
     @Test
@@ -218,9 +225,11 @@ class AndroidStreamingAudioPlayerTest {
             player.initialize(config)
             player.startPlayback()
 
-            // Large chunk (48KB = 1 second of 24kHz 16-bit mono PCM)
+            // Large chunk (48KB = 1 second of 24kHz 16-bit mono PCM) is accepted
+            // (a throw fails the test) and the player stays initialized.
             val largeChunk = ByteArray(48000) { (it % 256).toByte() }
             player.enqueueChunk(largeChunk)
+            assertTrue(player.isInitialized())
         }
 
     @Test

@@ -300,7 +300,7 @@ class Sd15QnnPackInstallerTest {
             installer.installIfNeeded(metadata)
 
             val juggernautDir = File(modelsDir, LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR)
-            assertEquals(juggernautDir.absolutePath, juggernautDir.absolutePath)
+            assertTrue(juggernautDir.isDirectory, "Juggernaut pack must extract into its own subdir: $juggernautDir")
             assertTrue(LocalImageGenerationPaths.hasJuggernautXlQnnArtifacts(juggernautDir))
             val sdxlDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR)
             assertFalse(LocalImageGenerationPaths.hasSdxlQnnArtifacts(sdxlDir))

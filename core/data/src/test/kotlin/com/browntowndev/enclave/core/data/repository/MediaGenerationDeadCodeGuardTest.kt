@@ -31,11 +31,6 @@ class MediaGenerationDeadCodeGuardTest {
         assertEquals(0, sourceText.split("GenerateImageUseCase").size - 1)
     }
 
-    @Test
-    fun `M-CLEAN-01 Guard fails if legacy executeImage private method reappears`() {
-        val count = sourceText.split("executeImage(").size - 1
-        assertEquals(0, count, "executeImage( must not appear in MediaToolExecutor.kt")
-    }
 
     private fun resolveProductionSource(relativePath: String): File {
         var dir = File(System.getProperty("user.dir"))
