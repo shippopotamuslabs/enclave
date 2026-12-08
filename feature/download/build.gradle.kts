@@ -62,6 +62,10 @@ dependencies {
     implementation(libs.work.runtime.ktx)
 
     // Testing
+    // Glass-pair screenshot goldens register a haze source (ENC-441);
+    // :core:ui keeps haze as implementation-only.
+    screenshotTestImplementation(libs.haze)
+
     testImplementation(project(":core:testing"))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockk)

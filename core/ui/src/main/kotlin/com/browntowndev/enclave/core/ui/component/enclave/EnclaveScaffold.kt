@@ -79,6 +79,8 @@ fun EnclaveScaffold(
  * the content scrolling beneath it. A bar inside its own source subtree has
  * nothing behind it to blur; the seam keeps exactly that from happening.
  * Solid bars pass `overlayTopBar = false` and stay in-flow.
+ * `overlayBottomBar` (ENC-441) is the bottom mirror: the same source seam
+ * with the measured clearance handed over as `GlassChromePadding.bottom`.
  *
  * Usage:
  * ```kotlin
@@ -97,6 +99,7 @@ fun EnclaveTabScaffold(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     overlayTopBar: Boolean = false,
+    overlayBottomBar: Boolean = false,
     content: @Composable ColumnScope.(GlassChromePadding) -> Unit,
 ) {
     // The overlay request is honored only under an active shared glass state;
@@ -106,6 +109,13 @@ fun EnclaveTabScaffold(
     // the source modifier below needs no assertion.
     val overlayState = if (overlayTopBar) rememberGlassHazeState() else null
     val overlay = overlayState != null
+    // Bottom mirror (ENC-441): a glazed bottom bar overlays the content the
+    // same way, so the content column is the shared haze source for either
+    // overlay and skips the in-flow bottom padding while handing the screen
+    // the measured bar height as chrome.bottom clearance.
+    val overlayBottomState = if (overlayBottomBar) rememberGlassHazeState() else null
+    val overlayBottom = overlayBottomState != null
+    val sourceState = overlayState ?: overlayBottomState
     EnclaveScaffold(
         modifier = modifier.fillMaxSize(),
         topBar = topBar,
@@ -118,16 +128,16 @@ fun EnclaveTabScaffold(
         // clearance as content padding. The source lives on this content
         // column only — the topBar slot stays outside the source subtree.
         val topPadding = if (overlay) 0.dp else paddingValues.calculateTopPadding()
-        val bottomPadding = paddingValues.calculateBottomPadding()
+        val bottomPadding = if (overlayBottom) 0.dp else paddingValues.calculateBottomPadding()
         val chrome =
-            if (overlay) {
-                GlassChromePadding(active = true, top = paddingValues.calculateTopPadding())
-            } else {
-                GlassChromePadding(active = false, top = 0.dp)
-            }
+            GlassChromePadding(
+                active = overlay || overlayBottom,
+                top = if (overlay) paddingValues.calculateTopPadding() else 0.dp,
+                bottom = if (overlayBottom) paddingValues.calculateBottomPadding() else 0.dp,
+            )
         val colModifier = Modifier
             .fillMaxSize()
-            .then(if (overlayState != null) Modifier.hazeSource(state = overlayState) else Modifier)
+            .then(if (sourceState != null) Modifier.hazeSource(state = sourceState) else Modifier)
             .padding(
                 top = topPadding,
                 bottom = bottomPadding,
