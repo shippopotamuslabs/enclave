@@ -46,7 +46,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgres
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorder
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -134,9 +134,7 @@ fun ProviderSelectionField(
         ExposedDropdownMenu(
             expanded = providerDropdownExpanded,
             onDismissRequest = { providerDropdownExpanded = false },
-            modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
-            shape = EnclaveThemeAccessor.shapes.panel,
-            containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
+            modifier = Modifier.enclaveMenuSurface(),
         ) {
             ApiProviderUi.entries.filter(ApiProviderUi::supportsChat).forEach { provider ->
                 DropdownMenuItem(
@@ -536,9 +534,7 @@ fun ReusableCredentialDropdown(
         DropdownMenu(
             expanded = reusableCredentialDropdownExpanded,
             onDismissRequest = { reusableCredentialDropdownExpanded = false },
-            modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
-            shape = EnclaveThemeAccessor.shapes.panel,
-            containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
+            modifier = Modifier.enclaveMenuSurface(),
         ) {
             if (selectedReusableCredential != null) {
                 DropdownMenuItem(
@@ -909,9 +905,7 @@ fun TuningConfiguration(
             ExposedDropdownMenu(
                 expanded = reasoningDropdownExpanded,
                 onDismissRequest = { reasoningDropdownExpanded = false },
-                modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
-                shape = EnclaveThemeAccessor.shapes.panel,
-                containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                modifier = Modifier.enclaveMenuSurface(),
             ) {
                 reasoningOptions(reasoningPolicy).forEach { option ->
                     DropdownMenuItem(
