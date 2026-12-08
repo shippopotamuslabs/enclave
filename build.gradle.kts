@@ -100,6 +100,15 @@ subprojects {
             isIncludeNoLocationClasses = true
             excludes = listOf("jdk.internal.*")
         }
+        // Robolectric resolves its android-all runtime at test time through its
+        // own Maven resolver, ignoring Gradle's repositories. Point it at the
+        // same Google Maven Central mirror ENC-404 configured for the build so
+        // test runs stop failing on Maven Central 429s from shared CI egress.
+        systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+        systemProperty(
+            "robolectric.dependency.repo.url",
+            "https://maven-central.storage-download.googleapis.com/maven2",
+        )
     }
 
     fun Project.registerJacocoReport(variantName: String) {
