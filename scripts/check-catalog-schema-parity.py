@@ -11,11 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "third_party/agent_core/resources/tool_catalog.json"
 TOOL_DEF = (
     ROOT
-    / "core/domain/src/main/kotlin/com/browntowndev/pocketcrew/domain/model/inference/ToolDefinition.kt"
+    / "core/domain/src/main/kotlin/com/browntowndev/enclave/domain/model/inference/ToolDefinition.kt"
 )
 INFERENCE_MODEL = (
     ROOT
-    / "core/domain/src/main/kotlin/com/browntowndev/pocketcrew/domain/model/inference"
+    / "core/domain/src/main/kotlin/com/browntowndev/enclave/domain/model/inference"
 )
 
 # Map tool name -> (kotlin file stem or full filename, data class name)
@@ -29,12 +29,14 @@ STATIC_MAP: dict[str, tuple[str, str]] = {
 def parse_tool_parameters_classes(src: str) -> dict[str, str]:
     """tool_name -> ParametersClassName from ToolDefinition blocks."""
     out: dict[str, str] = {}
-    for m in re.finditer(
-        r'name = "([^"]+)"[^;]{0,400}?parametersClass = ([A-Za-z0-9_]+)::class',
-        src,
-        re.DOTALL,
-    ):
-        out[m.group(1)] = m.group(2)
+    matches = list(re.finditer(r'name = "([^"]+)"', src))
+    for i, m in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(src)
+        pm = re.search(
+            r"parametersClass = ([A-Za-z0-9_]+)::class", src[m.start() : end]
+        )
+        if pm:
+            out[m.group(1)] = pm.group(1)
     return out
 
 
