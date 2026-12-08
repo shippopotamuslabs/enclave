@@ -1,16 +1,13 @@
 package com.browntowndev.enclave.feature.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
@@ -20,7 +17,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.feature.chat.components.InputBar
 import dev.chrisbanes.haze.hazeSource
 
 /**
@@ -136,16 +132,11 @@ private fun ChatGlassScene(useHost: Boolean) {
     val content: @Composable () -> Unit = {
         Box(modifier = Modifier.width(360.dp).height(520.dp)) {
             val hazeState = if (useHost) rememberGlassHazeState() else null
-            Column(
+            ChatGlassBands(
                 modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier),
-            ) {
-                Box(Modifier.fillMaxWidth().height(174.dp).background(Color(0xFFE5484D)))
-                Box(Modifier.fillMaxWidth().height(174.dp).background(Color(0xFF3E63DD)))
-                Box(Modifier.fillMaxWidth().height(172.dp).background(Color(0xFF30A46C)))
-            }
+                    Modifier.then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier),
+                bandHeights = listOf(174.dp, 174.dp, 172.dp),
+            )
             Column(modifier = Modifier.fillMaxSize()) {
                 ChatTopBar(
                     selectedMode = ChatModeUi.FAST,
@@ -154,7 +145,7 @@ private fun ChatGlassScene(useHost: Boolean) {
                     onNewChatClick = {},
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                ChatGlassInputBar()
+                ChatInputBarContent(selectedFileName = null)
             }
         }
     }
@@ -163,33 +154,6 @@ private fun ChatGlassScene(useHost: Boolean) {
     } else {
         content()
     }
-}
-
-@Composable
-private fun ChatGlassInputBar() {
-    InputBar(
-        modifier = Modifier.fillMaxWidth(),
-        inputText = "Hello World",
-        speechState = ChatSpeechStateUi.Idle,
-        selectedImageUris = emptyList(),
-        selectedFileName = null,
-        isPhotoAttachmentEnabled = true,
-        photoAttachmentMaxItems = 1,
-        photoAttachmentDisabledReason = null,
-        isGenerating = false,
-        canStop = true,
-        isGlobalInferenceBlocked = false,
-        isLiveVoiceEnabled = true,
-        onInputChange = {},
-        onSend = {},
-        onStopGenerating = {},
-        onImageAttach = {},
-        onFileAttach = {},
-        onClearImage = {},
-        onClearFile = {},
-        onMicClick = {},
-        onLiveVoiceClick = {},
-    )
 }
 
 private val ChatScreenHostedSampleState =
