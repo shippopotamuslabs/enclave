@@ -13,12 +13,15 @@ import javax.inject.Singleton
  * pack files that were modified, removed, or injected after installation.
  */
 @Singleton
-class QnnPackManifestStore
+class QnnPackManifestStore internal constructor(
+    private val filesDir: File,
+) {
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
-    ) {
-        fun writeManifest(
+        @ApplicationContext context: Context,
+    ) : this(context.filesDir)
+
+    fun writeManifest(
             packSubdir: String,
             expectedPackSha256: String,
             packDir: File,
@@ -120,7 +123,7 @@ class QnnPackManifestStore
         private fun manifestFileFor(packSubdir: String): File {
             val safeName = packSubdir.replace(Regex("[^A-Za-z0-9_-]"), "_")
             require(safeName.isNotBlank()) { "Invalid QNN pack subdir: $packSubdir" }
-            val dir = File(context.filesDir, MANIFEST_DIR_NAME)
+            val dir = File(filesDir, MANIFEST_DIR_NAME)
             return File(dir, "$safeName.sha256")
         }
 

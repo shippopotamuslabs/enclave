@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.core.data.download
 
-import android.content.Context
-import android.util.Log
 import com.browntowndev.enclave.domain.model.config.LocalModelArtifact
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -17,9 +15,11 @@ import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.domain.port.download.ModelFileScannerPort
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -30,13 +30,16 @@ import javax.inject.Singleton
 class ModelFileScanner
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
-        private val localModelRepository: com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort,
+        private val externalFilesDirectory: ExternalFilesDirectoryPort,
+        private val localModelRepository: LocalModelRepositoryPort,
         private val activeModelProvider: ActiveModelProviderPort,
+        private val logger: LoggingPort,
     ) : ModelFileScannerPort {
         companion object {
             private const val TAG = "ModelFileScanner"
         }
+
+        private fun modelsDirectory(): File = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
 
         private fun isSafeChildOf(
             child: File,
@@ -74,12 +77,12 @@ class ModelFileScanner
         ): ModelScanResult =
             withContext(Dispatchers.IO) {
                 val expectedAssets = expectedModels.values + utilityAssets
-                val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+                val modelsDir = modelsDirectory()
 
                 if (!modelsDir.exists()) {
                     val created = modelsDir.mkdirs()
                     if (!created && !modelsDir.exists()) {
-                        Log.e(TAG, "Failed to create models directory")
+                        logger.error(TAG, "Failed to create models directory")
                         return@withContext ModelScanResult(
                             missingModels = expectedAssets.toList(),
                             partialDownloads = emptyMap(),
@@ -121,7 +124,7 @@ class ModelFileScanner
          */
         override suspend fun deleteModelFile(localModelId: LocalModelId) {
             withContext(Dispatchers.IO) {
-                val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+                val modelsDir = modelsDirectory()
 
                 // Look up the model to get its filename
                 val asset = localModelRepository.getAssetById(localModelId)
@@ -133,7 +136,7 @@ class ModelFileScanner
                         if (file.exists()) {
                             val deleted = file.delete()
                             if (!deleted) {
-                                Log.w(TAG, "Failed to delete model file: ${file.absolutePath}")
+                                logger.warning(TAG, "Failed to delete model file: ${file.absolutePath}")
                             }
                         }
 
@@ -141,7 +144,7 @@ class ModelFileScanner
                         if (tempFile.exists()) {
                             val tempDeleted = tempFile.delete()
                             if (!tempDeleted) {
-                                Log.w(TAG, "Failed to delete temp file: ${tempFile.absolutePath}")
+                                logger.warning(TAG, "Failed to delete temp file: ${tempFile.absolutePath}")
                             }
                         }
                         val metaFile = getSafeFile(modelsDir, "${artifact.localFileName}${ModelConfig.TEMP_META_EXTENSION}")
@@ -150,19 +153,19 @@ class ModelFileScanner
                         }
                     }
                 } else {
-                    Log.w(TAG, "Could not find model with ID $localModelId to delete file")
+                    logger.warning(TAG, "Could not find model with ID $localModelId to delete file")
                 }
             }
         }
 
         override suspend fun deleteModelFileByLocalFileName(localFileName: String) {
             withContext(Dispatchers.IO) {
-                val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+                val modelsDir = modelsDirectory()
                 val file = getSafeFile(modelsDir, localFileName)
                 if (file.exists()) {
                     val deleted = file.delete()
                     if (!deleted) {
-                        Log.w(TAG, "Failed to delete model file: ${file.absolutePath}")
+                        logger.warning(TAG, "Failed to delete model file: ${file.absolutePath}")
                     }
                 }
                 val tempFile = getSafeFile(modelsDir, "${localFileName}${ModelConfig.TEMP_EXTENSION}")
@@ -182,7 +185,7 @@ class ModelFileScanner
          */
         suspend fun quickCheckModelsReady(): Boolean =
             withContext(Dispatchers.IO) {
-                val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+                val modelsDir = modelsDirectory()
 
                 // Get dynamic filenames from registry
                 val assetsByType =
@@ -312,20 +315,20 @@ class ModelFileScanner
                         val isValidPartial = isValidPartialDownload(metaFile, artifact, tempLength)
                         if (isValidPartial) {
                             partialBytes[filename] = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
-                            Log.d(TAG, "Model artifact $filename has valid partial download")
+                            logger.debug(TAG, "Model artifact $filename has valid partial download")
                         } else {
-                            Log.w(TAG, "Model artifact $filename has invalid/stale partial download. Deleting.")
+                            logger.warning(TAG, "Model artifact $filename has invalid/stale partial download. Deleting.")
                             tempFile.delete()
                             metaFile.delete()
                             assetMissing = true
                         }
                     }
                     fileExists && file.length() == artifact.sizeInBytes -> {
-                        Log.d(TAG, "Model artifact $filename is valid (size matches)")
+                        logger.debug(TAG, "Model artifact $filename is valid (size matches)")
                     }
                     fileExists -> {
                         assetInvalid = true
-                        Log.w(
+                        logger.warning(
                             TAG,
                             "Model artifact $filename has size mismatch! " +
                                 "Expected: ${artifact.sizeInBytes}, Actual: ${file.length()}. Will re-download.",
@@ -333,7 +336,7 @@ class ModelFileScanner
                     }
                     else -> {
                         assetMissing = true
-                        Log.d(TAG, "Model artifact $filename is missing")
+                        logger.debug(TAG, "Model artifact $filename is missing")
                         if (tempExists) {
                             tempFile.delete()
                         }
@@ -368,7 +371,7 @@ class ModelFileScanner
                 if (!legacyFile.exists()) {
                     return@forEach
                 }
-                Log.i(TAG, "Removing orphaned legacy collision file: $legacyFileName")
+                logger.info(TAG, "Removing orphaned legacy collision file: $legacyFileName")
                 legacyFile.delete()
                 getSafeFile(modelsDir, "${legacyFileName}${ModelConfig.TEMP_EXTENSION}").delete()
                 getSafeFile(modelsDir, "${legacyFileName}${ModelConfig.TEMP_META_EXTENSION}").delete()

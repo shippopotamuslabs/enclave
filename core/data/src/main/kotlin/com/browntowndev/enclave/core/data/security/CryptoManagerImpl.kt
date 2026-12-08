@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.core.data.security
 
-import android.util.Base64
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.security.SecureRandom
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -169,9 +169,9 @@ class CryptoManagerImpl
             return salt
         }
 
-        override fun encodeBase64(data: ByteArray): String = Base64.encodeToString(data, Base64.NO_WRAP)
+        override fun encodeBase64(data: ByteArray): String = Base64.getEncoder().encodeToString(data)
 
-        override fun decodeBase64(base64: String): ByteArray = Base64.decode(base64, Base64.NO_WRAP)
+        override fun decodeBase64(base64: String): ByteArray = Base64.getDecoder().decode(base64)
 
         override fun generateRandomKey(size: Int): ByteArray {
             val key = ByteArray(size)

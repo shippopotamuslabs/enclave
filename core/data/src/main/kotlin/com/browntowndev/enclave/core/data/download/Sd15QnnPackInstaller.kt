@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.data.download
 
-import android.content.Context
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
@@ -8,10 +7,10 @@ import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.domain.port.download.QnnPackInstallProgressListener
 import com.browntowndev.enclave.domain.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -30,9 +29,9 @@ import javax.inject.Singleton
 class Sd15QnnPackInstaller
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
+        private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val logger: LoggingPort,
-        private val manifestStore: QnnPackManifestStore = QnnPackManifestStore(context),
+        private val manifestStore: QnnPackManifestStore,
     ) : QnnPackInstallerPort {
         companion object {
             private const val TAG = "Sd15QnnPackInstaller"
@@ -104,7 +103,7 @@ class Sd15QnnPackInstaller
             progressListener: QnnPackInstallProgressListener?,
             artifactsPresent: (File) -> Boolean,
         ): Boolean {
-            val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            val modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
             val packDir = File(modelsDir, packSubdir)
             if (artifactsPresent(packDir) && manifestStore.verifyPack(packSubdir, metadata.sha256, packDir)) {
                 logger.debug(TAG, "$label QNN pack already present and verified at ${packDir.absolutePath}")

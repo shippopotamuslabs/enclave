@@ -1,13 +1,11 @@
 package com.browntowndev.enclave.core.data.download
 
-import android.content.Context
-import android.content.ContextWrapper
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
@@ -18,35 +16,22 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class Sd15QnnPackInstallerTest {
     @TempDir
     lateinit var tempDir: File
 
-    /** Robolectric context whose external files dir is the given @TempDir folder (ENC-28). */
-    private fun fakeContext(filesDir: File): Context {
-        val appContext = ApplicationProvider.getApplicationContext<Context>()
-        val internalDir = File(tempDir, "internal").apply { mkdirs() }
-        return object : ContextWrapper(appContext) {
-            override fun getExternalFilesDir(type: String?): File = filesDir
-
-            override fun getFilesDir(): File = internalDir
-        }
-    }
-
     private fun installer(filesDir: File): Sd15QnnPackInstaller =
         Sd15QnnPackInstaller(
-            context = fakeContext(filesDir),
+            externalFilesDirectory = ExternalFilesDirectoryPort { filesDir },
             logger = FakeLoggingPort(),
+            manifestStore = QnnPackManifestStore(File(tempDir, "internal").apply { mkdirs() }),
         )
 
     @Test

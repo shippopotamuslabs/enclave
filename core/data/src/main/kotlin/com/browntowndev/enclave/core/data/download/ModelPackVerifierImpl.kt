@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.data.download
 
-import android.content.Context
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
@@ -17,10 +16,10 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelFamily
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.domain.port.download.HashingPort
 import com.browntowndev.enclave.domain.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -31,7 +30,7 @@ import javax.inject.Singleton
 class ModelPackVerifierImpl
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
+        private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val hashingPort: HashingPort,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
     ) : ModelPackVerifierPort {
@@ -40,7 +39,7 @@ class ModelPackVerifierImpl
             depth: ModelPackVerificationDepth,
         ): ModelPackCompleteness =
             withContext(Dispatchers.IO) {
-                val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+                val modelsDir = File(externalFilesDirectory.externalFilesDir(), ModelConfig.MODELS_DIR)
                 val capabilities = capabilityPort.getCapabilities()
                 // The SD15 weights member is variant-substituted per device: CPU-routed tiers
                 // download the MNN zip, which installs under sd15-cpu instead of sd15-qnn.

@@ -1,13 +1,11 @@
 package com.browntowndev.enclave.core.data.download
 
-import android.util.Log
-import androidx.work.NetworkType
-import androidx.work.WorkInfo
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.util.Clock
 import java.util.Locale
 import javax.inject.Inject
@@ -17,8 +15,9 @@ import javax.inject.Singleton
 class WorkProgressParser
     @Inject
     constructor(
-        private val sessionManager: DownloadSessionManager,
+        private val sessionManager: DownloadSessionState,
         private val clock: Clock,
+        private val logger: LoggingPort,
     ) {
         companion object {
             private const val TAG = "WorkProgressParser"
@@ -31,11 +30,11 @@ class WorkProgressParser
         private var firstEnqueuedTime: Long? = null
 
         fun parse(
-            workInfo: WorkInfo,
+            workInfo: ObservedDownloadWork,
             currentDownloads: List<FileProgress>,
         ): DownloadProgressUpdate? {
             // Reset the ENQUEUED debounce timer whenever the worker leaves ENQUEUED state.
-            if (workInfo.state != WorkInfo.State.ENQUEUED) {
+            if (workInfo.state != ObservedDownloadState.ENQUEUED) {
                 firstEnqueuedTime = null
             }
 
@@ -58,7 +57,7 @@ class WorkProgressParser
                     ?: runCatching { workInfo.progress.getString(DownloadWorkKeys.KEY_WORKER_STAGE) }.getOrNull()
 
             when (workInfo.state) {
-                WorkInfo.State.SUCCEEDED -> {
+                ObservedDownloadState.SUCCEEDED -> {
                     // In a two-worker chain, only FINALIZE success is terminal
                     if (workerStage == DownloadWorkKeys.STAGE_DOWNLOAD) {
                         return parseSucceededDownload(workInfo, currentDownloads)
@@ -66,7 +65,7 @@ class WorkProgressParser
                     // FINALIZE success (or legacy single-worker) is terminal
                     return parseSucceeded(workInfo, currentDownloads)
                 }
-                WorkInfo.State.FAILED -> {
+                ObservedDownloadState.FAILED -> {
                     // Both download and finalize failures are terminal
                     return parseFailed(workInfo, currentDownloads)
                 }
@@ -74,7 +73,7 @@ class WorkProgressParser
             }
 
             return when (workInfo.state) {
-                WorkInfo.State.RUNNING -> {
+                ObservedDownloadState.RUNNING -> {
                     // Finalizer running means bytes are done, just finalizing registry
                     if (workerStage == DownloadWorkKeys.STAGE_FINALIZE) {
                         buildFinalizingUpdate(workInfo, currentDownloads)
@@ -82,18 +81,18 @@ class WorkProgressParser
                         parseRunning(workInfo, currentDownloads)
                     }
                 }
-                WorkInfo.State.ENQUEUED -> parseEnqueued(workInfo, workerStage)
-                WorkInfo.State.BLOCKED -> {
+                ObservedDownloadState.ENQUEUED -> parseEnqueued(workInfo, workerStage)
+                ObservedDownloadState.BLOCKED -> {
                     // BLOCKED = chain prerequisite not satisfied (always the finalizer waiting on the
                     // downloader, never a network-constraint issue). Return null so the UI preserves
                     // its current DOWNLOADING state instead of flipping to "Waiting for Wi-Fi".
-                    Log.d(TAG, "BLOCKED state (chain dependency) — preserving current UI state")
+                    logger.debug(TAG, "BLOCKED state (chain dependency) — preserving current UI state")
                     null
                 }
-                WorkInfo.State.CANCELLED -> {
+                ObservedDownloadState.CANCELLED -> {
                     val workSessionId = workInfo.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
                     if (sessionManager.isSessionStale(workSessionId)) {
-                        Log.w(TAG, "Ignoring stale CANCELLED: workSessionId=$workSessionId")
+                        logger.warning(TAG, "Ignoring stale CANCELLED: workSessionId=$workSessionId")
                         null
                     } else {
                         DownloadProgressUpdate(status = DownloadStatus.PAUSED)
@@ -108,17 +107,17 @@ class WorkProgressParser
          * Return null so the UI waits for the finalizer to complete.
          */
         private fun parseSucceededDownload(
-            workInfo: WorkInfo,
+            workInfo: ObservedDownloadWork,
             currentDownloads: List<FileProgress>,
         ): DownloadProgressUpdate? {
             val workSessionId = workInfo.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
             if (sessionManager.isSessionStale(workSessionId)) {
-                Log.w(TAG, "Ignoring stale SUCCEEDED download worker: sessionId=$workSessionId")
+                logger.warning(TAG, "Ignoring stale SUCCEEDED download worker: sessionId=$workSessionId")
                 return null
             }
             // Download worker succeeded but finalizer hasn't run yet.
             // Preserve current progress but don't emit READY.
-            Log.d(TAG, "Download worker SUCCEEDED (intermediate) – waiting for finalizer, sessionId=$workSessionId")
+            logger.debug(TAG, "Download worker SUCCEEDED (intermediate) – waiting for finalizer, sessionId=$workSessionId")
             return buildFinalizingUpdate(
                 workInfo = workInfo,
                 currentDownloads = currentDownloads,
@@ -126,7 +125,7 @@ class WorkProgressParser
         }
 
         private fun buildFinalizingUpdate(
-            workInfo: WorkInfo,
+            workInfo: ObservedDownloadWork,
             currentDownloads: List<FileProgress>,
         ): DownloadProgressUpdate {
             val postProcessProgress = readPostProcessProgress(workInfo)
@@ -151,7 +150,7 @@ class WorkProgressParser
             )
         }
 
-        private fun readPostProcessProgress(workInfo: WorkInfo): Float? {
+        private fun readPostProcessProgress(workInfo: ObservedDownloadWork): Float? {
             val progress = workInfo.progress
             val totalBytes = progress.getLong(DownloadKey.POST_PROCESS_TOTAL.key, 0L)
             if (totalBytes <= 0L) {
@@ -164,7 +163,7 @@ class WorkProgressParser
         private fun requiresPostProcessing(file: FileProgress): Boolean = file.filename.endsWith(".zip", ignoreCase = true)
 
         private fun parseRunning(
-            workInfo: WorkInfo,
+            workInfo: ObservedDownloadWork,
             currentDownloads: List<FileProgress>,
         ): DownloadProgressUpdate {
             val progress = workInfo.progress
@@ -197,7 +196,7 @@ class WorkProgressParser
             val parsedFiles =
                 filesData.mapNotNull { file ->
                     parseFileProgress(file).also { parsed ->
-                        if (parsed == null) Log.w(TAG, "Failed to parse file progress: $file")
+                        if (parsed == null) logger.warning(TAG, "Failed to parse file progress: $file")
                     }
                 }
 
@@ -212,7 +211,7 @@ class WorkProgressParser
                         if (existing != null) {
                             parsed.copy(modelTypes = existing.modelTypes)
                         } else {
-                            Log.w(TAG, "No existing FileProgress found for SHA256: ${parsed.sha256}. UI roles may be missing.")
+                            logger.warning(TAG, "No existing FileProgress found for SHA256: ${parsed.sha256}. UI roles may be missing.")
                             parsed
                         }
                     }.sortedBy { it.filename }
@@ -236,13 +235,13 @@ class WorkProgressParser
         }
 
         private fun parseSucceeded(
-            workInfo: WorkInfo,
+            workInfo: ObservedDownloadWork,
             currentDownloads: List<FileProgress>,
         ): DownloadProgressUpdate? {
             val workSessionId = workInfo.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
 
             if (sessionManager.isSessionStale(workSessionId)) {
-                Log.w(TAG, "Ignoring stale SUCCEEDED: workSessionId=$workSessionId")
+                logger.warning(TAG, "Ignoring stale SUCCEEDED: workSessionId=$workSessionId")
                 return null
             }
 
@@ -272,14 +271,14 @@ class WorkProgressParser
         }
 
         private fun parseFailed(
-            workInfo: WorkInfo,
+            workInfo: ObservedDownloadWork,
             currentDownloads: List<FileProgress>,
         ): DownloadProgressUpdate? {
             val workSessionId = workInfo.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
 
             // Ignore failures from old/stale sessions - these are from previous app runs
             if (sessionManager.isSessionStale(workSessionId)) {
-                Log.w(TAG, "Ignoring stale FAILED: workSessionId=$workSessionId")
+                logger.warning(TAG, "Ignoring stale FAILED: workSessionId=$workSessionId")
                 return null
             }
 
@@ -296,7 +295,7 @@ class WorkProgressParser
             val parts = data.split("|")
             // Check for at least 6 parts (0-5 indices) since we need sha256 at index 5
             if (parts.size < 6) {
-                Log.w(TAG, "[PARSE_ERROR] parseFileProgress: Not enough parts (need 6, got ${parts.size}): $data")
+                logger.warning(TAG, "[PARSE_ERROR] parseFileProgress: Not enough parts (need 6, got ${parts.size}): $data")
                 return null
             }
 
@@ -320,7 +319,7 @@ class WorkProgressParser
                     speedMBs = speedMBs,
                 )
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to parse file progress: $data", e)
+                logger.warning(TAG, "Failed to parse file progress: $data", e)
                 null
             }
         }
@@ -331,7 +330,7 @@ class WorkProgressParser
          * Returns CHECKING within the debounce window to avoid false positives during cold-start.
          */
         private fun parseEnqueued(
-            workInfo: WorkInfo,
+            workInfo: ObservedDownloadWork,
             workerStage: String?,
         ): DownloadProgressUpdate {
             if (workerStage != DownloadWorkKeys.STAGE_DOWNLOAD) {
@@ -340,12 +339,7 @@ class WorkProgressParser
             val now = clock.currentTimeMillis()
             if (firstEnqueuedTime == null) firstEnqueuedTime = now
             val elapsed = now - firstEnqueuedTime!!
-            val requiresUnmetered =
-                try {
-                    workInfo.constraints.requiredNetworkType == NetworkType.UNMETERED
-                } catch (_: Exception) {
-                    false
-                }
+            val requiresUnmetered = workInfo.requiresUnmeteredNetwork
             return if (requiresUnmetered && elapsed >= WIFI_BLOCKED_THRESHOLD_MS) {
                 DownloadProgressUpdate(status = DownloadStatus.WIFI_BLOCKED, waitingForUnmeteredNetwork = true)
             } else {

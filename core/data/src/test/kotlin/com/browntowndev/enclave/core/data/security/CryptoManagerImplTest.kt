@@ -9,16 +9,13 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import java.util.Base64
 
 /**
- * Runs under Robolectric so [android.util.Base64] resolves to the real
- * shadow implementation instead of a static mock bridging to java.util.Base64.
- * The real [CryptoManagerImpl] uses no Android Keystore — it is pure JCE —
- * so no keystore shadow is required.
+ * [CryptoManagerImpl] is pure JCE. Base64 is the RFC 4648 encoder
+ * (`java.util.Base64.getEncoder`), the same bytes as `android.util.Base64.NO_WRAP`:
+ * standard alphabet, padding, no line separators.
  */
-@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class CryptoManagerImplTest {
     private lateinit var cryptoManager: CryptoManagerImpl
@@ -249,6 +246,33 @@ class CryptoManagerImplTest {
         val b = cryptoManager.deriveKek("password-b", testSalt).getOrThrow()
 
         assertFalse(a.contentEquals(b))
+    }
+
+    @Test
+    fun `base64 NO_WRAP round trips and matches the RFC 4648 encoder`() {
+        val paddingShapes =
+            listOf(
+                byteArrayOf(),
+                byteArrayOf(0x61),
+                byteArrayOf(0x61, 0x62),
+                byteArrayOf(0x61, 0x62, 0x63),
+            )
+        val standardAlphabet = byteArrayOf(0xfb.toByte(), 0xff.toByte(), 0xbf.toByte())
+        val longerThanMimeLine = ByteArray(60) { index -> (index * 3).toByte() }
+        (paddingShapes + standardAlphabet + longerThanMimeLine).forEach { data ->
+            val encoded = cryptoManager.encodeBase64(data)
+            assertEquals(Base64.getEncoder().encodeToString(data), encoded)
+            assertFalse(encoded.contains('\n') || encoded.contains('\r'))
+            assertArrayEquals(data, cryptoManager.decodeBase64(encoded))
+        }
+
+        val encodedAlphabet = cryptoManager.encodeBase64(standardAlphabet)
+        assertEquals("+/+/", encodedAlphabet)
+        assertEquals("-_-_", Base64.getUrlEncoder().encodeToString(standardAlphabet))
+        assertFalse(encodedAlphabet.contains('-') || encodedAlphabet.contains('_'))
+        assertTrue(Base64.getMimeEncoder().encodeToString(longerThanMimeLine).contains('\r'))
+        assertFalse(cryptoManager.encodeBase64(longerThanMimeLine).contains('\n'))
+        assertFalse(cryptoManager.encodeBase64(longerThanMimeLine).contains('\r'))
     }
 
     @Test

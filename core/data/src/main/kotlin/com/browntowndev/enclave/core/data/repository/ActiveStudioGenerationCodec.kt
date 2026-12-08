@@ -11,7 +11,6 @@ import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
-import org.json.JSONObject
 
 internal object ActiveStudioGenerationCodec {
     private const val KEY_ID = "id"
@@ -32,7 +31,7 @@ internal object ActiveStudioGenerationCodec {
 
     fun encode(generation: ActiveStudioGeneration): String {
         val json =
-            JSONObject()
+            OrgJsonObject()
                 .put(KEY_ID, generation.id)
                 .put(KEY_PROMPT, generation.prompt)
                 .put(KEY_MEDIA_TYPE, generation.mediaType.name)
@@ -70,7 +69,7 @@ internal object ActiveStudioGenerationCodec {
 
     fun decode(raw: String): ActiveStudioGeneration? =
         runCatching {
-            val json = JSONObject(raw)
+            val json = JsonLookup.parse(raw)
             val id = json.getString(KEY_ID)
             val prompt = json.getString(KEY_PROMPT)
             val mediaType = MediaCapability.valueOf(json.getString(KEY_MEDIA_TYPE))
@@ -85,9 +84,7 @@ internal object ActiveStudioGenerationCodec {
                             generationCount = json.optInt("generationCount", 1),
                             imageResolution = json.optString("imageResolution").takeIf { it.isNotBlank() },
                             diffusionSteps =
-                                json
-                                    .optInt("diffusionSteps", Int.MIN_VALUE)
-                                    .takeIf { it != Int.MIN_VALUE },
+                                json.optInt("diffusionSteps", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE },
                             img2ImgDenoiseStrength = json.optDouble("img2ImgDenoiseStrength").toFloat(),
                         )
                     KIND_VIDEO ->
@@ -117,12 +114,12 @@ internal object ActiveStudioGenerationCodec {
         }.getOrNull()
 
     private fun encodeOverride(
-        json: JSONObject,
+        json: OrgJsonObject,
         override: StudioModelOverride?,
     ) {
         if (override == null) return
         val overrideJson =
-            JSONObject()
+            OrgJsonObject()
                 .put(KEY_OVERRIDE_DISPLAY_NAME, override.displayName)
         when (override) {
             is StudioModelOverride.Local -> {
@@ -145,8 +142,8 @@ internal object ActiveStudioGenerationCodec {
      * Backward-compatible decode: an absent `override` key (payloads written by older versions)
      * yields `null` rather than throwing.
      */
-    private fun decodeOverride(json: JSONObject): StudioModelOverride? {
-        val overrideJson = json.optJSONObject(KEY_OVERRIDE) ?: return null
+    private fun decodeOverride(json: JsonLookup): StudioModelOverride? {
+        val overrideJson = json.optObject(KEY_OVERRIDE) ?: return null
         val displayName = overrideJson.optString(KEY_OVERRIDE_DISPLAY_NAME)
         val id = overrideJson.optString(KEY_OVERRIDE_ID)
         return when (overrideJson.optString(KEY_OVERRIDE_KIND)) {

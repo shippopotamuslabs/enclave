@@ -1,8 +1,5 @@
 package com.browntowndev.enclave.core.data.download
 
-import android.content.Context
-import android.content.ContextWrapper
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
@@ -12,6 +9,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
+import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
 import com.browntowndev.enclave.domain.usecase.FakeUtilityModelRepository
 import kotlinx.coroutines.test.runTest
@@ -21,12 +19,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 
-@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class UtilityModelFileResolverTest {
     @TempDir
@@ -310,25 +305,17 @@ class UtilityModelFileResolverTest {
         expectedSha256: String,
         packDir: File,
     ) {
-        QnnPackManifestStore(fakeContext()).writeManifest(packSubdir, expectedSha256, packDir)
+        QnnPackManifestStore(internalFilesDir()).writeManifest(packSubdir, expectedSha256, packDir)
     }
 
-    /** Robolectric context whose external files dir is the @TempDir sandbox (ENC-28). */
-    private fun fakeContext(): Context {
-        val appContext = ApplicationProvider.getApplicationContext<Context>()
-        val internalDir = File(tempDir, "internal").apply { mkdirs() }
-        return object : ContextWrapper(appContext) {
-            override fun getExternalFilesDir(type: String?): File = tempDir
-
-            override fun getFilesDir(): File = internalDir
-        }
-    }
+    private fun internalFilesDir(): File = File(tempDir, "internal").apply { mkdirs() }
 
     private fun resolver(repository: UtilityModelRepositoryPort = FakeUtilityModelRepository()): UtilityModelFileResolver =
         UtilityModelFileResolver(
-            context = fakeContext(),
+            externalFilesDirectory = ExternalFilesDirectoryPort { tempDir },
             utilityModelRepository = repository,
             hashingPort = HashingService(),
+            manifestStore = QnnPackManifestStore(internalFilesDir()),
         )
 
     private suspend fun repositoryReturning(metadata: UtilityModelMetadata): UtilityModelRepositoryPort {
