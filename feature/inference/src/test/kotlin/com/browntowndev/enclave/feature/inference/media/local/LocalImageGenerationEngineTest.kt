@@ -7,6 +7,7 @@ import com.browntowndev.enclave.feature.inference.FakeQnnStableDiffusionBackend
 import com.browntowndev.enclave.feature.inference.ShadowFakeNativeLocalImageGenRuntime
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.annotation.Config
@@ -14,6 +15,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
 @Config(shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
+@Tag("slow")
 class LocalImageGenerationEngineTest {
     @Test
     fun cancel_forwardsToNativeRuntimeAndBackends() {

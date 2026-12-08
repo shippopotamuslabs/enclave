@@ -11,12 +11,14 @@ import com.browntowndev.enclave.feature.inference.telemetry.ProviderCostEstimato
 import com.browntowndev.enclave.feature.inference.telemetry.ProviderTelemetryNormalizer
 import com.browntowndev.enclave.feature.inference.telemetry.SavedApiModelPricingEstimator
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.math.BigDecimal
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class OpenAiTelemetryCaptureTest {
     private val normalizer =
         ProviderTelemetryNormalizer(

@@ -20,12 +20,14 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class FirebaseGoogleAuthManagerTest {
     private val firebaseAuth = mockk<FirebaseAuth>(relaxed = true)
     private val credentialManager = mockk<CredentialManager>(relaxed = true)

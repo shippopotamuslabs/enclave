@@ -19,10 +19,12 @@ import com.browntowndev.enclave.feature.settings.components.UnlockVaultScreen
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class UnlockVaultScreenTest {
     @get:Rule
     val composeTestRule = createComposeRule()

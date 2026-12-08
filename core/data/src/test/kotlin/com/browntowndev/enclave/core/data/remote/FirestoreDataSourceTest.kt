@@ -56,6 +56,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.Date
 import org.junit.jupiter.api.extension.ExtendWith
@@ -63,6 +64,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class FirestoreDataSourceTest {
     private val firestore = mockk<FirebaseFirestore>()
     private val chatDao = FakeChatDao()

@@ -10,11 +10,13 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class ChatInferenceExecutorRouterTest {
     private lateinit var directExecutor: FakeDirectChatInferenceExecutor
     private lateinit var serviceExecutor: FakeChatInferenceServiceExecutor

@@ -98,6 +98,27 @@ jobs:
       rust: ${{ steps.filter.outputs.rust }}
       agent_assemble: ${{ steps.filter.outputs.agent_assemble }}
       functions: ${{ steps.filter.outputs.functions }}
+      test_infra: ${{ steps.filter.outputs.test_infra }}
+      app: ${{ steps.filter.outputs.app }}
+      core_domain: ${{ steps.filter.outputs.core_domain }}
+      core_data: ${{ steps.filter.outputs.core_data }}
+      core_ui: ${{ steps.filter.outputs.core_ui }}
+      core_testing: ${{ steps.filter.outputs.core_testing }}
+      core_docgen: ${{ steps.filter.outputs.core_docgen }}
+      core_agent: ${{ steps.filter.outputs.core_agent }}
+      detekt_rules: ${{ steps.filter.outputs.detekt_rules }}
+      feature_chat: ${{ steps.filter.outputs.feature_chat }}
+      feature_download: ${{ steps.filter.outputs.feature_download }}
+      feature_history: ${{ steps.filter.outputs.feature_history }}
+      feature_settings: ${{ steps.filter.outputs.feature_settings }}
+      feature_inference: ${{ steps.filter.outputs.feature_inference }}
+      feature_chat_inference_service: ${{ steps.filter.outputs.feature_chat_inference_service }}
+      feature_moa_pipeline_worker: ${{ steps.filter.outputs.feature_moa_pipeline_worker }}
+      feature_onboarding: ${{ steps.filter.outputs.feature_onboarding }}
+      feature_studio: ${{ steps.filter.outputs.feature_studio }}
+      feature_studio_generation_service: ${{ steps.filter.outputs.feature_studio_generation_service }}
+      llama_android: ${{ steps.filter.outputs.llama_android }}
+      local_image_gen_android: ${{ steps.filter.outputs.local_image_gen_android }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -121,6 +142,55 @@ jobs:
               - 'scripts/build-agent-bindings.sh'
             functions:
               - 'functions/**/*'
+            # Shared test wiring. A hit runs the slow lane for every module,
+            # because the fork/heap/tag selection changed for all of them.
+            test_infra:
+              - 'build.gradle.kts'
+              - 'settings.gradle.kts'
+              - 'gradle.properties'
+              - 'gradle/**'
+              - '.github/workflows/ci.yml'
+              - 'core/testing/**'
+            app:
+              - 'app/**'
+            core_domain:
+              - 'core/domain/**'
+            core_data:
+              - 'core/data/**'
+            core_ui:
+              - 'core/ui/**'
+            core_testing:
+              - 'core/testing/**'
+            core_docgen:
+              - 'core/docgen/**'
+            core_agent:
+              - 'core/agent/**'
+            detekt_rules:
+              - 'detekt-rules/**'
+            feature_chat:
+              - 'feature/chat/**'
+            feature_download:
+              - 'feature/download/**'
+            feature_history:
+              - 'feature/history/**'
+            feature_settings:
+              - 'feature/settings/**'
+            feature_inference:
+              - 'feature/inference/**'
+            feature_chat_inference_service:
+              - 'feature/chat-inference-service/**'
+            feature_moa_pipeline_worker:
+              - 'feature/moa-pipeline-worker/**'
+            feature_onboarding:
+              - 'feature/onboarding/**'
+            feature_studio:
+              - 'feature/studio/**'
+            feature_studio_generation_service:
+              - 'feature/studio-generation-service/**'
+            llama_android:
+              - 'llama-android/**'
+            local_image_gen_android:
+              - 'local-image-gen-android/**'
 
   # ---------------------------------------------------------------------
   # Shared Gradle job prelude (repeated per job; Actions has no YAML
@@ -263,15 +333,21 @@ jobs:
   # which fans out to every Android module. Split into per-area matrix
   # legs that run in PARALLEL; the unit-tests job below aggregates them
   # so the check keeps its name. fail-fast is off so one red leg never
-  # hides the others' results. A nightly-unit-tests job previously ran
-  # the identical command on schedule; here the legs themselves run on
-  # schedule, which is the same re-verify.
-  # :detekt-rules:test joins core-misc (JVM module; a root invocation
-  # silently skipped it) — additive, matches Stratum.
+  # hides the others' results.
+  # ENC-403: a pull request runs testFast* for every module and testSlow*
+  # only for modules the PR touched (or for every module when test infra
+  # changed). The nightly schedule runs the unfiltered tasks, so every
+  # test still has a lane. :detekt-rules joins core-misc (JVM module; a
+  # root invocation silently skipped it).
   unit-test-legs:
     name: unit-tests (${{ matrix.leg }})
     runs-on: ubuntu-latest
-    if: (github.event_name == 'pull_request' || github.event_name == 'schedule' ) && (github.event.action != 'edited' || github.event.changes.base != null)
+    needs: [changes]
+    if: >-
+      ${{ !cancelled() && (github.event.action != 'edited' || github.event.changes.base != null) && (
+        github.event_name == 'schedule' ||
+        (github.event_name == 'pull_request' && needs.changes.result == 'success')
+      ) }}
     permissions:
       contents: read
       checks: write
@@ -282,22 +358,31 @@ jobs:
         include:
           - leg: app
             tasks: ":app:testNormalDebugUnitTest"
+            fast: ":app:testFastNormalDebugUnitTest"
           - leg: core-domain
             tasks: ":core:domain:testDebugUnitTest"
+            fast: ":core:domain:testFastDebugUnitTest"
           - leg: core-data
             tasks: ":core:data:testDebugUnitTest"
+            fast: ":core:data:testFastDebugUnitTest"
           - leg: core-ui
             tasks: ":core:ui:testDebugUnitTest"
+            fast: ":core:ui:testFastDebugUnitTest"
           - leg: core-misc
             tasks: ":core:testing:testDebugUnitTest :core:docgen:testDebugUnitTest :core:agent:testDebugUnitTest :detekt-rules:test"
+            fast: ":core:testing:testFastDebugUnitTest :core:docgen:testFastDebugUnitTest :core:agent:testFastDebugUnitTest :detekt-rules:testFast"
           - leg: features-a
             tasks: ":feature:chat:testDebugUnitTest :feature:download:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest"
+            fast: ":feature:chat:testFastDebugUnitTest :feature:download:testFastDebugUnitTest :feature:history:testFastDebugUnitTest :feature:settings:testFastDebugUnitTest"
           - leg: features-b
             tasks: ":feature:inference:testDebugUnitTest :feature:chat-inference-service:testDebugUnitTest :feature:moa-pipeline-worker:testDebugUnitTest :feature:onboarding:testDebugUnitTest"
+            fast: ":feature:inference:testFastDebugUnitTest :feature:chat-inference-service:testFastDebugUnitTest :feature:moa-pipeline-worker:testFastDebugUnitTest :feature:onboarding:testFastDebugUnitTest"
           - leg: features-c
             tasks: ":feature:studio:testDebugUnitTest :feature:studio-generation-service:testDebugUnitTest"
+            fast: ":feature:studio:testFastDebugUnitTest :feature:studio-generation-service:testFastDebugUnitTest"
           - leg: native
             tasks: ":llama-android:testDebugUnitTest :local-image-gen-android:testDebugUnitTest"
+            fast: ":llama-android:testFastDebugUnitTest :local-image-gen-android:testFastDebugUnitTest"
             ndk: true
     steps:
       - uses: actions/checkout@v4
@@ -365,7 +450,63 @@ jobs:
           }
           GRADLE_EOF
       - name: Unit tests (${{ matrix.leg }})
-        run: ./gradlew -Ptest.maxParallelForks=1 -Ptest.maxHeapSize=3g -Ptest.maxConcurrentTestTasks=4 -I "$RUNNER_TEMP/ci-test-init.gradle" ${{ matrix.tasks }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            TASKS="${{ matrix.tasks }}"
+          else
+            TASKS="${{ matrix.fast }}"
+            INFRA="${{ needs.changes.outputs.test_infra }}"
+            add_slow() {
+              local flag="$1"
+              local task="$2"
+              if [ "$flag" = "true" ] || [ "$INFRA" = "true" ]; then
+                TASKS="$TASKS $task"
+              fi
+            }
+            case "${{ matrix.leg }}" in
+              app)
+                add_slow "${{ needs.changes.outputs.app }}" ":app:testSlowNormalDebugUnitTest"
+                ;;
+              core-domain)
+                add_slow "${{ needs.changes.outputs.core_domain }}" ":core:domain:testSlowDebugUnitTest"
+                ;;
+              core-data)
+                add_slow "${{ needs.changes.outputs.core_data }}" ":core:data:testSlowDebugUnitTest"
+                ;;
+              core-ui)
+                add_slow "${{ needs.changes.outputs.core_ui }}" ":core:ui:testSlowDebugUnitTest"
+                ;;
+              core-misc)
+                add_slow "${{ needs.changes.outputs.core_testing }}" ":core:testing:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.core_docgen }}" ":core:docgen:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.core_agent }}" ":core:agent:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.detekt_rules }}" ":detekt-rules:testSlow"
+                ;;
+              features-a)
+                add_slow "${{ needs.changes.outputs.feature_chat }}" ":feature:chat:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.feature_download }}" ":feature:download:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.feature_history }}" ":feature:history:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.feature_settings }}" ":feature:settings:testSlowDebugUnitTest"
+                ;;
+              features-b)
+                add_slow "${{ needs.changes.outputs.feature_inference }}" ":feature:inference:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.feature_chat_inference_service }}" ":feature:chat-inference-service:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.feature_moa_pipeline_worker }}" ":feature:moa-pipeline-worker:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.feature_onboarding }}" ":feature:onboarding:testSlowDebugUnitTest"
+                ;;
+              features-c)
+                add_slow "${{ needs.changes.outputs.feature_studio }}" ":feature:studio:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.feature_studio_generation_service }}" ":feature:studio-generation-service:testSlowDebugUnitTest"
+                ;;
+              native)
+                add_slow "${{ needs.changes.outputs.llama_android }}" ":llama-android:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.local_image_gen_android }}" ":local-image-gen-android:testSlowDebugUnitTest"
+                ;;
+            esac
+          fi
+          echo "Unit test tasks: $TASKS"
+          ./gradlew -Ptest.maxParallelForks=1 -Ptest.maxHeapSize=3g -Ptest.maxConcurrentTestTasks=4 -I "$RUNNER_TEMP/ci-test-init.gradle" $TASKS
       - name: Publish test results
         if: always()
         uses: mikepenz/action-junit-report@v5

@@ -17,6 +17,7 @@ import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageList
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -33,6 +34,7 @@ import org.robolectric.RobolectricTestRunner
  * and a fresh node is created for the new ID.
  */
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class MessageListKeyTest {
     @get:Rule
     val composeTestRule = createComposeRule()

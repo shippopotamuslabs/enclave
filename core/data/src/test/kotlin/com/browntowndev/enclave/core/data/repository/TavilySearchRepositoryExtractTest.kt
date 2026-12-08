@@ -10,6 +10,7 @@ import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
@@ -23,6 +24,7 @@ import java.io.IOException
  * Robolectric SharedPreferences (the [testApiKeyManager] pattern).
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class TavilySearchRepositoryExtractTest {
     private val interceptor = StubHttpInterceptor()
     private lateinit var apiKeyManager: ApiKeyManager

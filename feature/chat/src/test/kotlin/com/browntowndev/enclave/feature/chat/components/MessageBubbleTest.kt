@@ -13,12 +13,14 @@ import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.components.messagebubble.MessageBubble
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(instrumentedPackages = ["androidx.loader.content"])
+@Tag("slow")
 class MessageBubbleTest {
     @get:Rule
     val composeTestRule = createComposeRule()

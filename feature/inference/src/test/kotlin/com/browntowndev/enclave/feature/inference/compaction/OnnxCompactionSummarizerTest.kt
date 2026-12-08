@@ -8,11 +8,13 @@ import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityOnnxLoadCoo
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class OnnxCompactionSummarizerTest {
     private lateinit var context: Context
     private lateinit var utilityModelFilePort: FakeUtilityModelFilePort

@@ -10,12 +10,14 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.artifactexport.ArtifactExportWizardContent
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(instrumentedPackages = ["androidx.loader.content"])
+@Tag("slow")
 class ArtifactExportWizardContentTest {
     @get:Rule
     val composeTestRule = createComposeRule()

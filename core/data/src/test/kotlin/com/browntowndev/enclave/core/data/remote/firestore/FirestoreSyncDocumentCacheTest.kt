@@ -47,6 +47,7 @@ import io.mockk.*
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -54,6 +55,7 @@ import org.junit.jupiter.api.assertThrows
 import java.util.concurrent.atomic.AtomicBoolean
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class FirestoreSyncDocumentCacheTest {
     private val firestore = mockk<FirebaseFirestore>()
     private val cache = FirestoreSyncDocumentCache(firestore)

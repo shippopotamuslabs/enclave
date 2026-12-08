@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -19,6 +20,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * - playAudio cleans up previous MediaPlayer before creating new one
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class AndroidAudioPlayerTest {
     private lateinit var player: AndroidAudioPlayer
     private val fakeLogger: LoggingPort = FakeLoggingPort()

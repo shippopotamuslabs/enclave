@@ -18,10 +18,12 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class GoogleVideoGenerationAdapterTest {
     private val clientProvider = FakeGoogleGenAiClientProviderPort()
     private val okHttpClient = OkHttpClient()

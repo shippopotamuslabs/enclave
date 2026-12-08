@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -48,6 +49,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  * stale. The local row must not be overwritten — preserving the COMPLETE state and `pendingSync=1`.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class MessageSyncHandlerTest {
     private val messageDaoBundle = FakeMessageDaoBundle(FakeEnclaveDatabase())
     private val messageDao: MessageDao = messageDaoBundle.messageDao

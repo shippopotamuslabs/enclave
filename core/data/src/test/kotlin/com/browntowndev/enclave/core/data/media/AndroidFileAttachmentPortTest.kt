@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Shadows
@@ -27,6 +28,7 @@ import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
 @Config(manifest = Config.NONE, shadows = [AndroidFileAttachmentPortTest.FileExtensionMimeTypeShadow::class])
+@Tag("slow")
 class AndroidFileAttachmentPortTest {
     private lateinit var context: Context
     private lateinit var provider: FakeMediaProvider

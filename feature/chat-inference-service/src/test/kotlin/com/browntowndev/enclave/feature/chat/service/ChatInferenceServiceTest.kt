@@ -55,6 +55,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.RuntimeEnvironment
@@ -76,6 +77,7 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class ChatInferenceServiceTest {
     companion object {
         private const val COMPLETION_NOTIFICATION_ID = 1002

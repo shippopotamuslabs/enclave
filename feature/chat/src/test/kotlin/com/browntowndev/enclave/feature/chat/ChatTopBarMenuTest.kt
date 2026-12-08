@@ -8,11 +8,13 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
+@Tag("slow")
 class ChatTopBarMenuTest {
     @get:Rule
     val composeTestRule = createComposeRule()

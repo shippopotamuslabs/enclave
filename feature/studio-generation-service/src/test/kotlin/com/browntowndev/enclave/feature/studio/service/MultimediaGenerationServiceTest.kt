@@ -19,12 +19,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
+import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.lang.reflect.Field
 
 @RunWith(org.robolectric.RobolectricTestRunner::class)
+@Tag("slow")
 class MultimediaGenerationServiceTest {
     private val generateMediaUseCase = FakeGenerateMediaUseCase()
     private val studioRepository = FakeStudioRepository()

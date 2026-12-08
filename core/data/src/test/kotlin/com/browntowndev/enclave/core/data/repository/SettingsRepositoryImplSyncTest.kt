@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
@@ -37,6 +38,7 @@ import java.util.UUID
  * by a `@TempDir` file, mirroring the pattern in `SettingsRepositoryImplTest`.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class SettingsRepositoryImplSyncTest {
     @TempDir
     lateinit var tempDir: File

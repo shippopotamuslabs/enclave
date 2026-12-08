@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.R
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.annotation.Config
@@ -14,6 +15,7 @@ import kotlin.test.assertTrue
 
 @ExtendWith(RobolectricExtension::class)
 @Config(manifest = Config.NONE)
+@Tag("slow")
 class ProfileAnalysisNotificationFactoryTest {
     private lateinit var context: Context
 

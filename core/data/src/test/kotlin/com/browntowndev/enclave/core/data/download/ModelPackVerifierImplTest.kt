@@ -28,12 +28,14 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class ModelPackVerifierImplTest {
     /** Hand-written [HashingPort] fake (ENC-28) with a scripted SHA-256 result and call recording. */
     private class FakeHashingPort : HashingPort {

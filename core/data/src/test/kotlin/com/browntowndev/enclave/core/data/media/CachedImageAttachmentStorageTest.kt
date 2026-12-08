@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -12,6 +13,7 @@ import java.io.File
 import java.net.URI
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class CachedImageAttachmentStorageTest {
     @Test
     fun `stageImage copies attachment bytes without recompression`() =

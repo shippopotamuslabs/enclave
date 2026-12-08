@@ -16,12 +16,14 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
 @OptIn(ExperimentalCoroutinesApi::class)
+@Tag("slow")
 class InferenceServicePipelineExecutorTest {
     private lateinit var serviceStarter: FakeInferenceServiceStarter
     private lateinit var pipelineStateRepository: FakePipelineStateRepository

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
@@ -19,6 +20,7 @@ import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
 @Config(shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
+@Tag("slow")
 class MnnCpuStableDiffusionBackendTest {
     @TempDir
     lateinit var tempDir: File

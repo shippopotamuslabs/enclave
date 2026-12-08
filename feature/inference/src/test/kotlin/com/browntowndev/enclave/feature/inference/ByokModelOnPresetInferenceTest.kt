@@ -27,6 +27,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -34,6 +35,7 @@ import kotlin.reflect.full.declaredFunctions
 import kotlin.reflect.jvm.isAccessible
 
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class ByokModelOnPresetInferenceTest {
     private val defaultModelRepository = FakeDefaultModelRepository()
     private val apiModelRepository = FakeApiModelRepository()

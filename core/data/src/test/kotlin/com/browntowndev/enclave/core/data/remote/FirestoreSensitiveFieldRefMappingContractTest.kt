@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
@@ -36,6 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Firestore collection paths and Room entity owners.
  */
 @ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class FirestoreSensitiveFieldRefMappingContractTest {
     private val catalog = StaticSensitiveFieldCatalog()
 
