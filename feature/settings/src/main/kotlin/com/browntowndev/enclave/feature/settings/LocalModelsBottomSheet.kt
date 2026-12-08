@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
@@ -59,11 +59,11 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.core.ui.theme.SuccessGreen
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -82,8 +82,6 @@ private sealed interface LocalModelsSheetView {
         val options: List<ReassignmentOptionUi>,
     ) : LocalModelsSheetView
 }
-
-private val SUCCESS_COLOR = SuccessGreen // Material Green 500
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -226,7 +224,7 @@ fun LocalModelsBottomSheetContent(
         }
 
         if (uiState.deletion.showLastModelAlert) {
-            AlertDialog(
+            EnclaveAlertDialog(
                 onDismissRequest = onDismissDeletionSafety,
                 title = { Text("Cannot Delete Model") },
                 text = { Text("At least one local or API model must remain. You cannot delete the last available model.") },
@@ -269,7 +267,7 @@ fun LocalModelsBottomSheetContent(
 }
 
 @Composable
-private fun LocalModelAssetListView(
+internal fun LocalModelAssetListView(
     modelPacks: List<ModelPackUi>,
     localModels: List<LocalModelAssetUi>,
     availableToDownloadModels: List<LocalModelAssetUi>,
@@ -482,7 +480,7 @@ private fun LocalModelAssetCard(
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = "Download Complete",
-                                tint = SUCCESS_COLOR,
+                                tint = EnclaveThemeAccessor.colors.success,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -547,7 +545,7 @@ private fun LocalModelAssetCard(
 }
 
 @Composable
-private fun LocalModelConfigListView(
+internal fun LocalModelConfigListView(
     asset: LocalModelAssetUi,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
@@ -581,6 +579,7 @@ private fun LocalModelConfigListView(
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
+                        modifier = Modifier.enclaveMenuSurface(),
                     ) {
                         DropdownMenuItem(
                             text = { Text("Delete") },
@@ -769,7 +768,7 @@ private fun ModelPackCard(
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = "Download complete",
-                                tint = SUCCESS_COLOR,
+                                tint = EnclaveThemeAccessor.colors.success,
                                 modifier = Modifier.size(20.dp),
                             )
                         }

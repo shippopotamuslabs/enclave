@@ -22,6 +22,7 @@ object NeoBrutalistSpec {
                 textMuted = DarkOnSurfaceVariant,
                 error = ErrorRed,
                 onError = OnErrorWhite,
+                success = SuccessGreen,
                 mediaStage = Color.Black,
                 onMedia = Color.White,
             )
@@ -60,6 +61,7 @@ object NeoBrutalistSpec {
                 textMuted = LightOnBackground,
                 error = ErrorRed,
                 onError = OnErrorWhite,
+                success = SuccessGreen,
                 mediaStage = Color.Black,
                 onMedia = Color.White,
             )
