@@ -67,6 +67,8 @@ dependencies {
     testImplementation(libs.kotlin.reflect)
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(project(":core:testing"))
+    // Shared staged-sheet screenshot harness (ENC-444, ENC-440).
+    screenshotTestImplementation(testFixtures(project(":core:ui")))
 
     // JUnit 5 Engine for test discovery
     testRuntimeOnly(libs.junit.vintage.engine)
