@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
@@ -22,6 +23,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconBu
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family baseline goldens for ENC-36 controls (ENC-40/ENC-41 rendering-path tickets). */
@@ -315,6 +317,42 @@ fun IconButtonNeoDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Checkbox Tonal Light", showBackground = true)
+@Composable
+fun CheckboxTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        CheckboxSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Checkbox Tonal Dark", showBackground = true)
+@Composable
+fun CheckboxTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        CheckboxSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Checkbox Neo Light", showBackground = true)
+@Composable
+fun CheckboxNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        CheckboxSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "Checkbox Neo Dark", showBackground = true)
+@Composable
+fun CheckboxNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        CheckboxSample()
+    }
+}
+
+@PreviewTest
 @Preview(name = "ProgressDeterminate Tonal Light", showBackground = true)
 @Composable
 fun ProgressDeterminateTonalLightPreview() {
@@ -488,3 +526,49 @@ private fun ToggleRowSample() {
     }
 }
 
+@Composable
+private fun CheckboxSample() {
+    Column(
+        modifier = Modifier.width(280.dp).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            EnclaveCheckbox(checked = true, onCheckedChange = {})
+            Text("Checked")
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            EnclaveCheckbox(checked = false, onCheckedChange = {})
+            Text("Unchecked")
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            EnclaveCheckbox(
+                checked = true,
+                onCheckedChange = {},
+                uncheckedColor = EnclaveThemeAccessor.colors.borderSubtle,
+                checkmarkColor = null,
+            )
+            Text("Default checkmark")
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            EnclaveCheckbox(
+                checked = false,
+                onCheckedChange = {},
+                uncheckedColor = EnclaveThemeAccessor.colors.borderSubtle,
+                checkmarkColor = null,
+            )
+            Text("Subtle unchecked")
+        }
+    }
+}

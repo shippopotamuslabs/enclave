@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveGroupDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
@@ -214,15 +213,12 @@ private fun AgeGateCheckboxRow(
                     this.contentDescription = contentDescription
                 },
     ) {
-        Checkbox(
+        EnclaveCheckbox(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors =
-                CheckboxDefaults.colors(
-                    checkedColor = EnclaveThemeAccessor.colors.accent,
-                    uncheckedColor = EnclaveThemeAccessor.colors.borderSubtle,
-                ),
+            uncheckedColor = EnclaveThemeAccessor.colors.borderSubtle,
+            checkmarkColor = null,
             modifier = Modifier.clearAndSetSemantics {},
         )
         Text(
