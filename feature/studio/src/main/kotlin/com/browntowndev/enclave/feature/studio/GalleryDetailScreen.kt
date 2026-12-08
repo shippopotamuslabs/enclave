@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FastForward
@@ -30,6 +31,7 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaDetailScaffold
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaPagerContent
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaViewer
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
+import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 
 @Composable
@@ -41,6 +43,8 @@ fun GalleryDetailScreen(
     onShareMedia: (String) -> Unit,
     onSendToStudio: (String, String, String?) -> Unit,
     onDeleteMedia: (String) -> Unit,
+    onMoveMedia: (assetId: String, targetAlbumId: String) -> Unit,
+    onAddAlbum: (String) -> Unit,
     onShowSnackbar: (String, String?) -> Unit,
     hasImageToVideoModel: Boolean = false,
     saveViewModel: FullscreenMediaSaveViewModel = hiltViewModel(),
@@ -61,6 +65,7 @@ fun GalleryDetailScreen(
             assets.indexOfFirst { it.id == assetId }.coerceAtLeast(0)
         }
     var showCustomPromptInput by remember { mutableStateOf(false) }
+    var showMoveBottomSheet by remember { mutableStateOf(false) }
 
     FullscreenMediaDetailScaffold(
         modifier = modifier,
@@ -102,6 +107,7 @@ fun GalleryDetailScreen(
                             onQuickAnimate = { onSendToStudio(asset.id, "quick_animate", null) },
                             onSave = { saveViewModel.saveToGallery(asset) },
                             onShare = { onShareMedia(asset.id) },
+                            onMove = { showMoveBottomSheet = true },
                             onDelete = { onDeleteMedia(asset.id) },
                         ),
                     modifier = overlayModifier,
@@ -124,10 +130,23 @@ fun GalleryDetailScreen(
                 }
             },
         )
+
+        if (showMoveBottomSheet) {
+            MoveToAlbumBottomSheet(
+                albums = albums.map { it.toAlbumSelectionItem() },
+                onDismiss = { showMoveBottomSheet = false },
+                onMoveToAlbum = { targetAlbumId ->
+                    onMoveMedia(assets[pagerState.currentPage].id, targetAlbumId)
+                    showMoveBottomSheet = false
+                },
+                onAddAlbum = onAddAlbum,
+                title = "Move to Album",
+            )
+        }
     }
 }
 
-private fun galleryDetailActions(
+internal fun galleryDetailActions(
     asset: StudioMediaUi,
     hasImageToVideoModel: Boolean,
     onEdit: () -> Unit,
@@ -135,6 +154,7 @@ private fun galleryDetailActions(
     onQuickAnimate: () -> Unit,
     onSave: () -> Unit,
     onShare: () -> Unit,
+    onMove: () -> Unit,
     onDelete: () -> Unit,
 ): List<FullscreenMediaAction> =
     buildList {
@@ -152,6 +172,14 @@ private fun galleryDetailActions(
                 icon = Icons.Default.Edit,
                 label = "Edit",
                 onClick = onEdit,
+                placement = FullscreenMediaActionPlacement.SheetOnly,
+            ),
+        )
+        add(
+            FullscreenMediaAction(
+                icon = Icons.AutoMirrored.Filled.DriveFileMove,
+                label = "Move",
+                onClick = onMove,
                 placement = FullscreenMediaActionPlacement.SheetOnly,
             ),
         )

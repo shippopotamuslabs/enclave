@@ -248,6 +248,11 @@ private fun GalleryDetailRoute(
             galleryViewModel.deleteMedia(setOf(id))
             actions.onNavigateBack()
         },
+        onMoveMedia = { id, targetAlbumId ->
+            galleryViewModel.moveMediaToAlbum(setOf(id), targetAlbumId)
+            actions.onNavigateBack()
+        },
+        onAddAlbum = galleryViewModel::addAlbum,
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },
     )
 }

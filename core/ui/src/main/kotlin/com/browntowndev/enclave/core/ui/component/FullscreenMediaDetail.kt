@@ -271,7 +271,7 @@ fun FullscreenMediaActionsSheet(
  * modal sheet records blank in the preview harness (ENC-444 precedent).
  */
 @Composable
-internal fun FullscreenMediaActionsSheetContent(
+fun FullscreenMediaActionsSheetContent(
     actions: List<FullscreenMediaAction>,
     onDismiss: () -> Unit,
     onAction: (FullscreenMediaAction) -> Unit,
