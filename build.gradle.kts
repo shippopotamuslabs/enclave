@@ -18,13 +18,13 @@ plugins {
     id("jacoco")
 }
 
-// One permit per Test task. maxParallelForks stays at processors/2 inside that
-// task. The permit count is 1 because a full testDebugUnitTest on this machine
-// ran several modules at once: dmesg at the cgroup OOM (limit 15706873856
-// bytes, about 14.63 GiB, swap 0) showed 7 java processes whose RSS summed to
-// that limit, including test workers at about 4 GiB RSS on a 1g heap.
-// -Ptest.maxConcurrentTestTasks raises the cap (CI does; it already pins one
-// fork per task).
+// One permit per Test task, so modules do not test at the same time.
+// -Ptest.maxConcurrentTestTasks raises the cap (CI does; it pins one fork).
+// A full testDebugUnitTest filled this cgroup (memory.max 15706873856 bytes,
+// about 14.63 GiB, swap 0): seven java processes summed to the limit. After
+// that cap, two Robolectric workers (6.0 and 4.4 GiB RSS on a 1g heap) plus
+// the Gradle daemon (4.2 GiB) still summed to the limit and the kernel killed
+// a worker. Fork count below is derived from that same limit.
 abstract class TestJvmBudget : BuildService<BuildServiceParameters.None>
 
 val testMaxConcurrentTasks = run {
@@ -45,6 +45,23 @@ val testJvmBudget = gradle.sharedServices.registerIfAbsent(
     TestJvmBudget::class.java,
 ) {
     maxParallelUsages.set(testMaxConcurrentTasks)
+}
+
+// cgroup memory.max for this process, or MemTotal when the controller is unset.
+fun memoryLimitBytes(): Long? {
+    val relative = File("/proc/self/cgroup").readLines().firstOrNull()?.substringAfterLast(':')
+        ?: return null
+    if (relative.isEmpty()) return null
+    val maxFile = File("/sys/fs/cgroup$relative/memory.max")
+    if (!maxFile.isFile) return null
+    val raw = maxFile.readText().trim()
+    if (raw == "max") {
+        val total = File("/proc/meminfo").readLines().firstOrNull { it.startsWith("MemTotal:") }
+            ?: return null
+        val kb = total.split(Regex("\\s+")).getOrNull(1)?.toLongOrNull() ?: return null
+        return kb * 1024L
+    }
+    return raw.toLongOrNull()
 }
 
 val jacocoVersion = libs.versions.jacocoVersion.get()
@@ -117,15 +134,24 @@ subprojects {
         }
     }
 
-    // ENC-399: share test classes across forks, and give each fork a heap
-    // that can finish :core:data. forkEvery stays at Gradle's default (0)
-    // so a fork reuses one JVM and one Robolectric sandbox per config.
-    // -Ptest.maxParallelForks overrides the processor-derived count (CI pins 1).
+    // ENC-399: forkEvery stays at Gradle's default (0) so a fork reuses one
+    // JVM. -Ptest.maxParallelForks overrides the count (CI pins 1).
     // -Ptest.maxHeapSize overrides the heap (CI keeps 3g).
+    // Without an override, fork count is how many 6 GiB workers fit beside a
+    // 4 GiB daemon inside the cgroup. On this 14.63 GiB limit that is 1.
+    // A larger limit keeps up to processors/2.
     val testMaxParallelForks = run {
         val raw = findProperty("test.maxParallelForks") as String?
         if (raw.isNullOrBlank()) {
-            maxOf(1, Runtime.getRuntime().availableProcessors() / 2)
+            val byCpu = maxOf(1, Runtime.getRuntime().availableProcessors() / 2)
+            val limit = memoryLimitBytes()
+            if (limit == null) {
+                byCpu
+            } else {
+                val perWorker = 6L * 1024 * 1024 * 1024
+                val daemonReserve = 4L * 1024 * 1024 * 1024
+                ((limit - daemonReserve) / perWorker).toInt().coerceIn(1, byCpu)
+            }
         } else {
             val parsed = raw.toIntOrNull()
             require(parsed != null && parsed >= 1) {
