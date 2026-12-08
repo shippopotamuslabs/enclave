@@ -134,12 +134,15 @@ jobs:
               - 'app/src/main/**/*'
               - '.github/workflows/ci.yml'
             rust:
+              - 'third_party/agent_core'
               - 'third_party/agent_core/**/*'
+              - '.github/workflows/ci.yml'
               - 'scripts/check-tool-catalog-sync.sh'
               - 'scripts/check-catalog-schema-parity.py'
               - 'core/domain/src/main/kotlin/com/browntowndev/enclave/domain/model/inference/ToolDefinition.kt'
               - 'core/domain/src/main/kotlin/com/browntowndev/enclave/domain/model/inference/**/*Params*.kt'
             agent_assemble:
+              - 'third_party/agent_core'
               - 'third_party/agent_core/**/*'
               - 'core/agent/**/*'
               - 'scripts/build-agent-bindings.sh'

@@ -98,10 +98,21 @@ No production code was changed.
   adaptive_thresholds 5, pending_work_reminder_path 2,
   long_agent_loop 3 — all passed (28 tests).
 - Exact CI command from the workflow step run locally: all green.
-- Pre-existing, unrelated: default-feature cargo test at this pin
-  fails to compile several other test files (dead-code in
-  tests/support/enclave_test_agent_config.rs). Verified present
-  with this change stashed; left untouched (out of ENC-309 scope).
+- Default-feature cargo test (same PR, follow-up fix): at this pin
+  the superproject .cargo/config.toml -D warnings turned shared
+  test-support helpers unused in a given binary into hard errors
+  (dead_code in tests/support, unused_mut in
+  tool_call_canonicalize_test, unused imports in
+  tool_budget_agent_meta_test and executed_tool_call_replay_test),
+  so `cargo test` could not compile several suites. Fixed in the
+  pushed agent_core branch (support/mod.rs allows dead_code for
+  shared fixtures; the mut/import removals are one-liners).
+  Full default run after the fix: 495 passed, 0 failed (32 suites).
+- CI path filter fix (same PR): the `changes` job's rust filter
+  pattern third_party/agent_core/**/* does not match the bare
+  gitlink path third_party/agent_core, so pin bumps (and this PR)
+  silently skipped rust-agent-core. Added the exact gitlink path
+  (rust and agent_assemble filters) and ci.yml to the rust filter.
 
 ## Notes for Sean / ENC-308 follow-up
 
