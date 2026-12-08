@@ -45,21 +45,16 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.extension.RegisterExtension
-import org.robolectric.annotation.Config
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 /**
  * ENC-250: update-check wiring in [MainViewModel] uses the real update use
  * cases over `:core:testing` fakes. No `verify` — assertions read `UiState`.
  */
-@ExtendWith(MainDispatcherRule::class, RobolectricExtension::class)
-@Config(application = android.app.Application::class)
+@ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
-@Tag("slow")
 class MainViewModelUpdateCheckTest {
     private val testDispatcher = StandardTestDispatcher()
 
