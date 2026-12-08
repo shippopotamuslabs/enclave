@@ -108,6 +108,17 @@ No production code was changed.
   pushed agent_core branch (support/mod.rs allows dead_code for
   shared fixtures; the mut/import removals are one-liners).
   Full default run after the fix: 495 passed, 0 failed (32 suites).
+- core-agent-assemble fix (same PR): scripts/build-agent-bindings.sh
+  (and siblings build-docgen-bindings.sh,
+  build-classifier-bindings.sh) hardcoded the library path as
+  $RUST_ROOT/target/$TARGET_ARCH/release/*.so, but cargo emits
+  workspace artifacts to the superproject target/ dir
+  (cargo metadata target_directory), so UniFFI bindgen failed
+  with `No such file or directory` after a successful NDK build.
+  Scripts now resolve TARGET_DIR via cargo metadata. Verified
+  locally end-to-end: ANDROID_HOME set, script exit 0,
+  `Agent bindings build complete.` (Regenerated .so reverted:
+  CI rebuilds it; avoiding binary churn in the PR.)
 - CI path filter fix (same PR): the `changes` job's rust filter
   pattern third_party/agent_core/**/* does not match the bare
   gitlink path third_party/agent_core, so pin bumps (and this PR)
