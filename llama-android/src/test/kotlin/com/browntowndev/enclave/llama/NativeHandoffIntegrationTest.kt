@@ -1,9 +1,6 @@
 package com.browntowndev.enclave.llama
 
 import org.junit.Test
-import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -12,8 +9,6 @@ import kotlin.test.assertTrue
  * Ensures malformed tensors or improper JNI calls throw manageable exceptions
  * rather than triggering fatal SIGSEGV crashes.
  */
-@RunWith(RobolectricTestRunner::class)
-@Tag("slow")
 class NativeHandoffIntegrationTest {
 
     @Test

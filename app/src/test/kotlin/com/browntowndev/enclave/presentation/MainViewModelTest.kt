@@ -67,23 +67,18 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.extension.RegisterExtension
-import org.robolectric.annotation.Config
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 /**
  * ENC-28: collaborators are :core:testing fakes and recording use-case fakes
  * (app test doubles); the auth use cases are the real ones over FakeAuthManager.
- * Robolectric provides a working android.util.Base64, replacing mockkStatic.
+ * Base64 goes through FakeCryptoManagerPort, so no Android runtime is needed.
  * Assertions read the fakes' recorded state (ENC-27 state-based style).
  */
-@ExtendWith(MainDispatcherRule::class, RobolectricExtension::class)
-@Config(application = android.app.Application::class)
+@ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
-@Tag("slow")
 class MainViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 

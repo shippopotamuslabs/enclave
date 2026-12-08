@@ -14,13 +14,8 @@ import io.mockk.*
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
-import org.junit.jupiter.api.Tag
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import java.util.Base64
 
-@RunWith(RobolectricTestRunner::class)
-@Tag("slow")
 class OpenAiImageGenerationAdapterTest {
     private val client = mockk<OpenAIClient>()
     private val clientProvider = FakeOpenAiClientProviderPort().also { it.client = client }
