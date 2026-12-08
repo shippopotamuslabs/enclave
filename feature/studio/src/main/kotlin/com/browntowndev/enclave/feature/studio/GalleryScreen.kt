@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,7 +55,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -89,6 +87,7 @@ import com.browntowndev.enclave.core.ui.component.dialog.RenameAlbumDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionMark
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -96,14 +95,10 @@ import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.PurpleLightPrimary
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import com.browntowndev.enclave.core.ui.util.loadVideoFrame
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -146,7 +141,6 @@ fun GalleryScreen(
     onMoveMedia: (Set<String>, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hazeState = rememberGlassHazeState()
     var isAddAlbumDialogOpen by rememberSaveable { mutableStateOf(false) }
     var isRenameAlbumDialogOpen by rememberSaveable { mutableStateOf(false) }
     var selectedAlbumId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -173,7 +167,10 @@ fun GalleryScreen(
             videoItems.joinToString(separator = "|") { item -> "${item.id}:${item.bestUri}" }
         }
     val videoThumbnailCache by produceState(
-        initialValue = VideoThumbnailCache(isLoading = true),
+        // A gallery with no videos has no thumbnails to wait for: start
+        // populated instead of flashing the skeleton for one frame (the
+        // block below re-enters loading whenever the key gains videos).
+        initialValue = VideoThumbnailCache(isLoading = videoItems.isNotEmpty()),
         key1 = videoThumbnailKey,
     ) {
         // Reset to loading state when the key changes to show placeholders while computing
@@ -203,9 +200,11 @@ fun GalleryScreen(
     }
     val isPreparingGallery = uiState.isLoading || videoThumbnailCache.isLoading
 
-    Scaffold(
+    // Overlay glass seam: see EnclaveTabScaffold KDoc; grids own chrome.top clearance.
+    EnclaveTabScaffold(
         modifier = modifier,
-        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
+        overlayTopBar = true,
+        horizontalPadding = 0.dp,
         topBar = {
             val selectionCount = selectedMediaItemIds.size + selectedAlbumIds.size
             val isDefaultAlbumSelected = DEFAULT_GALLERY_ALBUM_ID in selectedAlbumIds
@@ -247,8 +246,7 @@ fun GalleryScreen(
                 },
             )
         },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { innerPadding ->
+    ) { chrome ->
         Box(
             modifier =
                 Modifier
@@ -280,7 +278,7 @@ fun GalleryScreen(
             ) { targetAlbum ->
                 if (isPreparingGallery && targetAlbum == null) {
                     AlbumSkeletonGrid(
-                        topPadding = innerPadding.calculateTopPadding(),
+                        topPadding = chrome.top,
                     )
                 } else if (targetAlbum == null) {
                     AlbumGrid(
@@ -302,8 +300,7 @@ fun GalleryScreen(
                         onAlbumSelectionToggled = { albumId ->
                             selectedAlbumIds = if (albumId in selectedAlbumIds) selectedAlbumIds - albumId else selectedAlbumIds + albumId
                         },
-                        hazeState = hazeState,
-                        topPadding = innerPadding.calculateTopPadding(),
+                        topPadding = chrome.top,
                     )
                 } else {
                     AlbumItemGrid(
@@ -322,8 +319,7 @@ fun GalleryScreen(
                                     selectedMediaItemIds + itemId
                                 }
                         },
-                        hazeState = hazeState,
-                        topPadding = innerPadding.calculateTopPadding(),
+                        topPadding = chrome.top,
                     )
                 }
             }
@@ -487,7 +483,6 @@ private fun AlbumGrid(
     videoThumbnails: Map<String, Bitmap?>,
     onAlbumClick: (String) -> Unit,
     onAlbumSelectionToggled: (String) -> Unit,
-    hazeState: HazeState?,
     topPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -515,7 +510,6 @@ private fun AlbumGrid(
                 videoThumbnails = videoThumbnails,
                 onClick = { onAlbumClick(album.id) },
                 onSelectionToggled = { onAlbumSelectionToggled(album.id) },
-                hazeState = hazeState,
             )
         }
     }
@@ -530,11 +524,10 @@ private fun AlbumCard(
     videoThumbnails: Map<String, Bitmap?>,
     onClick: () -> Unit,
     onSelectionToggled: () -> Unit,
-    hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
     val padding by animateDpAsState(
-        targetValue = if (isSelected) 12.dp else 0.dp,
+        targetValue = if (isSelected) ShippopotamusSpacing.s12 else 0.dp,
         label = "selection_padding",
     )
     val cornerRadius by animateDpAsState(
@@ -547,7 +540,6 @@ private fun AlbumCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
                 .padding(padding)
                 .combinedClickable(
                     onClick = onClick,
@@ -571,12 +563,12 @@ private fun AlbumCard(
                     modifier =
                         Modifier
                             .align(Alignment.TopStart)
-                            .padding(8.dp),
+                            .padding(ShippopotamusSpacing.s8),
                 )
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+        Column(modifier = Modifier.padding(horizontal = ShippopotamusSpacing.s8)) {
             Text(
                 text = album.name,
                 style = EnclaveThemeAccessor.spec.typography.titleSmall,
@@ -649,6 +641,33 @@ private fun EmptyAlbumCover(modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun MusicPlaceholder(
+    iconSize: Dp,
+    modifier: Modifier = Modifier,
+    background: Brush =
+        Brush.verticalGradient(
+            colors =
+                listOf(
+                    EnclaveThemeAccessor.colors.accent.copy(alpha = 0.3f),
+                    EnclaveThemeAccessor.colors.mediaStage,
+                ),
+        ),
+    tint: Color = EnclaveThemeAccessor.colors.onMedia,
+) {
+    Box(
+        modifier = modifier.background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.MusicNote,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
 private fun AlbumCoverItem(
     item: StudioMediaUi,
     videoThumbnail: Bitmap?,
@@ -664,22 +683,10 @@ private fun AlbumCoverItem(
             modifier = itemModifier,
         )
     } else if (item.mediaType == MediaCapability.MUSIC) {
-        Box(
-            modifier =
-                itemModifier.background(
-                    Brush.verticalGradient(
-                        colors = listOf<Color>(PurpleLightPrimary.copy(alpha = 0.3f), Color.Black),
-                    ),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Default.MusicNote,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(24.dp),
-            )
-        }
+        MusicPlaceholder(
+            iconSize = 24.dp,
+            modifier = itemModifier,
+        )
     } else {
         AsyncImage(
             model = item.bestUri,
@@ -698,7 +705,6 @@ private fun AlbumItemGrid(
     onMediaItemMeasured: (String, Float) -> Unit,
     onMediaItemClick: (String) -> Unit,
     onMediaItemSelectionToggled: (String) -> Unit,
-    hazeState: HazeState?,
     topPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -725,7 +731,6 @@ private fun AlbumItemGrid(
                 onMediaItemMeasured = onMediaItemMeasured,
                 onClick = { onMediaItemClick(item.id) },
                 onSelectionToggled = { onMediaItemSelectionToggled(item.id) },
-                hazeState = hazeState,
             )
         }
     }
@@ -741,11 +746,10 @@ private fun AlbumMediaItem(
     onMediaItemMeasured: (String, Float) -> Unit,
     onClick: () -> Unit,
     onSelectionToggled: () -> Unit,
-    hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
     val padding by animateDpAsState(
-        targetValue = if (isSelected) 12.dp else 0.dp,
+        targetValue = if (isSelected) ShippopotamusSpacing.s12 else 0.dp,
         label = "selection_padding",
     )
     val cornerRadius by animateDpAsState(
@@ -759,7 +763,6 @@ private fun AlbumMediaItem(
             modifier
                 .fillMaxWidth()
                 .aspectRatio(item.aspectRatio ?: 1.0f)
-                .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
                 .combinedClickable(
                     onClick = {
                         if (selectionModeActive) {
@@ -805,25 +808,13 @@ private fun AlbumMediaItem(
                         .clip(tileShape),
             )
         } else if (item.mediaType == MediaCapability.MUSIC) {
-            Box(
+            MusicPlaceholder(
+                iconSize = 48.dp,
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .clip(tileShape)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf<Color>(PurpleLightPrimary.copy(alpha = 0.3f), Color.Black),
-                            ),
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(48.dp),
-                )
-            }
+                        .clip(tileShape),
+            )
         } else {
             AsyncImage(
                 model = item.localUri,
@@ -847,7 +838,7 @@ private fun AlbumMediaItem(
             Box(
                 modifier =
                     Modifier
-                        .padding(8.dp)
+                        .padding(ShippopotamusSpacing.s8)
                         .align(Alignment.BottomEnd)
                         .enclaveSurface(
                             backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
@@ -877,7 +868,7 @@ private fun AlbumMediaItem(
                 modifier =
                     Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp),
+                        .padding(ShippopotamusSpacing.s8),
             )
         }
     }
@@ -970,7 +961,7 @@ private fun AlbumSkeletonItem(
                         highlightColor = highlightColor,
                     ),
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
         Box(
             modifier =
                 Modifier
@@ -1004,7 +995,7 @@ private fun AlbumSkeletonItem(
 @Composable
 private fun EmptyAlbumContent(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.padding(32.dp),
+        modifier = modifier.padding(ShippopotamusSpacing.s32),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1100,13 +1091,24 @@ private fun GalleryScreenPopulatedPreview() {
     }
 }
 
-private fun previewGalleryItems(): List<StudioMediaUi> =
+internal fun gallerySampleItems(
+    mediaType: MediaCapability,
+    idPrefix: String,
+    prompt: String,
+): List<StudioMediaUi> =
     (1..4).map { index ->
         StudioMediaUi(
-            id = "preview-$index",
+            id = "$idPrefix-$index",
             localUri = "",
-            prompt = "Preview",
-            mediaType = MediaCapability.IMAGE,
+            prompt = prompt,
+            mediaType = mediaType,
             createdAt = index.toLong(),
         )
     }
+
+private fun previewGalleryItems(): List<StudioMediaUi> =
+    gallerySampleItems(
+        mediaType = MediaCapability.IMAGE,
+        idPrefix = "preview",
+        prompt = "Preview",
+    )
