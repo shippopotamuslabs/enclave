@@ -157,6 +157,24 @@ fun Modifier.enclaveSurface(
 }
 
 /**
+ * Canonical dropdown-menu surface (ENC-444): panel shape on
+ * `surfaceRaised` with the spec border and the family elevation treatment
+ * (hard shadow under Neo, none under Tonal — `enclaveSurface` resolves
+ * both from the spec policy). Single owner for the menu chrome every
+ * `DropdownMenu` in the app must use.
+ */
+@Composable
+fun Modifier.enclaveMenuSurface(): Modifier =
+    enclaveSurface(
+        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+        borderColor = enclaveBorderColor(),
+        withShadow = true,
+        shadowColor = enclaveShadowColor(),
+        shadowOffset = enclaveButtonShadowOffset(),
+        shape = EnclaveThemeAccessor.shapes.panel,
+    )
+
+/**
  * Filled surface with selective edges drawn (e.g. omit top border when flush under an app bar).
  * Same ENC-39 border policy as [enclaveSurface] via [resolveSurfaceBorder]:
  * under Tonal nothing is drawn unless [outlined] is true; under Neo edges
