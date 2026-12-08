@@ -16,6 +16,7 @@ import com.openai.client.OpenAIClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -91,5 +92,6 @@ class PromptCacheJsonBreakLoggingTest {
             val logMessages = loggingPort.debugCalls.map { it.second }
             assertTrue(logMessages.any { it.startsWith("PROMPT_CACHE ") })
             assertTrue(logMessages.any { it.startsWith("PROMPT_CACHE_JSON_BREAK ") })
+            assertFalse(logMessages.any { it.contains("Hello") || it.contains("body=") || it.contains("before=") })
         }
 }

@@ -29,7 +29,7 @@ open class MediaToolExecutor
                 -> {
                     try {
                         val mediaRequest = MediaGenerationRequestMapper.fromToolCall(request)
-                        loggingPort.debug(TAG, "Executing ${request.toolName}: prompt='${mediaRequest.prompt}'")
+                        loggingPort.debug(TAG, "Executing ${request.toolName}: promptChars=${mediaRequest.prompt.length}")
                         generateMediaUseCase(mediaRequest).fold(
                             onSuccess = { assets ->
                                 ToolExecutionResult(
@@ -51,7 +51,14 @@ open class MediaToolExecutor
                             },
                         )
                     } catch (e: java.io.IOException) {
-                        loggingPort.warning(TAG, "Media generation failed with network error: ${e.message}")
+                        loggingPort.warning(
+                            TAG,
+                            "Media generation failed with network error: ${
+                                com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+                                    .scrub(e.message)
+                                    .orEmpty()
+                            }",
+                        )
                         ToolExecutionResult(
                             toolName = request.toolName,
                             resultJson = buildErrorJson("Network error: ${e.message}"),

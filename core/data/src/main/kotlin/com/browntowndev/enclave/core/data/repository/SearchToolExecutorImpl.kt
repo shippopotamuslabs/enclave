@@ -47,7 +47,7 @@ open class SearchToolExecutorImpl
                 TAG,
                 "Executing search tool provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +
-                    "searchProvider=${settings.searchProvider} query=$query",
+                    "searchProvider=${settings.searchProvider} queryChars=${query.length}",
             )
 
             val resultJson =
@@ -57,7 +57,14 @@ open class SearchToolExecutorImpl
                         SearchProvider.EXA -> exaSearchRepository.search(query)
                     }
                 } catch (e: java.io.IOException) {
-                    loggingPort.warning(TAG, "Search failed with network error: ${e.message}")
+                    loggingPort.warning(
+                        TAG,
+                        "Search failed with network error: ${
+                            com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+                                .scrub(e.message)
+                                .orEmpty()
+                        }",
+                    )
                     telemetryEventPort?.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,

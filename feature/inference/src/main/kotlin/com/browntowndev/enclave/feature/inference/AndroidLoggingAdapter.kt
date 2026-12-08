@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.inference
 
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
@@ -10,18 +11,26 @@ import javax.inject.Singleton
 
 /**
  * Implementation of [LoggingPort] that uses Android's Log utility.
- * This adapter lives in the inference layer where Android SDK is available.
+ * Debug and info logs are gated on [BuildConfig.DEBUG], and warning/error messages plus
+ * exception chains are scrubbed before reaching logcat or Crashlytics.
  */
 @Singleton
 class AndroidLoggingAdapter
-    @Inject
-    constructor(
+    @VisibleForTesting
+    internal constructor(
         private val errorTrackingGate: AutomaticErrorTrackingGate,
+        private val isDebug: Boolean,
     ) : LoggingPort {
+        @Inject
+        constructor(
+            errorTrackingGate: AutomaticErrorTrackingGate,
+        ) : this(errorTrackingGate = errorTrackingGate, isDebug = BuildConfig.DEBUG)
+
         override fun debug(
             tag: String,
             message: String,
         ) {
+            if (!isDebug) return
             Log.d(tag, message)
         }
 
@@ -29,6 +38,7 @@ class AndroidLoggingAdapter
             tag: String,
             message: String,
         ) {
+            if (!isDebug) return
             Log.i(tag, message)
         }
 
@@ -36,7 +46,7 @@ class AndroidLoggingAdapter
             tag: String,
             message: String,
         ) {
-            Log.w(tag, message)
+            Log.w(tag, TelemetryPiiScrubber.scrub(message).orEmpty())
         }
 
         override fun error(
@@ -44,17 +54,18 @@ class AndroidLoggingAdapter
             message: String,
             throwable: Throwable?,
         ) {
-            Log.e(tag, message, throwable)
-            if (throwable == null || !errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
+            val scrubbedMessage = TelemetryPiiScrubber.scrub(message).orEmpty()
+            val sanitizedThrowable = throwable?.let(TelemetryPiiScrubber::sanitizeThrowable)
+            Log.e(tag, scrubbedMessage, sanitizedThrowable)
+            if (sanitizedThrowable == null || !errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
             runCatching {
                 val crashlytics = FirebaseCrashlytics.getInstance()
-                val scrubbedMessage = TelemetryPiiScrubber.scrub(message).orEmpty()
                 crashlytics.log("$tag: $scrubbedMessage")
-                crashlytics.recordException(throwable)
+                crashlytics.recordException(sanitizedThrowable)
             }.onFailure {
-                Log.e("AndroidLoggingAdapter", "Crashlytics not available. Error: $message", throwable)
+                Log.e("AndroidLoggingAdapter", "Crashlytics not available. Error: $scrubbedMessage", sanitizedThrowable)
             }
         }
     }

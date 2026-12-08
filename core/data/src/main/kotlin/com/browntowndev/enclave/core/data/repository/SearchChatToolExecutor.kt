@@ -56,8 +56,12 @@ open class SearchChatToolExecutor
                 loggingPort.error(
                     TAG,
                     "search_chat FAILED provider=${request.provider} " +
-                        "modelType=${request.modelType} arguments=${request.argumentsJson} " +
-                        "error=${e.message}",
+                        "modelType=${request.modelType} argsChars=${request.argumentsJson.length} " +
+                        "error=${
+                            com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+                                .scrub(e.message)
+                                .orEmpty()
+                        }",
                     e,
                 )
                 throw e
@@ -71,7 +75,8 @@ open class SearchChatToolExecutor
 
             loggingPort.info(
                 TAG,
-                "Executing search_chat provider=${request.provider} modelType=${request.modelType} chatId=$chatId query=$query",
+                "Executing search_chat provider=${request.provider} modelType=${request.modelType} " +
+                    "chatId=$chatId queryChars=${query.length}",
             )
 
             val queryVector = embeddingEngine.getEmbedding(query)
@@ -83,7 +88,7 @@ open class SearchChatToolExecutor
                 TAG,
                 "search_chat complete provider=${request.provider} " +
                     "modelType=${request.modelType} chatId=$chatId " +
-                    "query=$query results=${messages.size}",
+                    "queryChars=${query.length} results=${messages.size}",
             )
 
             return ToolExecutionResult(

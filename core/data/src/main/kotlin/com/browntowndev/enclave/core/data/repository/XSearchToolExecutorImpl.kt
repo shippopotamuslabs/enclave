@@ -45,14 +45,21 @@ open class XSearchToolExecutorImpl
                 TAG,
                 "Executing X search tool provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +
-                    "query=$query sortOrder=${params.sort_order.name}",
+                    "queryChars=${query.length} sortOrder=${params.sort_order.name}",
             )
 
             val resultJson =
                 try {
                     xSearchRepository.search(query, params.sort_order.name)
                 } catch (e: java.io.IOException) {
-                    loggingPort.warning(TAG, "X Search failed with network error: ${e.message}")
+                    loggingPort.warning(
+                        TAG,
+                        "X Search failed with network error: ${
+                            com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+                                .scrub(e.message)
+                                .orEmpty()
+                        }",
+                    )
                     return ToolExecutionResult(
                         toolName = request.toolName,
                         resultJson = "{\"success\":false,\"error\":\"Network error: ${e.message}\"}",

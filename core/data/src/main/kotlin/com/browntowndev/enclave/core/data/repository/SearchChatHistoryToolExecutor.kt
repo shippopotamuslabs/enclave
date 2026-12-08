@@ -64,8 +64,12 @@ open class SearchChatHistoryToolExecutor
                 loggingPort.error(
                     TAG,
                     "search_chat_history FAILED provider=${request.provider} " +
-                        "modelType=${request.modelType} arguments=${request.argumentsJson} " +
-                        "error=${e.message}",
+                        "modelType=${request.modelType} argsChars=${request.argumentsJson.length} " +
+                        "error=${
+                            com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+                                .scrub(e.message)
+                                .orEmpty()
+                        }",
                     e,
                 )
                 throw e
@@ -83,7 +87,7 @@ open class SearchChatHistoryToolExecutor
 
             loggingPort.info(
                 TAG,
-                "Executing search_chat_history provider=${request.provider} modelType=${request.modelType} queries=$queries",
+                "Executing search_chat_history provider=${request.provider} modelType=${request.modelType} queryCount=${queries.size}",
             )
 
             // Find initial matches using semantic search for each query
@@ -132,7 +136,7 @@ open class SearchChatHistoryToolExecutor
             loggingPort.info(
                 TAG,
                 "search_chat_history complete provider=${request.provider} " +
-                    "modelType=${request.modelType} queries=$queries " +
+                    "modelType=${request.modelType} queryCount=${queries.size} " +
                     "totalMatched=$totalMatchCount returned=${sortedMessages.size}",
             )
 

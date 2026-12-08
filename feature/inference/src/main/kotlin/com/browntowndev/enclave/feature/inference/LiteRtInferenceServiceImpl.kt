@@ -112,7 +112,9 @@ class LiteRtInferenceServiceImpl
                             }
                         send(InferenceEvent.Processing(targetModelType))
 
-                        Log.d(TAG, "Sending prompt with options: $prompt")
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "Sending prompt promptChars=${prompt.length} modelType=$targetModelType")
+                        }
 
                         val timing = telemetrySupport?.let { InferenceTurnTiming() }
                         conversation.sendMessageAsync(prompt, options).collect { response ->

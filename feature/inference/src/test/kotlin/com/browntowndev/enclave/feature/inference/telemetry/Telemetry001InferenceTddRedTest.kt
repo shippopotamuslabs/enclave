@@ -317,7 +317,11 @@ class Telemetry001InferenceTddRedTest {
         val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate())
         val throwable = RuntimeException("Test")
         adapter.error("TestTag", "Test message", throwable)
-        verify(exactly = 1) { crashlytics.recordException(throwable) }
+        verify(exactly = 1) {
+            crashlytics.recordException(
+                match { it.message?.contains("RuntimeException: Test") == true },
+            )
+        }
     }
 
     @Test
@@ -341,7 +345,8 @@ class Telemetry001InferenceTddRedTest {
         val logItem = ShadowLog.getLogsForTag("TestTag").single()
         assertEquals(Log.ERROR, logItem.type)
         assertEquals("Test message", logItem.msg)
-        assertEquals(throwable, logItem.throwable)
+        assertTrue(logItem.throwable?.message?.contains("RuntimeException: Test") == true)
+        assertEquals(throwable.stackTrace.toList(), logItem.throwable?.stackTrace?.toList())
     }
 
     @Test
