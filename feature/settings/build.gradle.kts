@@ -77,6 +77,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlin.reflect)
     testImplementation(testFixtures(project(":core:domain")))
+    screenshotTestImplementation(testFixtures(project(":core:ui")))
     testImplementation(project(":core:testing"))
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
