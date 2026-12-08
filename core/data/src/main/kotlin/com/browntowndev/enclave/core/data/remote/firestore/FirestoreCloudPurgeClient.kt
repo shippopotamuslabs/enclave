@@ -1,28 +1,20 @@
 package com.browntowndev.enclave.core.data.remote.firestore
 
-import com.browntowndev.enclave.core.data.remote.EntitySyncAdapter
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 
 internal class FirestoreCloudPurgeClient(
     private val ctx: FirestoreSyncContext,
-    private val adapters: List<EntitySyncAdapter<*>>,
     private val listenerCoordinator: FirestoreListenerCoordinator,
     private val syncMutex: Mutex,
+    private val deleteAccountCallable: suspend () -> Unit,
 ) {
     suspend fun deleteUserAccount(): Result<Unit> =
         syncMutex.withLock {
             runCatching {
-                val userId = ctx.userIdProvider() ?: error("Not signed in")
-                val collectionPaths = adapters.map { it.collectionPath }.distinct()
-                for (path in collectionPaths) {
-                    deleteAllDocumentsInFirestoreCollection(parentPath = "users/$userId", segment = path)
-                }
-                ctx.firestore
-                    .document("users/$userId")
-                    .delete()
-                    .await()
+                ctx.userIdProvider() ?: error("Not signed in")
+                deleteAccountCallable()
                 listenerCoordinator.detachAllListeners()
             }
         }
@@ -38,7 +30,7 @@ internal class FirestoreCloudPurgeClient(
                     "chat_summaries",
                     "message_transcript_segments",
                     "message_inference_telemetry",
-                    "message_vision_analysis",
+                    "vision_analysis",
                     "message_files",
                     "web_search_sources",
                 )
