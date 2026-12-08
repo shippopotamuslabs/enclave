@@ -170,6 +170,39 @@ class EnclaveThemeSpecTest {
         assertTrue(lightRatio >= 4.5, "Tonal light accentMuted vs textPrimary was $lightRatio:1")
     }
 
+    // ENC-45 rollout audit pins: primary actions, labels, and muted text on every
+    // spec surface tier in both modes. Tightest audited pairs: light accent on
+    // surfaceSunken 4.57:1, light success on surfaceBase 4.63:1. Success on the
+    // light sunken tier (4.32:1) is a filed advisory, deliberately not pinned.
+    @Test
+    fun tonal_primaryLabelAndMutedPairs_meetWcag45BothModes() {
+        listOf(true, false).forEach { dark ->
+            val colors = TonalSpec.resolve(dark = dark).colors
+            val surfaces =
+                listOf(
+                    "surfaceBase" to colors.surfaceBase,
+                    "surfaceRaised" to colors.surfaceRaised,
+                    "surfaceSunken" to colors.surfaceSunken,
+                )
+            val pairs =
+                mutableListOf<Pair<String, Pair<Color, Color>>>()
+            pairs.add("onAccent on accent" to (colors.onAccent to colors.accent))
+            pairs.add("onError on error" to (colors.onError to colors.error))
+            surfaces.forEach { (name, surface) ->
+                pairs.add("accent on $name" to (colors.accent to surface))
+                pairs.add("textPrimary on $name" to (colors.textPrimary to surface))
+                pairs.add("textMuted on $name" to (colors.textMuted to surface))
+                pairs.add("error on $name" to (colors.error to surface))
+            }
+            pairs.add("success on surfaceBase" to (colors.success to colors.surfaceBase))
+            pairs.add("success on surfaceRaised" to (colors.success to colors.surfaceRaised))
+            pairs.forEach { (label, pair) ->
+                val ratio = wcagContrastRatio(pair.first, pair.second)
+                assertTrue(ratio >= 4.5, "Tonal dark=$dark $label was $ratio:1")
+            }
+        }
+    }
+
     @Test
     fun tonalScheme_dark_allDerivedRolesPointAtGospelDarkTokens() {
         val scheme = TonalColorScheme.resolve(TonalSpec.resolve(dark = true))
