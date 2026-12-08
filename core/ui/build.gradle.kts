@@ -97,6 +97,7 @@ dependencies {
     testFixturesImplementation(libs.androidx.compose.ui)
     testFixturesImplementation(libs.androidx.compose.material3)
     testFixturesImplementation(libs.androidx.compose.foundation)
+    testFixturesImplementation(libs.haze)
 }
 
 tasks.withType<Test> {
