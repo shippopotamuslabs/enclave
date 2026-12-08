@@ -119,9 +119,9 @@ fun TtsConfigureScreen(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(top = chrome.top)
                     .imePadding()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = chrome.top),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             // Provider Selection
