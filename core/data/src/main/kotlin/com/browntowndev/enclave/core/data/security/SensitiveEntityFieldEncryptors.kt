@@ -9,10 +9,14 @@ import com.browntowndev.enclave.core.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationEntity
 import com.browntowndev.enclave.core.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.data.local.MemoriesEntity
+import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.MessageFileEntity
 import com.browntowndev.enclave.core.data.local.MessageTranscriptSegmentEntity
 import com.browntowndev.enclave.core.data.local.MessageVisionAnalysisEntity
+import com.browntowndev.enclave.core.data.local.ProfileCorpusConversationEntity
+import com.browntowndev.enclave.core.data.local.ProfileCorpusMessageEntity
+import com.browntowndev.enclave.core.data.local.ProfileFindingsEntity
 import com.browntowndev.enclave.core.data.local.StudioAlbumEntity
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.data.local.TtsProviderEntity
@@ -419,6 +423,102 @@ object SensitiveEntityFieldEncryptors {
             json = healer.decrypt("DocumentEntity", "json", entity.id, entity.json, readRepairs),
             title = healer.decrypt("DocumentEntity", "title", entity.id, entity.title, readRepairs),
             author = healer.decryptNullable("DocumentEntity", "author", entity.id, entity.author, readRepairs),
+        )
+
+    fun encrypt(
+        entity: ProfileCorpusConversationEntity,
+        healer: SensitivePersistenceSelfHealer,
+    ): ProfileCorpusConversationEntity =
+        entity.copy(
+            title = healer.repair("ProfileCorpusConversationEntity", "title", entity.id, entity.title),
+            embeddingSeedText =
+                healer.repair(
+                    "ProfileCorpusConversationEntity",
+                    "embeddingSeedText",
+                    entity.id,
+                    entity.embeddingSeedText,
+                ),
+        )
+
+    fun decrypt(
+        entity: ProfileCorpusConversationEntity,
+        healer: SensitivePersistenceSelfHealer,
+        readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
+    ): ProfileCorpusConversationEntity =
+        entity.copy(
+            title = healer.decrypt("ProfileCorpusConversationEntity", "title", entity.id, entity.title, readRepairs),
+            embeddingSeedText =
+                healer.decrypt(
+                    "ProfileCorpusConversationEntity",
+                    "embeddingSeedText",
+                    entity.id,
+                    entity.embeddingSeedText,
+                    readRepairs,
+                ),
+        )
+
+    fun encrypt(
+        entity: ProfileCorpusMessageEntity,
+        healer: SensitivePersistenceSelfHealer,
+    ): ProfileCorpusMessageEntity =
+        entity.copy(
+            content = healer.repair("ProfileCorpusMessageEntity", "content", entity.id, entity.content),
+        )
+
+    fun decrypt(
+        entity: ProfileCorpusMessageEntity,
+        healer: SensitivePersistenceSelfHealer,
+        readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
+    ): ProfileCorpusMessageEntity =
+        entity.copy(
+            content = healer.decrypt("ProfileCorpusMessageEntity", "content", entity.id, entity.content, readRepairs),
+        )
+
+    fun encrypt(
+        entity: ProfileFindingsEntity,
+        healer: SensitivePersistenceSelfHealer,
+    ): ProfileFindingsEntity =
+        entity.copy(
+            content = healer.repair("ProfileFindingsEntity", "content", entity.id, entity.content),
+        )
+
+    fun decrypt(
+        entity: ProfileFindingsEntity,
+        healer: SensitivePersistenceSelfHealer,
+        readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
+    ): ProfileFindingsEntity =
+        entity.copy(
+            content = healer.decrypt("ProfileFindingsEntity", "content", entity.id, entity.content, readRepairs),
+        )
+
+    fun encrypt(
+        entity: MessageCommittedInferencePromptEntity,
+        healer: SensitivePersistenceSelfHealer,
+    ): MessageCommittedInferencePromptEntity =
+        entity.copy(
+            inferenceContent =
+                healer.repair(
+                    "MessageCommittedInferencePromptEntity",
+                    "inferenceContent",
+                    entity.messageId.value,
+                    entity.inferenceContent,
+                ),
+        )
+
+    fun decrypt(
+        entity: MessageCommittedInferencePromptEntity,
+        healer: SensitivePersistenceSelfHealer,
+        readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
+    ): MessageCommittedInferencePromptEntity =
+        entity.copy(
+            inferenceContent =
+                healer.decrypt(
+                    "MessageCommittedInferencePromptEntity",
+                    "inferenceContent",
+                    entity.messageId.value,
+                    entity.inferenceContent,
+                    readRepairs,
+                ),
         )
 
     private fun SensitivePersistenceSelfHealer.repair(

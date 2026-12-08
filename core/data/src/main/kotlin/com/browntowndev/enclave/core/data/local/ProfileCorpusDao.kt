@@ -26,8 +26,20 @@ interface ProfileCorpusDao {
     )
     suspend fun getSelectedConversations(runId: String): List<ProfileCorpusConversationEntity>
 
+    @Query("SELECT * FROM profile_corpus_conversations WHERE id = :id")
+    suspend fun getConversationById(id: String): ProfileCorpusConversationEntity?
+
+    @Query("SELECT * FROM profile_corpus_messages WHERE id = :id")
+    suspend fun getMessageById(id: String): ProfileCorpusMessageEntity?
+
     @Query("SELECT * FROM profile_corpus_messages WHERE conversation_id = :conversationId ORDER BY order_index ASC")
     suspend fun getMessagesForConversation(conversationId: String): List<ProfileCorpusMessageEntity>
+
+    @Query(
+        "SELECT * FROM profile_corpus_messages WHERE corpus_run_id = :runId AND role = 'USER' " +
+            "ORDER BY order_index ASC",
+    )
+    suspend fun getUserMessagesForRun(runId: String): List<ProfileCorpusMessageEntity>
 
     @Query("SELECT COUNT(*) FROM profile_corpus_conversations WHERE corpus_run_id = :runId")
     suspend fun getConversationCount(runId: String): Int

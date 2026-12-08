@@ -5,7 +5,10 @@ import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
+import com.browntowndev.enclave.core.data.local.ProfileCorpusConversationEntity
+import com.browntowndev.enclave.core.data.local.ProfileFindingsEntity
 import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -55,6 +58,7 @@ class SensitiveRoomReadRepairApplierTest : InMemoryEnclaveDatabaseTest() {
                 mediaProviderDao = database.mediaProviderDao(),
                 studioAlbumDao = database.studioAlbumDao(),
                 studioMediaDao = database.studioMediaDao(),
+                database = database,
             )
     }
 
@@ -343,6 +347,7 @@ class SensitiveRoomReadRepairApplierTest : InMemoryEnclaveDatabaseTest() {
                     mediaProviderDao = database.mediaProviderDao(),
                     studioAlbumDao = database.studioAlbumDao(),
                     studioMediaDao = database.studioMediaDao(),
+                    database = database,
                 )
 
             // When/Then: apply throws exception and database state is not updated
@@ -363,5 +368,101 @@ class SensitiveRoomReadRepairApplierTest : InMemoryEnclaveDatabaseTest() {
             val originalRow = database.messageDao().getMessageById(msgId)
             assertNotNull(originalRow)
             assertEquals("Old Content", originalRow!!.message.content)
+        }
+
+    @Test
+    fun apply_rewritesCorpusFindingsAndCommittedPromptFields() =
+        runTest {
+            database.profileCorpusDao().insertConversation(
+                ProfileCorpusConversationEntity(
+                    id = "conv-1",
+                    corpusRunId = "run-1",
+                    externalId = "ext-1",
+                    title = "plain title",
+                    provider = "CHATGPT",
+                    createdAtMs = 1L,
+                    userTokenCount = 1,
+                    assistantTokenCount = 1,
+                    messageCount = 1,
+                    userMessageCount = 1,
+                    embeddingSeedText = "plain seed",
+                ),
+            )
+            database.profileFindingsDao().insert(
+                ProfileFindingsEntity(
+                    id = "finding-1",
+                    corpusRunId = "run-1",
+                    category = "PATTERN",
+                    content = "plain finding",
+                ),
+            )
+            val messageId = MessageId("prompt-msg")
+            database.chatDao().upsert(
+                ChatEntity(
+                    id = ChatId("prompt-chat"),
+                    name = "Chat",
+                    created = Date(),
+                    lastModified = Date(),
+                    pinned = false,
+                ),
+            )
+            database.messageCommandDao().upsert(
+                MessageEntity(
+                    id = messageId,
+                    chatId = ChatId("prompt-chat"),
+                    role = Role.USER,
+                    content = "seed",
+                ),
+            )
+            database.messageCommittedInferencePromptDao().insertOrUpdate(
+                MessageCommittedInferencePromptEntity(
+                    messageId = messageId,
+                    inferenceContent = "plain prompt",
+                    updatedAt = 1L,
+                ),
+            )
+
+            applier.apply(
+                listOf(
+                    SensitiveRoomReadRepair(
+                        ref =
+                            SensitiveFieldRef(
+                                owner = "ProfileCorpusConversationEntity",
+                                field = "title",
+                                boundary = PersistenceBoundary.ROOM,
+                            ),
+                        entityId = "conv-1",
+                        encryptedValue = "PCENC:v1:aes-gcm:title",
+                    ),
+                    SensitiveRoomReadRepair(
+                        ref =
+                            SensitiveFieldRef(
+                                owner = "ProfileFindingsEntity",
+                                field = "content",
+                                boundary = PersistenceBoundary.ROOM,
+                            ),
+                        entityId = "finding-1",
+                        encryptedValue = "PCENC:v1:aes-gcm:finding",
+                    ),
+                    SensitiveRoomReadRepair(
+                        ref =
+                            SensitiveFieldRef(
+                                owner = "MessageCommittedInferencePromptEntity",
+                                field = "inferenceContent",
+                                boundary = PersistenceBoundary.ROOM,
+                            ),
+                        entityId = messageId.value,
+                        encryptedValue = "PCENC:v1:aes-gcm:prompt",
+                    ),
+                ),
+            )
+
+            assertEquals("PCENC:v1:aes-gcm:title", database.profileCorpusDao().getConversationById("conv-1")?.title)
+            assertEquals("plain seed", database.profileCorpusDao().getConversationById("conv-1")?.embeddingSeedText)
+            assertEquals("PCENC:v1:aes-gcm:finding", database.profileFindingsDao().getById("finding-1")?.content)
+            assertEquals(
+                "PCENC:v1:aes-gcm:prompt",
+                database.messageCommittedInferencePromptDao().getByMessageId(messageId)?.inferenceContent,
+            )
         }
 }

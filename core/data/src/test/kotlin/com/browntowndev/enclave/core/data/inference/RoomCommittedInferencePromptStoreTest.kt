@@ -4,8 +4,14 @@ import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
+import com.browntowndev.enclave.core.data.repository.realReadRepairApplier
+import com.browntowndev.enclave.core.data.security.EncryptingMessageCommittedInferencePromptDao
+import com.browntowndev.enclave.core.data.security.PrefixLocalDataEncryptionService
+import com.browntowndev.enclave.core.data.security.SensitivePersistenceLockedException
+import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -16,10 +22,13 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
@@ -241,4 +250,100 @@ class RoomCommittedInferencePromptStoreTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("Prompt Content X", store.get(msgX))
             assertEquals("Prompt Content Y", store.get(msgY))
         }
+
+    @Test
+    fun commit_persistsCiphertextAndGetReturnsPlaintext() =
+        runTest {
+            val messageId = MessageId("msg-enc")
+            insertMessage(messageId)
+            val secret = "Expanded secret prompt"
+            val encryption = PrefixLocalDataEncryptionService()
+            val store = encryptedStore(encryption)
+
+            store.commit(messageId, secret)
+            awaitBackgroundWrites()
+
+            val stored = database.messageCommittedInferencePromptDao().getByMessageId(messageId)
+            assertTrue(stored?.inferenceContent?.startsWith("PCENC:v1:aes-gcm:") == true)
+            assertFalse(stored!!.inferenceContent.contains(secret))
+
+            val reloaded = encryptedStore(PrefixLocalDataEncryptionService())
+            assertEquals(secret, reloaded.get(messageId))
+        }
+
+    @Test
+    fun get_whileLockedRefusesCachedPlaintext() =
+        runTest {
+            val messageId = MessageId("msg-lock-cache")
+            insertMessage(messageId)
+            val encryption = PrefixLocalDataEncryptionService()
+            val store = encryptedStore(encryption)
+            store.commit(messageId, "cached secret")
+            awaitBackgroundWrites()
+
+            encryption.unlocked = false
+
+            val thrown = assertThrows<SensitivePersistenceLockedException> { store.get(messageId) }
+            assertFalse(thrown.message.orEmpty().contains("cached secret"))
+        }
+
+    @Test
+    fun commit_whileLockedThrowsAndLeavesCacheEmpty() =
+        runTest {
+            val messageId = MessageId("msg-lock-commit")
+            insertMessage(messageId)
+            val encryption = PrefixLocalDataEncryptionService(unlocked = false)
+            val store = encryptedStore(encryption)
+
+            val thrown =
+                assertThrows<SensitivePersistenceLockedException> {
+                    store.commit(messageId, "must not persist")
+                }
+            assertFalse(thrown.message.orEmpty().contains("must not persist"))
+            assertNull(database.messageCommittedInferencePromptDao().getByMessageId(messageId))
+
+            encryption.unlocked = true
+            assertNull(store.get(messageId))
+        }
+
+    @Test
+    fun commit_dropsCacheWhenTheEncryptedWriteFails() =
+        runTest {
+            val messageId = MessageId("msg-fail-write")
+            insertMessage(messageId)
+            val raw = database.messageCommittedInferencePromptDao()
+            val failing =
+                object : MessageCommittedInferencePromptDao by raw {
+                    override suspend fun insertOrUpdate(entity: MessageCommittedInferencePromptEntity) =
+                        throw IllegalStateException("disk full")
+                }
+            val store =
+                RoomCommittedInferencePromptStore(
+                    dao = failing,
+                    scope = this,
+                    logger = logger,
+                    localEncryption = PrefixLocalDataEncryptionService(),
+                )
+
+            store.commit(messageId, "lost after restart")
+            awaitBackgroundWrites()
+
+            assertNull(store.get(messageId))
+        }
+
+    private fun TestScope.encryptedStore(encryption: PrefixLocalDataEncryptionService): RoomCommittedInferencePromptStore {
+        val healer = SensitivePersistenceSelfHealer(encryption, logger)
+        val dao =
+            EncryptingMessageCommittedInferencePromptDao(
+                delegate = database.messageCommittedInferencePromptDao(),
+                healer = healer,
+                readRepairApplier = database.realReadRepairApplier(),
+            )
+        return RoomCommittedInferencePromptStore(
+            dao = dao,
+            scope = this,
+            logger = logger,
+            localEncryption = encryption,
+        )
+    }
 }

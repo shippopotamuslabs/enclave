@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.ChatDao
 import com.browntowndev.enclave.core.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.data.local.DocumentDao
+import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.data.local.MemoriesDao
@@ -25,8 +26,19 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * Writes ciphertext produced by read-side self-heal back to Room.
+ * Callers depend on this sink so tests can capture repairs without the full applier.
+ */
+fun interface SensitiveRoomRepairSink {
+    suspend fun apply(repairs: List<SensitiveRoomReadRepair>)
+}
+
+/**
  * Persists ciphertext produced during read-side self-heal ([SensitiveRoomReadRepair]) so plaintext
  * does not remain at rest once the vault is unlocked.
+ *
+ * Corpus, findings, and committed-prompt rows are loaded from [database] directly. Those DAO
+ * bindings are encrypting decorators, and writing repairs back through them would encrypt twice.
  */
 @Singleton
 class SensitiveRoomReadRepairApplier
@@ -48,8 +60,9 @@ class SensitiveRoomReadRepairApplier
         private val mediaProviderDao: MediaProviderDao,
         private val studioAlbumDao: StudioAlbumDao,
         private val studioMediaDao: StudioMediaDao,
-    ) {
-        suspend fun apply(repairs: List<SensitiveRoomReadRepair>) {
+        private val database: EnclaveDatabase,
+    ) : SensitiveRoomRepairSink {
+        override suspend fun apply(repairs: List<SensitiveRoomReadRepair>) {
             if (repairs.isEmpty()) return
             val grouped =
                 repairs.groupBy { repair ->
@@ -76,6 +89,10 @@ class SensitiveRoomReadRepairApplier
                     "MediaProviderEntity" -> applyMediaProvider(entityId, fields)
                     "StudioAlbumEntity" -> applyStudioAlbum(entityId, fields)
                     "StudioMediaEntity" -> applyStudioMedia(entityId, fields)
+                    "ProfileCorpusConversationEntity" -> applyProfileCorpusConversation(entityId, fields)
+                    "ProfileCorpusMessageEntity" -> applyProfileCorpusMessage(entityId, fields)
+                    "ProfileFindingsEntity" -> applyProfileFindings(entityId, fields)
+                    "MessageCommittedInferencePromptEntity" -> applyCommittedPrompt(entityId, fields)
                 }
             }
         }
@@ -341,5 +358,56 @@ class SensitiveRoomReadRepairApplier
                     }
             }
             studioMediaDao.insertMedia(e)
+        }
+
+        private suspend fun applyProfileCorpusConversation(
+            entityId: String,
+            fields: Map<String, String>,
+        ) {
+            val dao = database.profileCorpusDao()
+            val row = dao.getConversationById(entityId) ?: return
+            var updated = row
+            for ((field, enc) in fields) {
+                updated =
+                    when (field) {
+                        "title" -> updated.copy(title = enc)
+                        "embeddingSeedText" -> updated.copy(embeddingSeedText = enc)
+                        else -> updated
+                    }
+            }
+            if (updated != row) dao.updateConversation(updated)
+        }
+
+        private suspend fun applyProfileCorpusMessage(
+            entityId: String,
+            fields: Map<String, String>,
+        ) {
+            val dao = database.profileCorpusDao()
+            val row = dao.getMessageById(entityId) ?: return
+            val content = fields["content"] ?: return
+            if (content == row.content) return
+            dao.insertMessages(listOf(row.copy(content = content)))
+        }
+
+        private suspend fun applyProfileFindings(
+            entityId: String,
+            fields: Map<String, String>,
+        ) {
+            val dao = database.profileFindingsDao()
+            val row = dao.getById(entityId) ?: return
+            val content = fields["content"] ?: return
+            if (content == row.content) return
+            dao.insert(row.copy(content = content))
+        }
+
+        private suspend fun applyCommittedPrompt(
+            entityId: String,
+            fields: Map<String, String>,
+        ) {
+            val dao = database.messageCommittedInferencePromptDao()
+            val row = dao.getByMessageId(MessageId(entityId)) ?: return
+            val content = fields["inferenceContent"] ?: return
+            if (content == row.inferenceContent) return
+            dao.insertOrUpdate(row.copy(inferenceContent = content))
         }
     }

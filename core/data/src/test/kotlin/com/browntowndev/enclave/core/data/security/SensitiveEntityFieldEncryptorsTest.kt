@@ -2,7 +2,11 @@ package com.browntowndev.enclave.core.data.security
 
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.data.local.DocumentEntity
+import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
+import com.browntowndev.enclave.core.data.local.ProfileCorpusConversationEntity
+import com.browntowndev.enclave.core.data.local.ProfileCorpusMessageEntity
+import com.browntowndev.enclave.core.data.local.ProfileFindingsEntity
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.data.security.AadContext
 import com.browntowndev.enclave.core.data.security.CryptoManagerImpl
@@ -108,6 +112,63 @@ class SensitiveEntityFieldEncryptorsTest {
         assertEncrypted(encryptedCredentials.displayName)
         assertEncrypted(encryptedCredentials.baseUrl)
         assertEquals("openai-main", encryptedCredentials.credentialAlias)
+    }
+
+    @Test
+    fun encrypt_profileCorpusAndCommittedPrompt_encryptsSensitiveColumnsOnly() {
+        val conversation =
+            ProfileCorpusConversationEntity(
+                id = "conv-1",
+                corpusRunId = "run-1",
+                externalId = "ext-1",
+                title = "Imported chat",
+                provider = "CHATGPT",
+                createdAtMs = 1L,
+                userTokenCount = 2,
+                assistantTokenCount = 3,
+                messageCount = 2,
+                userMessageCount = 1,
+                embeddingSeedText = "Imported chat secret seed",
+            )
+        val message =
+            ProfileCorpusMessageEntity(
+                id = "msg-1",
+                conversationId = "conv-1",
+                corpusRunId = "run-1",
+                role = "USER",
+                content = "secret message",
+                createdAtMs = 1L,
+                orderIndex = 0,
+            )
+        val finding =
+            ProfileFindingsEntity(
+                id = "finding-1",
+                corpusRunId = "run-1",
+                category = "PATTERN",
+                content = "secret finding",
+            )
+        val prompt =
+            MessageCommittedInferencePromptEntity(
+                messageId = MessageId("msg-1"),
+                inferenceContent = "secret assembled prompt",
+                updatedAt = 1L,
+            )
+
+        val encryptedConversation = SensitiveEntityFieldEncryptors.encrypt(conversation, healer)
+        val encryptedMessage = SensitiveEntityFieldEncryptors.encrypt(message, healer)
+        val encryptedFinding = SensitiveEntityFieldEncryptors.encrypt(finding, healer)
+        val encryptedPrompt = SensitiveEntityFieldEncryptors.encrypt(prompt, healer)
+
+        assertEncrypted(encryptedConversation.title)
+        assertEncrypted(encryptedConversation.embeddingSeedText)
+        assertEquals("CHATGPT", encryptedConversation.provider)
+        assertEquals("ext-1", encryptedConversation.externalId)
+        assertEncrypted(encryptedMessage.content)
+        assertEquals("USER", encryptedMessage.role)
+        assertEncrypted(encryptedFinding.content)
+        assertEquals("PATTERN", encryptedFinding.category)
+        assertEncrypted(encryptedPrompt.inferenceContent)
+        assertEquals(MessageId("msg-1"), encryptedPrompt.messageId)
     }
 
     // T4: entity-id AAD swap causes decrypt failure

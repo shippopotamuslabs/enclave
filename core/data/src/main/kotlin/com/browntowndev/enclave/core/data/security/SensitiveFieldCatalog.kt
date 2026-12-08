@@ -58,11 +58,16 @@ class StaticSensitiveFieldCatalog : SensitiveFieldCatalog {
                 "StudioAlbumEntity" to listOf("name"),
                 "StudioMediaEntity" to listOf("prompt", "mediaUri", "remoteUrl", "remoteThumbnailUrl", "stagingRemoteUrl"),
                 "DocumentEntity" to listOf("json", "title", "author"),
+                "ProfileCorpusConversationEntity" to listOf("title", "embeddingSeedText"),
+                "ProfileCorpusMessageEntity" to listOf("content"),
+                "ProfileFindingsEntity" to listOf("content"),
+                "MessageCommittedInferencePromptEntity" to listOf("inferenceContent"),
             )
 
         private val nonRoomRefs =
             listOf(
                 SensitiveFieldRef("SettingsRepositoryImpl", "settings_custom_prompt_text", PersistenceBoundary.DATASTORE),
+                SensitiveFieldRef("ActiveStudioGeneration", "payload", PersistenceBoundary.DATASTORE),
                 SensitiveFieldRef("PipelineStateRepositoryImpl", "pipeline_state_chatId", PersistenceBoundary.DATASTORE),
                 SensitiveFieldRef("ApiKeyManager", "api_key_value", PersistenceBoundary.ENCRYPTED_SHARED_PREFERENCES, "api_keys"),
             )

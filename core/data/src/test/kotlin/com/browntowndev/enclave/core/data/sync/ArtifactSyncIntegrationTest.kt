@@ -124,6 +124,7 @@ class ArtifactSyncIntegrationTest : InMemoryEnclaveDatabaseTest() {
             mediaProviderDao = database.mediaProviderDao(),
             studioAlbumDao = database.studioAlbumDao(),
             studioMediaDao = database.studioMediaDao(),
+            database = database,
         )
 
     @BeforeEach

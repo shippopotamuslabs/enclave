@@ -1355,8 +1355,14 @@ class FakeProfileCorpusDao : ProfileCorpusDao {
     override suspend fun getSelectedConversations(runId: String): List<ProfileCorpusConversationEntity> =
         selectedConversationsResult
 
+    override suspend fun getConversationById(id: String): ProfileCorpusConversationEntity? = null
+
+    override suspend fun getMessageById(id: String): ProfileCorpusMessageEntity? = null
+
     override suspend fun getMessagesForConversation(conversationId: String): List<ProfileCorpusMessageEntity> =
         messagesForConversation[conversationId] ?: emptyList()
+
+    override suspend fun getUserMessagesForRun(runId: String): List<ProfileCorpusMessageEntity> = emptyList()
 
     override suspend fun getConversationCount(runId: String): Int = 0
 
@@ -1411,6 +1417,8 @@ class FakeProfileFindingsDao : ProfileFindingsDao {
         insertCalls += entity
         return 1L
     }
+
+    override suspend fun getById(id: String): ProfileFindingsEntity? = null
 
     override suspend fun getAll(runId: String): List<ProfileFindingsEntity> = getAllResult
 
@@ -1541,11 +1549,11 @@ class FakeCleanupDao : CleanupDao {
 }
 
 class FakeMessageCommittedInferencePromptDao : MessageCommittedInferencePromptDao {
-    override fun insertOrUpdate(entity: MessageCommittedInferencePromptEntity) = Unit
+    override suspend fun insertOrUpdate(entity: MessageCommittedInferencePromptEntity) = Unit
 
-    override fun getByMessageId(messageId: MessageId): MessageCommittedInferencePromptEntity? = null
+    override suspend fun getByMessageId(messageId: MessageId): MessageCommittedInferencePromptEntity? = null
 
-    override fun deleteByMessageId(messageId: MessageId) = Unit
+    override suspend fun deleteByMessageId(messageId: MessageId) = Unit
 }
 
 /**

@@ -195,4 +195,5 @@ fun EnclaveDatabase.realReadRepairApplier(): SensitiveRoomReadRepairApplier =
         mediaProviderDao = mediaProviderDao(),
         studioAlbumDao = studioAlbumDao(),
         studioMediaDao = studioMediaDao(),
+        database = this,
     )
