@@ -6,6 +6,8 @@ import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
+import com.browntowndev.enclave.core.data.security.PrefixLocalDataEncryptionService
+import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -16,7 +18,9 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -240,5 +244,36 @@ class RoomCommittedInferencePromptStoreTest : InMemoryEnclaveDatabaseTest() {
             // Then
             assertEquals("Prompt Content X", store.get(msgX))
             assertEquals("Prompt Content Y", store.get(msgY))
+        }
+
+    @Test
+    fun commit_persistsCiphertextAndGetReturnsPlaintext() =
+        runTest {
+            val messageId = MessageId("msg-enc")
+            insertMessage(messageId)
+            val secret = "Expanded secret prompt"
+            val store =
+                RoomCommittedInferencePromptStore(
+                    dao = database.messageCommittedInferencePromptDao(),
+                    scope = this,
+                    logger = logger,
+                    healer = SensitivePersistenceSelfHealer(PrefixLocalDataEncryptionService(), logger),
+                )
+
+            store.commit(messageId, secret)
+            awaitBackgroundWrites()
+
+            val stored = database.messageCommittedInferencePromptDao().getByMessageId(messageId)
+            assertTrue(stored?.inferenceContent?.startsWith("PCENC:v1:aes-gcm:") == true)
+            assertFalse(stored!!.inferenceContent.contains(secret))
+
+            val reloaded =
+                RoomCommittedInferencePromptStore(
+                    dao = database.messageCommittedInferencePromptDao(),
+                    scope = this,
+                    logger = logger,
+                    healer = SensitivePersistenceSelfHealer(PrefixLocalDataEncryptionService(), logger),
+                )
+            assertEquals(secret, reloaded.get(messageId))
         }
 }

@@ -2,6 +2,10 @@ package com.browntowndev.enclave.core.data.inference
 
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
+import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
@@ -21,6 +25,8 @@ class RoomCommittedInferencePromptStore
         private val dao: MessageCommittedInferencePromptDao,
         @param:ApplicationScope private val scope: CoroutineScope,
         private val logger: LoggingPort,
+        private val healer: SensitivePersistenceSelfHealer =
+            SensitivePersistenceSelfHealer(LocalDataEncryptionService.NoOp, logger),
     ) : CommittedInferencePromptPort {
         private val cache = ConcurrentHashMap<MessageId, String>()
 
@@ -32,10 +38,13 @@ class RoomCommittedInferencePromptStore
             scope.launch(Dispatchers.IO) {
                 try {
                     dao.insertOrUpdate(
-                        MessageCommittedInferencePromptEntity(
-                            messageId = userMessageId,
-                            inferenceContent = content,
-                            updatedAt = System.currentTimeMillis(),
+                        SensitiveEntityFieldEncryptors.encrypt(
+                            MessageCommittedInferencePromptEntity(
+                                messageId = userMessageId,
+                                inferenceContent = content,
+                                updatedAt = System.currentTimeMillis(),
+                            ),
+                            healer,
                         ),
                     )
                 } catch (e: Exception) {
@@ -57,8 +66,16 @@ class RoomCommittedInferencePromptStore
                 runBlocking(Dispatchers.IO) {
                     val entity = dao.getByMessageId(userMessageId)
                     if (entity != null) {
-                        cache[userMessageId] = entity.inferenceContent
-                        entity.inferenceContent
+                        val repairs = mutableListOf<SensitiveRoomReadRepair>()
+                        val plaintext =
+                            SensitiveEntityFieldEncryptors
+                                .decrypt(entity, healer, repairs)
+                                .inferenceContent
+                        if (repairs.isNotEmpty()) {
+                            dao.insertOrUpdate(entity.copy(inferenceContent = repairs.first().encryptedValue))
+                        }
+                        cache[userMessageId] = plaintext
+                        plaintext
                     } else {
                         null
                     }

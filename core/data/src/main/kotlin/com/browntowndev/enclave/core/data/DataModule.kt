@@ -107,8 +107,11 @@ import com.browntowndev.enclave.core.data.update.DataStoreUpdateCheckPreferences
 import com.browntowndev.enclave.core.data.update.GitHubLatestReleaseClient
 import com.browntowndev.enclave.core.data.security.ApiKeyProviderImpl
 import com.browntowndev.enclave.core.data.security.CryptoAtRestEncryptionService
+import com.browntowndev.enclave.core.data.security.EncryptingProfileCorpusDao
+import com.browntowndev.enclave.core.data.security.EncryptingProfileFindingsDao
 import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.data.security.LocalVaultMetadataStore
+import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.data.security.SensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.sync.SyncOrchestratorImpl
@@ -343,10 +346,16 @@ object DataModule {
         database.messageCommittedInferencePromptDao()
 
     @Provides
-    fun provideProfileCorpusDao(database: EnclaveDatabase): ProfileCorpusDao = database.profileCorpusDao()
+    fun provideProfileCorpusDao(
+        database: EnclaveDatabase,
+        healer: SensitivePersistenceSelfHealer,
+    ): ProfileCorpusDao = EncryptingProfileCorpusDao(database.profileCorpusDao(), healer)
 
     @Provides
-    fun provideProfileFindingsDao(database: EnclaveDatabase): ProfileFindingsDao = database.profileFindingsDao()
+    fun provideProfileFindingsDao(
+        database: EnclaveDatabase,
+        healer: SensitivePersistenceSelfHealer,
+    ): ProfileFindingsDao = EncryptingProfileFindingsDao(database.profileFindingsDao(), healer)
 
     @Provides
     fun provideProfileAnalysisRunDao(database: EnclaveDatabase): ProfileAnalysisRunDao = database.profileAnalysisRunDao()
