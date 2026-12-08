@@ -183,7 +183,7 @@ Canon: `contracts/gospel/TESTING-GOSPEL.md` §6.5.1.
 
 ### 5.2 Screenshot & preview tests (ENC-4/ENC-19)
 - Shared `:core:ui` components carry `@Preview` covering **Tonal + Neo × Light + Dark** and Compose screenshot goldens (`validateDebugScreenshotTest`) once ENC-19 wiring lands; re-record only via the documented `screenshot-record` flow and review every regenerated PNG.
-- Screenshot tests run in CI only on UI-path changes (PR) and in full on the nightly workflow (ENC-3). Device/emulator tests (`connectedDebugAndroidTest`) are nightly-only.
+- Screenshot tests run in CI on UI-path changes (PR) and unconditionally on every push to main (ENC-3, ENC-493). Device/emulator tests (`connectedDebugAndroidTest`) are nightly-only.
 - Firestore sync tests are unchanged by this section — Enclave sync coverage is ahead of Stratum and must not be replaced by Stratum patterns.
 
 ### 5.3 Detekt & Linear gates
