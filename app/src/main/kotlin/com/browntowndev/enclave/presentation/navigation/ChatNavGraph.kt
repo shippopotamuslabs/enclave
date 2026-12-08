@@ -41,18 +41,11 @@ fun NavGraphBuilder.chatNavGraph(
     ) { backStackEntry ->
         val navigationChatId =
             backStackEntry.arguments?.getString("chatId")?.let { chatIdValue -> ChatId(chatIdValue) }
-        // Glass host for the chat route (ENC-423, ENC-421 Studio precedent):
-        // one shared HazeState for the glazed top bar and glass input dock;
-        // the Neo family ignores it (glass disabled in spec).
-        EnclaveGlassHost {
-            ChatRoute(
-                onNavigateToHistory = actions.onNavigateToHistory,
-                onNewChat = actions.onNewChatFromChat,
-                onNavigateToStudio = actions.onNavigateToStudio,
-                onShowSnackbar = actions.onShowSnackbar,
-                navigationChatId = navigationChatId?.value,
-            )
-        }
+        HostedChatRoute(
+            actions = actions,
+            onNewChat = actions.onNewChatFromChat,
+            navigationChatId = navigationChatId?.value,
+        )
     }
 
     composable(
@@ -111,14 +104,34 @@ private fun SharedChatRoute(
         }
     }
 
+    HostedChatRoute(
+        actions = actions,
+        onNewChat = actions.onNewChatFromShared,
+        onNavigateToImportedChat = { chatIdValue -> actions.onNavigateToImportedChat(ChatId(chatIdValue)) },
+        viewModel = chatViewModel,
+    )
+}
+
+// Glass host for the chat route (ENC-423, ENC-421 Studio precedent):
+// one shared HazeState for the glazed top bar and glass input dock;
+// the Neo family ignores it (glass disabled in spec).
+@Composable
+private fun HostedChatRoute(
+    actions: ChatNavActions,
+    onNewChat: () -> Unit,
+    navigationChatId: String? = null,
+    onNavigateToImportedChat: (String) -> Unit = {},
+    viewModel: ChatViewModel = hiltViewModel(),
+) {
     EnclaveGlassHost {
         ChatRoute(
             onNavigateToHistory = actions.onNavigateToHistory,
-            onNewChat = actions.onNewChatFromShared,
+            onNewChat = onNewChat,
             onNavigateToStudio = actions.onNavigateToStudio,
             onShowSnackbar = actions.onShowSnackbar,
-            onNavigateToImportedChat = { chatIdValue -> actions.onNavigateToImportedChat(ChatId(chatIdValue)) },
-            viewModel = chatViewModel,
+            navigationChatId = navigationChatId,
+            onNavigateToImportedChat = onNavigateToImportedChat,
+            viewModel = viewModel,
         )
     }
 }

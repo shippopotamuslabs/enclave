@@ -22,7 +22,7 @@ import com.browntowndev.enclave.feature.chat.components.ShieldOverlay
 import com.browntowndev.enclave.feature.chat.components.StreamingResponseHapticEffect
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ProvideDetailBottomSheet
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageList
-import com.browntowndev.enclave.feature.chat.components.messagelist.MessageListTopContentPaddingDp
+import com.browntowndev.enclave.feature.chat.components.messagelist.MessageListTopContentPadding
 
 @Suppress("LongParameterList")
 @Composable
@@ -178,26 +178,6 @@ fun ChatScreen(
                 overlayTopBar = true,
                 horizontalPadding = 0.dp,
             ) { chrome ->
-                ShareBottomSheet(
-                    shareState = uiState.shareState,
-                    onShareTurn = onShareTurn,
-                    onShareFullChat = onShareFullChat,
-                    onDismiss = onDismissShareSheet,
-                )
-
-                if (uiState.isModelOverrideSheetVisible) {
-                    AssignmentSelectionBottomSheet(
-                        slotLabel = "Other",
-                        localAssets = uiState.modelOverrideSheetLocalAssets,
-                        apiAssets = uiState.modelOverrideSheetApiAssets,
-                        ttsAssets = emptyList(),
-                        liveVoiceAssets = emptyList(),
-                        mediaAssets = emptyList(),
-                        onDismiss = onDismissModelOverrideSheet,
-                        onSelect = onModelOverrideSelected,
-                    )
-                }
-
                 // Message area — shrinks via weight(1f) when keyboard opens.
                 // Under the glazed overlay the list's top content padding grows
                 // by the measured chrome clearance so the first row rests below
@@ -205,7 +185,7 @@ fun ChatScreen(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     MessageList(
                         modifier = Modifier.fillMaxSize(),
-                        topContentPadding = MessageListTopContentPaddingDp + chrome.top,
+                        topContentPadding = MessageListTopContentPadding + chrome.top,
                         messages = uiState.messages,
                         hasActiveIndicator = uiState.hasActiveIndicator,
                         activeToolCallBanner = uiState.activeToolCallBanner,
@@ -230,12 +210,32 @@ fun ChatScreen(
                             modifier =
                                 Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(16.dp),
+                                    .padding(top = chrome.top + 16.dp, end = 16.dp),
                             reason = uiState.shieldReason ?: "",
                             onTap = onShieldTap,
                         )
                     }
                 }
+            }
+
+            ShareBottomSheet(
+                shareState = uiState.shareState,
+                onShareTurn = onShareTurn,
+                onShareFullChat = onShareFullChat,
+                onDismiss = onDismissShareSheet,
+            )
+
+            if (uiState.isModelOverrideSheetVisible) {
+                AssignmentSelectionBottomSheet(
+                    slotLabel = "Other",
+                    localAssets = uiState.modelOverrideSheetLocalAssets,
+                    apiAssets = uiState.modelOverrideSheetApiAssets,
+                    ttsAssets = emptyList(),
+                    liveVoiceAssets = emptyList(),
+                    mediaAssets = emptyList(),
+                    onDismiss = onDismissModelOverrideSheet,
+                    onSelect = onModelOverrideSelected,
+                )
             }
 
             if (uiState.liveVoiceState !is LiveVoiceUiState.Idle) {
