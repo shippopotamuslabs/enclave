@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,20 +45,23 @@ fun OssLicensesBottomSheet(
         sheetState = sheetState,
         modifier = modifier,
     ) {
-        OssLicensesContent(onDismiss = onDismiss)
+        OssLicensesContent(onDismiss = onDismiss, modifier = Modifier.weight(1f, fill = false))
     }
 }
 
 /**
  * Inner content of [OssLicensesBottomSheet], split out so screenshot tests
  * can stage it inside the exact ENC-443 spec sheet chrome (the live
- * `EnclaveModalBottomSheet` records blank in the preview harness). The
- * [ColumnScope] receiver preserves the former inline layout semantics:
- * the list carries the sheet column's weighted height in both the live
- * sheet and the staged harness. Behavior is otherwise identical.
+ * `EnclaveModalBottomSheet` records blank in the preview harness). Callers
+ * in a ColumnScope pass the weighted height modifier so the list carries
+ * the sheet column's weighted height in both the live sheet and the
+ * staged harness. Behavior is otherwise identical.
  */
 @Composable
-internal fun ColumnScope.OssLicensesContent(onDismiss: () -> Unit) {
+internal fun OssLicensesContent(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     EnclaveSheetHeader(
         title = "Licenses & Attributions",
         subtitle =
@@ -68,7 +70,7 @@ internal fun ColumnScope.OssLicensesContent(onDismiss: () -> Unit) {
         onDismiss = onDismiss,
     )
     LazyColumn(
-        modifier = Modifier.weight(1f, fill = false),
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
     ) {
         items(

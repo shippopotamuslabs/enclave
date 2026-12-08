@@ -198,6 +198,23 @@ data class DataControlsUiState(
 )
 
 @Immutable
+data class DataControlsActions(
+    val onDismiss: () -> Unit,
+    val onAutomaticErrorTrackingChange: (Boolean) -> Unit,
+    val onRequestDeleteAllChats: () -> Unit,
+    val onConfirmDeleteAllChats: () -> Unit,
+    val onRequestDeleteAllMedia: () -> Unit,
+    val onConfirmDeleteAllMedia: () -> Unit,
+    val onRequestDeleteAllMemories: () -> Unit,
+    val onConfirmDeleteAllMemories: () -> Unit,
+    val onRequestDeleteAllArtifacts: () -> Unit,
+    val onConfirmDeleteAllArtifacts: () -> Unit,
+    val onRequestDeleteAccount: () -> Unit,
+    val onConfirmDeleteAccount: () -> Unit,
+    val onDismissConfirmation: () -> Unit,
+)
+
+@Immutable
 data class MemoriesUiState(
     val isSheetOpen: Boolean = false,
     val memories: List<StoredMemory> = emptyList(),
