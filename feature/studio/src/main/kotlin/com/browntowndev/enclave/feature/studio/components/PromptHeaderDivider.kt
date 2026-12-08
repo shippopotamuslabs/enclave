@@ -29,14 +29,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.Color
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurfaceEdges
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
 private val PromptHeaderVerticalPadding = 10.dp
 
@@ -55,14 +54,14 @@ fun PromptHeaderDivider(
     val clipboardManager = LocalClipboardManager.current
     val borderColor = enclaveBorderColor()
     val glass = EnclaveThemeAccessor.glass
-    val hazeState = rememberGlassHazeState()
-    val glassEnabled = hazeState != null
     val headerBackground =
-        when {
-            glassEnabled -> Color.Transparent
-            omitTopBorder -> EnclaveThemeAccessor.colors.surfaceRaised
-            else -> EnclaveThemeAccessor.colors.surfaceSunken
-        }
+        enclaveGlassBarColor(
+            if (omitTopBorder) {
+                EnclaveThemeAccessor.colors.surfaceRaised
+            } else {
+                EnclaveThemeAccessor.colors.surfaceSunken
+            },
+        )
 
     Box(
         modifier =
