@@ -9,6 +9,7 @@ import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -16,6 +17,15 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+/**
+ * Raised when an encrypted-at-rest image cannot be decrypted for downscaling
+ * (vault locked or corrupt ciphertext). Callers on the raw-path JNI fallback
+ * must fail closed on this instead of handing the encrypted file to native.
+ */
+internal class EncryptedMediaUnavailableException(
+    message: String,
+) : IllegalStateException(message)
 
 /**
  * Utility for downscaling and normalizing images before passing them to inference engines.
@@ -34,6 +44,7 @@ object ImageDownscaler {
         imageUri: String,
         reqWidth: Int = DEFAULT_REQ_WIDTH,
         reqHeight: Int = DEFAULT_REQ_HEIGHT,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): Bitmap =
         withContext(Dispatchers.IO) {
             val uri = Uri.parse(imageUri)
@@ -45,26 +56,42 @@ object ImageDownscaler {
                     context.contentResolver.openInputStream(uri)
                 }
 
+            // ENC-356 slice C: resolve plaintext bytes once when a decryptor is
+            // supplied. Locked/corrupt (null) fails closed with a typed marker so
+            // callers never fall back to decoding ciphertext at the raw path.
+            val resolvedBytes =
+                if (decryptBytes != null) {
+                    val stored = requireNotNull(openStream()) { "Unable to open image URI: $imageUri" }.use { it.readBytes() }
+                    decryptBytes(stored)
+                        ?: throw EncryptedMediaUnavailableException(
+                            "Encrypted image unavailable (vault locked or corrupt): $imageUri",
+                        )
+                } else {
+                    null
+                }
+
+            fun resolvedStream() = resolvedBytes?.let { ByteArrayInputStream(it) }
+
             val options =
                 BitmapFactory.Options().apply {
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                     inMutable = true
                     inJustDecodeBounds = true
-                    openStream()?.use { BitmapFactory.decodeStream(it, null, this) }
+                    (resolvedStream() ?: openStream())?.use { BitmapFactory.decodeStream(it, null, this) }
 
                     this.inSampleSize = calculateInSampleSize(outWidth, outHeight, reqWidth, reqHeight)
                     inJustDecodeBounds = false
                 }
 
             val bitmap =
-                requireNotNull(openStream()?.use { BitmapFactory.decodeStream(it, null, options) }) {
+                requireNotNull((resolvedStream() ?: openStream())?.use { BitmapFactory.decodeStream(it, null, options) }) {
                     "Unable to decode image URI: $imageUri"
                 }
 
             var rotatedBitmap = bitmap
             try {
                 val orientation =
-                    openStream()?.use { stream ->
+                    (resolvedStream() ?: openStream())?.use { stream ->
                         ExifInterface(stream).getAttributeInt(
                             ExifInterface.TAG_ORIENTATION,
                             ExifInterface.ORIENTATION_NORMAL,
@@ -114,9 +141,10 @@ object ImageDownscaler {
         imageUri: String,
         reqWidth: Int = DEFAULT_REQ_WIDTH,
         reqHeight: Int = DEFAULT_REQ_HEIGHT,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): ByteArray =
         withContext(Dispatchers.IO) {
-            val bitmap = downscale(context, imageUri, reqWidth, reqHeight)
+            val bitmap = downscale(context, imageUri, reqWidth, reqHeight, decryptBytes = decryptBytes)
             val pngBytes =
                 ByteArrayOutputStream().use { stream ->
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
@@ -133,9 +161,10 @@ object ImageDownscaler {
         imageUri: String,
         reqWidth: Int = DEFAULT_REQ_WIDTH,
         reqHeight: Int = DEFAULT_REQ_HEIGHT,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): String =
         withContext(Dispatchers.IO) {
-            val bytes = downscaleToPngBytes(context, imageUri, reqWidth, reqHeight)
+            val bytes = downscaleToPngBytes(context, imageUri, reqWidth, reqHeight, decryptBytes = decryptBytes)
             val tempFile = File.createTempFile("downscaled_", ".png", context.cacheDir)
             tempFile.writeBytes(bytes)
             tempFile.absolutePath

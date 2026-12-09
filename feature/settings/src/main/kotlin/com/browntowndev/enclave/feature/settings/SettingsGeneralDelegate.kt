@@ -1,11 +1,13 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.domain.port.security.encodeSalt
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
 import com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase
@@ -269,7 +271,8 @@ internal class SettingsGeneralDelegate
         private suspend fun initializeVaultFromScratch(password: String): Result<Unit> =
             runCatching {
                 val salt = cryptoManager.generateSalt()
-                val saltBase64 = cryptoManager.encodeBase64(salt)
+                val saltBase64 =
+                    cryptoManager.encodeSalt(salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
                 val wrappedDek = createVaultUseCase(password, salt).getOrThrow()
                 val wrappedDekBase64 = cryptoManager.encodeBase64(wrappedDek)
 
@@ -337,7 +340,8 @@ internal class SettingsGeneralDelegate
             val existing = vaultMetadataPort.getVaultVerificationData()?.takeIf { it.isNotBlank() }
             if (existing != null) return existing
 
-            val encryptResult = cryptoManager.encrypt(VAULT_VERIFICATION_MAGIC_STRING)
+            val encryptResult =
+                cryptoManager.encrypt(VAULT_VERIFICATION_MAGIC_STRING, VaultAadContexts.vaultVerification)
             return encryptResult.getOrNull()?.let { ciphertext ->
                 val base64Ciphertext = cryptoManager.encodeBase64(ciphertext)
                 vaultMetadataPort.saveVaultVerificationData(base64Ciphertext)

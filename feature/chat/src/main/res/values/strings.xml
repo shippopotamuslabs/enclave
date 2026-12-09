@@ -30,4 +30,8 @@
     <string name="outbound_tool_confirm_body">This turn read external content and your local vault, and wants to run %1$s. Allowing it could send private details off this device.</string>
     <string name="outbound_tool_confirm_allow">Allow once</string>
     <string name="outbound_tool_confirm_block">Block</string>
+    <string name="shared_chat_import_confirm_title">Import shared chat?</string>
+    <string name="shared_chat_import_confirm_body">This shared chat has %1$d messages. Importing creates a new chat with these messages.</string>
+    <string name="shared_chat_import_confirm_action">Import chat</string>
+    <string name="shared_chat_import_cancel_action">Cancel</string>
 </resources>

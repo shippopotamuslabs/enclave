@@ -36,7 +36,11 @@ class FakeCryptoManagerPort : CryptoManagerPort {
         unlocked.value = value
     }
 
-    override fun deriveKek(password: String, salt: ByteArray): Result<ByteArray> =
+    override fun deriveKek(
+        password: String,
+        salt: ByteArray,
+        iterations: Int,
+    ): Result<ByteArray> =
         Result.success(ByteArray(32) { 0x0A })
 
     override fun generateDek(size: Int): ByteArray = ByteArray(size) { DEK_FILL }

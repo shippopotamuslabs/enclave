@@ -61,6 +61,15 @@ object Routes {
         return sharedChat(shareId, fragmentKey)
     }
 
+    /**
+     * A shared-chat deep link may fetch, preview, and import only after startup
+     * routes the app to chat. Onboarding and model download routes keep the
+     * deep link parked with no fetch until setup finishes; once startup
+     * reaches chat, the parked link proceeds into the same confirmation-gated
+     * flow as a fresh link.
+     */
+    fun isSharedChatDeepLinkAllowed(initialRoute: String): Boolean = initialRoute == CHAT
+
     fun studioWithEditAsset(assetId: String): String = "$STUDIO?editAssetId=$assetId"
 
     fun studioWithAnimateAsset(

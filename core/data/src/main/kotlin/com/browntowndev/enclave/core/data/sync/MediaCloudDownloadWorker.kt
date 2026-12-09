@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.browntowndev.enclave.core.data.security.AadContext
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
@@ -11,6 +12,7 @@ import com.google.firebase.storage.FirebaseStorage
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.tasks.await
+import com.browntowndev.enclave.domain.port.security.decryptBytesLegacyFallback
 
 /**
  * Materializes cloud media on devices that synced metadata down but never had the bytes locally
@@ -63,7 +65,12 @@ class MediaCloudDownloadWorker
                     val storageRef = storage.reference.child("users/$userId/media/${media.id}")
                     val encryptedBytes = storageRef.getBytes(MAX_DOWNLOAD_BYTES).await()
 
-                    val decrypted = cryptoManager.decryptBytes(encryptedBytes)
+                    // ENC-356 slice D: row-bound context first, legacy null-AAD second.
+                    val decrypted =
+                        cryptoManager.decryptBytesLegacyFallback(
+                            encryptedBytes,
+                            AadContext("StudioMediaEntity", "cloudBlob", media.id).toBytes(),
+                        )
                     if (decrypted.isFailure) {
                         loggingPort.error(TAG, "Decryption failed for media ${media.id}", decrypted.exceptionOrNull())
                         decrypted.exceptionOrNull()?.let { failures += it }

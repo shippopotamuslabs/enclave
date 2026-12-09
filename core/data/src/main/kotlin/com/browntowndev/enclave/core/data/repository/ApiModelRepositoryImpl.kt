@@ -4,8 +4,11 @@ import com.browntowndev.enclave.core.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity
 import com.browntowndev.enclave.core.data.local.ApiModelConfigurationsDao
+import com.browntowndev.enclave.core.data.local.buildApiCredentialsIdentityHmacSignature
 import com.browntowndev.enclave.core.data.local.buildApiCredentialsIdentitySignature
+import com.browntowndev.enclave.core.data.local.isLegacyApiCredentialsSignature
 import com.browntowndev.enclave.core.data.mapper.ApiModelMapper
+import com.browntowndev.enclave.core.data.security.AadContext
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
@@ -29,6 +32,7 @@ import kotlinx.coroutines.flow.transform
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
 
 @Singleton
 class ApiModelRepositoryImpl
@@ -98,29 +102,52 @@ class ApiModelRepositoryImpl
                     sourceCredentialAlias = sourceCredentialAlias,
                     fallbackAlias = existingEntity?.credentialAlias,
                 )
-            val apiKeySignature =
-                sourceApiKey?.let {
-                    buildApiCredentialsIdentitySignature(
-                        provider = credentials.provider,
-                        baseUrl = storedBaseUrl,
-                        apiKey = it,
-                    )
-                } ?: existingEntity?.apiKeySignature
-
-            val encryptedKeyPayload =
-                if (sourceApiKey != null) {
-                    check(cryptoManager.hasCachedKey()) { "Encryption session locked" }
-                    cryptoManager.encrypt(sourceApiKey).getOrThrow()
-                } else {
-                    existingEntity?.encryptedApiKey
-                }
-
+            // ENC-356 slice D: the persisted id is resolved first so both the encrypted key
+            // blob and the identity signature can bind to this credential.
             val now = System.currentTimeMillis()
             val persistedId =
                 if (credentials.id.value.isEmpty()) {
                     ApiCredentialsId(UUID.randomUUID().toString())
                 } else {
                     credentials.id
+                }
+
+            val encryptedKeyPayload =
+                if (sourceApiKey != null) {
+                    check(cryptoManager.hasCachedKey()) { "Encryption session locked" }
+                    // AAD-bound per credential; readers dual-read legacy null-AAD blobs.
+                    cryptoManager
+                        .encrypt(
+                            sourceApiKey,
+                            AadContext("ApiCredentialsEntity", "encryptedApiKey", persistedId.value).toBytes(),
+                        ).getOrThrow()
+                } else {
+                    existingEntity?.encryptedApiKey
+                }
+
+            val apiKeySignature =
+                when {
+                    sourceApiKey != null -> {
+                        // DEK-keyed HMAC; the check above guarantees an unlocked vault, and
+                        // a locked save with a fresh key fails closed with no row written.
+                        val dek = checkNotNull(cryptoManager.getCachedDek()) { "Encryption session locked" }
+                        buildApiCredentialsIdentityHmacSignature(
+                            provider = credentials.provider,
+                            baseUrl = storedBaseUrl,
+                            apiKey = sourceApiKey,
+                            dek = dek,
+                        )
+                    }
+                    isLegacyApiCredentialsSignature(existingEntity?.apiKeySignature) -> {
+                        // Opportunistic migration: a legacy unsalted signature on an existing
+                        // row is recomputed as HMAC whenever the key is readable under the
+                        // unlocked DEK, and persisted with pendingSync so the HMAC value also
+                        // replaces the unsalted one remotely. No plaintext key available
+                        // (locked or corrupt blob) keeps the existing value untouched.
+                        migrateLegacySignature(existingEntity, credentials.provider, storedBaseUrl)
+                            ?: existingEntity?.apiKeySignature
+                    }
+                    else -> existingEntity?.apiKeySignature
                 }
             val credentialAlias = credentials.credentialAlias.trim().ifBlank { "api-${persistedId.value}" }
             if (credentials.id.value.isEmpty()) {
@@ -182,6 +209,29 @@ class ApiModelRepositoryImpl
             return persistedCredentials.id
         }
 
+        private fun migrateLegacySignature(
+            existingEntity: ApiCredentialsEntity?,
+            provider: ApiProvider,
+            baseUrl: String,
+        ): String? {
+            val entity = existingEntity ?: return null
+            val dek = cryptoManager.getCachedDek() ?: return null
+            val encryptedKey = entity.encryptedApiKey ?: return null
+            val plaintext =
+                cryptoManager
+                    .decryptLegacyFallback(
+                        encryptedKey,
+                        AadContext("ApiCredentialsEntity", "encryptedApiKey", entity.id.value).toBytes(),
+                    ).getOrNull()
+                    ?: return null
+            return buildApiCredentialsIdentityHmacSignature(
+                provider = provider,
+                baseUrl = baseUrl,
+                apiKey = plaintext,
+                dek = dek,
+            )
+        }
+
         override suspend fun findMatchingCredentials(
             provider: ApiProvider,
             baseUrl: String?,
@@ -195,13 +245,28 @@ class ApiModelRepositoryImpl
                     fallbackAlias = null,
                 ) ?: return null
             val normalizedBaseUrl = baseUrl?.trim()?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl()
-            val signature =
+            // ENC-356 slice D: HMAC form first when the vault is unlocked (the only form new
+            // rows carry); legacy unsalted form second so pre-upgrade rows still match and
+            // locked matching keeps its old behavior. Lookup only: this never persists the
+            // unsalted value, and migration happens on the next saveCredentials.
+            val dek = cryptoManager.getCachedDek()
+            if (dek != null) {
+                val hmacSignature =
+                    buildApiCredentialsIdentityHmacSignature(
+                        provider = provider,
+                        baseUrl = normalizedBaseUrl,
+                        apiKey = resolvedApiKey,
+                        dek = dek,
+                    )
+                apiCredentialsDao.getByApiKeySignature(hmacSignature)?.let { return it.toDomain(null) }
+            }
+            val legacySignature =
                 buildApiCredentialsIdentitySignature(
                     provider = provider,
                     baseUrl = normalizedBaseUrl,
                     apiKey = resolvedApiKey,
                 )
-            return apiCredentialsDao.getByApiKeySignature(signature)?.toDomain(null)
+            return apiCredentialsDao.getByApiKeySignature(legacySignature)?.toDomain(null)
         }
 
         override suspend fun deleteCredentials(id: ApiCredentialsId) {

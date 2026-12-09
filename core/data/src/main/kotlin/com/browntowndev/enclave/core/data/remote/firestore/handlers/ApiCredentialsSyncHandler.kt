@@ -4,12 +4,14 @@ import com.browntowndev.enclave.core.data.local.*
 import com.browntowndev.enclave.core.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.data.remote.firestore.*
 import com.browntowndev.enclave.core.data.remote.firestore.mappers.*
+import com.browntowndev.enclave.core.data.security.AadContext
 import com.browntowndev.enclave.core.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
+import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
 
 internal class ApiCredentialsSyncHandler(
     private val ctx: FirestoreSyncContext,
@@ -42,11 +44,39 @@ internal class ApiCredentialsSyncHandler(
             "base_url" to local.baseUrl?.let { it.encryptedForFirestore(ctx, collectionPath, local.id.value, "base_url") },
             "credential_alias" to local.credentialAlias,
             "encrypted_api_key" to (local.encryptedApiKey?.let { Blob.fromBytes(it) }),
-            "api_key_signature" to local.apiKeySignature,
+            "api_key_signature" to uploadSignature(local),
             "created_at" to local.createdAt,
             "updated_at" to local.updatedAt,
             "deleted" to local.deleted,
         )
+
+    /**
+     * ENC-356 slice D: a legacy unsalted signature is recomputed as the DEK-keyed HMAC form
+     * for upload whenever the key is readable under the unlocked DEK, so old Firestore
+     * documents migrate on the next sync write this app controls. Sync matching itself is
+     * by document id, and [fromFirestore] keeps accepting legacy values verbatim; when the
+     * vault is locked or the key unreadable the stored value passes through unchanged
+     * (encrypted fields already require the DEK, so this only defers migration).
+     */
+    private fun uploadSignature(local: ApiCredentialsEntity): String? {
+        val stored = local.apiKeySignature
+        if (!isLegacyApiCredentialsSignature(stored)) return stored
+        val dek = ctx.cryptoManager.getCachedDek() ?: return stored
+        val encryptedKey = local.encryptedApiKey ?: return stored
+        val plaintext =
+            ctx.cryptoManager
+                .decryptLegacyFallback(
+                    encryptedKey,
+                    AadContext("ApiCredentialsEntity", "encryptedApiKey", local.id.value).toBytes(),
+                ).getOrNull()
+                ?: return stored
+        return buildApiCredentialsIdentityHmacSignature(
+            provider = local.provider,
+            baseUrl = local.baseUrl,
+            apiKey = plaintext,
+            dek = dek,
+        )
+    }
 
     override fun fromFirestore(doc: DocumentSnapshot) =
         ApiCredentialsEntity(

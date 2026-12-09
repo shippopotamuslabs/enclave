@@ -125,7 +125,14 @@ class MessageFileCloudSyncWorker
                             } else {
                                 content.toByteArray(Charsets.UTF_8)
                             }
-                        val encryptionResult = cryptoManager.encryptBytes(fileBytes)
+                        // ENC-356 slice D: bound to this file row. No in-app download reader
+                        // for users/{uid}/files blobs exists today (upload-only), so binding
+                        // the write cannot strand a reader in this codebase.
+                        val encryptionResult =
+                            cryptoManager.encryptBytes(
+                                fileBytes,
+                                AadContext("MessageFileEntity", "cloudBlob", file.id).toBytes(),
+                            )
 
                         if (encryptionResult.isFailure) {
                             loggingPort.error(TAG, "Encryption failed for file ${file.id}", encryptionResult.exceptionOrNull())

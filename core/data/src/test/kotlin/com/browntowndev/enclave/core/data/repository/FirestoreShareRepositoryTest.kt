@@ -190,7 +190,7 @@ class FirestoreShareRepositoryTest {
         }
 
     @Test
-    fun `getSharedChat works`() =
+    fun `getSharedChat returns null when decryption key is missing`() =
         runTest {
             val mockDoc = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
             val docRef = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)
@@ -201,8 +201,27 @@ class FirestoreShareRepositoryTest {
             every { docRef.get() } returns Tasks.forResult(mockDoc)
             every { mockDoc.exists() } returns true
 
-            val result = repository.getSharedChat("share123", "key")
-            assertNotNull(result)
+            val result = repository.getSharedChat("share123", null)
+            assertEquals(null, result)
+        }
+
+    @Test
+    fun `getSharedChat returns null on decryption failure instead of an empty chat`() =
+        runTest {
+            val mockDoc = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
+            val docRef = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)
+            val collection = mockk<com.google.firebase.firestore.CollectionReference>(relaxed = true)
+
+            every { firestore.collection("shared_chats") } returns collection
+            every { collection.document("share123") } returns docRef
+            every { docRef.get() } returns Tasks.forResult(mockDoc)
+            every { mockDoc.exists() } returns true
+            every { mockDoc.getString("encryptedPayload") } returns "not-valid-base64!!!"
+            every { mockDoc.getString("iv") } returns "also-not-valid!!!"
+
+            val result = repository.getSharedChat("share123", "a2V5")
+
+            assertEquals(null, result)
         }
 
     @Test

@@ -41,6 +41,7 @@ class GoogleInferenceServiceImpl(
     private val toolStreamGatePort: ToolStreamGatePort,
     private val telemetrySupport: InferenceTelemetrySupport? = null,
     private val telemetryEventPort: TelemetryEventPort? = null,
+    private val decryptBytes: ((ByteArray) -> ByteArray?)? = null,
 ) : RustCompatibleInferenceService {
     companion object {
 
@@ -173,6 +174,7 @@ class GoogleInferenceServiceImpl(
                 wireSidecar = wireSidecar,
                 activeCacheName = activeCacheName,
                 deltaHistory = deltaHistory,
+                decryptBytes = decryptBytes,
             )
 
             val response =

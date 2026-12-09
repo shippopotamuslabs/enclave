@@ -4,6 +4,8 @@ import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import javax.inject.Inject
+import com.browntowndev.enclave.domain.port.security.parseSalt
+import com.browntowndev.enclave.domain.port.security.unwrapDekWithFallback
 
 /**
  * Read-only classification of the local-vs-cloud vault state. Never mutates anything — does
@@ -49,21 +51,26 @@ open class DetectVaultReconciliationStateUseCase
                     return@runCatching VaultReconciliationOutcome.AlreadyMatching
                 }
 
-                val cloudSaltBytes = cryptoManager.decodeBase64(cloudSalt)
+                // ENC-356 slice D: each side derives with its own stored iteration count
+                // (legacy bare salts parse at 100k), with cross-generation fallback so a
+                // locally rewrapped vault still reconciles against a not-yet-rewrapped cloud
+                // copy (same salt bytes, same DEK, different declared counts).
+                val parsedCloudSalt = cryptoManager.parseSalt(cloudSalt)
                 val cloudWrappedBytes = cryptoManager.decodeBase64(cloudWrapped)
-                val cloudKek =
-                    cryptoManager.deriveKek(password, cloudSaltBytes).getOrElse {
-                        return@runCatching VaultReconciliationOutcome.PasswordMismatch
-                    }
                 val cloudDek =
-                    cryptoManager.unwrapDek(cloudWrappedBytes, cloudKek).getOrElse {
-                        return@runCatching VaultReconciliationOutcome.PasswordMismatch
-                    }
+                    cryptoManager
+                        .unwrapDekWithFallback(password, parsedCloudSalt.salt, parsedCloudSalt.iterations, cloudWrappedBytes)
+                        .getOrNull()
+                        ?.first
+                        ?: return@runCatching VaultReconciliationOutcome.PasswordMismatch
 
-                val localSaltBytes = cryptoManager.decodeBase64(localSaltBase64)
+                val parsedLocalSalt = cryptoManager.parseSalt(localSaltBase64)
                 val localWrappedBytes = cryptoManager.decodeBase64(localWrappedBase64)
-                val localKek = cryptoManager.deriveKek(password, localSaltBytes).getOrNull()
-                val localDek = localKek?.let { cryptoManager.unwrapDek(localWrappedBytes, it).getOrNull() }
+                val localDek =
+                    cryptoManager
+                        .unwrapDekWithFallback(password, parsedLocalSalt.salt, parsedLocalSalt.iterations, localWrappedBytes)
+                        .getOrNull()
+                        ?.first
 
                 if (localDek != null && localDek.contentEquals(cloudDek)) {
                     return@runCatching VaultReconciliationOutcome.AlreadyMatching

@@ -4,11 +4,14 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.share.ShareOption
+import com.browntowndev.enclave.domain.model.share.SharedChat
 import com.browntowndev.enclave.domain.usecase.share.ImportSharedChatUseCase
 import com.browntowndev.enclave.domain.usecase.share.ShareChatUseCase
 import com.browntowndev.enclave.feature.chat.ShareState
 import com.browntowndev.enclave.feature.chat.ShareUiEvent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,6 +29,7 @@ class ChatShareCoordinator
     ) {
         private companion object {
             const val DEFAULT_SHARE_ERROR_MESSAGE = "Couldn't share this conversation. Please try again."
+            const val SHARED_CHAT_UNAVAILABLE_MESSAGE = "This shared chat is unavailable. Check the link and try again."
         }
 
         private val _shareState = MutableStateFlow<ShareState>(ShareState.Idle)
@@ -43,12 +47,25 @@ class ChatShareCoordinator
         private val shareUrlCache = mutableMapOf<ShareOption, String>()
         private var cachedChatId: ChatId? = null
         private var pendingShareMessageId: MessageId? = null
+        private var pendingImport: SharedChat? = null
+        private var importJob: Job? = null
+        private var importToken: Any? = null
+
+        // Generation of the most recent load. Confirm, cancel, import settle,
+        // and chat changes bump it, so a load launched earlier whose result
+        // arrives late is dropped instead of resurrecting a settled import.
+        private var loadGeneration = 0
 
         fun onActiveChatChanged(chatId: ChatId?) {
             if (cachedChatId == chatId) return
             cachedChatId = chatId
             shareUrlCache.clear()
             pendingShareMessageId = null
+            pendingImport = null
+            importJob?.cancel()
+            importJob = null
+            importToken = null
+            loadGeneration++
             if (_shareState.value !is ShareState.Idle) {
                 _shareState.value = ShareState.Idle
             }
@@ -130,20 +147,92 @@ class ChatShareCoordinator
             shareId: String,
             decryptionKey: String? = null,
         ) {
+            // While an import is in flight, a new load must not clobber the
+            // tracked job or the pending-import state it is consuming.
+            if (importJob?.isActive == true) return
+            val generation = ++loadGeneration
             scope.launch {
                 shareChatUseCase
                     .getSharedChat(shareId, decryptionKey)
                     .onSuccess { sharedChat ->
+                        // The load may have been launched before a confirm
+                        // started an import; ignore its result then too.
+                        // The generation check also covers a result arriving
+                        // after that import already settled (finished,
+                        // cancelled, or failed), when importJob is inactive
+                        // again and the guards above no longer apply.
+                        if (generation != loadGeneration || importJob?.isActive == true) return@onSuccess
                         if (sharedChat != null) {
-                            val chatId = importSharedChatUseCase(sharedChat)
-                            _shareUiEvents.emit(ShareUiEvent.ImportedChat(chatId))
+                            pendingImport = sharedChat
+                            _shareState.value =
+                                ShareState.PendingImportConfirmation(messageCount = sharedChat.messages.size)
+                        } else {
+                            _shareState.value = ShareState.Error(SHARED_CHAT_UNAVAILABLE_MESSAGE)
                         }
                     }.onFailure { error ->
+                        if (generation != loadGeneration || importJob?.isActive == true) return@onFailure
                         _shareState.value =
                             ShareState.Error(
                                 error.message ?: DEFAULT_SHARE_ERROR_MESSAGE,
                             )
                     }
             }
+        }
+
+        fun onConfirmSharedChatImport(scope: CoroutineScope) {
+            // Consume the pending import synchronously so a second confirm
+            // (double-tap) is a no-op and cannot duplicate the chat.
+            val sharedChat = pendingImport ?: return
+            pendingImport = null
+            // Invalidate loads launched before this confirm: their late
+            // results must not resurrect the confirmation after the import
+            // this confirm starts has settled.
+            loadGeneration++
+            _shareState.value =
+                ShareState.PendingImportConfirmation(
+                    messageCount = sharedChat.messages.size,
+                    isImporting = true,
+                )
+            // Token is assigned before launch so eager dispatchers that run
+            // the body inline still pass the currency guard below.
+            val token = Any()
+            importToken = token
+            importJob =
+                scope.launch {
+                    try {
+                        val chatId = importSharedChatUseCase(sharedChat)
+                        // Cancel/supersede may have landed while the import
+                        // was in flight; suppress the navigation event then.
+                        if (importToken !== token || coroutineContext[Job]?.isCancelled == true) return@launch
+                        importJob = null
+                        importToken = null
+                        loadGeneration++
+                        _shareState.value = ShareState.Idle
+                        _shareUiEvents.emit(ShareUiEvent.ImportedChat(chatId))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (importToken !== token) return@launch
+                        importJob = null
+                        importToken = null
+                        loadGeneration++
+                        // The pending import was already consumed at confirm.
+                        // Leave it cleared so Error state and pendingImport
+                        // stay consistent: no stranded pending import with no
+                        // dialog to confirm it. The user re-opens the share
+                        // link to retry the import.
+                        _shareState.value =
+                            ShareState.Error(e.message ?: DEFAULT_SHARE_ERROR_MESSAGE)
+                    }
+                }
+        }
+
+        fun onCancelSharedChatImport() {
+            importJob?.cancel()
+            importJob = null
+            importToken = null
+            loadGeneration++
+            pendingImport = null
+            _shareState.value = ShareState.Idle
         }
     }

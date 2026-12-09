@@ -55,6 +55,7 @@ class AnthropicInferenceServiceImpl(
     private val telemetrySupport: InferenceTelemetrySupport? = null,
     private val telemetryEventPort: TelemetryEventPort? = null,
     private val providerLabel: String = DEFAULT_PROVIDER_LABEL,
+    private val decryptBytes: ((ByteArray) -> ByteArray?)? = null,
 ) : RustCompatibleInferenceService {
     private data class StreamedAnthropicResponse(
         val emittedAny: Boolean,
@@ -164,6 +165,7 @@ class AnthropicInferenceServiceImpl(
                 appendOnly = appendOnly,
                 wireSidecar = wireSidecar,
                 toolInputProperties = ::toolUseInputProperties,
+                decryptBytes = decryptBytes,
             )
 
             val accumulatedText = StringBuilder()

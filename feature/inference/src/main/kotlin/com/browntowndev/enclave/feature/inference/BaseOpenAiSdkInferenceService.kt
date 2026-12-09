@@ -97,6 +97,7 @@ abstract class BaseOpenAiSdkInferenceService(
     private val toolStreamGatePort: ToolStreamGatePort,
     private val telemetrySupport: InferenceTelemetrySupport? = null,
     private val telemetryEventPort: TelemetryEventPort? = null,
+    protected val decryptBytes: ((ByteArray) -> ByteArray?)? = null,
 ) : RustCompatibleInferenceService {
     companion object {
         internal const val TOOL_REPLAY_PLACEHOLDER_CONTENT = "."
@@ -115,6 +116,7 @@ abstract class BaseOpenAiSdkInferenceService(
             modelId = modelId,
             loggingPort = loggingPort,
             assistantPolicy = baseAssistantReplayPolicy,
+            decryptBytes = decryptBytes,
         )
     }
 
@@ -561,6 +563,7 @@ abstract class BaseOpenAiSdkInferenceService(
                     loggingPort = loggingPort,
                     tag = tag,
                     modelId = requestModelId,
+                    decryptBytes = decryptBytes,
                 )
             val mappedBody = mappedSession.params
 

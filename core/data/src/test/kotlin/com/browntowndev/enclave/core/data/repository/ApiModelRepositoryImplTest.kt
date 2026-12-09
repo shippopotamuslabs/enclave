@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.data.local.ApiModelConfigurationsDao
+import com.browntowndev.enclave.core.data.local.buildApiCredentialsIdentityHmacSignature
 import com.browntowndev.enclave.core.data.local.buildApiCredentialsIdentitySignature
 import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
@@ -36,6 +37,9 @@ class ApiModelRepositoryImplTest {
     private lateinit var configurationsDao: ApiModelConfigurationsDao
     private val apiKeyManager = FakeApiKeyManager()
     private val cryptoManager = FakeCryptoManagerPort()
+
+    // ENC-356 slice D: signatures are DEK-keyed HMACs computed over this DEK.
+    private val testDek = ByteArray(32) { 0x5A }
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private val localEncryption = FakeLocalDataEncryptionService()
     private val healer: SensitivePersistenceSelfHealer = testSensitiveSelfHealer(localEncryption)
@@ -47,6 +51,7 @@ class ApiModelRepositoryImplTest {
         configurationsDao = database.apiModelConfigurationsDao()
         syncTrigger = RecordingCloudSyncTrigger()
         cryptoManager.hasCachedKeyValue = true
+        cryptoManager.cachedDekValue = testDek.copyOf()
         cryptoManager.encryptResult = Result.success(ByteArray(0))
 
         repo =
@@ -81,10 +86,11 @@ class ApiModelRepositoryImplTest {
         runTest {
             val baseUrl = "https://api.deepseek.com"
             val sharedSignature =
-                buildApiCredentialsIdentitySignature(
+                buildApiCredentialsIdentityHmacSignature(
                     provider = ApiProvider.OPENAI,
                     baseUrl = baseUrl,
                     apiKey = "shared",
+                    dek = testDek,
                 )
 
             val credId =
@@ -148,10 +154,11 @@ class ApiModelRepositoryImplTest {
 
             assertTrue(id.value.isNotEmpty())
             val expectedSignature =
-                buildApiCredentialsIdentitySignature(
+                buildApiCredentialsIdentityHmacSignature(
                     provider = ApiProvider.OPENAI,
                     baseUrl = "https://api.openai.com/v1",
                     apiKey = "sk-test",
+                    dek = testDek,
                 )
             val stored = credentialsDao.getById(id)!!
             assertEquals("my_key", stored.credentialAlias)
@@ -273,6 +280,75 @@ class ApiModelRepositoryImplTest {
 
             assertTrue(id.value.isNotEmpty())
             assertEquals("stored-key", apiKeyManager.get("new_alias"))
+        }
+
+    @Test
+    fun `ENC-356 save without a source key migrates a legacy signature to HMAC`() =
+        runTest {
+            val credId = ApiCredentialsId("legacy-1")
+            val legacySignature =
+                buildApiCredentialsIdentitySignature(
+                    provider = ApiProvider.OPENAI,
+                    baseUrl = "https://api.openai.com/v1",
+                    apiKey = "sk-migrated",
+                )
+            credentialsDao.insert(
+                ApiCredentialsEntity(
+                    id = credId,
+                    displayName = "Legacy",
+                    provider = ApiProvider.OPENAI,
+                    baseUrl = "https://api.openai.com/v1",
+                    credentialAlias = "legacy-alias",
+                    encryptedApiKey = byteArrayOf(9, 9, 9),
+                    apiKeySignature = legacySignature,
+                ),
+            )
+            // The fake decrypts the stored blob to the known plaintext key.
+            cryptoManager.decryptResult = Result.success("sk-migrated")
+
+            repo.saveCredentials(
+                ApiCredentials(
+                    id = credId,
+                    displayName = "Legacy",
+                    provider = ApiProvider.OPENAI,
+                    baseUrl = "https://api.openai.com/v1",
+                    credentialAlias = "legacy-alias",
+                ),
+                apiKey = "",
+            )
+
+            val stored = credentialsDao.getById(credId)!!
+            assertEquals(
+                buildApiCredentialsIdentityHmacSignature(
+                    provider = ApiProvider.OPENAI,
+                    baseUrl = "https://api.openai.com/v1",
+                    apiKey = "sk-migrated",
+                    dek = testDek,
+                ),
+                stored.apiKeySignature,
+            )
+            assertEquals(1, stored.pendingSync)
+        }
+
+    @Test
+    fun `ENC-356 locked save with a fresh key fails closed and writes no row`() =
+        runTest {
+            cryptoManager.hasCachedKeyValue = false
+            cryptoManager.cachedDekValue = null
+
+            assertThrows<IllegalStateException> {
+                repo.saveCredentials(
+                    ApiCredentials(
+                        id = ApiCredentialsId(""),
+                        displayName = "Locked",
+                        provider = ApiProvider.OPENAI,
+                        baseUrl = "https://api.openai.com/v1",
+                        credentialAlias = "locked-alias",
+                    ),
+                    apiKey = "sk-locked",
+                )
+            }
+            assertTrue(credentialsDao.getAll().isEmpty())
         }
 
     @Test
@@ -557,10 +633,11 @@ class ApiModelRepositoryImplTest {
             val id = repo.saveCredentials(creds, "sk-test")
 
             val expectedSignature =
-                buildApiCredentialsIdentitySignature(
+                buildApiCredentialsIdentityHmacSignature(
                     provider = ApiProvider.OPENAI,
                     baseUrl = "https://api.openai.com/v1",
                     apiKey = "sk-test",
+                    dek = testDek,
                 )
             assertEquals(expectedSignature, credentialsDao.getById(id)?.apiKeySignature)
         }

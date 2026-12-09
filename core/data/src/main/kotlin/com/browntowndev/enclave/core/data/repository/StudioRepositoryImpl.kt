@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.data.local.StudioAlbumDao
 import com.browntowndev.enclave.core.data.local.StudioAlbumEntity
 import com.browntowndev.enclave.core.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepair
@@ -46,6 +47,7 @@ class StudioRepositoryImpl
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
         private val activeGenerationPersistence: ActiveStudioGenerationPersistence,
+        private val mediaStore: EncryptedMediaFileStore,
         @param:ApplicationContext private val context: Context,
     ) : StudioRepositoryPort {
         private fun triggerSync() = syncTrigger.trigger()
@@ -190,7 +192,7 @@ class StudioRepositoryImpl
                     val file = File(localUri.replace("file://", ""))
                     if (file.exists() && file.absolutePath.contains(context.cacheDir.path)) {
                         val destinationFile = File(context.filesDir, file.name)
-                        file.copyTo(destinationFile, overwrite = true)
+                        mediaStore.copyToEncryptedDestination(file, destinationFile)
                         file.delete()
                         finalUri = "file://${destinationFile.absolutePath}"
                     }
@@ -226,7 +228,7 @@ class StudioRepositoryImpl
                 val extension = StudioMediaExtensionResolver.extensionFor(mediaType)
                 val fileName = "studio_${UUID.randomUUID()}.$extension"
                 val file = File(context.filesDir, fileName)
-                file.writeBytes(bytes)
+                mediaStore.writeEncryptedOrThrow(file, bytes)
 
                 val persistedUri = "file://${file.absolutePath}"
                 saveMedia(persistedUri, prompt, mediaType, albumId, createdAt)
@@ -287,7 +289,7 @@ class StudioRepositoryImpl
                 val extension = StudioMediaExtensionResolver.extensionFor(mediaType)
                 val fileName = "ephemeral_${UUID.randomUUID()}.$extension"
                 val file = File(ephemeralDir, fileName)
-                file.writeBytes(bytes)
+                mediaStore.writeEncryptedOrThrow(file, bytes)
                 "file://${file.absolutePath}"
             }
 
@@ -354,7 +356,7 @@ class StudioRepositoryImpl
                 val plain = SensitiveEntityFieldEncryptors.decrypt(raw, healer, null)
                 val extension = StudioMediaExtensionResolver.extensionFor(plain.mediaType)
                 val file = File(context.filesDir, "studio_synced_$id.$extension")
-                file.writeBytes(bytes)
+                mediaStore.writeEncryptedOrThrow(file, bytes)
 
                 val updated = plain.copy(mediaUri = "file://${file.absolutePath}")
                 studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(updated, healer))
@@ -424,7 +426,7 @@ class StudioRepositoryImpl
                 val path = localUri.replace("file://", "")
                 val file = File(path)
                 if (file.exists()) {
-                    file.readBytes()
+                    mediaStore.readDecryptedOrNull(file)
                 } else {
                     null
                 }

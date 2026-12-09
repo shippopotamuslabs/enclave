@@ -36,6 +36,13 @@ class RoutesTest {
     }
 
     @Test
+    fun `shared chat deep link is allowed only from the chat startup route`() {
+        assertTrue(Routes.isSharedChatDeepLinkAllowed(Routes.CHAT))
+        assertFalse(Routes.isSharedChatDeepLinkAllowed(Routes.ONBOARDING))
+        assertFalse(Routes.isSharedChatDeepLinkAllowed(Routes.MODEL_DOWNLOAD))
+    }
+
+    @Test
     fun `parseSharedChatDeepLinkRoute reads key from fragment and ignores query key`() {
         assertEquals(
             "shared?shareId=550e8400-e29b-41d4-a716-446655440000&key=secret-key",

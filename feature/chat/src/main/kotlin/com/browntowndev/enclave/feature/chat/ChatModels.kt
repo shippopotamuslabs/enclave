@@ -149,6 +149,11 @@ sealed interface ShareState {
     data class Error(
         val message: String,
     ) : ShareState
+
+    data class PendingImportConfirmation(
+        val messageCount: Int,
+        val isImporting: Boolean = false,
+    ) : ShareState
 }
 
 sealed interface ShareUiEvent {

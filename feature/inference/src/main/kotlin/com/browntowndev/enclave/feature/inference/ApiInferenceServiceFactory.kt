@@ -28,6 +28,7 @@ internal object ApiInferenceServiceFactory {
         toolStreamGatePort: ToolStreamGatePort,
         telemetrySupport: InferenceTelemetrySupport,
         telemetryEventPort: TelemetryEventPort,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): LlmInferencePort =
         when (apiCreds.provider) {
             ApiProvider.ANTHROPIC ->
@@ -47,6 +48,7 @@ internal object ApiInferenceServiceFactory {
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
                     providerLabel = telemetrySupport.providerLabel(ApiProvider.ANTHROPIC.name),
+                    decryptBytes = decryptBytes,
                 )
             ApiProvider.DEEPSEEK ->
                 DeepSeekInferenceServiceImpl(
@@ -63,6 +65,7 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
+                    decryptBytes = decryptBytes,
                 )
             ApiProvider.ZAI ->
                 ZaiInferenceServiceImpl(
@@ -79,6 +82,7 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
+                    decryptBytes = decryptBytes,
                 )
             ApiProvider.GOOGLE -> {
                 val client =
@@ -103,6 +107,7 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
+                    decryptBytes = decryptBytes,
                 )
             }
             ApiProvider.OPENROUTER ->
@@ -121,6 +126,7 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
+                    decryptBytes = decryptBytes,
                 )
             ApiProvider.XAI ->
                 XaiInferenceServiceImpl(
@@ -137,6 +143,7 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
+                    decryptBytes = decryptBytes,
                 )
             ApiProvider.FAL ->
                 throw IllegalStateException("fal.ai is media-only and cannot be used for chat inference.")
@@ -156,6 +163,7 @@ internal object ApiInferenceServiceFactory {
                     toolStreamGatePort = toolStreamGatePort,
                     telemetrySupport = telemetrySupport,
                     telemetryEventPort = telemetryEventPort,
+                    decryptBytes = decryptBytes,
                 )
         }
 }
