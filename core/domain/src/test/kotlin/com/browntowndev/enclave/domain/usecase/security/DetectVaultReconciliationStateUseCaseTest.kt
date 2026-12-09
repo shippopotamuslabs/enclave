@@ -191,6 +191,7 @@ class DetectVaultReconciliationStateUseCaseTest {
         override fun deriveKek(
             password: String,
             salt: ByteArray,
+            iterations: Int,
         ): Result<ByteArray> = Result.success(salt + ByteArray(32 - salt.size))
 
         override fun generateDek(size: Int): ByteArray = ByteArray(size)
@@ -203,12 +204,16 @@ class DetectVaultReconciliationStateUseCaseTest {
         override fun unwrapDek(
             wrapped: ByteArray,
             kek: ByteArray,
-        ): Result<ByteArray> =
-            when (unwrapInvocationCount++) {
-                0 -> cloudUnwrap
-                1 -> localUnwrap
-                else -> error("Unexpected unwrap call #$unwrapInvocationCount")
+        ): Result<ByteArray> {
+            // Content-based (ENC-356 slice D fallback may unwrap the same blob twice,
+            // once per candidate iteration count): "cw" is the cloud blob, "lw" the local.
+            unwrapInvocationCount++
+            return when {
+                wrapped.contentEquals("cw".toByteArray()) -> cloudUnwrap
+                wrapped.contentEquals("lw".toByteArray()) -> localUnwrap
+                else -> error("Unexpected unwrap blob ${wrapped.toList()}")
             }
+        }
 
         override fun cacheDek(dek: ByteArray): Result<Unit> {
             stashedDek = dek

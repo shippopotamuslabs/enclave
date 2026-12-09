@@ -149,6 +149,7 @@ class AtRestEncryptionServiceTest {
         override fun deriveKek(
             password: String,
             salt: ByteArray,
+            iterations: Int,
         ): Result<ByteArray> = Result.success(ByteArray(32) { 9 })
 
         override fun generateDek(size: Int): ByteArray = ByteArray(size) { 7 }

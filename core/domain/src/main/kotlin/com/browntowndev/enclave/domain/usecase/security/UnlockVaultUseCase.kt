@@ -1,9 +1,12 @@
 package com.browntowndev.enclave.domain.usecase.security
 
+import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
 import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import javax.inject.Inject
+import com.browntowndev.enclave.domain.port.security.unwrapDekWithFallback
+import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
 
 /**
  * Unlocks an existing vault by deriving a transient KEK from [password] + [salt], unwrapping the
@@ -24,17 +27,16 @@ open class UnlockVaultUseCase
             password: String,
             salt: ByteArray,
             wrappedDek: ByteArray,
+            kdfIterations: Int = CryptoManagerPort.CURRENT_KDF_ITERATIONS,
         ): Result<Unit> {
-            val kek =
-                cryptoManager.deriveKek(password, salt).getOrElse {
-                    cryptoManager.clearKey()
-                    return Result.failure(it)
-                }
+            // ENC-356 slice D: stored iteration count first, then the other known generation,
+            // so legacy 100k vaults and crash-interrupted rewraps both unlock. A wrong
+            // password exhausts the candidates and fails without persisting anything.
             val dek =
-                cryptoManager.unwrapDek(wrappedDek, kek).getOrElse {
+                cryptoManager.unwrapDekWithFallback(password, salt, kdfIterations, wrappedDek).getOrElse {
                     cryptoManager.clearKey()
                     return Result.failure(it)
-                }
+                }.first
             cryptoManager.cacheDek(dek).getOrElse {
                 cryptoManager.clearKey()
                 return Result.failure(it)
@@ -44,9 +46,16 @@ open class UnlockVaultUseCase
                 val credentials = apiModelRepository.getAllCredentials()
                 credentials.forEach { cred ->
                     cred.encryptedApiKey?.let { encryptedKey ->
-                        cryptoManager.decrypt(encryptedKey).getOrNull()?.let { plaintext ->
-                            apiKeyProvider.saveApiKey(cred.credentialAlias, plaintext)
-                        }
+                        // ENC-356 slice D: AAD-bound per-credential context first, legacy
+                        // null-AAD blobs second, so pre-D rows stay readable.
+                        cryptoManager
+                            .decryptLegacyFallback(
+                                encryptedKey,
+                                VaultAadContexts.apiCredentialsEncryptedApiKey(cred.id.value),
+                            ).getOrNull()
+                            ?.let { plaintext ->
+                                apiKeyProvider.saveApiKey(cred.credentialAlias, plaintext)
+                            }
                     }
                 }
                 Result.success(Unit)

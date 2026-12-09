@@ -9,7 +9,20 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import com.browntowndev.enclave.domain.usecase.security.UnlockVaultFromStoredMetadataUseCase
+import com.browntowndev.enclave.domain.usecase.security.UnlockVaultUseCase
+import kotlinx.coroutines.test.runTest
+import java.security.SecureRandom
 import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * [CryptoManagerImpl] is pure JCE. Base64 is the RFC 4648 encoder
@@ -166,8 +179,8 @@ class CryptoManagerImplTest {
 
         val wrapped = cryptoManager.wrapDek(dek, kek).getOrThrow()
 
-        // 12 bytes IV + 32 bytes DEK + 16 bytes GCM tag = 60 bytes
-        assertEquals(12 + 32 + 16, wrapped.size)
+        // ENC-356 slice D: 4 bytes WDK2 magic + 12 bytes IV + 32 bytes DEK + 16 GCM tag.
+        assertEquals(4 + 12 + 32 + 16, wrapped.size)
     }
 
     @Test
@@ -274,6 +287,106 @@ class CryptoManagerImplTest {
         assertFalse(cryptoManager.encodeBase64(longerThanMimeLine).contains('\n'))
         assertFalse(cryptoManager.encodeBase64(longerThanMimeLine).contains('\r'))
     }
+
+    // ENC-356 slice D: builds a pre_slice-D vault blob byte-for-byte the old way
+    // (PBKDF2 at 100k, untagged AES-GCM wrap with no AAD) using raw JCE, independent
+    // of the implementation under test.
+    private fun legacyWrappedDek(
+        password: String,
+        salt: ByteArray,
+        dek: ByteArray,
+    ): ByteArray {
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val kek = factory.generateSecret(PBEKeySpec(password.toCharArray(), salt, 100_000, 256)).encoded
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        val iv = ByteArray(12)
+        SecureRandom().nextBytes(iv)
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(kek, "AES"), GCMParameterSpec(128, iv))
+        val ciphertext = cipher.doFinal(dek)
+        return iv + ciphertext
+    }
+
+    private fun storedMetadataUnlock(
+        vaultPort: FakeVaultMetadataPort,
+    ): UnlockVaultFromStoredMetadataUseCase =
+        UnlockVaultFromStoredMetadataUseCase(
+            unlockVaultUseCase =
+                UnlockVaultUseCase(cryptoManager, FakeApiModelRepository(), FakeApiKeyProvider()),
+            cryptoManager = cryptoManager,
+            vaultMetadataPort = vaultPort,
+            cloudSyncPort = FakeCloudSyncPort(),
+        )
+
+    @Test
+    fun `ENC-356 legacy 100k vault unwraps and legacy fixture bytes are independent`() {
+        val salt = ByteArray(16) { 0x3C }
+        val dek = ByteArray(32) { 0x42 }
+        val legacyWrapped = legacyWrappedDek(testPassword, salt, dek)
+
+        val kek100k = cryptoManager.deriveKek(testPassword, salt, 100_000).getOrThrow()
+        val unwrapped = cryptoManager.unwrapDek(legacyWrapped, kek100k).getOrThrow()
+
+        assertArrayEquals(dek, unwrapped)
+        assertEquals(60, legacyWrapped.size)
+    }
+
+    @Test
+    fun `ENC-356 KDF upgrade end to end legacy vault unlocks rewraps and unlocks again`() =
+        runTest {
+            val salt = ByteArray(16) { 0x3C }
+            val dek = ByteArray(32) { 0x42 }
+            val legacyWrapped = legacyWrappedDek(testPassword, salt, dek)
+            val vaultPort =
+                FakeVaultMetadataPort().apply {
+                    this.salt = Base64.getEncoder().encodeToString(salt)
+                    wrappedDek = Base64.getEncoder().encodeToString(legacyWrapped)
+                }
+            val useCase = storedMetadataUnlock(vaultPort)
+
+            // First unlock: legacy parameters, then transparent rewrap at 600k.
+            assertTrue(useCase(testPassword).isSuccess)
+            assertTrue(dek.contentEquals(cryptoManager.getCachedDek()))
+            assertTrue(vaultPort.salt!!.startsWith("v2:600000:"))
+            assertFalse(vaultPort.wrappedDek == Base64.getEncoder().encodeToString(legacyWrapped))
+            val sampleCiphertext = cryptoManager.encrypt("dek-protected payload").getOrThrow()
+            val migratedSalt = vaultPort.salt
+            val migratedWrapped = vaultPort.wrappedDek
+
+            // Second unlock: stored 600k parameters, DEK identical, DEK data still readable.
+            cryptoManager.clearKey()
+            assertTrue(useCase(testPassword).isSuccess)
+            assertTrue(dek.contentEquals(cryptoManager.getCachedDek()))
+            assertEquals(migratedSalt, vaultPort.salt)
+            assertEquals(migratedWrapped, vaultPort.wrappedDek)
+            assertEquals("dek-protected payload", cryptoManager.decrypt(sampleCiphertext).getOrThrow())
+        }
+
+    @Test
+    fun `ENC-356 wrong password never rewraps or corrupts legacy vault material`() =
+        runTest {
+            val salt = ByteArray(16) { 0x3C }
+            val dek = ByteArray(32) { 0x42 }
+            val legacyWrapped = legacyWrappedDek(testPassword, salt, dek)
+            val legacySaltBase64 = Base64.getEncoder().encodeToString(salt)
+            val legacyWrappedBase64 = Base64.getEncoder().encodeToString(legacyWrapped)
+            val vaultPort =
+                FakeVaultMetadataPort().apply {
+                    this.salt = legacySaltBase64
+                    wrappedDek = legacyWrappedBase64
+                }
+            val useCase = storedMetadataUnlock(vaultPort)
+
+            assertTrue(useCase("wrong-password").isFailure)
+            assertEquals(legacySaltBase64, vaultPort.salt)
+            assertEquals(legacyWrappedBase64, vaultPort.wrappedDek)
+            assertTrue(vaultPort.savedSalts.isEmpty())
+            assertTrue(vaultPort.savedWrappedDeks.isEmpty())
+            assertFalse(cryptoManager.hasCachedKey())
+
+            // The correct password still unlocks the untouched legacy vault afterwards.
+            assertTrue(useCase(testPassword).isSuccess)
+            assertTrue(dek.contentEquals(cryptoManager.getCachedDek()))
+        }
 
     @Test
     fun `deriveKek does not cache the derived key`() {

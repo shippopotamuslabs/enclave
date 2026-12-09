@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.data.security
 
+import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,10 +34,11 @@ class CryptoManagerImpl
         override fun deriveKek(
             password: String,
             salt: ByteArray,
+            iterations: Int,
         ): Result<ByteArray> =
             try {
                 val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-                val spec = PBEKeySpec(password.toCharArray(), salt, ITERATION_COUNT, KEY_LENGTH)
+                val spec = PBEKeySpec(password.toCharArray(), salt, iterations, KEY_LENGTH)
                 val tmp = factory.generateSecret(spec)
                 Result.success(tmp.encoded)
             } catch (e: Exception) {
@@ -54,10 +56,15 @@ class CryptoManagerImpl
                 val iv = ByteArray(IV_LENGTH)
                 SecureRandom().nextBytes(iv)
                 cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(kek, "AES"), GCMParameterSpec(TAG_LENGTH, iv))
+                // ENC-356 slice D: new wraps are tagged and AAD-bound to the vault anchor
+                // context so a wrapped blob cannot be transplanted between vaults.
+                // Layout: WDK2_MAGIC || iv (12) || aesGcm(KEK, dek, aad=wrappedDek).
+                cipher.updateAAD(VaultAadContexts.wrappedDek)
                 val ciphertext = cipher.doFinal(dek)
-                val out = ByteArray(IV_LENGTH + ciphertext.size)
-                System.arraycopy(iv, 0, out, 0, IV_LENGTH)
-                System.arraycopy(ciphertext, 0, out, IV_LENGTH, ciphertext.size)
+                val out = ByteArray(WRAPPED_DEK_MAGIC.size + IV_LENGTH + ciphertext.size)
+                System.arraycopy(WRAPPED_DEK_MAGIC, 0, out, 0, WRAPPED_DEK_MAGIC.size)
+                System.arraycopy(iv, 0, out, WRAPPED_DEK_MAGIC.size, IV_LENGTH)
+                System.arraycopy(ciphertext, 0, out, WRAPPED_DEK_MAGIC.size + IV_LENGTH, ciphertext.size)
                 Result.success(out)
             } catch (e: Exception) {
                 Result.failure(e)
@@ -67,15 +74,20 @@ class CryptoManagerImpl
             wrapped: ByteArray,
             kek: ByteArray,
         ): Result<ByteArray> {
-            if (wrapped.size <= IV_LENGTH) {
+            // Legacy blobs are untagged iv||ct with no AAD; slice D blobs carry the magic
+            // prefix and the vault-anchor AAD. Both must unwrap (real installs hold legacy).
+            val tagged = wrapped.size > WRAPPED_DEK_MAGIC.size && WRAPPED_DEK_MAGIC.contentEquals(wrapped.copyOf(WRAPPED_DEK_MAGIC.size))
+            val payloadOffset = if (tagged) WRAPPED_DEK_MAGIC.size else 0
+            if (wrapped.size <= payloadOffset + IV_LENGTH) {
                 return Result.failure(IllegalArgumentException("Wrapped DEK too short"))
             }
             return try {
                 val iv = ByteArray(IV_LENGTH)
-                System.arraycopy(wrapped, 0, iv, 0, IV_LENGTH)
+                System.arraycopy(wrapped, payloadOffset, iv, 0, IV_LENGTH)
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(kek, "AES"), GCMParameterSpec(TAG_LENGTH, iv))
-                val dek = cipher.doFinal(wrapped, IV_LENGTH, wrapped.size - IV_LENGTH)
+                if (tagged) cipher.updateAAD(VaultAadContexts.wrappedDek)
+                val dek = cipher.doFinal(wrapped, payloadOffset + IV_LENGTH, wrapped.size - payloadOffset - IV_LENGTH)
                 Result.success(dek)
             } catch (e: Exception) {
                 Result.failure(e)
@@ -220,7 +232,7 @@ class CryptoManagerImpl
 
         companion object {
             private const val TRANSFORMATION = "AES/GCM/NoPadding"
-            private const val ITERATION_COUNT = 100000 // NIST recommended minimum for PBKDF2
+            private val WRAPPED_DEK_MAGIC: ByteArray = "WDK2".toByteArray(Charsets.UTF_8)
             private const val KEY_LENGTH = 256
             private const val IV_LENGTH = 12 // 96 bits recommended for GCM
             private const val TAG_LENGTH = 128

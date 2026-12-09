@@ -122,6 +122,7 @@ class FakeUnlockVaultUseCase :
         password: String,
         salt: ByteArray,
         wrappedDek: ByteArray,
+        kdfIterations: Int,
     ): Result<Unit> {
         callCount++
         return result

@@ -125,7 +125,13 @@ class MediaCloudSyncWorker
                                     ?: throw IllegalStateException("Local file not found for media ${media.id}")
                             }
 
-                        val encryptionResult = cryptoManager.encryptBytes(fileBytes)
+                        // ENC-356 slice D: bound to this media row; readers dual-read legacy
+                        // null-AAD blobs until each blob is re-uploaded.
+                        val encryptionResult =
+                            cryptoManager.encryptBytes(
+                                fileBytes,
+                                AadContext("StudioMediaEntity", "cloudBlob", media.id).toBytes(),
+                            )
 
                         if (encryptionResult.isFailure) {
                             loggingPort.error(TAG, "Encryption failed for media ${media.id}", encryptionResult.exceptionOrNull())

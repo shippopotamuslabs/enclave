@@ -1,5 +1,23 @@
 package com.browntowndev.enclave.domain.port.security
 
+/**
+ * A stored vault salt decoded from its persisted string form, together with the PBKDF2
+ * iteration count that the stored string declares. Legacy vaults stored the salt as a bare
+ * Base64 string with no parameters; those parse as [CryptoManagerPort.LEGACY_KDF_ITERATIONS].
+ * ENC-356 slice D stores new salts as `v2:<iterations>:<base64>` inside the same existing
+ * salt string (local DataStore key and Firestore `vaultSalt` field), so no schema change and
+ * verbatim cloud/local copies keep working.
+ */
+class ParsedVaultSalt(
+    val salt: ByteArray,
+    val iterations: Int,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ParsedVaultSalt && iterations == other.iterations && salt.contentEquals(other.salt)
+
+    override fun hashCode(): Int = 31 * salt.contentHashCode() + iterations
+}
+
 interface CryptoManagerPort {
     /**
      * Derives a Key Encryption Key (KEK) from the password and salt using PBKDF2-HMAC-SHA256.
@@ -9,6 +27,7 @@ interface CryptoManagerPort {
     fun deriveKek(
         password: String,
         salt: ByteArray,
+        iterations: Int = CURRENT_KDF_ITERATIONS,
     ): Result<ByteArray>
 
     /**
@@ -142,4 +161,13 @@ interface CryptoManagerPort {
         key: ByteArray,
         iv: ByteArray,
     ): Result<ByteArray>
+
+    companion object {
+        /** PBKDF2 iteration count used by vaults created before ENC-356 slice D. */
+        const val LEGACY_KDF_ITERATIONS = 100_000
+
+        /** PBKDF2 iteration count for all new vaults and rewraps (ENC-356 slice D). */
+        const val CURRENT_KDF_ITERATIONS = 600_000
+
+    }
 }

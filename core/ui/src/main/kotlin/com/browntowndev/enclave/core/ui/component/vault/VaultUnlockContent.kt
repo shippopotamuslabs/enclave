@@ -190,7 +190,7 @@ fun VaultUnlockContent(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Enter your Enclave password to decrypt local data. Google sign-in is optional and only enables encrypted sync.",
+                    text = "Enter your Enclave password to decrypt local data. Google sign-in is optional and enables cloud sync.",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -335,7 +335,7 @@ fun VaultUnlockContent(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "Your password derives the local zero-knowledge encryption key.",
+                        text = "Your password protects the local vault key.",
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

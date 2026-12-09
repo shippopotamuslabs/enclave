@@ -2,8 +2,10 @@ package com.browntowndev.enclave.core.data.remote.firestore.handlers
 
 import com.browntowndev.enclave.core.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.data.remote.firestore.FirestoreSyncContext
+import com.browntowndev.enclave.core.data.security.AadContext
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
+import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
 
 internal class ApiKeySyncHandler(
     private val ctx: FirestoreSyncContext,
@@ -69,7 +71,12 @@ internal class ApiKeySyncHandler(
         val (alias, key) = local
         if (key == DELETE_SENTINEL) return emptyMap()
 
-        val encrypted = ctx.cryptoManager.encrypt(key).getOrThrow()
+        // ENC-356 slice D: bound to (ApiKeyManager, api_key_value, alias); the doc id is the
+        // alias on both sides. Readers dual-read legacy null-AAD blobs below.
+        val encrypted =
+            ctx.cryptoManager
+                .encrypt(key, AadContext("ApiKeyManager", "api_key_value", alias).toBytes())
+                .getOrThrow()
         return mapOf(
             "alias" to alias,
             "encrypted_key" to Blob.fromBytes(encrypted),
@@ -82,7 +89,13 @@ internal class ApiKeySyncHandler(
     override fun fromFirestore(doc: DocumentSnapshot): Pair<String, String>? {
         val alias = doc.id
         val blob = doc.getBlob("encrypted_key") ?: return null
-        val decrypted = ctx.cryptoManager.decrypt(blob.toBytes()).getOrNull() ?: return null
+        val decrypted =
+            ctx.cryptoManager
+                .decryptLegacyFallback(
+                    blob.toBytes(),
+                    AadContext("ApiKeyManager", "api_key_value", alias).toBytes(),
+                ).getOrNull()
+                ?: return null
         return alias to decrypted
     }
 
