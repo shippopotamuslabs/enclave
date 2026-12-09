@@ -187,6 +187,11 @@ dependencies {
     implementation(libs.work.runtime.ktx)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging.interceptor)
+    // Official OpenTelemetry Android SDK + agent (ENC-313): initializes the
+    // SDK in EnclaveApplication and exports logs/metrics over OTLP/HTTP to
+    // the otelProxy function (ENC-482) with a dynamic Firebase ID-token header.
+    implementation(platform(libs.opentelemetry.android.bom))
+    implementation(libs.opentelemetry.android.agent)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.media3.exoplayer)

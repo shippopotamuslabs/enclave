@@ -73,11 +73,12 @@ import com.browntowndev.enclave.core.data.media.AudioRecordFactory
 import com.browntowndev.enclave.core.data.media.CachedImageAttachmentStorage
 import com.browntowndev.enclave.core.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseAuthIdTokenProvider
-import com.browntowndev.enclave.core.data.remote.telemetry.HttpOtlpProxyTransport
-import com.browntowndev.enclave.core.data.remote.telemetry.otlpProxyBaseUrl
+import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseIdTokenCache
+import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseIdTokenProvider
+import com.browntowndev.enclave.core.data.remote.telemetry.OtelTelemetryEmitter
+import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtelEmitter
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClientImpl
-import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpTransport
 import com.browntowndev.enclave.core.data.repository.ActiveModelProviderImpl
 import com.browntowndev.enclave.core.data.repository.AllowedExtractUrlStore
 import com.browntowndev.enclave.core.data.repository.ApiModelRepositoryImpl
@@ -120,7 +121,6 @@ import com.browntowndev.enclave.core.data.security.SensitiveRoomRepairSink
 import com.browntowndev.enclave.core.data.security.SensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.sync.SyncOrchestratorImpl
-import com.browntowndev.enclave.core.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.domain.port.auth.AuthManager
 import com.browntowndev.enclave.core.data.entitlement.FirebaseEntitlementPort
 import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
@@ -180,7 +180,6 @@ import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
-import com.browntowndev.enclave.domain.qualifier.TelemetryHttpClient
 import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.qualifier.PipelineDataStore
 import com.browntowndev.enclave.domain.qualifier.StudioActiveGenerationDataStore
@@ -287,27 +286,27 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun provideTelemetryOtlpTransport(
-        @ApplicationContext context: Context,
-        firebaseAuth: FirebaseAuth,
-        @TelemetryHttpClient okHttpClient: OkHttpClient,
-        config: TelemetryUploadConfig,
-        @InternalTelemetryLogging loggingPort: LoggingPort,
-    ): TelemetryOtlpTransport {
-        FirebaseAvailability.ensureFirebaseApp(context)
-        val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId.orEmpty()
-        return HttpOtlpProxyTransport(
-            client = okHttpClient,
-            config = config,
-            proxyBaseUrl = otlpProxyBaseUrl(projectId),
-            idTokenProvider = FirebaseAuthIdTokenProvider(firebaseAuth),
-            loggingPort = loggingPort,
-        )
-    }
+    fun provideFirebaseIdTokenProvider(firebaseAuth: FirebaseAuth): FirebaseIdTokenProvider =
+        FirebaseAuthIdTokenProvider(firebaseAuth)
 
     @Provides
     @Singleton
-    fun provideTelemetryOtlpClient(transport: TelemetryOtlpTransport): TelemetryOtlpClient = TelemetryOtlpClientImpl(transport)
+    fun provideFirebaseIdTokenCache(
+        firebaseAuth: FirebaseAuth,
+        idTokenProvider: FirebaseIdTokenProvider,
+        @InternalTelemetryLogging loggingPort: LoggingPort,
+    ): FirebaseIdTokenCache = FirebaseIdTokenCache(idTokenProvider, loggingPort).also { it.start(firebaseAuth) }
+
+    @Provides
+    @Singleton
+    fun provideTelemetryOtelEmitter(
+        tokenCache: FirebaseIdTokenCache,
+        @InternalTelemetryLogging loggingPort: LoggingPort,
+    ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, loggingPort)
+
+    @Provides
+    @Singleton
+    fun provideTelemetryOtlpClient(emitter: TelemetryOtelEmitter): TelemetryOtlpClient = TelemetryOtlpClientImpl(emitter)
 
     // Reflection-only helper for TEL-036; Hilt binding lives in AppBindingModule (TEL-055).
     fun provideTelemetryEventPort(impl: TelemetryEventRepositoryImpl): TelemetryEventPort = impl
