@@ -1,15 +1,14 @@
 package com.browntowndev.enclave.core.data.security
 
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.data.local.ChatEntity
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.data.local.ProfileFindingsEntity
 import com.browntowndev.enclave.core.data.local.messageDao
+import com.browntowndev.enclave.core.data.repository.realReadRepairApplier
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -25,41 +24,18 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class SensitiveRoomReadRepairApplierTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class SensitiveRoomReadRepairApplierTest {
+    private lateinit var database: FakeEnclaveDatabase
     private lateinit var applier: SensitiveRoomReadRepairApplier
 
     @BeforeEach
     fun setUp() {
-        database =
-            currentInMemoryEnclaveDatabase()
+        database = FakeEnclaveDatabase()
 
-        applier =
-            SensitiveRoomReadRepairApplier(
-                chatDao = database.chatDao(),
-                messageDao = database.messageDao(),
-                messageFileDao = database.messageFileDao(),
-                chatSummaryDao = database.chatSummaryDao(),
-                memoriesDao = database.memoriesDao(),
-                messageVisionAnalysisDao = database.messageVisionAnalysisDao(),
-                webSearchSourceDao = database.webSearchSourceDao(),
-                messageTranscriptSegmentDao = database.messageTranscriptSegmentDao(),
-                documentDao = database.documentDao(),
-                apiCredentialsDao = database.apiCredentialsDao(),
-                apiModelConfigurationsDao = database.apiModelConfigurationsDao(),
-                localModelConfigurationsDao = database.localModelConfigurationsDao(),
-                ttsProviderDao = database.ttsProviderDao(),
-                mediaProviderDao = database.mediaProviderDao(),
-                studioAlbumDao = database.studioAlbumDao(),
-                studioMediaDao = database.studioMediaDao(),
-                database = database,
-            )
+        applier = database.realReadRepairApplier()
     }
 
     @Test
@@ -310,7 +286,7 @@ class SensitiveRoomReadRepairApplierTest : InMemoryEnclaveDatabaseTest() {
                 )
             database.messageDao().upsert(message)
 
-            // Real MessageDao whose command delegate throws on update (write failure)
+            // MessageDao whose command delegate throws on update (write failure)
             val realCommands = database.messageCommandDao()
             val throwingCommands =
                 object : com.browntowndev.enclave.core.data.local.dao.message.MessageCommandDao by realCommands {
