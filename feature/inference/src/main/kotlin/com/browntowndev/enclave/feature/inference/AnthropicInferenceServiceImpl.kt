@@ -332,8 +332,6 @@ class AnthropicInferenceServiceImpl(
         return appendOnly
     }
 
-    private fun describeException(throwable: Throwable): String = describeInferenceException(throwable)
-
     private fun logRequest(params: com.anthropic.models.messages.MessageCreateParams) {
         loggingPort.debug(
             TAG,
