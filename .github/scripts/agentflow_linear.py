@@ -96,13 +96,6 @@ class LinearClient:
             {"id": issue_uuid, "stateId": state_id},
         )
 
-    def search_open_issues(self, title_contains):
-        data = self.graphql(
-            '''query($title: String!) { issues(filter: {team: {id: {eq: $team}}, title: {contains: $title}, state: {type: {nin: [completed, canceled]}}}, first: 20, orderBy: createdAt) { nodes { id identifier title description state { name } } } }'''.replace("$team", '"%s"' % TEAM_ID),
-            {"title": title_contains},
-        )
-        return data["issues"]["nodes"]
-
     def create_ticket(self, title, description, parent_key=None, state_name=None):
         variables = {"input": {"teamId": TEAM_ID, "title": title, "description": description}}
         if parent_key:

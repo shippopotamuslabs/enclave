@@ -8,7 +8,11 @@ its own Tier 2 change (see §3).
 
 Authorization: this contract was added at explicit user direction for
 ENC-497/ENC-508 (Contract Waiver scoped to adding this file and to the
-AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508).
+AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508). Amended for
+ENC-532 at explicit user direction (2026-12-10, parent design
+CHOMP-84): the §8 Position B text and the §9 outcome row below
+supersede ENC-505/CHOMP-82 (Contract Waiver scoped to the ENC-532
+§8/§9 amendment).
 
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
@@ -261,7 +265,11 @@ invisible either (ENC-498).
   there is no pre-land Chomp for them at all. On push to `main`,
   the caller in `.github/workflows/chomp-range-review.yml`
   (chomp-reviewer v2.5.0) runs the normal Chomp review — producers
-  plus synthesis — over the pushed range. It is async and
+  plus synthesis — over the pushed range; a weekly schedule
+  re-runs the caller over `verified`..HEAD as a catch-up sweep so
+  a landing whose push run failed is reviewed instead of being
+  excluded by the next push's base, with fingerprint dedup
+  covering overlaps. It is async and
   non-blocking: the landing is already on `main`, there is no
   verify loop, and no finding can gate the landed commit. The
   range is filtered inside the reusable workflow to direct
