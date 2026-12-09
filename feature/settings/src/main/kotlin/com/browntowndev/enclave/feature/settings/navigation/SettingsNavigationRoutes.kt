@@ -231,10 +231,16 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
         val modelTypeStr = backStackEntry.arguments?.getString("modelType") ?: return@composable
         if (ModelType.entries.none { it.name == modelTypeStr }) return@composable
 
-        ModelConfigurationRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the model-configure detail route (ENC-437,
+        // ENC-431/432/433/434/435/436 precedent): one shared HazeState
+        // for the glazed back header; the Neo family ignores it (glass
+        // disabled in spec).
+        EnclaveGlassHost {
+            ModelConfigurationRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
