@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,8 +66,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveButtonShadowOff
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.feature.studio.components.PromptHeaderDivider
 
@@ -194,7 +194,7 @@ internal fun StudioGalleryList(
         contentPadding =
             PaddingValues(
                 top = topPadding,
-                bottom = EnclaveNeoTokens.rowSpacing,
+                bottom = ShippopotamusSpacing.s4,
             ),
     ) {
         groupedGallery.forEachIndexed { index, group ->
@@ -616,7 +616,7 @@ private fun GalleryItem(
         label = "selection_padding",
     )
     val cornerRadius by animateDpAsState(
-        targetValue = if (isSelected) EnclaveNeoTokens.cornerRadius else 0.dp,
+        targetValue = if (isSelected) EnclaveThemeAccessor.shapes.extraSmallCorner else 0.dp,
         label = "selection_corner_radius",
     )
     val tileShape = RoundedCornerShape(cornerRadius)
@@ -633,7 +633,7 @@ private fun GalleryItem(
                 .then(
                     if (isSelected) {
                         Modifier.border(
-                            width = EnclaveNeoTokens.borderWidth,
+                            width = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth,
                             color = enclaveBorderColor(),
                             shape = tileShape,
                         )
@@ -660,13 +660,13 @@ private fun GalleryItem(
                     Modifier
                         .fillMaxSize()
                         .clip(tileShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(EnclaveThemeAccessor.colors.surfaceSunken),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = EnclaveThemeAccessor.colors.accent,
                     modifier = Modifier.size(48.dp),
                 )
             }
@@ -688,7 +688,7 @@ private fun GalleryItem(
                     Modifier
                         .align(Alignment.TopEnd)
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.surface,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                             borderColor = enclaveBorderColor(),
                             withShadow = false,
                         ),
@@ -696,7 +696,7 @@ private fun GalleryItem(
                 Icon(
                     imageVector = Icons.Default.Folder,
                     contentDescription = "Saved to album",
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = EnclaveThemeAccessor.colors.textPrimary,
                     modifier =
                         Modifier
                             .padding(4.dp)
@@ -719,8 +719,8 @@ private fun GalleryItem(
 
 @Composable
 private fun GeneratingPlaceholderItem(modifier: Modifier = Modifier) {
-    val baseColor = MaterialTheme.colorScheme.surfaceVariant
-    val highlightColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val baseColor = EnclaveThemeAccessor.colors.surfaceSunken
+    val highlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.14f)
 
     val transition = rememberInfiniteTransition(label = "studio_generating_shimmer")
     val shimmerProgress =
@@ -785,7 +785,7 @@ private fun EmptyStudioState(
                     Modifier
                         .size(72.dp)
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.surface,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                             borderColor = enclaveBorderColor(),
                             withShadow = true,
                             shadowColor = enclaveShadowColor(),
@@ -797,14 +797,14 @@ private fun EmptyStudioState(
                     imageVector = Icons.Default.AutoAwesome,
                     contentDescription = null,
                     modifier = Modifier.size(36.dp),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = EnclaveThemeAccessor.colors.accent,
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "No creations yet. Use the controls below to generate an image, video, or music track.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textMuted,
                 textAlign = TextAlign.Center,
             )
         }

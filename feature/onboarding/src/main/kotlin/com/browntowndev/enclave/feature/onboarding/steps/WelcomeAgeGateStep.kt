@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,8 +34,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.sheet.TosBottomSheet
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.OnboardingViewModel
 
 @Composable
@@ -65,7 +64,7 @@ fun WelcomeAgeGateStep(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding, vertical = 24.dp),
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 24.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
@@ -85,20 +84,20 @@ fun WelcomeAgeGateStep(
                     Text(
                         text = "WELCOME TO ENCLAVE",
                         style =
-                            MaterialTheme.typography.headlineMedium.copy(
+                            EnclaveThemeAccessor.spec.typography.headlineMedium.copy(
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.sp,
                             ),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = EnclaveThemeAccessor.colors.accent,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "Your models. Your keys. Zero-Knowledge encrypted.",
                         style =
-                            MaterialTheme.typography.bodyLarge.copy(
+                            EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
                                 fontWeight = FontWeight.Medium,
                             ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = EnclaveThemeAccessor.colors.textPrimary,
                     )
 
                     Spacer(modifier = Modifier.height(24.dp))
@@ -125,8 +124,8 @@ fun WelcomeAgeGateStep(
                         text =
                             "Optional. When enabled, Enclave may send error diagnostics to help " +
                                 "improve stability. Your chat content stays encrypted on device.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
 
                     Spacer(modifier = Modifier.height(24.dp))
@@ -155,8 +154,8 @@ fun WelcomeAgeGateStep(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Please review the Terms of Service to enable agreement.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                            color = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.7f),
                             modifier = Modifier.padding(start = 48.dp),
                         )
                     }
@@ -167,8 +166,8 @@ fun WelcomeAgeGateStep(
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.error,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -221,22 +220,22 @@ private fun AgeGateCheckboxRow(
             enabled = enabled,
             colors =
                 CheckboxDefaults.colors(
-                    checkedColor = MaterialTheme.colorScheme.primary,
-                    uncheckedColor = MaterialTheme.colorScheme.outline,
+                    checkedColor = EnclaveThemeAccessor.colors.accent,
+                    uncheckedColor = EnclaveThemeAccessor.colors.borderSubtle,
                 ),
             modifier = Modifier.clearAndSetSemantics {},
         )
         Text(
             text = label,
             style =
-                MaterialTheme.typography.bodyLarge.copy(
+                EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
                     fontWeight = FontWeight.SemiBold,
                 ),
             color =
                 if (enabled) {
-                    MaterialTheme.colorScheme.onSurface
+                    EnclaveThemeAccessor.colors.textPrimary
                 } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f)
                 },
             modifier = Modifier.padding(start = 12.dp),
         )

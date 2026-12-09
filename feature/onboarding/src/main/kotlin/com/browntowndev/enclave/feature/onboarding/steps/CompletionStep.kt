@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -22,8 +21,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgres
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 fun CompletionStep(
@@ -37,7 +36,7 @@ fun CompletionStep(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding, vertical = 24.dp),
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 24.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
@@ -47,11 +46,11 @@ fun CompletionStep(
             Text(
                 text = "YOU'RE ALL SET!",
                 style =
-                    MaterialTheme.typography.headlineSmall.copy(
+                    EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp,
                     ),
-                color = MaterialTheme.colorScheme.primary,
+                color = EnclaveThemeAccessor.colors.accent,
             )
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -66,14 +65,14 @@ fun CompletionStep(
                 ) {
                     Text(
                         text = "Enclave is Ready",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = EnclaveThemeAccessor.colors.textPrimary,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Tap below to complete configuration and start chatting privately.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
             }
@@ -82,8 +81,8 @@ fun CompletionStep(
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.error,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }

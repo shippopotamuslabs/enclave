@@ -57,7 +57,6 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,9 +94,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.PurpleLightPrimary
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import com.browntowndev.enclave.core.ui.util.loadVideoFrame
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -205,7 +205,7 @@ fun GalleryScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
         topBar = {
             val selectionCount = selectedMediaItemIds.size + selectedAlbumIds.size
             val isDefaultAlbumSelected = DEFAULT_GALLERY_ALBUM_ID in selectedAlbumIds
@@ -432,13 +432,13 @@ private fun GalleryTopBar(
                 text = if (selectedItemCount > 0) "$selectedItemCount Selected" else title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleLarge,
+                style = EnclaveThemeAccessor.spec.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = EnclaveThemeAccessor.colors.textPrimary,
             )
         }
         if (selectedItemCount > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
                 if (selectedMediaItemCount > 0) {
                     EnclaveIconButton(
                         onClick = onShareClick,
@@ -460,7 +460,7 @@ private fun GalleryTopBar(
                 }
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
                 if (showRenameAlbumIcon) {
                     EnclaveIconButton(
                         onClick = onRenameClick,
@@ -496,13 +496,13 @@ private fun AlbumGrid(
         modifier = modifier.fillMaxSize(),
         contentPadding =
             PaddingValues(
-                start = EnclaveNeoTokens.screenHorizontalPadding,
-                top = EnclaveNeoTokens.rowSpacing + topPadding,
-                end = EnclaveNeoTokens.screenHorizontalPadding,
-                bottom = EnclaveNeoTokens.screenHorizontalPadding,
+                start = EnclaveThemeAccessor.screenHorizontalPadding,
+                top = ShippopotamusSpacing.s4 + topPadding,
+                end = EnclaveThemeAccessor.screenHorizontalPadding,
+                bottom = EnclaveThemeAccessor.screenHorizontalPadding,
             ),
-        horizontalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
-        verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
         items(
             items = albums,
@@ -538,7 +538,7 @@ private fun AlbumCard(
         label = "selection_padding",
     )
     val cornerRadius by animateDpAsState(
-        targetValue = EnclaveNeoTokens.cornerRadius,
+        targetValue = EnclaveThemeAccessor.shapes.extraSmallCorner,
         label = "selection_corner_radius",
     )
     val coverShape = RoundedCornerShape(cornerRadius)
@@ -579,14 +579,14 @@ private fun AlbumCard(
         Column(modifier = Modifier.padding(horizontal = 8.dp)) {
             Text(
                 text = album.name,
-                style = MaterialTheme.typography.titleSmall,
+                style = EnclaveThemeAccessor.spec.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "${album.itemCount} ${if (album.itemCount == 1) "item" else "items"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
                 maxLines = 1,
             )
         }
@@ -604,7 +604,7 @@ private fun AlbumCover(
             modifier
                 .aspectRatio(1f)
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = enclaveBorderColor(),
                     withShadow = false,
                 ),
@@ -643,7 +643,7 @@ private fun EmptyAlbumCover(modifier: Modifier = Modifier) {
             imageVector = Icons.Default.Image,
             contentDescription = null,
             modifier = Modifier.size(36.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = EnclaveThemeAccessor.colors.textMuted,
         )
     }
 }
@@ -749,7 +749,7 @@ private fun AlbumMediaItem(
         label = "selection_padding",
     )
     val cornerRadius by animateDpAsState(
-        targetValue = if (isSelected) EnclaveNeoTokens.cornerRadius else 0.dp,
+        targetValue = if (isSelected) EnclaveThemeAccessor.shapes.extraSmallCorner else 0.dp,
         label = "selection_corner_radius",
     )
     val tileShape = RoundedCornerShape(cornerRadius)
@@ -775,7 +775,7 @@ private fun AlbumMediaItem(
                 .then(
                     if (isSelected) {
                         Modifier.border(
-                            width = EnclaveNeoTokens.borderWidth,
+                            width = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth,
                             color = enclaveBorderColor(),
                             shape = tileShape,
                         )
@@ -850,7 +850,7 @@ private fun AlbumMediaItem(
                         .padding(8.dp)
                         .align(Alignment.BottomEnd)
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.surface,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                             borderColor = enclaveBorderColor(),
                             withShadow = false,
                         ),
@@ -862,7 +862,7 @@ private fun AlbumMediaItem(
                             else -> Icons.Default.MusicNote
                         },
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = EnclaveThemeAccessor.colors.textPrimary,
                     modifier =
                         Modifier
                             .padding(4.dp)
@@ -887,13 +887,13 @@ private fun AlbumMediaItem(
 private fun DownloadingTile(modifier: Modifier = Modifier) {
     Box(
         modifier =
-            modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+            modifier.background(EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.4f)),
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(
             modifier = Modifier.size(28.dp),
             strokeWidth = 2.5.dp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
     }
 }
@@ -924,21 +924,21 @@ private fun AlbumSkeletonGrid(
                 ),
             label = "gallery_shimmer_progress",
         )
-    val baseColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-    val highlightColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    val baseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.06f)
+    val highlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.16f)
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(ALBUM_GRID_COLUMNS),
         modifier = modifier.fillMaxSize(),
         contentPadding =
             PaddingValues(
-                start = EnclaveNeoTokens.screenHorizontalPadding,
-                top = EnclaveNeoTokens.rowSpacing + topPadding,
-                end = EnclaveNeoTokens.screenHorizontalPadding,
-                bottom = EnclaveNeoTokens.screenHorizontalPadding,
+                start = EnclaveThemeAccessor.screenHorizontalPadding,
+                top = ShippopotamusSpacing.s4 + topPadding,
+                end = EnclaveThemeAccessor.screenHorizontalPadding,
+                bottom = EnclaveThemeAccessor.screenHorizontalPadding,
             ),
-        horizontalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
-        verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
         items(count = 6) {
             AlbumSkeletonItem(
@@ -963,7 +963,7 @@ private fun AlbumSkeletonItem(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(EnclaveNeoTokens.shape)
+                    .clip(EnclaveThemeAccessor.shapes.panel)
                     .shimmerEffect(
                         progressState = progress,
                         baseColor = baseColor,
@@ -977,7 +977,7 @@ private fun AlbumSkeletonItem(
                     .padding(horizontal = 8.dp)
                     .fillMaxWidth(0.72f)
                     .height(16.dp)
-                    .clip(EnclaveNeoTokens.shape)
+                    .clip(EnclaveThemeAccessor.shapes.panel)
                     .shimmerEffect(
                         progressState = progress,
                         baseColor = baseColor,
@@ -991,7 +991,7 @@ private fun AlbumSkeletonItem(
                     .padding(horizontal = 8.dp)
                     .fillMaxWidth(0.44f)
                     .height(12.dp)
-                    .clip(EnclaveNeoTokens.shape)
+                    .clip(EnclaveThemeAccessor.shapes.panel)
                     .shimmerEffect(
                         progressState = progress,
                         baseColor = baseColor,
@@ -1009,8 +1009,8 @@ private fun EmptyAlbumContent(modifier: Modifier = Modifier) {
     ) {
         Text(
             text = "No items yet",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
     }
 }
@@ -1030,7 +1030,7 @@ private fun DeleteDialog(
             EnclaveTextButton(
                 text = "Delete",
                 onClick = onConfirm,
-                color = MaterialTheme.colorScheme.error,
+                color = EnclaveThemeAccessor.colors.error,
             )
         },
         dismissButton = {
@@ -1055,7 +1055,7 @@ private fun DeleteAlbumsDialog(
             EnclaveTextButton(
                 text = "Delete",
                 onClick = onConfirm,
-                color = MaterialTheme.colorScheme.error,
+                color = EnclaveThemeAccessor.colors.error,
             )
         },
         dismissButton = {

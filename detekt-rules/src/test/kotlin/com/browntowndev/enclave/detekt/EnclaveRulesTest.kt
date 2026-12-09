@@ -40,6 +40,81 @@ class EnclaveRulesTest {
         assertEquals(1, rule.findings.size)
     }
 
+    private fun materialChromeFindings(
+        relativeDir: String,
+        code: String,
+    ): Int {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file = dir.resolve("$relativeDir/Probe.kt")
+        Files.createDirectories(file.parent)
+        Files.writeString(file, code)
+        val ktFile = KtCompiler().compile(file.parent, file)
+        val rule = ForbiddenMaterialComposeInFeatures(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun materialChromeReads_flagChromeColorAndTypographyInFeatures() {
+        val findings =
+            materialChromeFindings(
+                "feature/chat/src/main/kotlin",
+                """
+                fun f() {
+                    val a = MaterialTheme.colorScheme.primary
+                    val b = MaterialTheme.typography.bodyLarge
+                    val c = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                }
+                """.trimIndent(),
+            )
+        assertEquals(3, findings)
+    }
+
+    @Test
+    fun materialChromeReads_flagBareSchemeCapture() {
+        val findings =
+            materialChromeFindings(
+                "feature/chat/src/main/kotlin",
+                """
+                fun f() {
+                    val colorScheme = MaterialTheme.colorScheme
+                }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun materialChromeReads_allowBridgeFedContainerSlots() {
+        val findings =
+            materialChromeFindings(
+                "feature/chat/src/main/kotlin",
+                """
+                fun f() {
+                    val a = MaterialTheme.colorScheme.errorContainer
+                    val b = MaterialTheme.colorScheme.onErrorContainer
+                    val c = MaterialTheme.colorScheme.secondaryContainer
+                    val d = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f)
+                }
+                """.trimIndent(),
+            )
+        assertTrue(findings == 0)
+    }
+
+    @Test
+    fun materialChromeReads_exemptCoreUiImplementationZone() {
+        val findings =
+            materialChromeFindings(
+                "core/ui/src/main/kotlin",
+                """
+                fun f() {
+                    val a = MaterialTheme.colorScheme.primary
+                }
+                """.trimIndent(),
+            )
+        assertTrue(findings == 0)
+    }
+
     @Test
     fun repositoryInViewModel_allowsUseCaseConstructorParam() {
         val dir = Files.createTempDirectory("enclave-detekt")
