@@ -9,12 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,8 +62,8 @@ fun PromptHeaderDivider(
     val headerBackground =
         when {
             glassEnabled -> Color.Transparent
-            omitTopBorder -> MaterialTheme.colorScheme.surface
-            else -> MaterialTheme.colorScheme.surfaceVariant
+            omitTopBorder -> EnclaveThemeAccessor.colors.surfaceRaised
+            else -> EnclaveThemeAccessor.colors.surfaceSunken
         }
 
     Box(
@@ -78,7 +78,13 @@ fun PromptHeaderDivider(
                             Modifier.enclaveSurfaceEdges(
                                 backgroundColor = headerBackground,
                                 borderColor = borderColor,
-                                shape = EnclaveNeoTokens.flushTopShape,
+                                shape =
+                                    RoundedCornerShape(
+                                        topStart = 0.dp,
+                                        topEnd = 0.dp,
+                                        bottomStart = EnclaveThemeAccessor.shapes.extraSmallCorner,
+                                        bottomEnd = EnclaveThemeAccessor.shapes.extraSmallCorner,
+                                    ),
                                 drawTop = false,
                                 drawBottom = true,
                                 drawStart = true,
@@ -113,7 +119,7 @@ fun PromptHeaderDivider(
                 Modifier
                     .fillMaxWidth()
                     .padding(
-                        horizontal = EnclaveNeoTokens.screenHorizontalPadding,
+                        horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
                         vertical = PromptHeaderVerticalPadding,
                     ),
             verticalAlignment = Alignment.Top,
@@ -135,9 +141,9 @@ fun PromptHeaderDivider(
             ) {
                 Text(
                     text = prompt,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = EnclaveThemeAccessor.spec.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                     maxLines = if (expanded) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
@@ -156,7 +162,7 @@ fun PromptHeaderDivider(
                 icon = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                 contentDescription = if (expanded) "Collapse" else "Expand",
                 size = PromptHeaderActionSize,
-                iconTint = MaterialTheme.colorScheme.onSurface,
+                iconTint = EnclaveThemeAccessor.colors.textPrimary,
             )
         }
     }

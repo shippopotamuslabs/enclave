@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -49,8 +48,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveStepper
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.studio.ModelPickerPane
 import com.browntowndev.enclave.feature.studio.R
 import com.browntowndev.enclave.feature.studio.StudioAspectRatioUi
@@ -120,11 +120,11 @@ fun TemplateChip(
             modifier =
                 Modifier
                     .size(64.dp)
-                    .clip(EnclaveNeoTokens.shape)
+                    .clip(EnclaveThemeAccessor.shapes.panel)
                     .border(
-                        width = EnclaveNeoTokens.borderWidth,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else enclaveBorderColor(),
-                        shape = EnclaveNeoTokens.shape,
+                        width = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth,
+                        color = if (isSelected) EnclaveThemeAccessor.colors.accent else enclaveBorderColor(),
+                        shape = EnclaveThemeAccessor.shapes.panel,
                     ),
         ) {
             AsyncImage(
@@ -138,15 +138,15 @@ fun TemplateChip(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                            .background(EnclaveThemeAccessor.colors.accent.copy(alpha = 0.2f)),
                 )
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = template.name,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            style = EnclaveThemeAccessor.spec.typography.labelSmall,
+            color = if (isSelected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.textPrimary,
             maxLines = 1,
         )
     }
@@ -173,12 +173,12 @@ fun SettingRow(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column {
-                Text(text = label, style = MaterialTheme.typography.titleMedium)
+                Text(text = label, style = EnclaveThemeAccessor.spec.typography.titleMedium)
                 if (subLabel.isNotEmpty()) {
                     Text(
                         text = subLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
             }
@@ -197,12 +197,12 @@ fun SettingRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f, fill = false)) {
-                Text(text = label, style = MaterialTheme.typography.titleMedium)
+                Text(text = label, style = EnclaveThemeAccessor.spec.typography.titleMedium)
                 if (subLabel.isNotEmpty()) {
                     Text(
                         text = subLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
             }
@@ -268,10 +268,9 @@ fun PillSelector(
 private const val MAX_DURATION_PILL_OPTIONS = 6
 
 @Composable
-private fun StudioShimmerColors(): Pair<Color, Color> {
-    val colorScheme = MaterialTheme.colorScheme
-    return colorScheme.onSurface.copy(alpha = 0.05f) to colorScheme.onSurface.copy(alpha = 0.15f)
-}
+private fun StudioShimmerColors(): Pair<Color, Color> =
+    EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f) to
+        EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f)
 
 @Composable
 private fun StudioSettingsShimmerBar(
@@ -286,7 +285,7 @@ private fun StudioSettingsShimmerBar(
             modifier
                 .fillMaxWidth()
                 .height(height)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner))
                 .shimmerEffect(
                     progressState = progressState,
                     baseColor = baseColor,
@@ -366,7 +365,7 @@ private fun StudioAspectRatioShimmer(modifier: Modifier = Modifier) {
                     modifier =
                         Modifier
                             .size(width = 48.dp, height = 64.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
                             .shimmerEffect(
                                 progressState = progressState,
                                 baseColor = baseColor,
@@ -378,7 +377,7 @@ private fun StudioAspectRatioShimmer(modifier: Modifier = Modifier) {
                         Modifier
                             .width(32.dp)
                             .height(12.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
                             .shimmerEffect(
                                 progressState = progressState,
                                 baseColor = baseColor,
@@ -414,13 +413,13 @@ private fun VideoDurationControl(
             ) {
                 Text(
                     text = selectedLabel,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
                     text = "${selectedIndex + 1} / ${durationOptions.size}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -581,7 +580,7 @@ private fun SettingsPane(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(bottom = EnclaveNeoTokens.sectionSpacing),
+                    .padding(bottom = ShippopotamusSpacing.s16),
         )
 
         when (state.mediaType) {
@@ -621,7 +620,7 @@ private fun VisualSettingsSection(
     )
 
     EnclaveSectionHeader(text = "General")
-    Spacer(modifier = Modifier.height(EnclaveNeoTokens.rowSpacing))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
 
     AspectRatioSettingsCard(
         settings = state.settings,
@@ -682,13 +681,13 @@ private fun AspectRatioSettingsCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = "Aspect Ratio",
-                style = MaterialTheme.typography.titleMedium,
+                style = EnclaveThemeAccessor.spec.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "For text-to-video and text-to-image generations",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -722,8 +721,8 @@ private fun AspectRatioSettingsContent(
     if (capabilities.supportedAspectRatios.isEmpty()) {
         Text(
             text = "No aspect ratios supported",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
         return
     }
@@ -758,7 +757,7 @@ private fun VideoSettingsSection(
     onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
 ) {
     EnclaveSectionHeader(text = "Video")
-    Spacer(modifier = Modifier.height(EnclaveNeoTokens.rowSpacing))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
 
     if (isCapabilitiesLoading) {
         SettingsCard {
@@ -821,7 +820,7 @@ private fun ImageSettingsSection(
     onContinualModeChange: (Boolean) -> Unit,
 ) {
     EnclaveSectionHeader(text = "Image")
-    Spacer(modifier = Modifier.height(EnclaveNeoTokens.rowSpacing))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
 
     if (isCapabilitiesLoading) {
         SettingsCard {
@@ -939,7 +938,7 @@ private fun MusicSettingsSection(
         capabilities?.let { it.musicTempoStart.toFloat()..it.musicTempoEnd.toFloat() }
             ?: 60f..200f
     EnclaveSectionHeader(text = "Music Configuration")
-    Spacer(modifier = Modifier.height(EnclaveNeoTokens.rowSpacing))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
 
     if (isCapabilitiesLoading) {
         SettingsCard {
@@ -1007,13 +1006,13 @@ private fun Img2ImgDenoiseSetting(
             ) {
                 Text(
                     text = "Edit Strength",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
                 )
                 PersistentTooltip(description = IMG2IMG_DENOISE_TOOLTIP)
             }
             Text(
                 text = valueLabel,
-                style = MaterialTheme.typography.bodyMedium,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             )
         }
         Slider(
@@ -1039,8 +1038,8 @@ private fun MusicSliderSetting(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.titleMedium)
-        Text(valueText, style = MaterialTheme.typography.bodyMedium)
+        Text(label, style = EnclaveThemeAccessor.spec.typography.titleMedium)
+        Text(valueText, style = EnclaveThemeAccessor.spec.typography.bodyMedium)
     }
     Slider(
         value = value,
@@ -1065,14 +1064,14 @@ private fun GroupedSettingsCard(
 private fun SettingsGroupDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
-        thickness = EnclaveNeoTokens.borderWidth,
+        thickness = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth,
         color = enclaveBorderColor(),
     )
 }
 
 @Composable
 private fun SettingsCard(
-    shape: Shape = EnclaveNeoTokens.shape,
+    shape: Shape = EnclaveThemeAccessor.shapes.panel,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -1082,7 +1081,7 @@ private fun SettingsCard(
             modifier
                 .fillMaxWidth()
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = borderColor,
                     withShadow = false,
                     shape = shape,
@@ -1133,28 +1132,28 @@ fun AspectRatioSelector(
                         Modifier
                             .height(48.dp)
                             .width(48.dp * ratioValue.coerceAtLeast(0.5f).coerceAtMost(2f))
-                            .clip(EnclaveNeoTokens.shape)
+                            .clip(EnclaveThemeAccessor.shapes.panel)
                             .background(
                                 color =
                                     if (isSelected) {
                                         Color.White
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                                        EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.3f)
                                     },
                             ).border(
                                 width = if (isSelected) 2.dp else 0.dp,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                color = if (isSelected) EnclaveThemeAccessor.colors.accent else Color.Transparent,
                                 shape = RoundedCornerShape(6.dp),
                             ),
                 )
                 Text(
                     text = ratio.ratio,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
                     color =
                         if (isSelected) {
-                            MaterialTheme.colorScheme.onSurface
+                            EnclaveThemeAccessor.colors.textPrimary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            EnclaveThemeAccessor.colors.textMuted
                         },
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                 )
@@ -1228,7 +1227,7 @@ fun PreviewStudioOptionsImage() {
             resolvedModelTypeLabel = "Image Generation",
         )
     EnclaveTheme(darkTheme = false) {
-        Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
             StudioOptionsSheetContent(
                 state = state,
                 onDismiss = {},
@@ -1259,7 +1258,7 @@ fun PreviewStudioOptionsImageDark() {
             resolvedModelTypeLabel = "Image Generation",
         )
     EnclaveTheme(darkTheme = true) {
-        Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
             StudioOptionsSheetContent(
                 state = state,
                 onDismiss = {},
@@ -1284,7 +1283,7 @@ fun PreviewStudioOptionsMusic() {
             mediaType = StudioMediaTypeUi.MUSIC,
         )
     EnclaveTheme {
-        Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
             StudioOptionsSheetContent(
                 state = state,
                 onDismiss = {},
@@ -1314,7 +1313,7 @@ fun PreviewStudioOptionsModelPicker() {
             resolvedModelTypeLabel = "Image Generation",
         )
     EnclaveTheme {
-        Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
             StudioOptionsSheetContent(
                 state = state,
                 onDismiss = {},
@@ -1343,7 +1342,7 @@ fun PreviewStudioOptionsEmptyCatalog() {
             resolvedModelTypeLabel = "Image Generation",
         )
     EnclaveTheme {
-        Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+        Box(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceRaised)) {
             StudioOptionsSheetContent(
                 state = state,
                 onDismiss = {},

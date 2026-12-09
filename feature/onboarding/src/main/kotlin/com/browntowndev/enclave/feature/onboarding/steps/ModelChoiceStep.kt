@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,8 +32,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.ApiProviderUi
 import com.browntowndev.enclave.feature.onboarding.DiscoveredApiModelUi
 import com.browntowndev.enclave.feature.onboarding.ModelChoice
@@ -74,7 +73,7 @@ fun ModelChoiceStep(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding, vertical = 24.dp),
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 24.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         // Scrollable content area
@@ -89,11 +88,11 @@ fun ModelChoiceStep(
             Text(
                 text = "CHOOSE YOUR MODEL SOURCE",
                 style =
-                    MaterialTheme.typography.headlineSmall.copy(
+                    EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp,
                     ),
-                color = MaterialTheme.colorScheme.primary,
+                color = EnclaveThemeAccessor.colors.accent,
             )
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -103,10 +102,10 @@ fun ModelChoiceStep(
                     Modifier
                         .fillMaxWidth()
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.surface,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                             borderColor =
                                 if (selectedModelChoice == ModelChoice.LOCAL) {
-                                    MaterialTheme.colorScheme.primary
+                                    EnclaveThemeAccessor.colors.accent
                                 } else {
                                     borderColor
                                 },
@@ -116,19 +115,19 @@ fun ModelChoiceStep(
             ) {
                 Text(
                     text = "Use Local Models",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color =
                         if (selectedModelChoice == ModelChoice.LOCAL) {
-                            MaterialTheme.colorScheme.primary
+                            EnclaveThemeAccessor.colors.accent
                         } else {
-                            MaterialTheme.colorScheme.onSurface
+                            EnclaveThemeAccessor.colors.textPrimary
                         },
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Runs entirely on your device. Secure, private, and no internet or API key required.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
 
@@ -140,10 +139,10 @@ fun ModelChoiceStep(
                     Modifier
                         .fillMaxWidth()
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.surface,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                             borderColor =
                                 if (selectedModelChoice == ModelChoice.API) {
-                                    MaterialTheme.colorScheme.primary
+                                    EnclaveThemeAccessor.colors.accent
                                 } else {
                                     borderColor
                                 },
@@ -153,12 +152,12 @@ fun ModelChoiceStep(
             ) {
                 Text(
                     text = "Use an API Provider",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color =
                         if (selectedModelChoice == ModelChoice.API) {
-                            MaterialTheme.colorScheme.primary
+                            EnclaveThemeAccessor.colors.accent
                         } else {
-                            MaterialTheme.colorScheme.onSurface
+                            EnclaveThemeAccessor.colors.textPrimary
                         },
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -166,8 +165,8 @@ fun ModelChoiceStep(
                     text =
                         "Connect to premium cloud-based providers (like OpenAI, xAI, " +
                             "OpenRouter) for advanced capabilities.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
 
@@ -176,11 +175,11 @@ fun ModelChoiceStep(
                 Text(
                     text = "API PROVIDER CONFIGURATION",
                     style =
-                        MaterialTheme.typography.titleSmall.copy(
+                        EnclaveThemeAccessor.spec.typography.titleSmall.copy(
                             fontWeight = FontWeight.Black,
                             letterSpacing = 0.5.sp,
                         ),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = EnclaveThemeAccessor.colors.accent,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -203,14 +202,14 @@ fun ModelChoiceStep(
                                 } else {
                                     provider.displayName
                                 }
-                            val bgSelected = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            val bgSelected = EnclaveThemeAccessor.colors.accent.copy(alpha = 0.12f)
                             Row(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
                                         .enclaveSurface(
-                                            backgroundColor = if (isSelected) bgSelected else MaterialTheme.colorScheme.surface,
-                                            borderColor = if (isSelected) MaterialTheme.colorScheme.primary else borderColor,
+                                            backgroundColor = if (isSelected) bgSelected else EnclaveThemeAccessor.colors.surfaceRaised,
+                                            borderColor = if (isSelected) EnclaveThemeAccessor.colors.accent else borderColor,
                                         ).clickable {
                                             onProviderSelected(provider)
                                             if (isSelected) {
@@ -224,17 +223,17 @@ fun ModelChoiceStep(
                                 Text(
                                     text = label,
                                     style =
-                                        MaterialTheme.typography.bodyLarge.copy(
+                                        EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         ),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isSelected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.textPrimary,
                                 )
                                 if (isSelected) {
                                     val isConfigured = apiKey.isNotBlank() && selectedModelId.isNotBlank()
                                     Text(
                                         text = if (isConfigured) "Configured" else "Tap to configure",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                                        color = EnclaveThemeAccessor.colors.accent,
                                     )
                                 }
                             }

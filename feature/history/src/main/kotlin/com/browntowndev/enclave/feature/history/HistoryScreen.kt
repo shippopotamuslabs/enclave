@@ -38,7 +38,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,7 +67,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.chat.ChatId
 
 private sealed interface HistoryOptionsState {
@@ -104,9 +104,8 @@ fun HistoryScreen(
     val sheetState = rememberModalBottomSheetState()
 
     // Always compute shimmer — used for loading skeleton AND inline syncing items
-    val colorScheme = MaterialTheme.colorScheme
-    val shimmerBaseColor = colorScheme.onSurface.copy(alpha = 0.05f)
-    val shimmerHighlightColor = colorScheme.onSurface.copy(alpha = 0.15f)
+    val shimmerBaseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f)
+    val shimmerHighlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f)
 
     val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
     val shimmerProgress =
@@ -146,8 +145,8 @@ fun HistoryScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
-                            .padding(top = 8.dp, bottom = EnclaveNeoTokens.sectionSpacing),
+                            .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
+                            .padding(top = 8.dp, bottom = ShippopotamusSpacing.s16),
                 ) {
                     EnclaveNavRow(
                         title = "New Chat",
@@ -181,7 +180,7 @@ fun HistoryScreen(
                     item {
                         EnclaveSectionHeader(
                             text = "Pinned",
-                            modifier = Modifier.padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding),
+                            modifier = Modifier.padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
                         )
                     }
                     items(
@@ -212,7 +211,7 @@ fun HistoryScreen(
                     item {
                         EnclaveSectionHeader(
                             text = "Recent",
-                            modifier = Modifier.padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding),
+                            modifier = Modifier.padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
                         )
                     }
                     items(
@@ -289,11 +288,12 @@ fun HistoryScreen(
     }
 }
 
+@Composable
 private fun historyListItemModifier(): Modifier =
     Modifier
         .fillMaxWidth()
-        .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
-        .padding(bottom = EnclaveNeoTokens.rowSpacing)
+        .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
+        .padding(bottom = ShippopotamusSpacing.s4)
 
 @Composable
 fun DeleteConfirmationDialog(
@@ -316,7 +316,7 @@ fun DeleteConfirmationDialog(
             EnclaveTextButton(
                 text = "Delete",
                 onClick = onConfirm,
-                color = MaterialTheme.colorScheme.error,
+                color = EnclaveThemeAccessor.colors.error,
                 modifier = Modifier.testTag("ConfirmDeleteButton"),
             )
         },
@@ -324,7 +324,7 @@ fun DeleteConfirmationDialog(
             EnclaveTextButton(
                 text = "Cancel",
                 onClick = onDismiss,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = EnclaveThemeAccessor.colors.textPrimary,
                 modifier = Modifier.testTag("CancelDeleteButton"),
             )
         },
@@ -334,14 +334,14 @@ fun DeleteConfirmationDialog(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HistoryChatItem(
+internal fun HistoryChatItem(
     chat: HistoryChat,
     onClick: () -> Unit,
     onShowOptions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val borderColor = enclaveBorderColor()
-    val backgroundColor = MaterialTheme.colorScheme.surface
+    val backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised
 
     Row(
         modifier =
@@ -364,14 +364,14 @@ private fun HistoryChatItem(
         ) {
             Text(
                 text = chat.name,
-                style = MaterialTheme.typography.bodyLarge,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = chat.lastMessageDateTime,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
 
@@ -384,14 +384,14 @@ private fun HistoryChatItem(
 }
 
 @Composable
-private fun HistoryChatSkeletonItem(
+internal fun HistoryChatSkeletonItem(
     progressState: State<Float>,
     baseColor: Color,
     highlightColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val borderColor = enclaveBorderColor()
-    val backgroundColor = MaterialTheme.colorScheme.surface
+    val backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised
 
     Row(
         modifier =
@@ -414,7 +414,7 @@ private fun HistoryChatSkeletonItem(
                     Modifier
                         .fillMaxWidth(0.7f)
                         .height(20.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
                         .shimmerEffect(
                             progressState = progressState,
                             baseColor = baseColor,
@@ -427,7 +427,7 @@ private fun HistoryChatSkeletonItem(
                     Modifier
                         .fillMaxWidth(0.4f)
                         .height(14.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner))
                         .shimmerEffect(
                             progressState = progressState,
                             baseColor = baseColor,
@@ -476,7 +476,7 @@ private fun ChatOptionsContent(
         BottomSheetOption(
             icon = Icons.Default.Delete,
             text = "Delete",
-            contentColor = MaterialTheme.colorScheme.error,
+            contentColor = EnclaveThemeAccessor.colors.error,
             onClick = onDelete,
             modifier = Modifier.testTag("DeleteOption"),
         )
@@ -504,7 +504,7 @@ private fun ChatOptionsContent(
 @Composable
 private fun BottomSheetOption(
     text: String,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    contentColor: Color = EnclaveThemeAccessor.colors.textPrimary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: @Composable () -> Unit,
@@ -522,7 +522,7 @@ private fun BottomSheetOption(
         ) {
             icon()
             Spacer(modifier = Modifier.width(16.dp))
-            Text(text = text, style = MaterialTheme.typography.bodyLarge, color = contentColor)
+            Text(text = text, style = EnclaveThemeAccessor.spec.typography.bodyLarge, color = contentColor)
         }
     }
 }
@@ -531,7 +531,7 @@ private fun BottomSheetOption(
 private fun BottomSheetOption(
     painter: Painter,
     text: String,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    contentColor: Color = EnclaveThemeAccessor.colors.textPrimary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -544,7 +544,7 @@ private fun BottomSheetOption(
 private fun BottomSheetOption(
     icon: ImageVector,
     text: String,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    contentColor: Color = EnclaveThemeAccessor.colors.textPrimary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

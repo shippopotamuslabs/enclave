@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,8 +34,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.MediaProviderDraftUi
 import com.browntowndev.enclave.feature.onboarding.MediaTypeUi
 import com.browntowndev.enclave.feature.onboarding.TtsProviderDraftUi
@@ -63,7 +62,7 @@ fun MediaStep(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding, vertical = 24.dp),
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 24.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
@@ -77,19 +76,19 @@ fun MediaStep(
             Text(
                 text = "MEDIA & OPTIONAL PLUGINS",
                 style =
-                    MaterialTheme.typography.headlineSmall.copy(
+                    EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp,
                     ),
-                color = MaterialTheme.colorScheme.primary,
+                color = EnclaveThemeAccessor.colors.accent,
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text =
                     "Customize your private assistant with optional capabilities. " +
                         "These can also be configured or changed anytime later in Settings.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -195,7 +194,7 @@ private fun PluginCard(
             Modifier
                 .fillMaxWidth()
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = borderColor,
                 ).clickable(onClick = onClick)
                 .padding(16.dp),
@@ -207,8 +206,8 @@ private fun PluginCard(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary,
+                style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = EnclaveThemeAccessor.colors.accent,
                 modifier = Modifier.weight(1f),
             )
             if (isConfigured) {
@@ -216,7 +215,7 @@ private fun PluginCard(
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = "Configured",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = EnclaveThemeAccessor.colors.accent,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -224,14 +223,14 @@ private fun PluginCard(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = if (isConfigured) "Tap to reconfigure" else "Tap to configure",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = EnclaveThemeAccessor.spec.typography.labelSmall,
+            color = EnclaveThemeAccessor.colors.accent,
         )
     }
 }
