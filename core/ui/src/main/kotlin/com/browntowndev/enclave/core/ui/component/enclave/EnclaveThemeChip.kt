@@ -1,13 +1,12 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -24,7 +23,6 @@ fun EnclaveThemeChip(
     modifier: Modifier = Modifier,
 ) {
     val borderColor = enclaveBorderColor()
-    val shadowColor = enclaveShadowColor()
     val backgroundColor =
         if (selected) {
             MaterialTheme.colorScheme.primary
@@ -43,16 +41,11 @@ fun EnclaveThemeChip(
             modifier
                 .defaultMinSize(minHeight = 52.dp)
                 .enclaveSurfaceClipClickable(
-                    shape = EnclaveThemeAccessor.shapes.panel,
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    enabled = true,
+                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner),
                     onClick = onClick,
                     backgroundColor = backgroundColor,
                     borderColor = if (selected) MaterialTheme.colorScheme.primary else borderColor,
                     withShadow = !selected,
-                    shadowColor = shadowColor,
-                    shadowOffset = enclaveButtonShadowOffset(),
                 ).padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {

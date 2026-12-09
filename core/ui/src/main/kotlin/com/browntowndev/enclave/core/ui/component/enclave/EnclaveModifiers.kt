@@ -7,6 +7,7 @@ import androidx.compose.foundation.Indication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -232,22 +233,26 @@ fun Modifier.enclaveSurfaceEdges(
  * [LocalIndication].current, matching clickable's default. The clip sits
  * after the surface (and its hard shadow) and before `clickable`, so the
  * shadow is not clipped while the indication drawn by `clickable` is.
+ * Defaults mirror [enclaveSurface] (panel shape, elevation shadow) with
+ * `enabled = true` and a null indication; a null [interactionSource] is
+ * remembered internally.
  */
 @Composable
 internal fun Modifier.enclaveSurfaceClipClickable(
-    shape: Shape,
-    indication: Indication?,
-    interactionSource: MutableInteractionSource,
-    enabled: Boolean,
+    shape: Shape = EnclaveThemeAccessor.shapes.panel,
+    indication: Indication? = null,
+    interactionSource: MutableInteractionSource? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     backgroundColor: Color,
     borderColor: Color?,
     withShadow: Boolean,
-    shadowColor: Color,
-    shadowOffset: Dp,
+    shadowColor: Color = enclaveShadowColor(),
+    shadowOffset: Dp = enclaveButtonShadowOffset(),
     outlined: Boolean = false,
 ): Modifier {
     val resolvedIndication = indication ?: LocalIndication.current
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     return enclaveSurface(
         backgroundColor = backgroundColor,
         borderColor = borderColor,
@@ -257,7 +262,7 @@ internal fun Modifier.enclaveSurfaceClipClickable(
         shape = shape,
         outlined = outlined,
     ).clip(shape).clickable(
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
         indication = resolvedIndication,
         enabled = enabled,
         onClick = onClick,
