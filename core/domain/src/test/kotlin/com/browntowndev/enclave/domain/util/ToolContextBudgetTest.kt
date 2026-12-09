@@ -430,7 +430,7 @@ class ToolContextBudgetTest {
                 )
             // Stub counter charges 1 token per character, so the expected total is
             // the hard-coded sum of content lengths: 11 + 19 + 30 = 60.
-            val tokens = ToolContextBudget.countHistoryTokens(history, modelId, LengthTokenCounter())
+            val tokens = ToolContextBudget.countHistoryTokens(history, modelId, LengthTokenCounter)
             assertEquals(60, tokens)
         }
 
@@ -438,16 +438,9 @@ class ToolContextBudgetTest {
         fun `countSystemPromptTokens returns correct count`() {
             val prompt = "You are a helpful AI assistant."
             // Stub counter charges 1 token per character: 31 characters.
-            val tokens = ToolContextBudget.countSystemPromptTokens(prompt, modelId, LengthTokenCounter())
+            val tokens = ToolContextBudget.countSystemPromptTokens(prompt, modelId, LengthTokenCounter)
             assertEquals(31, tokens)
         }
     }
 }
 
-/** Stub [TokenCounter] with known per-string counts: one token per character. */
-private class LengthTokenCounter : TokenCounter {
-    override fun countTokens(
-        text: String,
-        modelName: String?,
-    ): Int = text.length
-}
