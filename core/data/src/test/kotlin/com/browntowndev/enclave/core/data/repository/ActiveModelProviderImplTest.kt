@@ -1,19 +1,16 @@
 package com.browntowndev.enclave.core.data.repository
 
-import com.browntowndev.enclave.core.data.local.ApiCredentialsDao
+import com.browntowndev.enclave.core.data.FakeApiCredentialsDao
+import com.browntowndev.enclave.core.data.FakeApiModelConfigurationsDao
+import com.browntowndev.enclave.core.data.FakeLocalModelConfigurationsDao
+import com.browntowndev.enclave.core.data.FakeLocalModelsDao
+import com.browntowndev.enclave.core.data.FakeMediaProviderDao
+import com.browntowndev.enclave.core.data.FakeTtsProviderDao
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity
-import com.browntowndev.enclave.core.data.local.ApiModelConfigurationsDao
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationEntity
-import com.browntowndev.enclave.core.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.LocalModelEntity
-import com.browntowndev.enclave.core.data.local.LocalModelsDao
-import com.browntowndev.enclave.core.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.data.local.MediaProviderEntity
-import com.browntowndev.enclave.core.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
@@ -38,36 +35,24 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.nio.file.Files
 import java.nio.file.Paths
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class ActiveModelProviderImplTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class ActiveModelProviderImplTest {
     private val defaultModelRepository = FakeDefaultModelRepository()
-    private lateinit var localModelsDao: LocalModelsDao
-    private lateinit var localConfigsDao: LocalModelConfigurationsDao
-    private lateinit var apiCredentialsDao: ApiCredentialsDao
-    private lateinit var apiConfigsDao: ApiModelConfigurationsDao
-    private lateinit var mediaProviderDao: MediaProviderDao
-    private lateinit var ttsProviderDao: TtsProviderDao
+    private val localModelsDao = FakeLocalModelsDao()
+    private val localConfigsDao = FakeLocalModelConfigurationsDao()
+    private val apiCredentialsDao = FakeApiCredentialsDao()
+    private val apiConfigsDao = FakeApiModelConfigurationsDao()
+    private val mediaProviderDao = FakeMediaProviderDao()
+    private val ttsProviderDao = FakeTtsProviderDao()
     private val localEncryption = FakeLocalDataEncryptionService()
 
     private lateinit var repository: ActiveModelProviderImpl
 
     @BeforeEach
     fun setUp() {
-        database =
-            currentInMemoryEnclaveDatabase()
-        localModelsDao = database.localModelsDao()
-        localConfigsDao = database.localModelConfigurationsDao()
-        apiCredentialsDao = database.apiCredentialsDao()
-        apiConfigsDao = database.apiModelConfigurationsDao()
-        mediaProviderDao = database.mediaProviderDao()
-        ttsProviderDao = database.ttsProviderDao()
         repository =
             ActiveModelProviderImpl(
                 defaultModelRepository = defaultModelRepository,
