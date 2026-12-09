@@ -13,6 +13,9 @@ import com.openai.models.images.ImageGenerateParams
 import com.openai.models.images.ImageModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -107,18 +110,16 @@ open class XaiImageGenerationAdapter
             val dataUri = "data:image/png;base64,$base64Image"
 
             val jsonBody =
-                """
-                {
-                    "model": "$modelId",
-                    "prompt": "${prompt.replace("\"", "\\\"").replace("\n", "\\n")}",
-                    "n": $generationCount,
-                    "response_format": "b64_json",
-                    "image": {
-                        "url": "$dataUri",
-                        "type": "image_url"
+                buildJsonObject {
+                    put("model", modelId)
+                    put("prompt", prompt)
+                    put("n", generationCount)
+                    put("response_format", "b64_json")
+                    putJsonObject("image") {
+                        put("url", dataUri)
+                        put("type", "image_url")
                     }
-                }
-                """.trimIndent()
+                }.toString()
 
             val request =
                 okhttp3.Request

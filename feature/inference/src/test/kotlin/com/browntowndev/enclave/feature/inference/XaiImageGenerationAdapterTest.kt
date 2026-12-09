@@ -18,7 +18,13 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
+import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -238,6 +244,112 @@ class XaiImageGenerationAdapterTest {
             assertEquals("POST", request.method)
             assertArrayEquals("fake-edited-image".toByteArray(), result.getOrThrow().single())
         }
+
+    @Test
+    fun generateImage_withReferenceImage_adversarialPromptAndModel_stayInsideJsonStrings() =
+        runTest {
+            val referenceImage = "fake-image".toByteArray()
+            val expectedDataUri =
+                "data:image/png;base64,${Base64.getEncoder().encodeToString(referenceImage)}"
+            val cases =
+                listOf(
+                    "trailing backslash\\",
+                    "embedded \"quotes\" and \\ backslash",
+                    "newline\nCR\r\ttab\u0001control\u001F",
+                    "x\", \"model\": \"evil",
+                )
+            cases.forEach { prompt ->
+                val requestSlot = slot<okhttp3.Request>()
+                val call = mockk<okhttp3.Call>()
+                every { okHttpClient.newCall(capture(requestSlot)) } returns call
+                every { call.execute() } answers { successfulEditResponse() }
+
+                val result =
+                    adapter.generateImage(
+                        prompt = prompt,
+                        apiKey = "key",
+                        modelId = "grok-imagine-image",
+                        baseUrl = null,
+                        settings = ImageGenerationSettings(generationCount = 2),
+                        referenceImage = referenceImage,
+                    )
+
+                assertTrue(result.isSuccess, "edit must succeed for prompt: $prompt")
+                val body = readRequestBody(requestSlot.captured)
+                val parsed = Json.parseToJsonElement(body).jsonObject
+                assertEquals(
+                    setOf("model", "prompt", "n", "response_format", "image"),
+                    parsed.keys,
+                    "no injected top-level fields for prompt: $prompt",
+                )
+                assertEquals("grok-imagine-image", parsed["model"]?.jsonPrimitive?.contentOrNull)
+                assertEquals(prompt, parsed["prompt"]?.jsonPrimitive?.contentOrNull)
+                assertEquals(2, parsed["n"]?.jsonPrimitive?.int)
+                assertEquals("b64_json", parsed["response_format"]?.jsonPrimitive?.contentOrNull)
+                val image = parsed["image"]?.jsonObject
+                assertEquals(setOf("url", "type"), image?.keys)
+                assertEquals(expectedDataUri, image?.get("url")?.jsonPrimitive?.contentOrNull)
+                assertEquals("image_url", image?.get("type")?.jsonPrimitive?.contentOrNull)
+            }
+        }
+
+    @Test
+    fun generateImage_withReferenceImage_adversarialModelId_roundTripsAsModelValue() =
+        runTest {
+            val modelId = "evil\", \"prompt\": \"pwned"
+            val requestSlot = slot<okhttp3.Request>()
+            val call = mockk<okhttp3.Call>()
+            every { okHttpClient.newCall(capture(requestSlot)) } returns call
+            every { call.execute() } answers { successfulEditResponse() }
+
+            val result =
+                adapter.generateImage(
+                    prompt = "plain prompt",
+                    apiKey = "key",
+                    modelId = modelId,
+                    baseUrl = null,
+                    settings = ImageGenerationSettings(),
+                    referenceImage = "fake-image".toByteArray(),
+                )
+
+            assertTrue(result.isSuccess)
+            val parsed = Json.parseToJsonElement(readRequestBody(requestSlot.captured)).jsonObject
+            assertEquals(setOf("model", "prompt", "n", "response_format", "image"), parsed.keys)
+            assertEquals(modelId, parsed["model"]?.jsonPrimitive?.contentOrNull)
+            assertEquals("plain prompt", parsed["prompt"]?.jsonPrimitive?.contentOrNull)
+        }
+
+    private fun readRequestBody(request: okhttp3.Request): String {
+        val buffer = Buffer()
+        request.body?.writeTo(buffer)
+        return buffer.readUtf8()
+    }
+
+    private fun successfulEditResponse(): okhttp3.Response =
+        okhttp3.Response
+            .Builder()
+            .request(
+                okhttp3.Request
+                    .Builder()
+                    .url("https://api.x.ai/v1/images/edits")
+                    .build(),
+            ).protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(
+                okhttp3.ResponseBody.create(
+                    "application/json".toMediaType(),
+                    """
+                    {
+                        "data": [
+                            {
+                                "b64_json": "${Base64.getEncoder().encodeToString("fake-edited-image".toByteArray())}"
+                            }
+                        ]
+                    }
+                    """.trimIndent(),
+                ),
+            ).build()
 
     private fun successfulImageResponse(vararg images: ByteArray = arrayOf("image".toByteArray())): ImagesResponse =
         ImagesResponse
