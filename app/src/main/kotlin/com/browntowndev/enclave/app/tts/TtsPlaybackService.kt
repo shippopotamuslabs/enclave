@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -277,12 +278,12 @@ class TtsPlaybackService : MediaSessionService() {
             args: Bundle,
         ): ListenableFuture<SessionResult> {
             if (!isTrustedController(packageName, controller) || customCommand.customAction != COMMAND_PLAY_REQUEST.customAction) {
-                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED, Bundle.EMPTY))
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED, Bundle.EMPTY))
             }
             val requestId = args.getString(EXTRA_REQUEST_ID)
             if (requestId == null) {
                 logger.error(TAG, "Missing request ID in play session command")
-                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE, Bundle.EMPTY))
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE, Bundle.EMPTY))
             }
             logger.debug(TAG, "Received play request for: $requestId")
             startPlayback(requestId)
