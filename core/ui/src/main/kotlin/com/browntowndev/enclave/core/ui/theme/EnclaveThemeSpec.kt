@@ -192,7 +192,7 @@ internal fun tonalShapes(): EnclaveShapes {
         extraLargeCorner = ShippopotamusShapeScale.extraLarge,
         buttonPressMorph =
             EnclaveButtonPressMorph(
-                restCorner = ShippopotamusButtonPillCorner,
+                restCorner = mediumCorner,
                 pressedCorner = mediumCorner,
                 pressScale = ShippopotamusButtonPressedScale,
             ),

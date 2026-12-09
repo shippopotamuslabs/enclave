@@ -84,20 +84,21 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
-    fun tonalButtonPressMorph_pillPressedAndScaleMatchTokensBothModes() {
-        // ENC-137: Tonal adopts the FULL PILL default per the ENC-416 goal
-        // directive (UI_DESIGN_SPEC §8.6/§1.4.5); pressed morph lands at 12.dp.
+    fun tonalButtonPressMorph_squareRestPressedAndScaleMatchTokensBothModes() {
+        // ENC-137: shipped square Tonal geometry retained pending Sean's
+        // ratification of the pill default; pill token stays unwired.
         for (dark in listOf(true, false)) {
             val morph = TonalSpec.resolve(dark = dark).shapes.buttonPressMorph
             assertEquals(
                 EnclaveButtonPressMorph(
-                    restCorner = ShippopotamusButtonPillCorner,
+                    restCorner = ShippopotamusShapeScale.medium,
                     pressedCorner = ShippopotamusShapeScale.medium,
                     pressScale = ShippopotamusButtonPressedScale,
                 ),
                 morph,
             )
-            assertEquals(100.dp, morph.restCorner)
+            assertEquals(ShippopotamusShapeScale.medium, morph.restCorner)
+            assertEquals(12.dp, morph.restCorner)
             assertEquals(12.dp, morph.pressedCorner)
             assertEquals(
                 RoundedCornerShape(ShippopotamusShapeScale.medium),
