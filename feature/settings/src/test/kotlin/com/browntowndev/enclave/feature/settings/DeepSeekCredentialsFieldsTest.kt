@@ -5,8 +5,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
 import org.junit.Rule
@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Tag("slow")
@@ -60,9 +59,9 @@ class DeepSeekCredentialsFieldsTest {
     fun `SCN-UI-004 selecting DeepSeek provider sets official base URL`() {
         val initialAsset =
             ApiModelAssetUi(
-                credentialsId = ApiCredentialsId("cred-1"),
+                credentialsId = "cred-1",
                 displayName = "OpenAI",
-                provider = ApiProvider.OPENAI,
+                provider = ApiProvider.OPENAI.toAssignmentUi(),
                 baseUrl = "https://api.openai.com/v1",
                 credentialAlias = "alias",
                 configurations = emptyList(),
@@ -81,15 +80,15 @@ class DeepSeekCredentialsFieldsTest {
         composeTestRule.onNodeWithText("DeepSeek", useUnmergedTree = true).performClick()
         composeTestRule.waitForIdle()
 
-        assertEquals(ApiProvider.DEEPSEEK, updatedAsset?.provider)
+        assertEquals(ApiProvider.DEEPSEEK.toAssignmentUi(), updatedAsset?.provider)
         assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, updatedAsset?.baseUrl)
     }
 
     private fun deepSeekAsset(baseUrl: String): ApiModelAssetUi =
         ApiModelAssetUi(
-            credentialsId = ApiCredentialsId("cred-deepseek"),
+            credentialsId = "cred-deepseek",
             displayName = "DeepSeek",
-            provider = ApiProvider.DEEPSEEK,
+            provider = ApiProvider.DEEPSEEK.toAssignmentUi(),
             baseUrl = baseUrl,
             credentialAlias = "alias",
             configurations = emptyList(),

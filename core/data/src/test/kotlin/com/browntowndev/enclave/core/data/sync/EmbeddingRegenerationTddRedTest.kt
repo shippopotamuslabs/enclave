@@ -9,6 +9,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
 import com.browntowndev.enclave.core.data.local.DocumentEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
@@ -24,7 +26,6 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -97,16 +98,21 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             context,
             params,
             coordinator,
-            messageRepository,
-            FakeMemoriesPort(),
-            messageDao(),
-            database.memoriesDao(),
-            documentDao,
-            FakeEmbeddingDao(),
-            embeddingEngine,
+            RegenerateEmbeddingsUseCase(
+                EmbeddingRegenerationStoreAdapter(
+                    messageDao(),
+                    database.memoriesDao(),
+                    documentDao,
+                    FakeEmbeddingDao(),
+                    messageRepository,
+                    FakeLocalDataEncryptionService(),
+                ),
+                messageRepository,
+                FakeMemoriesPort(),
+                embeddingEngine,
+            ),
             progressManager,
             loggingPort,
-            FakeLocalDataEncryptionService(),
         )
 
     /** [EmbeddingProgressManager] subclass (ENC-28 open seam) recording direct progress calls. */

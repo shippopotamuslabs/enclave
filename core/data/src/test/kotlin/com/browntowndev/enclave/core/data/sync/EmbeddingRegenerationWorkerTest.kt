@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
@@ -164,16 +165,21 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                 appContext,
                 workerParameters,
                 coordinator,
-                messageRepository,
-                memoriesRepository,
-                messageDao(),
-                database.memoriesDao(),
-                documentDao,
-                embeddingDao,
-                embeddingEngine,
+                RegenerateEmbeddingsUseCase(
+                    EmbeddingRegenerationStoreAdapter(
+                        messageDao(),
+                        database.memoriesDao(),
+                        documentDao,
+                        embeddingDao,
+                        messageRepository,
+                        FakeLocalDataEncryptionService(),
+                    ),
+                    messageRepository,
+                    memoriesRepository,
+                    embeddingEngine,
+                ),
                 progressManager,
                 loggingPort,
-                FakeLocalDataEncryptionService(),
             )
     }
 }

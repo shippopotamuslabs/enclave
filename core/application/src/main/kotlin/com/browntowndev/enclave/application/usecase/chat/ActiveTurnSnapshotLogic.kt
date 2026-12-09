@@ -1,6 +1,6 @@
 @file:Suppress("MatchingDeclarationName")
 
-package com.browntowndev.enclave.feature.chat.delegates
+package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -9,13 +9,13 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 
-internal data class RetainedTurnCandidate(
+data class RetainedTurnCandidate(
     val chatId: ChatId?,
     val messages: List<Message>,
     val key: ActiveChatTurnKey?,
 )
 
-internal fun resolveTurnCandidateKey(
+fun resolveTurnCandidateKey(
     chatId: ChatId?,
     messages: List<Message>,
     requestedTurnKey: ActiveChatTurnKey?,
@@ -24,7 +24,7 @@ internal fun resolveTurnCandidateKey(
     return requestedKey ?: incompleteAssistantTurnKey(chatId, messages)
 }
 
-internal fun incompleteAssistantTurnKey(
+fun incompleteAssistantTurnKey(
     chatId: ChatId?,
     messages: List<Message>,
 ): ActiveChatTurnKey? =
@@ -35,7 +35,7 @@ internal fun incompleteAssistantTurnKey(
             }?.let { message -> ActiveChatTurnKey(id, message.id) }
     }
 
-internal fun advanceRetainedTurnKey(
+fun advanceRetainedTurnKey(
     currentKey: ActiveChatTurnKey?,
     candidate: RetainedTurnCandidate,
     acknowledgedKeys: Set<ActiveChatTurnKey>,
@@ -54,7 +54,7 @@ internal fun advanceRetainedTurnKey(
     }
 }
 
-internal fun resolveActiveTurnSnapshotObserveKey(
+fun resolveActiveTurnSnapshotObserveKey(
     requestedKey: ActiveChatTurnKey?,
     incompleteKey: ActiveChatTurnKey?,
     acknowledgedKeys: Set<ActiveChatTurnKey>,
@@ -66,7 +66,7 @@ internal fun resolveActiveTurnSnapshotObserveKey(
     return candidateKey ?: retainedSnapshotKey
 }
 
-internal fun maybeAcknowledgeCompletedTurn(
+fun maybeAcknowledgeCompletedTurn(
     key: ActiveChatTurnKey,
     dbMessages: List<Message>,
     activeSnapshot: AccumulatedMessages?,

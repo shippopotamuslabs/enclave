@@ -1,5 +1,12 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
@@ -31,13 +38,6 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.ChatPort
-import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -432,6 +432,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                 getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 searchIntentClassifier = FakeSearchIntentClassifier(),
                 toolExecutor = FakeToolExecutor(),
+                ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
             )
         return GenerateChatResponseUseCase(
             pipelineExecutor = pipelineExecutor,
@@ -526,6 +527,5 @@ class GenerateChatResponseUseCaseImageToolTest {
         return repository
     }
 
-    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort =
-        FakeSettingsPort(initial = settings)
+    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort = FakeSettingsPort(initial = settings)
 }

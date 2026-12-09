@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +49,7 @@ class TtsProvidersCoordinatorTest {
 
             coordinator.onStartCreateTtsProviderAsset(ttsState)
 
-            assertEquals(ApiProvider.GOOGLE, ttsState.value.assetDraft?.provider)
+            assertEquals(ApiProvider.GOOGLE.toAssignmentUi(), ttsState.value.assetDraft?.provider)
         }
 
     @Test
@@ -56,7 +57,7 @@ class TtsProvidersCoordinatorTest {
         runTest {
             val ttsState = MutableStateFlow(TtsProvidersTransientState())
             val currentApiKey = MutableStateFlow("secret")
-            val asset = TtsProviderAssetUi(provider = ApiProvider.GOOGLE)
+            val asset = TtsProviderAssetUi(provider = ApiProvider.GOOGLE.toAssignmentUi())
 
             coordinator.onSelectTtsProviderAsset(this, "tag", ttsState, currentApiKey, asset)
 
@@ -72,7 +73,7 @@ class TtsProvidersCoordinatorTest {
                     TtsProvidersTransientState(
                         assetDraft =
                             TtsProviderAssetUi(
-                                provider = ApiProvider.FAL,
+                                provider = ApiProvider.FAL.toAssignmentUi(),
                                 modelName = "fal-ai/elevenlabs/tts/turbo-v2.5",
                                 credentialAlias = "alias",
                             ),
@@ -152,7 +153,7 @@ class TtsProvidersCoordinatorTest {
                     TtsProvidersTransientState(
                         assetDraft =
                             TtsProviderAssetUi(
-                                provider = ApiProvider.GOOGLE,
+                                provider = ApiProvider.GOOGLE.toAssignmentUi(),
                                 modelName = "gemini-1.5-flash-tts",
                                 credentialAlias = "alias",
                             ),

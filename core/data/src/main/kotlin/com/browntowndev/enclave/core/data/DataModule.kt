@@ -11,6 +11,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.device.SnapdragonTierPort
 import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
@@ -25,6 +26,8 @@ import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
+import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.media.AudioCapturePort
@@ -34,6 +37,7 @@ import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
+import com.browntowndev.enclave.application.port.profile.ProfileAnalysisRunnerPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
@@ -47,11 +51,13 @@ import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderPor
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
+import com.browntowndev.enclave.application.port.repository.MessageFileCloudSyncPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigProvider
 import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.port.repository.StudioMediaCloudSyncPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
 import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
@@ -130,6 +136,7 @@ import com.browntowndev.enclave.core.data.media.AndroidStreamingAudioPlayer
 import com.browntowndev.enclave.core.data.media.AndroidVoiceChatAudioRoute
 import com.browntowndev.enclave.core.data.media.AudioRecordFactory
 import com.browntowndev.enclave.core.data.media.CachedImageAttachmentStorage
+import com.browntowndev.enclave.core.data.profile.analysis.ProfileAnalysisOrchestrator
 import com.browntowndev.enclave.core.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseAuthIdTokenProvider
 import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseIdTokenCache
@@ -176,6 +183,11 @@ import com.browntowndev.enclave.core.data.security.SensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.data.security.SensitiveRoomRepairSink
 import com.browntowndev.enclave.core.data.security.StaticSensitiveFieldCatalog
+import com.browntowndev.enclave.core.data.sync.EmbeddingRegenerationEnqueueAdapter
+import com.browntowndev.enclave.core.data.sync.EmbeddingRegenerationStoreAdapter
+import com.browntowndev.enclave.core.data.sync.FirebaseCloudStorageAdapter
+import com.browntowndev.enclave.core.data.sync.MessageFileCloudSyncAdapter
+import com.browntowndev.enclave.core.data.sync.StudioMediaCloudSyncAdapter
 import com.browntowndev.enclave.core.data.sync.SyncOrchestratorImpl
 import com.browntowndev.enclave.core.data.update.DataStoreUpdateCheckPreferences
 import com.browntowndev.enclave.core.data.update.GitHubLatestReleaseClient
@@ -306,6 +318,32 @@ object DataModule {
     @Provides
     @Singleton
     fun provideTelemetryOtlpClient(emitter: TelemetryOtelEmitter): TelemetryOtlpClient = TelemetryOtlpClientImpl(emitter)
+
+    @Provides
+    @Singleton
+    fun provideCloudStoragePort(adapter: FirebaseCloudStorageAdapter): CloudStoragePort = adapter
+
+    @Provides
+    @Singleton
+    fun provideStudioMediaCloudSyncPort(adapter: StudioMediaCloudSyncAdapter): StudioMediaCloudSyncPort = adapter
+
+    @Provides
+    @Singleton
+    fun provideMessageFileCloudSyncPort(adapter: MessageFileCloudSyncAdapter): MessageFileCloudSyncPort = adapter
+
+    @Provides
+    @Singleton
+    fun provideEmbeddingRegenerationStorePort(adapter: EmbeddingRegenerationStoreAdapter): EmbeddingRegenerationStorePort = adapter
+
+    @Provides
+    @Singleton
+    fun provideEmbeddingRegenerationEnqueuePort(adapter: EmbeddingRegenerationEnqueueAdapter): EmbeddingRegenerationEnqueuePort = adapter
+
+    @Provides
+    @Singleton
+    fun provideProfileAnalysisRunnerPort(
+        orchestrator: com.browntowndev.enclave.core.data.profile.analysis.ProfileAnalysisOrchestrator,
+    ): ProfileAnalysisRunnerPort = orchestrator
 
     @Provides
     @Singleton
