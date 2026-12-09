@@ -44,7 +44,7 @@ jobs:
   # Mirror of the ci.yml assemble-release job (ENC-248): same checkout,
   # app-token, fetch-submodules, android-setup, Gradle cache, NDK/CMake,
   # and strict keystore materialization. The build differs only in the
-  # -PversionCode/-PversionName overrides (normal flavor = sideload build).
+  # -PversionCode/-PversionName overrides (sideload build).
   release:
     name: release
     runs-on: ubuntu-latest
@@ -103,13 +103,13 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > .keystore/enclave_keystore.jks
           printf 'RELEASE_STORE_PASSWORD=%s\nRELEASE_KEY_ALIAS=%s\nRELEASE_KEY_PASSWORD=%s\n' \
             "$RELEASE_STORE_PASSWORD" "$RELEASE_KEY_ALIAS" "$RELEASE_KEY_PASSWORD" > local.properties
-      - name: Assemble signed release APK (normal flavor)
-        run: ./gradlew :app:assembleNormalRelease -PversionCode="${{ inputs.versionCode }}" -PversionName="${{ inputs.versionName }}"
+      - name: Assemble signed release APK
+        run: ./gradlew :app:assembleRelease -PversionCode="${{ inputs.versionCode }}" -PversionName="${{ inputs.versionName }}"
       - name: Package APK + sha256 + latest.json
         run: |
           set -euo pipefail
           # minSdk literal 34 — kept in sync with app/build.gradle.kts:73.
-          src_apk="$(ls app/build/outputs/apk/normal/release/*.apk | head -n 1)"
+          src_apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           test -n "$src_apk"
           apk_name="enclave-v${{ inputs.versionName }}.apk"
           cp "$src_apk" "$apk_name"

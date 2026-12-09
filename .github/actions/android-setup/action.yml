@@ -4,7 +4,7 @@
 # app/google-services.json is committed in the repo (ENC-224, the Stratum
 # STR-204 shape), so no secret materializes it here anymore. The old
 # GOOGLE_SERVICES_JSON secret held a wrong-package file and clobbering the
-# committed file with it broke :app:processNormalDebugGoogleServices.
+# committed file with it broke :app:processDebugGoogleServices.
 name: android-setup
 description: Shared Android job setup
 

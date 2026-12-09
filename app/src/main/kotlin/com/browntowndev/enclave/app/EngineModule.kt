@@ -2,7 +2,6 @@ package com.browntowndev.enclave.app
 
 import android.content.Context
 import android.os.Debug
-import com.browntowndev.enclave.domain.port.config.DistributionConfigurationPort
 import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.update.InstalledAppVersionPort
@@ -73,10 +72,6 @@ abstract class EngineModule {
     abstract fun bindOnDeviceInferenceCancellationPort(
         impl: OnDeviceInferenceCancellationImpl,
     ): OnDeviceInferenceCancellationPort
-
-    @Binds
-    @Singleton
-    abstract fun bindDistributionConfiguration(impl: DistributionConfigurationImpl): DistributionConfigurationPort
 
     @Binds
     @Singleton

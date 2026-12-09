@@ -362,7 +362,6 @@ subprojects {
         // Register when the Android/JVM plugin adds the base task. afterEvaluate
         // on this block runs before that plugin creates the task.
         val splitThisTask = name == "testDebugUnitTest" ||
-            name == "testNormalDebugUnitTest" ||
             (
                 name == "test" &&
                     !plugins.hasPlugin("com.android.library") &&

@@ -9,8 +9,8 @@ import javax.inject.Singleton
 /**
  * [InstalledAppVersionPort] read from the package info (ENC-250).
  *
- * Follows the [DistributionConfigurationImpl] precedent: `:app` owns the
- * platform read so domain code never touches `PackageManager`. Unknown version
+ * `:app` owns the PackageManager-backed implementation behind this port,
+ * so domain code never touches `PackageManager`. Unknown version
  * reads as 0, which is older than any real release, so the check stays quiet.
  */
 @Singleton

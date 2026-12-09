@@ -360,8 +360,8 @@ jobs:
       matrix:
         include:
           - leg: app
-            tasks: ":app:testNormalDebugUnitTest"
-            fast: ":app:testFastNormalDebugUnitTest"
+            tasks: ":app:testDebugUnitTest"
+            fast: ":app:testFastDebugUnitTest"
           - leg: core-domain
             tasks: ":core:domain:testDebugUnitTest"
             fast: ":core:domain:testFastDebugUnitTest"
@@ -469,7 +469,7 @@ jobs:
             }
             case "${{ matrix.leg }}" in
               app)
-                add_slow "${{ needs.changes.outputs.app }}" ":app:testSlowNormalDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.app }}" ":app:testSlowDebugUnitTest"
                 ;;
               core-domain)
                 add_slow "${{ needs.changes.outputs.core_domain }}" ":core:domain:testSlowDebugUnitTest"
