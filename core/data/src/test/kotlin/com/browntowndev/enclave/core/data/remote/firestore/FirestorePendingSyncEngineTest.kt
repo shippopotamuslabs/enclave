@@ -13,8 +13,13 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.junit.jupiter.RobolectricExtension
 
+@ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class FirestorePendingSyncEngineTest {
     @Test
     fun `empty adapter payload stays pending because no cloud write occurred`() =

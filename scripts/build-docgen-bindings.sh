@@ -36,12 +36,17 @@ echo "Building docgen_core for $TARGET_ARCH from submodule $RUST_ROOT..."
 cd "$RUST_ROOT"
 cargo build --release --target "$TARGET_ARCH"
 
+# Cargo places artifacts in the workspace target dir (superproject
+# root), not $RUST_ROOT/target — resolve it instead of hardcoding.
+TARGET_DIR="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
+LIBRARY_PATH="$TARGET_DIR/$TARGET_ARCH/release/libdocgen_core.so"
+
 echo "Generating Kotlin bindings..."
 
 # Generate Kotlin bindings using the config in the Android project
 # uniffi-bindgen is a binary in the docgen_core crate
 cargo run --release --bin uniffi-bindgen generate \
-    --library "$RUST_ROOT/target/$TARGET_ARCH/release/libdocgen_core.so" \
+    --library "$LIBRARY_PATH" \
     --language kotlin \
     --out-dir "$PROJECT_ROOT/core/docgen/src/main/kotlin" \
     --config "$PROJECT_ROOT/core/docgen/uniffi.toml" \
@@ -50,7 +55,7 @@ cargo run --release --bin uniffi-bindgen generate \
 # Copy .so to jniLibs
 echo "Copying library to jniLibs..."
 mkdir -p "$PROJECT_ROOT/core/docgen/src/main/jniLibs/arm64-v8a"
-cp "$RUST_ROOT/target/$TARGET_ARCH/release/libdocgen_core.so" \
+cp "$LIBRARY_PATH" \
     "$PROJECT_ROOT/core/docgen/src/main/jniLibs/arm64-v8a/"
 
 JNI_LIB="$PROJECT_ROOT/core/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so"

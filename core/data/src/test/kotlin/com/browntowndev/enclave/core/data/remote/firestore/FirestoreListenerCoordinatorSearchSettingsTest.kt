@@ -10,7 +10,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * Coverage for the vault-unlock gate on `FirestoreListenerCoordinator.startListening()`
@@ -21,6 +24,8 @@ import org.junit.jupiter.api.Test
  * to entity handlers, including `SearchToolSettingsSyncHandler`).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@ExtendWith(RobolectricExtension::class)
+@Tag("slow")
 class FirestoreListenerCoordinatorSearchSettingsTest {
     @Test
     fun `S-LISTENER-001 listener does not apply search_tool_settings events while vault is locked`() =

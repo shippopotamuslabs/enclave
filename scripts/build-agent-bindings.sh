@@ -28,10 +28,15 @@ echo "Building agent_core for $TARGET_ARCH from $RUST_ROOT..."
 cd "$RUST_ROOT"
 cargo build --release --target "$TARGET_ARCH"
 
+# Cargo places artifacts in the workspace target dir (superproject
+# root), not $RUST_ROOT/target — resolve it instead of hardcoding.
+TARGET_DIR="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
+LIBRARY_PATH="$TARGET_DIR/$TARGET_ARCH/release/libagent_core.so"
+
 echo "Generating Kotlin bindings..."
 mkdir -p "$PROJECT_ROOT/core/agent/src/main/kotlin"
 cargo run --release --bin uniffi-bindgen generate \
-    --library "$RUST_ROOT/target/$TARGET_ARCH/release/libagent_core.so" \
+    --library "$LIBRARY_PATH" \
     --language kotlin \
     --out-dir "$PROJECT_ROOT/core/agent/src/main/kotlin" \
     --config "$PROJECT_ROOT/core/agent/uniffi.toml" \
@@ -39,7 +44,7 @@ cargo run --release --bin uniffi-bindgen generate \
 
 echo "Copying library to jniLibs..."
 mkdir -p "$PROJECT_ROOT/core/agent/src/main/jniLibs/arm64-v8a"
-cp "$RUST_ROOT/target/$TARGET_ARCH/release/libagent_core.so" \
+cp "$LIBRARY_PATH" \
     "$PROJECT_ROOT/core/agent/src/main/jniLibs/arm64-v8a/"
 
 echo "Agent bindings build complete."
