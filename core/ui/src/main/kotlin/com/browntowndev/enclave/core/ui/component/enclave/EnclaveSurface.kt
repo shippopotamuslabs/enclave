@@ -13,17 +13,21 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /**
- * Spec-shaped bordered surface (replaces Material [androidx.compose.material3.Surface]).
- * Background, border width, and corner geometry come from the active theme spec via
- * [Modifier.enclaveSurface]; [EnclavePanel] is the column-oriented grouped variant.
+ * Spec-shaped surface (replaces Material [androidx.compose.material3.Surface]).
+ * Background, border policy, and corner geometry come from the active theme
+ * spec via [Modifier.enclaveSurface] (ENC-39): borderless filled under Tonal
+ * unless [outlined], always bordered under Neo. A null [borderColor] resolves
+ * from the spec policy (`borderStrong` under Neo, `borderSubtle` for the
+ * Tonal outlined variant). [EnclavePanel] is the column-oriented grouped variant.
  */
 @Composable
 fun EnclaveSurface(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surface,
     shape: Shape = EnclaveThemeAccessor.shapes.panel,
-    borderColor: Color = enclaveBorderColor(),
+    borderColor: Color? = null,
     withShadow: Boolean = false,
+    outlined: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -33,6 +37,7 @@ fun EnclaveSurface(
                 borderColor = borderColor,
                 withShadow = withShadow,
                 shape = shape,
+                outlined = outlined,
             ),
         content = content,
     )

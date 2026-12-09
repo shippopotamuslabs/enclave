@@ -33,6 +33,7 @@ object TonalSpec {
             ),
             glass = tonalGlass(dark = dark),
             typography = tonalTypography(),
+            surfacePolicy = tonalSurfacePolicy(),
         )
 
     private fun colors(dark: Boolean): EnclaveColors =

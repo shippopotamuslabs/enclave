@@ -33,6 +33,7 @@ object NeoBrutalistSpec {
             ),
             glass = opaqueGlass(),
             typography = neoTypography(),
+            surfacePolicy = neoSurfacePolicy(),
         )
 
     private fun lightSpec(): EnclaveThemeSpec =
@@ -62,5 +63,6 @@ object NeoBrutalistSpec {
             ),
             glass = opaqueGlass(),
             typography = neoTypography(),
+            surfacePolicy = neoSurfacePolicy(),
         )
 }

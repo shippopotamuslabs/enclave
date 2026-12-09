@@ -104,7 +104,7 @@ The Material family's palette **is** the Gospel palette in both modes. The canon
 
 - **Borders on outlined variants only.** Tonal components carry a border only in their outlined variant (1dp, `outline`/`border-default` role, 2dp accent when focused). Filled, tonal, and elevated variants are borderless; separation between adjacent surfaces comes from **tonal tiers** (lifting through the surface-container ladder) and standard Material **elevation tiers**, not from drawn outlines.
 - **Elevation tiers are not the banned soft shadow.** The Strict Boundaries ban on "soft shadows" targets decorative drop-shadow styling. Standard Material elevation — tonal surface-tint elevation in dark and the gospel light-mode model of shadow plus tint — is the Tonal family's elevation mechanism and is not that banned decoration; the canonical tint steps and tier values live in §8.3, `PALETTE-LIGHT.md`, and the elevation-tint constants in `ShippopotamusTokens.kt` (`:core:ui`), and are not restated here. Tonal never uses Neo's hard offset shadow.
-- **Interim exception until ENC-39.** The border policy above is the target contract, effective with the ENC-39 surface policy. The shipped `enclaveSurface` unconditional spec-width `borderStrong` border and the always-bordered primary button/panel are **interim exceptions** until ENC-39 migrates `EnclaveSurface`/`EnclavePanel`. The §5.3 geometry gate applies fully once ENC-39 lands; until then, new work must not add **new** always-bordered Material-family surfaces.
+- **Effective with ENC-39.** The border policy above is in effect: the spec's surface policy renders filled Tonal surfaces (`enclaveSurface`/`EnclaveSurface`/`EnclavePanel`) borderless, with tonal-tier separation, and draws the 1dp `outlineVariant` border only in the outlined variant. The §5.3 geometry gate applies fully.
 - **Neo policy unchanged:** 2dp borders, hard offset shadows, 4dp corners (§1.3).
 
 #### 1.4.5 Tonal shape scale and per-component roles
@@ -232,7 +232,7 @@ Run every item for UI-generating tasks. If any box fails, fix before completing.
 - [ ] **Change mode** correct: locked §2–§4 specs untouched when mode is *preserve*.
 - [ ] **Token lock:** no hard-coded hex outside theme definitions (except §1 semantic exceptions).
 - [ ] **Spec chrome:** surfaces use neutral `:core:ui` components driven by the active spec; not raw Material cards/buttons in feature code, and no feature branching on theme family.
-- [ ] **Geometry lock:** corners, borders, and shadows come from the active spec (Neo: 2.dp/hard shadow/4.dp; Tonal: Material shape roles per §1.4.5, with canonical radii in §8.3 / `ShippopotamusShapeScale`, borders on outlined variants only subject to the §1.4.4 interim exception, and tonal elevation with no hard shadow, per §1.4.4), except locked chat/input shapes in §2–§3.
+- [ ] **Geometry lock:** corners, borders, and shadows come from the active spec (Neo: 2.dp/hard shadow/4.dp; Tonal: Material shape roles per §1.4.5, with canonical radii in §8.3 / `ShippopotamusShapeScale`, borders on outlined variants only per §1.4.4, and tonal elevation with no hard shadow, per §1.4.4), except locked chat/input shapes in §2–§3.
 - [ ] **Detekt:** `./gradlew detekt` passes (`ForbiddenMaterialComposeInFeatures`, `ForbiddenRawColorLiteralInFeatures`, `maxIssues: 0`).
 - [ ] **Previews:** shared components cover Tonal + Neo × Light + Dark; screenshot goldens updated when ENC-19 wiring exists.
 - [ ] **Accent lock:** one primary accent per theme; semantic colors only for error/success/shield states.
