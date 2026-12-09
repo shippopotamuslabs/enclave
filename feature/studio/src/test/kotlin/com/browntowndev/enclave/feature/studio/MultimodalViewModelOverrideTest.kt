@@ -16,7 +16,6 @@ import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeModerationReportRepository
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
@@ -25,7 +24,6 @@ import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.domain.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase
 import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
@@ -68,8 +66,6 @@ class MultimodalViewModelOverrideTest {
     private val mediaProviderRepository = FakeMediaProviderRepository()
     private val studioRepository = FakeStudioRepository()
     private val localModelRepository = FakeLocalModelRepository()
-    private val moderationReportRepository = FakeModerationReportRepository()
-    private val submitModerationReportUseCase = SubmitModerationReportUseCase(moderationReportRepository)
     private val uiSelectionRepository = FakeUiSelectionRepository()
     private val shareMediaPort = FakeShareMediaPort()
     private val playbackController = FakeTtsPlaybackController()
@@ -151,7 +147,6 @@ class MultimodalViewModelOverrideTest {
             MultimodalViewModel(
                 observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
                 getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
-                submitModerationReportUseCase = submitModerationReportUseCase,
                 getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
                 generationCoordinator = generationCoordinator,
                 albumSelectionCoordinator = albumSelectionCoordinator,

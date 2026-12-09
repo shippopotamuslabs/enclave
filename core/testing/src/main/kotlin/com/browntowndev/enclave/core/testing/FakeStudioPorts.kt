@@ -10,7 +10,6 @@ import com.browntowndev.enclave.domain.port.media.MediaSaverPort
 import com.browntowndev.enclave.domain.port.media.VideoGenerationPort
 import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.domain.port.media.ShareMediaPort
-import com.browntowndev.enclave.domain.port.repository.ModerationReportRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,17 +70,6 @@ class FakeMediaSaverPort : MediaSaverPort {
     override suspend fun saveToGallery(localUri: String, mediaType: MediaCapability): Result<String> {
         saveCalls += localUri to mediaType
         return saveResult
-    }
-}
-
-/** Recording [ModerationReportRepositoryPort] fake (ENC-28). */
-class FakeModerationReportRepository : ModerationReportRepositoryPort {
-    val submittedReports = mutableListOf<Pair<String, String>>()
-    var submitResult: Result<Unit> = Result.success(Unit)
-
-    override suspend fun submitReport(prompt: String, outcome: String): Result<Unit> {
-        submittedReports += prompt to outcome
-        return submitResult
     }
 }
 

@@ -159,16 +159,4 @@ describe('entitlement gate on sync surface (security rules)', () => {
         const db = rulesEnv.authenticatedContext('noent').firestore();
         await assertSucceeds(db.doc('users/noent/chats/chat-1').delete());
     });
-
-    it('non-entitled owner can file moderation reports', async () => {
-        const db = rulesEnv.authenticatedContext('noent').firestore();
-        await assertSucceeds(
-            db.collection('moderation').add({
-                prompt: 'is this blocked?',
-                outcome: 'blocked',
-                timestamp: new Date(),
-                version: 1,
-            }),
-        );
-    });
 });

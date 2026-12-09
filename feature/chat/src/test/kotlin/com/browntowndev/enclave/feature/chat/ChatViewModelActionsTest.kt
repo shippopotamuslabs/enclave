@@ -5,7 +5,6 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeModerationReportRepository
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -22,7 +21,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.feature.chat.R
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -523,132 +521,6 @@ class ChatViewModelActionsTest {
                     .single(),
             )
             collectJob.cancel()
-        }
-
-    @Test
-    fun `reportBlockedPrompt submits blocked outcome report and emits feedback message`() =
-        runTest {
-            val moderationReportRepository = FakeModerationReportRepository()
-            val submitModerationReportUseCase = SubmitModerationReportUseCase(moderationReportRepository)
-            val customViewModel =
-                ChatViewModelTestSupport.createViewModel(
-                    settingsUseCases = settingsUseCases,
-                    chatUseCases = chatUseCases,
-                    savedStateHandle = SavedStateHandle(),
-                    cancelInferenceUseCase = cancelInferenceUseCase,
-                    inferenceLockManager = inferenceLockManager,
-                    modelDisplayNamesUseCase = modelDisplayNamesUseCase,
-                    activeModelProvider = activeModelProvider,
-                    toolExecutionEventPort = toolExecutionEventPort,
-                    errorHandler = errorHandler,
-                    loggingPort = loggingPort,
-                    activeChatTurnSnapshotPort = activeChatTurnStore,
-                    playbackController = playbackController,
-                    studioRepository = studioRepository,
-                    shareChatUseCase = shareChatUseCase,
-                    chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
-                    stageImageAttachmentUseCase = stageImageAttachmentUseCase,
-                    submitModerationReportUseCase = submitModerationReportUseCase,
-                )
-
-            customViewModel.moderationMessages.test {
-                customViewModel.reportBlockedPrompt("Test blocked prompt")
-                assertEquals(R.string.chat_moderation_feedback_submitted, awaitItem())
-            }
-
-            assertEquals(
-                listOf("Test blocked prompt" to "blocked"),
-                moderationReportRepository.submittedReports,
-            )
-        }
-
-    @Test
-    fun `reportResponse submits response text when message exists in uiState`() =
-        runTest {
-            val moderationReportRepository = FakeModerationReportRepository()
-            val submitModerationReportUseCase = SubmitModerationReportUseCase(moderationReportRepository)
-            val testChatId = ChatId("test-chat")
-            val testMessageId = MessageId("msg-assistant-1")
-            val assistantMessage =
-                Message(
-                    id = testMessageId,
-                    chatId = testChatId,
-                    content = Content("Harmful response that should be blocked"),
-                    role = Role.ASSISTANT,
-                    messageState = MessageState.COMPLETE,
-                    createdAt = 1L,
-                )
-            val chatUseCasesWithMessage = FakeChatUseCases()
-            chatUseCasesWithMessage.getChatUseCase.flow = flowOf(listOf(assistantMessage))
-            val customViewModel =
-                ChatViewModelTestSupport.createViewModel(
-                    settingsUseCases = settingsUseCases,
-                    chatUseCases = chatUseCasesWithMessage,
-                    savedStateHandle = SavedStateHandle(mapOf("chatId" to testChatId.value)),
-                    cancelInferenceUseCase = cancelInferenceUseCase,
-                    inferenceLockManager = inferenceLockManager,
-                    modelDisplayNamesUseCase = modelDisplayNamesUseCase,
-                    activeModelProvider = activeModelProvider,
-                    toolExecutionEventPort = toolExecutionEventPort,
-                    errorHandler = errorHandler,
-                    loggingPort = loggingPort,
-                    activeChatTurnSnapshotPort = activeChatTurnStore,
-                    playbackController = playbackController,
-                    studioRepository = studioRepository,
-                    shareChatUseCase = shareChatUseCase,
-                    chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
-                    stageImageAttachmentUseCase = stageImageAttachmentUseCase,
-                    submitModerationReportUseCase = submitModerationReportUseCase,
-                )
-
-            // Collect uiState so messages flow through the reducer
-            val collectJob = backgroundScope.launch { customViewModel.uiState.collect {} }
-            runCurrent()
-
-            customViewModel.moderationMessages.test {
-                customViewModel.reportResponse(testMessageId)
-                assertEquals(R.string.chat_moderation_feedback_submitted, awaitItem())
-            }
-
-            assertEquals(
-                listOf("Harmful response that should be blocked" to "allowed"),
-                moderationReportRepository.submittedReports,
-            )
-            collectJob.cancel()
-        }
-
-    @Test
-    fun `reportResponse does nothing when message not found`() =
-        runTest {
-            val moderationReportRepository = FakeModerationReportRepository()
-            val submitModerationReportUseCase = SubmitModerationReportUseCase(moderationReportRepository)
-            val customViewModel =
-                ChatViewModelTestSupport.createViewModel(
-                    settingsUseCases = settingsUseCases,
-                    chatUseCases = chatUseCases,
-                    savedStateHandle = SavedStateHandle(),
-                    cancelInferenceUseCase = cancelInferenceUseCase,
-                    inferenceLockManager = inferenceLockManager,
-                    modelDisplayNamesUseCase = modelDisplayNamesUseCase,
-                    activeModelProvider = activeModelProvider,
-                    toolExecutionEventPort = toolExecutionEventPort,
-                    errorHandler = errorHandler,
-                    loggingPort = loggingPort,
-                    activeChatTurnSnapshotPort = activeChatTurnStore,
-                    playbackController = playbackController,
-                    studioRepository = studioRepository,
-                    shareChatUseCase = shareChatUseCase,
-                    chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
-                    stageImageAttachmentUseCase = stageImageAttachmentUseCase,
-                    submitModerationReportUseCase = submitModerationReportUseCase,
-                )
-
-            customViewModel.reportResponse(MessageId("nonexistent"))
-
-            assertTrue(moderationReportRepository.submittedReports.isEmpty())
         }
 
     @Test

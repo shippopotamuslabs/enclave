@@ -11,6 +11,3 @@ internal const val STUDIO_ANIMATE_I2V_UNAVAILABLE =
 
 internal const val MODERATION_REJECTED_MESSAGE = "Media failed moderation."
 
-internal const val STUDIO_MODERATION_REPORT_ACTION = "GOT IT WRONG?"
-
-internal const val STUDIO_MODERATION_FEEDBACK_SUBMITTED = "Got it. Feedback submitted!"

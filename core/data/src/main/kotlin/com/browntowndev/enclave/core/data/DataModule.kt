@@ -91,7 +91,6 @@ import com.browntowndev.enclave.core.data.repository.MediaProviderRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.MemoriesRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.MessageRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.ModelConfigProviderImpl
-import com.browntowndev.enclave.core.data.repository.ModerationReportRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.OutboundToolConfirmationCoordinator
 import com.browntowndev.enclave.core.data.repository.PipelineStateRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.RoomTransactionProvider
@@ -160,7 +159,6 @@ import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
 import com.browntowndev.enclave.domain.port.repository.MessageRepository
 import com.browntowndev.enclave.domain.port.repository.ModelConfigFetcherPort
 import com.browntowndev.enclave.domain.port.repository.ModelConfigProvider
-import com.browntowndev.enclave.domain.port.repository.ModerationReportRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.PipelineStateRepository
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
 import com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort
@@ -707,10 +705,6 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindQnnPackInstaller(impl: Sd15QnnPackInstaller): QnnPackInstallerPort
-
-    @Binds
-    @Singleton
-    abstract fun bindModerationReportRepository(impl: ModerationReportRepositoryImpl): ModerationReportRepositoryPort
 
     @Binds
     @Singleton

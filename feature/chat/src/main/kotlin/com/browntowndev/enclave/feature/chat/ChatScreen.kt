@@ -74,7 +74,6 @@ fun ChatScreen(
     onDismissShareSheet: () -> Unit = {},
     onStatsClick: (MessageId) -> Unit = {},
     onViewChatStatsClick: () -> Unit = {},
-    onReportResponse: (MessageId) -> Unit = {},
 ) {
     StreamingResponseHapticEffect(
         hapticsEnabled = uiState.hapticResponse,
@@ -170,7 +169,6 @@ fun ChatScreen(
                             onNavigateToStudio = onNavigateToStudio,
                             onShareClick = onShareClick,
                             onStatsClick = onStatsClick,
-                            onReportResponse = onReportResponse,
                         )
 
                         if (uiState.shieldReason != null) {
