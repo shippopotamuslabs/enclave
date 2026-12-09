@@ -1,25 +1,21 @@
 package com.browntowndev.enclave.core.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
+import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
+import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 
 /**
  * ENC-138 glass pair: the app bar chrome over colorful stacked content.
@@ -84,23 +80,27 @@ fun AppBarChromeNeoDarkPreview() {
 
 @Composable
 private fun AppBarChromeSample(withGlassState: Boolean) {
-    val hazeState = rememberHazeState()
-    Box(modifier = Modifier.width(280.dp).height(180.dp)) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .then(if (withGlassState) Modifier.hazeSource(state = hazeState) else Modifier),
-        ) {
-            Box(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFFE5484D)))
-            Box(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFF3E63DD)))
-            Box(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFF30A46C)))
+    val content: @Composable () -> Unit = {
+        Box(modifier = Modifier.width(280.dp).height(180.dp)) {
+            if (withGlassState) {
+                val hazeState = rememberGlassHazeState()
+                GlassBarBands(
+                    modifier = if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier,
+                )
+            } else {
+                GlassBarBands()
+            }
+            EnclaveAppBarChrome {
+                Text(
+                    text = "Glass Bar",
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
-        EnclaveAppBarChrome(hazeState = if (withGlassState) hazeState else null) {
-            Text(
-                text = "Glass Bar",
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+    }
+    if (withGlassState) {
+        EnclaveGlassHost(content = content)
+    } else {
+        content()
     }
 }

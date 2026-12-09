@@ -1,14 +1,11 @@
 package com.browntowndev.enclave.core.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
@@ -18,7 +15,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
 /**
  * ENC-421 glass host + scaffold family: colored content bands under
@@ -92,7 +88,7 @@ private fun GlassHostSample(withHost: Boolean) {
         Box(modifier = Modifier.width(280.dp).height(180.dp)) {
             EnclaveTabScaffold(
                 topBar = {
-                    EnclaveAppBarChrome(hazeState = rememberGlassHazeState()) {
+                    EnclaveAppBarChrome {
                         Text(
                             text = "Glass Bar",
                             color = EnclaveThemeAccessor.colors.textPrimary,
@@ -101,10 +97,8 @@ private fun GlassHostSample(withHost: Boolean) {
                 },
                 overlayTopBar = true,
                 horizontalPadding = 0.dp,
-            ) {
-                Box(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFFE5484D)))
-                Box(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFF3E63DD)))
-                Box(Modifier.fillMaxWidth().height(64.dp).background(Color(0xFF30A46C)))
+            ) { _ ->
+                GlassBarBands()
             }
         }
     }

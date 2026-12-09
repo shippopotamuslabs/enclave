@@ -15,28 +15,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import dev.chrisbanes.haze.HazeState
+import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
 /**
  * Top app bar chrome: extends [color] behind the status bar, pads content below it, bottom rule.
- * When [hazeState] is supplied and the active spec enables glass, the bar renders as a
+ * When the shared glass gate is active (see [rememberGlassHazeState]), the bar renders as a
  * translucent blur over the haze source instead of a solid [color] surface.
  */
 @Composable
 fun EnclaveAppBarChrome(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surface,
-    hazeState: HazeState? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val glass = EnclaveThemeAccessor.glass
-    val glassEnabled = glass.enabled && hazeState != null
+    val hazeState = rememberGlassHazeState()
+    val glassEnabled = hazeState != null
     EnclaveSystemBarStyle(color = color)
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .enclaveGlassEffect(hazeState, glass.topBar),
+                .enclaveGlassEffect(glass.topBar),
         color = if (glassEnabled) Color.Transparent else color,
     ) {
         Column {

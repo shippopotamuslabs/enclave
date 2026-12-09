@@ -1,18 +1,27 @@
 package com.browntowndev.enclave.core.ui.theme
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.HazeState
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
@@ -22,16 +31,16 @@ import org.robolectric.annotation.Config
 import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
- * Pins the ENC-421 glass host-activation contract: glass applies if and only
- * if a shared HazeState is provided (via [EnclaveGlassHost]) AND the family
- * enables it (`EnclaveThemeAccessor.glass.enabled`). Screens must not
- * re-derive this — [rememberGlassHazeState] is the single gate, so the
- * overlay request in `EnclaveTabScaffold` and the bar treatments agree by
- * construction.
- *
- * Robolectric runs with zero window insets, so the glass top clearance
- * equals the bar height here; the inset half of the formula is pinned in
- * [EnclaveGlassChromeTest].
+ * Pins the ENC-421 glass host-activation contract, as amended by Chomp
+ * round 1 (F1 measured clearance): glass applies if and only if a shared
+ * HazeState is provided (via [EnclaveGlassHost]) AND the family enables it
+ * (`EnclaveThemeAccessor.glass.enabled`) — [rememberGlassHazeState] is the
+ * single gate. In overlay mode `EnclaveTabScaffold` hands content a
+ * [GlassChromePadding] whose `top` is the scaffold's MEASURED top-bar
+ * height (`paddingValues.calculateTopPadding()`), so a two-line bar gets
+ * more clearance than any fixed bar-height formula would give. Inactive
+ * (Neo, or no host) the chrome is `(active=false, top=0.dp)` and the
+ * scaffold lays the bar out in-flow instead.
  *
  * ONE @Test with sequential recompositions inside a single
  * `runComposeUiTest` block (repo wedge caution: multi-method Compose classes
@@ -45,76 +54,97 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class GlassHostActivationTest {
 
     private data class Observed(
-        val hazeState: HazeState?,
-        val active: Boolean,
-        val topPadding: Dp,
-        val bottomPadding: Dp,
+        val chrome: GlassChromePadding,
+        val measuredBarHeight: Dp,
     )
+
+    private class Holder {
+        var chrome: GlassChromePadding = GlassChromePadding(active = false, top = 0.dp)
+        var measuredBarHeight: Dp = 0.dp
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @DisplayName("host and family matrix activates glass only for Tonal with a host")
+    @DisplayName("overlay clearance equals the measured two-line bar height only for Tonal with a host")
     fun hostFamilyMatrix() {
         lateinit var result: Triple<Observed, Observed, Observed>
         runComposeUiTest {
             var family by mutableStateOf(EnclaveThemeId.Tonal)
             var provideHost by mutableStateOf(true)
-            lateinit var current: Observed
+            val holder = Holder()
             setContent {
                 EnclaveTheme(themeFamily = family, darkTheme = true) {
                     if (provideHost) {
                         EnclaveGlassHost {
-                            current = observeReads()
+                            observeScaffold(holder)
                         }
                     } else {
-                        current = observeReads()
+                        observeScaffold(holder)
                     }
                 }
             }
-            val tonalHost = current
+            val tonalHost = Observed(holder.chrome, holder.measuredBarHeight)
+            family = EnclaveThemeId.NeoBrutalist
+            waitForIdle()
+            val neoHost = Observed(holder.chrome, holder.measuredBarHeight)
+            family = EnclaveThemeId.Tonal
             provideHost = false
             waitForIdle()
-            val tonalSolid = current
-            family = EnclaveThemeId.NeoBrutalist
-            provideHost = true
-            waitForIdle()
-            val neoHost = current
-            result = Triple(tonalHost, tonalSolid, neoHost)
+            val tonalNoHost = Observed(holder.chrome, holder.measuredBarHeight)
+            result = Triple(tonalHost, neoHost, tonalNoHost)
         }
-        val (tonalHost, tonalSolid, neoHost) = result
+        val (tonalHost, neoHost, tonalNoHost) = result
 
-        assertNotNull(tonalHost.hazeState, "Tonal with a host must expose a HazeState")
-        assertTrue(tonalHost.active, "Tonal with a host state must activate glass")
+        assertTrue(tonalHost.chrome.active, "Tonal with a host must activate glass overlay")
         assertEquals(
-            EnclaveGlassChrome.topBarHeight,
-            tonalHost.topPadding,
-            "Tonal host top clearance must equal the bar height under zero insets",
+            tonalHost.measuredBarHeight,
+            tonalHost.chrome.top,
+            "Overlay top clearance must equal the measured bar height",
         )
-        assertEquals(
-            EnclaveGlassChrome.bottomBarHeight,
-            tonalHost.bottomPadding,
-            "Tonal host bottom clearance must equal the nav bar height",
+        assertTrue(
+            tonalHost.chrome.top > 64.dp,
+            "Two-line bar clearance (${tonalHost.chrome.top}) must exceed the old 64.dp formula",
         )
 
-        assertNull(tonalSolid.hazeState, "Tonal without a host must expose no HazeState")
-        assertFalse(tonalSolid.active, "Tonal without a host state must stay solid")
-        assertEquals(0.dp, tonalSolid.topPadding, "Solid top clearance must be zero")
-        assertEquals(0.dp, tonalSolid.bottomPadding, "Solid bottom clearance must be zero")
+        assertFalse(neoHost.chrome.active, "Neo with a host must stay solid under the carve-out")
+        assertEquals(0.dp, neoHost.chrome.top, "Neo top clearance must be zero")
 
-        assertNull(neoHost.hazeState, "Neo must expose no HazeState under the carve-out")
-        assertFalse(neoHost.active, "Neo with a host state must stay solid under the carve-out")
-        assertEquals(0.dp, neoHost.topPadding, "Neo top clearance must be zero")
-        assertEquals(0.dp, neoHost.bottomPadding, "Neo bottom clearance must be zero")
+        assertFalse(tonalNoHost.chrome.active, "Tonal without a host must stay solid")
+        assertEquals(0.dp, tonalNoHost.chrome.top, "No-host top clearance must be zero")
     }
 
     @Composable
-    private fun observeReads(): Observed {
-        val chrome = rememberGlassChromePadding()
-        return Observed(
-            hazeState = rememberGlassHazeState(),
-            active = chrome.active,
-            topPadding = chrome.top,
-            bottomPadding = chrome.bottom,
-        )
+    private fun observeScaffold(holder: Holder) {
+        val density = LocalDensity.current
+        Box(modifier = Modifier.width(360.dp).height(640.dp)) {
+            EnclaveTabScaffold(
+                topBar = {
+                    Box(
+                        modifier =
+                            Modifier.onSizeChanged { size ->
+                                holder.measuredBarHeight = with(density) { size.height.toDp() }
+                            },
+                    ) {
+                        EnclaveAppBarChrome {
+                            Column {
+                                Text(
+                                    text = "Glass Bar",
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                                Text(
+                                    text = "Subtitle",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                },
+                overlayTopBar = true,
+                horizontalPadding = 0.dp,
+            ) { chrome ->
+                holder.chrome = chrome
+                Box(modifier = Modifier.fillMaxSize())
+            }
+        }
     }
 }

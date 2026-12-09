@@ -35,9 +35,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
-import com.browntowndev.enclave.core.ui.theme.rememberGlassChromePadding
-import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
-import dev.chrisbanes.haze.HazeState
 import com.browntowndev.enclave.feature.studio.components.StudioOptionsBottomSheet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -55,8 +52,6 @@ fun StudioScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    val hazeState = rememberGlassHazeState()
-    val chrome = rememberGlassChromePadding()
     val context = LocalContext.current
     val visibleGallery = remember(uiState.gallery) { uiState.gallery }
     val groupedGallery = uiState.groupedGallery
@@ -158,45 +153,11 @@ fun StudioScreen(
                 onShareClick = { viewModel.shareMedia(uiState.selectedMediaItemIds) },
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToGallery = onNavigateToGallery,
-                hazeState = hazeState,
             )
         },
-        overlayTopBar = chrome.active,
+        overlayTopBar = true,
         horizontalPadding = 0.dp,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize(),
-        ) {
-            StudioGalleryPane(
-                groupedGallery = groupedGallery,
-                selectedIds = uiState.selectedMediaItemIds,
-                isGenerating = uiState.isGenerating,
-                activeGenerationPrompt = uiState.activeGenerationPrompt,
-                generationPlaceholderCount = generationPlaceholderCount,
-                listState = listState,
-                topPadding = if (chrome.active) chrome.top else 0.dp,
-                onMediaClick = { id ->
-                    if (uiState.selectedMediaItemIds.isNotEmpty()) {
-                        val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
-                        if (asset?.albumId == null) {
-                            viewModel.toggleMediaSelection(id)
-                        }
-                    } else {
-                        onMediaClick(id)
-                    }
-                },
-                onMediaLongClick = { id ->
-                    val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
-                    if (asset?.albumId == null) {
-                        viewModel.toggleMediaSelection(id)
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                hazeState = hazeState,
-            )
-
+        bottomBar = {
             StudioInputDock(
                 prompt = uiState.prompt,
                 speechState = uiState.speechState,
@@ -241,9 +202,35 @@ fun StudioScreen(
                     }
                     viewModel.generate()
                 },
-                hazeState = hazeState,
             )
-        }
+        },
+    ) { chrome ->
+        StudioGalleryPane(
+            groupedGallery = groupedGallery,
+            selectedIds = uiState.selectedMediaItemIds,
+            isGenerating = uiState.isGenerating,
+            activeGenerationPrompt = uiState.activeGenerationPrompt,
+            generationPlaceholderCount = generationPlaceholderCount,
+            listState = listState,
+            topPadding = chrome.top,
+            onMediaClick = { id ->
+                if (uiState.selectedMediaItemIds.isNotEmpty()) {
+                    val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
+                    if (asset?.albumId == null) {
+                        viewModel.toggleMediaSelection(id)
+                    }
+                } else {
+                    onMediaClick(id)
+                }
+            },
+            onMediaLongClick = { id ->
+                val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
+                if (asset?.albumId == null) {
+                    viewModel.toggleMediaSelection(id)
+                }
+            },
+            modifier = Modifier.weight(1f),
+        )
     }
 
     if (uiState.isSettingsOpen) {
@@ -284,9 +271,8 @@ private fun StudioTopBar(
     onNavigateToHistory: () -> Unit,
     onNavigateToGallery: () -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
 ) {
-    EnclaveAppBarChrome(modifier = modifier, hazeState = hazeState) {
+    EnclaveAppBarChrome(modifier = modifier) {
         if (selectedCount > 0) {
             EnclaveIconButton(
                 onClick = onClearSelection,
