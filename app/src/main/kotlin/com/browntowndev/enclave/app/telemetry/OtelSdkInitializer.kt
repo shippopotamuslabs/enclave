@@ -26,6 +26,11 @@ import javax.inject.Singleton
  * contract requires). Disk buffering is the SDK-side delivery buffer
  * behind the app's Room outbox.
  *
+ * The cloudfunctions.net alias is used because the canonical Gen 2
+ * *.a.run.app host contains a deploy-assigned hash suffix that cannot be
+ * derived client-side; the alias was live-probed on 2026-12-09 to serve
+ * POSTs directly (HTTP 200, no redirect) for this function shape.
+ *
  * Automatic RUM instrumentations stay disabled: outcome telemetry is
  * emitted explicitly by the app's telemetry pipeline (outer layers only),
  * exception capture remains Crashlytics per the emission canon, and
