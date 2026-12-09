@@ -232,14 +232,18 @@ jobs:
   # unit tests plus a real-target check of the shipped quarantine
   # list (modules exist in settings.gradle.kts; test classes exist
   # on disk), so an inert entry fails loudly instead of silently
-  # not quarantining. The sidecar step then runs the quarantined
+  # not quarantining. The sidecar steps then run the quarantined
   # classes themselves, non-blocking, attributing failures to
-  # their entries (AGENTFLOW.md §7).
+  # their entries (AGENTFLOW.md §7) — nightly only (ENC-554,
+  # ENC-546 item 7): the listed classes cannot pass on x86_64 CI
+  # (arm64 native lib), so running them on every PR/push bought
+  # only attributed-known failures. Generator tests + --check
+  # above stay on PR/push; Gradle steps below are schedule-gated.
   quarantine-tests:
     name: quarantine-tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
+    if: (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v4
       - name: Quarantine generator tests + real-file check
@@ -248,6 +252,7 @@ jobs:
           python3 .github/scripts/agentflow_quarantine.py \
             --quarantine .github/agentflow-quarantine.json --check --repo .
       - uses: actions/create-github-app-token@v2
+        if: github.event_name == 'schedule'
         id: app-token
         with:
           app-id: ${{ secrets.TENSOR_APP_ID }}
@@ -255,10 +260,13 @@ jobs:
           owner: shippopotamuslabs
           repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
+        if: github.event_name == 'schedule'
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
+        if: github.event_name == 'schedule'
       - name: Restore Gradle dependency cache
+        if: github.event_name == 'schedule'
         uses: actions/cache@v4
         with:
           path: |
@@ -268,8 +276,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-deps-
       - name: Write CI test init script (base only, no quarantine excludes)
+        if: github.event_name == 'schedule'
         run: cp .github/scripts/ci-test-init-base.gradle "$RUNNER_TEMP/ci-test-init.gradle"
       - name: Run quarantined tests (non-blocking sidecar, ENC-528)
+        if: github.event_name == 'schedule'
         continue-on-error: true
         run: |
           python3 .github/scripts/run_quarantined.py \
