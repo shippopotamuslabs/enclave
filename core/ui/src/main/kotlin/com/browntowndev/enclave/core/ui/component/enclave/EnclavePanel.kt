@@ -14,10 +14,15 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
-/** Bordered neo-brutalist surface for grouped settings content. */
+/**
+ * Grouped settings surface driven by the spec surface policy (ENC-39):
+ * borderless tonal surface under Tonal unless [outlined]; bordered with the
+ * hard shadow under Neo, exactly as before.
+ */
 @Composable
 fun EnclavePanel(
     modifier: Modifier = Modifier,
+    outlined: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -26,10 +31,10 @@ fun EnclavePanel(
                 .fillMaxWidth()
                 .enclaveSurface(
                     backgroundColor = MaterialTheme.colorScheme.surface,
-                    borderColor = enclaveBorderColor(),
                     withShadow = true,
                     shadowColor = enclaveShadowColor(),
                     shadowOffset = enclaveButtonShadowOffset(),
+                    outlined = outlined,
                 ),
         content = content,
     )

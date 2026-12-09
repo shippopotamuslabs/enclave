@@ -32,11 +32,26 @@ data class EnclaveColors(
 @Immutable
 data class EnclaveShapes(
     val panel: Shape,
-    val panelCorner: Dp,
-    val button: Shape,
-    val chip: Shape,
-    val chipCorner: Dp,
-    val borderWidth: Dp,
+    val extraSmallCorner: Dp,
+    val smallCorner: Dp,
+    val mediumCorner: Dp,
+    val largeCorner: Dp,
+    val extraLargeCorner: Dp,
+)
+
+/**
+ * Surface border policy carried by the spec (ENC-39, UI_DESIGN_SPEC §1.4.4):
+ * the default (filled) border width and the outlined-variant border width.
+ * Tonal fills are borderless by default (0.dp) with a 1.dp outlined border;
+ * Neo is bordered at [EnclaveNeoTokens.borderWidth] in both variants,
+ * exactly as before. This policy is the sole source for border widths.
+ * The outlined Tonal border color is the spec's `outlineVariant` tier
+ * (`colors.borderSubtle`), resolved at the call site.
+ */
+@Immutable
+data class EnclaveSurfacePolicy(
+    val defaultBorderWidth: Dp,
+    val outlinedBorderWidth: Dp,
 )
 
 @Immutable
@@ -123,6 +138,7 @@ data class EnclaveThemeSpec(
     val elevations: EnclaveElevations,
     val glass: EnclaveGlass,
     val typography: EnclaveTypography,
+    val surfacePolicy: EnclaveSurfacePolicy,
 )
 
 internal fun tonalGlass(dark: Boolean): EnclaveGlass =
@@ -141,24 +157,42 @@ internal fun opaqueGlass(): EnclaveGlass =
         noiseFactor = 0f,
     )
 
-internal fun tonalShapes(): EnclaveShapes =
-    EnclaveShapes(
-        panel = RoundedCornerShape(ShippopotamusShapeScale.medium),
-        panelCorner = ShippopotamusShapeScale.medium,
-        button = RoundedCornerShape(ShippopotamusShapeScale.medium),
-        chip = RoundedCornerShape(ShippopotamusShapeScale.small),
-        chipCorner = ShippopotamusShapeScale.small,
-        borderWidth = 1.dp,
+internal fun tonalShapes(): EnclaveShapes {
+    val mediumCorner = ShippopotamusShapeScale.medium
+    return EnclaveShapes(
+        panel = RoundedCornerShape(mediumCorner),
+        extraSmallCorner = ShippopotamusShapeScale.extraSmall,
+        smallCorner = ShippopotamusShapeScale.small,
+        mediumCorner = mediumCorner,
+        largeCorner = ShippopotamusShapeScale.large,
+        extraLargeCorner = ShippopotamusShapeScale.extraLarge,
+    )
+}
+
+internal fun neoBrutalistShapes(): EnclaveShapes {
+    val mediumCorner = EnclaveNeoTokens.cornerRadius
+    return EnclaveShapes(
+        panel = RoundedCornerShape(mediumCorner),
+        extraSmallCorner = EnclaveNeoTokens.cornerRadius,
+        smallCorner = EnclaveNeoTokens.cornerRadius,
+        mediumCorner = mediumCorner,
+        largeCorner = EnclaveNeoTokens.cornerRadius,
+        extraLargeCorner = EnclaveNeoTokens.cornerRadius,
+    )
+}
+
+/** Tonal surface policy (ENC-39): filled surfaces borderless, outlined 1.dp. */
+internal fun tonalSurfacePolicy(): EnclaveSurfacePolicy =
+    EnclaveSurfacePolicy(
+        defaultBorderWidth = 0.dp,
+        outlinedBorderWidth = 1.dp,
     )
 
-internal fun neoBrutalistShapes(): EnclaveShapes =
-    EnclaveShapes(
-        panel = RoundedCornerShape(EnclaveNeoTokens.cornerRadius),
-        panelCorner = EnclaveNeoTokens.cornerRadius,
-        button = RoundedCornerShape(EnclaveNeoTokens.cornerRadius),
-        chip = RoundedCornerShape(EnclaveNeoTokens.cornerRadius),
-        chipCorner = EnclaveNeoTokens.cornerRadius,
-        borderWidth = EnclaveNeoTokens.borderWidth,
+/** Neo surface policy (ENC-39): always bordered at the neo border width, as today. */
+internal fun neoSurfacePolicy(): EnclaveSurfacePolicy =
+    EnclaveSurfacePolicy(
+        defaultBorderWidth = EnclaveNeoTokens.borderWidth,
+        outlinedBorderWidth = EnclaveNeoTokens.borderWidth,
     )
 
 private fun typeStyleSpec(

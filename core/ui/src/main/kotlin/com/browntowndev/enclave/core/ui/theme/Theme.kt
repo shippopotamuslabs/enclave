@@ -37,6 +37,9 @@ object EnclaveThemeAccessor {
     val glass: EnclaveGlass
         @Composable get() = LocalEnclaveTheme.current.glass
 
+    val surfacePolicy: EnclaveSurfacePolicy
+        @Composable get() = LocalEnclaveTheme.current.surfacePolicy
+
     val spec: EnclaveThemeSpec
         @Composable get() = LocalEnclaveTheme.current
 }
@@ -68,6 +71,11 @@ fun EnclaveTheme(
     // no longer participates in the theme path.
     val specTypography = TypographyResolver.resolve(spec)
 
+    // ENC-39: shapes resolved from the spec bundle by ShapeResolver (Tonal:
+    // Gospel scale; Neo: unified cornerRadius). The bridge previously set no
+    // shapes=, leaving M3 defaults for both families.
+    val specShapes = ShapeResolver.resolve(spec)
+
     val colorScheme =
         when {
             dynamicColor -> {
@@ -81,6 +89,7 @@ fun EnclaveTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = specTypography,
+            shapes = specShapes,
             content = content,
         )
     }

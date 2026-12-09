@@ -82,6 +82,7 @@ fun PromptHeaderDivider(
                                 drawBottom = true,
                                 drawStart = true,
                                 drawEnd = true,
+                                outlined = true,
                             )
                         }
                         showSectionDivider -> {
@@ -91,6 +92,7 @@ fun PromptHeaderDivider(
                                 drawBottom = false,
                                 drawStart = false,
                                 drawEnd = false,
+                                outlined = true,
                             )
                         }
                         else -> {
@@ -98,6 +100,7 @@ fun PromptHeaderDivider(
                                 backgroundColor = headerBackground,
                                 borderColor = borderColor,
                                 withShadow = false,
+                                outlined = true,
                             )
                         }
                     },

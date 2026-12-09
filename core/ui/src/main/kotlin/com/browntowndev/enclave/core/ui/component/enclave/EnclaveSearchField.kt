@@ -40,6 +40,7 @@ fun EnclaveSearchField(
                     backgroundColor = backgroundColor,
                     borderColor = borderColor,
                     withShadow = false,
+                    outlined = true,
                 ),
         shape = EnclaveNeoTokens.shape,
         singleLine = true,
