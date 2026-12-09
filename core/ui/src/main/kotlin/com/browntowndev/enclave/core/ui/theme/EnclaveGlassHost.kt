@@ -1,9 +1,5 @@
 package com.browntowndev.enclave.core.ui.theme
 
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -51,53 +47,18 @@ fun EnclaveGlassHost(content: @Composable () -> Unit) {
 }
 
 /**
- * The glass clearances for content hosted under the chrome, read once so the
- * host-activation gate is subscribed a single time. Screens consume this
- * instead of composing the active/top/bottom reads themselves; the overlay
- * decision itself stays in `EnclaveTabScaffold`, which pairs the bar
- * treatment with its source subtree atomically. All zeros when glass does
- * not apply (no host state, Neo carve-out, previews), so solid layouts need
- * no branching.
+ * The glass clearance for content hosted under the top chrome, handed to
+ * `EnclaveTabScaffold` content by the scaffold itself (ENC-421 Chomp F1).
  *
- * Both clearances are FULL chrome footprints, symmetric by construction:
- * [top] is the status-bar inset plus the top bar's height
- * ([EnclaveGlassChrome.topClearance]) and [bottom] is the navigation-bar
- * inset plus the bottom bar's height ([EnclaveGlassChrome.dockClearance]) —
- * the space the glass actually occupies, so content padded by either one
- * clears the glass entirely, inset included.
+ * [top] is the MEASURED top-bar height in overlay mode (Material3
+ * Scaffold's `paddingValues.calculateTopPadding()` — the bar's own
+ * status-bars padding and natural content height at any font scale), not a
+ * formula over assumed bar heights. [active] is false and [top] is 0.dp
+ * whenever glass does not apply (no host state, Neo carve-out, previews),
+ * so solid layouts need no branching: the scaffold applies the in-flow
+ * padding itself in that case.
  */
 data class GlassChromePadding(
     val active: Boolean,
     val top: Dp,
-    val bottom: Dp,
 )
-
-/** Single-subscription snapshot of [GlassChromePadding] for this composition. */
-@Composable
-fun rememberGlassChromePadding(bottomSlotHeight: Dp = 0.dp): GlassChromePadding {
-    if (rememberGlassHazeState() == null) {
-        return GlassChromePadding(
-            active = false,
-            top = 0.dp,
-            bottom = 0.dp,
-        )
-    }
-    val top =
-        EnclaveGlassChrome.topClearance(
-            WindowInsets.statusBars
-                .asPaddingValues()
-                .calculateTopPadding(),
-            bottomSlotHeight,
-        )
-    val bottom =
-        EnclaveGlassChrome.dockClearance(
-            WindowInsets.navigationBars
-                .asPaddingValues()
-                .calculateBottomPadding(),
-        )
-    return GlassChromePadding(
-        active = true,
-        top = top,
-        bottom = bottom,
-    )
-}
