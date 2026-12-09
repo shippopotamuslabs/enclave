@@ -651,6 +651,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           whisper-android: "false"
           agent-core: "true"
+          docgen-core: "true"
       - name: Install Rust 1.84 (pinned toolchain)
         uses: dtolnay/rust-toolchain@master
         with:
@@ -694,6 +695,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
           agent-core: "true"
+          docgen-core: "true"
       - uses: ./.github/actions/android-setup
       - name: Restore Gradle dependency cache
         uses: actions/cache@v4
