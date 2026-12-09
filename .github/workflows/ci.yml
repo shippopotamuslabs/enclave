@@ -137,7 +137,12 @@ jobs:
             ui:
               - 'core/ui/**/*'
               - 'feature/**/src/main/**/*'
+              - 'feature/**/src/screenshotTest*/**'
               - 'app/src/main/**/*'
+              - 'app/src/screenshotTest*/**'
+              - 'app/build.gradle.kts'
+              - 'feature/*/build.gradle.kts'
+              - 'core/ui/build.gradle.kts'
               - '.github/workflows/ci.yml'
             rust:
               - 'third_party/agent_core'
@@ -545,9 +550,11 @@ jobs:
           test "${{ needs.unit-test-legs.result }}" = "success"
 
   # screenshot-tests (stage test, ENC-19/ENC-23) — PR UI paths + every main push,
-  # changes-gated on UI paths; only :core:ui carries screenshotTest
-  # source sets, so unlike Stratum there is nothing to split: a single
-  # job runs the root validate task. Pushes to main run
+  # changes-gated on UI paths. Every UI module carries screenshotTest
+  # source sets (:app, :core:ui, :feature:chat, :feature:download,
+  # :feature:history, :feature:settings, :feature:studio,
+  # :feature:onboarding — ENC-447); the single root validate task
+  # covers all opted-in modules automatically. Pushes to main run
   # it unconditionally (merged-tree validation, ENC-493).
   screenshot-tests:
     name: screenshot-tests
