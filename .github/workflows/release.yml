@@ -125,13 +125,13 @@ jobs:
         run: ./scripts/fetch-native-deps.sh
       - uses: ./.github/actions/ephemeral-keystore
       - name: Assemble release (ephemeral signing)
-        # Mirror ci.yml assemble-release-gate (ENC-519): 2g metaspace
-        # for R8 and the Crashlytics mapping-upload exclusion (the
-        # ephemeral gate environment hangs on the upload task; the
-        # signed release job below keeps the full assembleRelease).
-        run: >-
-          ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8"
-          assembleRelease -x :app:uploadCrashlyticsMappingFileRelease
+        # Mirror ci.yml assemble-release-gate (ENC-519) via the shared
+        # composite: 2g metaspace for R8 and the Crashlytics
+        # mapping-upload exclusion (ephemeral environments hang on
+        # the upload task; the signed job below keeps the full task).
+        uses: ./.github/actions/ephemeral-release-assemble
+        with:
+          gradle_target: ":app:assembleRelease"
       - uses: actions/upload-artifact@v4
         with:
           name: certification-apk
@@ -192,7 +192,10 @@ jobs:
           printf 'RELEASE_STORE_PASSWORD=%s\nRELEASE_KEY_ALIAS=%s\nRELEASE_KEY_PASSWORD=%s\n' \
             "$RELEASE_STORE_PASSWORD" "$RELEASE_KEY_ALIAS" "$RELEASE_KEY_PASSWORD" > local.properties
       - name: Assemble signed release APK
-        run: ./gradlew :app:assembleRelease -PversionCode="${{ inputs.versionCode }}" -PversionName="${{ inputs.versionName }}"
+        # Same 2g-metaspace daemon args as the ephemeral composite
+        # (ENC-519 R8 OOM fix) but the FULL task incl. Crashlytics
+        # mapping upload, which works with the real keystore here.
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease -PversionCode="${{ inputs.versionCode }}" -PversionName="${{ inputs.versionName }}"
       - name: Package APK + sha256 + latest.json
         run: |
           set -euo pipefail
