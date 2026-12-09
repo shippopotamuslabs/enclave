@@ -71,7 +71,7 @@ fun PromptHeaderDivider(
             modifier
                 .zIndex(1f)
                 .fillMaxWidth()
-                .then(if (glassEnabled) Modifier.enclaveGlassEffect(hazeState, glass.topBar) else Modifier)
+                .enclaveGlassEffect(hazeState, glass.topBar)
                 .then(
                     when {
                         omitTopBorder -> {

@@ -25,10 +25,4 @@ object GlassStyleResolver {
             colorEffects(listOf(HazeColorEffect.tint(style.tint)))
             fallbackColorEffect(HazeColorEffect.tint(style.tint))
         }
-
-    fun topBar(spec: EnclaveThemeSpec): HazeBlurStyle = resolve(spec.glass.topBar)
-
-    fun bottomBar(spec: EnclaveThemeSpec): HazeBlurStyle = resolve(spec.glass.bottomBar)
-
-    fun sheet(spec: EnclaveThemeSpec): HazeBlurStyle = resolve(spec.glass.sheet)
 }
