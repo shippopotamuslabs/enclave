@@ -1,20 +1,15 @@
 package com.browntowndev.enclave.feature.studio
 
-import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeAudioCapture
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeDistributionConfiguration
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.core.testing.FakeTrustedDomainRepository
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeWhisperInference
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.port.media.SpeechState
@@ -31,7 +26,6 @@ import com.browntowndev.enclave.domain.usecase.chat.MergeDbMessagesWithOptimisti
 import com.browntowndev.enclave.domain.usecase.chat.MergeMessagesUseCase
 import com.browntowndev.enclave.domain.usecase.chat.ProcessFileAttachmentUseCase
 import com.browntowndev.enclave.domain.usecase.chat.SubmitPromptUseCase
-import com.browntowndev.enclave.domain.usecase.inference.ShouldModeratePromptUseCase
 import com.browntowndev.enclave.domain.usecase.media.GenerateMusicUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.domain.usecase.media.ResolveMediaProviderCapabilitiesUseCase
@@ -44,17 +38,6 @@ import kotlinx.coroutines.flow.StateFlow
  * real use case (opened for testability) with dummy collaborators and overrides
  * invoke with test-controlled behavior.
  */
-
-class FakeShouldModeratePromptUseCase(
-    var shouldModerate: Boolean = true,
-) : ShouldModeratePromptUseCase(
-        FakeDistributionConfiguration(),
-        FakeActiveModelProvider(),
-        FakeTrustedDomainRepository(),
-        FakeLoggingPort(),
-    ) {
-    override suspend fun invoke(modelType: ModelType): Boolean = shouldModerate
-}
 
 class FakeResolveMediaProviderCapabilitiesUseCase(
     var result: ProviderCapabilities,

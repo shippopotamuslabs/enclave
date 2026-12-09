@@ -72,8 +72,7 @@ Execute the required 6-step pipeline for complex queries:
 ## 7. Utility ONNX Models (Auxiliary Lane)
 
 The "LiteRT only" rule (§Strict Boundaries) governs the **chat LLM**. Small auxiliary
-models — response **moderation** (KoalaAI/Text-Moderation), image-safety classification
-(Falconsai/nsfw_image_detection), semantic **embeddings**, and **chat-title generation** —
+models — semantic **embeddings** and **chat-title generation** —
 run on **ONNX Runtime** (`com.microsoft.onnxruntime`) as a sanctioned exception. They are
 not chat engines and must never replace LiteRT for chat.
 

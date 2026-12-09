@@ -15,7 +15,6 @@ import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeSnapdragonTier
-import com.browntowndev.enclave.core.testing.FakeTrustedDomainRepository
 import com.browntowndev.enclave.core.testing.FakeUtilityModelRepository
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
@@ -83,12 +82,10 @@ class FakeInitializeModelsUseCase(
             FakeLoggingPort(),
         ),
         SyncUtilityModelRegistryUseCase(FakeUtilityModelRepository(), FakeLoggingPort()),
-        FakeTrustedDomainRepository(),
         FakeGpuCapability(),
         FakeLocalImageGenerationCapability(),
         ResolveSd15QnnPackCatalogAssetUseCase(FakeSnapdragonTier()),
         FakeQnnPackInstaller(),
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()),
         FakeLoggingPort(),
     ) {
     var result: DownloadModelsResult = emptyModelsResult()

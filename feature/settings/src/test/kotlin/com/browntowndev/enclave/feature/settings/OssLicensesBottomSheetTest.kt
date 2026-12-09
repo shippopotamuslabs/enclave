@@ -252,7 +252,6 @@ class OssLicensesBottomSheetTest {
                 "Model: Falconsai NSFW Image Detection",
                 "Model: Gemma 4 E4B",
                 "Model: Jamba Reasoning 3B",
-                "Model: KoalaAI Text-Moderation",
                 "Model: MiniCPM-V-4.6",
                 "Model: Qwen 3.5 2B",
                 "Model: Sentence Transformers (all-MiniLM-L6-v2)",

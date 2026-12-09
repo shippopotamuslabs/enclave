@@ -7,8 +7,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
  * [CatalogFileIdentity.fileName] but represent different physical files (distinct SHA-256).
  *
  * Remote download URLs continue to use the catalog fileName; only [resolveLocalFileName]
- * is prefixed so utilities such as the image and prompt safety classifiers do not overwrite
- * each other at `models/model_quantized.onnx`.
+ * is prefixed so utilities that share a file name do not overwrite each other on disk.
  */
 data class CatalogFileIdentity(
     val fileName: String,

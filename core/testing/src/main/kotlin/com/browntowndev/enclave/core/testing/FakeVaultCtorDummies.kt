@@ -31,7 +31,6 @@ import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
-import com.browntowndev.enclave.domain.port.repository.TrustedDomainRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
 import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.domain.port.media.AudioCapturePort
@@ -153,20 +152,6 @@ class FakeCleanupRepository : CleanupRepository {
         deleteAllArtifactsCallCount++
         deleteAllArtifactsFailure?.let { throw it }
     }
-}
-
-class FakeTrustedDomainRepository : TrustedDomainRepositoryPort {
-    /** Domains returned by [getTrustedDomains]; empty by default. */
-    var domains: Set<String> = emptySet()
-
-    /** Wildcards returned by [getTrustedWildcards]; empty by default. */
-    var wildcards: Set<String> = emptySet()
-
-    override suspend fun getTrustedDomains(): Set<String> = domains
-
-    override suspend fun getTrustedWildcards(): Set<String> = wildcards
-
-    override suspend fun syncTrustedDomains(): Result<Unit> = Result.success(Unit)
 }
 
 class FakeGpuCapability : GpuCapabilityPort {

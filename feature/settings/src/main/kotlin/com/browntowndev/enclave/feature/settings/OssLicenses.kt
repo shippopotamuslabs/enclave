@@ -118,22 +118,6 @@ internal object OssLicenses {
                 licenseText = "Copyright 2024 Coil Contributors\n\nLicensed under the Apache License, Version 2.0.",
             ),
             OssLicenseEntry(
-                name = "Model: KoalaAI Text-Moderation",
-                version = "INT8 ONNX",
-                licenseType = "Apache 2.0",
-                copyrightHolder = "KoalaAI",
-                licenseText =
-                    """
-                    Copyright KoalaAI contributors
-
-                    Licensed under the Apache License, Version 2.0.
-                    DeBERTa-based text-safety classifier for response moderation (sexual, violence,
-                    hate categories). ONNX weights are downloaded on demand from R2; only the
-                    tokenizer/config ship in APK assets.
-                    https://huggingface.co/KoalaAI/Text-Moderation
-                    """.trimIndent(),
-            ),
-            OssLicenseEntry(
                 name = "Model: Falconsai NSFW Image Detection",
                 version = "quantized ONNX",
                 licenseType = "Apache 2.0",

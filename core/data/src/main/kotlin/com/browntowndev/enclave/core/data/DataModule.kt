@@ -102,7 +102,6 @@ import com.browntowndev.enclave.core.data.repository.SettingsRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.StudioRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.TelemetryEventRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.ToolExecutionEventBus
-import com.browntowndev.enclave.core.data.repository.TrustedDomainRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.TtsProviderRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.UiSelectionRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.UtilityModelRepositoryImpl
@@ -170,7 +169,6 @@ import com.browntowndev.enclave.domain.theme.ThemePreferencesRepository
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.SyncOrchestrator
 import com.browntowndev.enclave.domain.port.repository.TransactionProvider
-import com.browntowndev.enclave.domain.port.repository.TrustedDomainRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.TtsProviderRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
 import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
@@ -709,10 +707,6 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindQnnPackInstaller(impl: Sd15QnnPackInstaller): QnnPackInstallerPort
-
-    @Binds
-    @Singleton
-    abstract fun bindTrustedDomainRepository(impl: TrustedDomainRepositoryImpl): TrustedDomainRepositoryPort
 
     @Binds
     @Singleton

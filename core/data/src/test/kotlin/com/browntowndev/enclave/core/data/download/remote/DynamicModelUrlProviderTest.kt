@@ -98,9 +98,8 @@ class DynamicModelUrlProviderTest {
         }
 
     @Test
-    fun getModelDownloadUrl_returnsConfigAndTrustedDomainsUrls_unchanged() {
+    fun getConfigUrl_returnsConfigUrl_unchanged() {
         assertEquals("https://config.enclave-app.com/model_config.json", urlProvider.getConfigUrl())
-        assertEquals("https://config.enclave-app.com/trusted_domains.json", urlProvider.getTrustedDomainsUrl())
         assertTrue(minter.requestedKeys.isEmpty())
     }
 

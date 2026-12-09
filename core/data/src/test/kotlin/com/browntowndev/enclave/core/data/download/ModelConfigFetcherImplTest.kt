@@ -41,8 +41,6 @@ class ModelConfigFetcherImplTest {
     private class FakeModelUrlProvider : ModelUrlProviderPort {
         override fun getConfigUrl(): String = "https://config.example.com/model_config.json"
 
-        override fun getTrustedDomainsUrl(): String = "https://config.example.com/trusted_domains.json"
-
         override suspend fun getModelDownloadUrl(spec: com.browntowndev.enclave.domain.model.download.DownloadFileSpec): String =
             "https://config.example.com/${spec.remoteFileName}"
     }
@@ -1051,7 +1049,7 @@ class ModelConfigFetcherImplTest {
         }
 
     @Test
-    fun toLocalModelAssets_disambiguatesCollidingSafetyClassifierFilenames() =
+    fun toLocalModelAssets_disambiguatesCollidingUtilityFilenames() =
         runTest {
             val remoteAssets =
                 listOf(
@@ -1067,15 +1065,14 @@ class ModelConfigFetcherImplTest {
                         configurations = emptyList(),
                     ),
                     RemoteModelAsset(
-                        displayName = "Prompt Safety Classifier",
-                        huggingFaceModelName = "KoalaAI/Text-Moderation",
-                        huggingFacePath = "nsfw_text_classifier",
+                        displayName = "Embeddings",
+                        huggingFacePath = "embedding_model",
                         fileName = "model_quantized.onnx",
-                        sha256 = "prompt-sha",
+                        sha256 = "embedding-sha",
                         sizeInBytes = 142_975_672L,
                         modelFileFormat = ModelFileFormat.ONNX,
                         source = DownloadSource.CLOUDFLARE_R2,
-                        utilityType = UtilityType.PROMPT_SAFETY_CLASSIFIER,
+                        utilityType = UtilityType.ONNX_MODEL,
                         configurations = emptyList(),
                     ),
                 )
@@ -1088,8 +1085,8 @@ class ModelConfigFetcherImplTest {
                     .metadata.localFileName,
             )
             assertEquals(
-                "nsfw_text_classifier_model_quantized.onnx",
-                modelAssets.first { it.metadata.utilityType == UtilityType.PROMPT_SAFETY_CLASSIFIER }
+                "embedding_model_model_quantized.onnx",
+                modelAssets.first { it.metadata.utilityType == UtilityType.ONNX_MODEL }
                     .metadata.localFileName,
             )
             modelAssets.forEach { asset ->

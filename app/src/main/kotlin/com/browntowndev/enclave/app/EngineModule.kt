@@ -14,7 +14,6 @@ import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.OnDeviceInferenceCancellationPort
-import com.browntowndev.enclave.domain.port.inference.PromptModerationPort
 import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
@@ -30,8 +29,6 @@ import com.browntowndev.enclave.feature.inference.InferenceFactoryImpl
 import com.browntowndev.enclave.feature.inference.LlamaInferenceFiles
 import com.browntowndev.enclave.feature.inference.OnDeviceInferenceCancellationImpl
 import com.browntowndev.enclave.feature.inference.ProfileAnalysisInferenceAdapter
-import com.browntowndev.enclave.feature.inference.moderation.NoOpPromptModerationPort
-import com.browntowndev.enclave.feature.inference.moderation.ResponseModerationClassifier
 import com.browntowndev.enclave.feature.inference.compaction.OnnxCompactionSummarizer
 import com.browntowndev.enclave.feature.inference.titlegen.OnnxChatTitleGenerator
 import com.browntowndev.enclave.feature.inference.utilityonnx.AndroidUtilityModelAssets
@@ -42,7 +39,6 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
@@ -92,18 +88,6 @@ abstract class EngineModule {
     companion object {
         // Consolidated ConversationManager provider - resolve models lazily via ModelRegistry
         // Each InferenceService gets its own manager instance to isolate Engine lifecycle per model file
-        @Provides
-        @Singleton
-        fun providePromptModerationPort(
-            distributionConfig: DistributionConfigurationPort,
-            classifier: Provider<ResponseModerationClassifier>,
-        ): PromptModerationPort =
-            if (distributionConfig.isPlayStoreFlavor) {
-                classifier.get()
-            } else {
-                NoOpPromptModerationPort
-            }
-
         @Provides
         fun provideConversationManager(
             @ApplicationContext context: Context,

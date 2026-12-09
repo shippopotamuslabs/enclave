@@ -54,8 +54,6 @@ class ModelDownloadWorkerTest {
     private class FakeModelUrlProvider : ModelUrlProviderPort {
         override fun getConfigUrl(): String = "https://example.com/config.json"
 
-        override fun getTrustedDomainsUrl(): String = "https://example.com/trusted-domains.json"
-
         override suspend fun getModelDownloadUrl(spec: DownloadFileSpec): String = "https://example.com/${spec.remoteFileName}"
     }
 

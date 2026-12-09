@@ -53,7 +53,7 @@ class LocalFileNameDisambiguatorTest {
     }
 
     @Test
-    fun `resolveLocalFileName prefixes colliding safety classifier filenames`() {
+    fun `resolveLocalFileName prefixes colliding utility filenames`() {
         val catalog =
             listOf(
                 CatalogFileIdentity(
@@ -64,9 +64,9 @@ class LocalFileNameDisambiguatorTest {
                 ),
                 CatalogFileIdentity(
                     fileName = "model_quantized.onnx",
-                    sha256 = "prompt-sha",
-                    huggingFacePath = "nsfw_text_classifier",
-                    utilityType = UtilityType.PROMPT_SAFETY_CLASSIFIER,
+                    sha256 = "embedding-sha",
+                    huggingFacePath = "embedding_model",
+                    utilityType = UtilityType.ONNX_MODEL,
                 ),
             )
 
@@ -75,13 +75,13 @@ class LocalFileNameDisambiguatorTest {
             LocalFileNameDisambiguator.resolveLocalFileName(catalog[0], catalog),
         )
         assertEquals(
-            "nsfw_text_classifier_model_quantized.onnx",
+            "embedding_model_model_quantized.onnx",
             LocalFileNameDisambiguator.resolveLocalFileName(catalog[1], catalog),
         )
     }
 
     @Test
-    fun `orphanedLegacyFilenames flags legacy shared safety classifier path`() {
+    fun `orphanedLegacyFilenames flags legacy shared utility path`() {
         val catalog =
             listOf(
                 CatalogFileIdentity(
@@ -92,9 +92,9 @@ class LocalFileNameDisambiguatorTest {
                 ),
                 CatalogFileIdentity(
                     fileName = "model_quantized.onnx",
-                    sha256 = "prompt-sha",
-                    huggingFacePath = "nsfw_text_classifier",
-                    utilityType = UtilityType.PROMPT_SAFETY_CLASSIFIER,
+                    sha256 = "embedding-sha",
+                    huggingFacePath = "embedding_model",
+                    utilityType = UtilityType.ONNX_MODEL,
                 ),
             )
 

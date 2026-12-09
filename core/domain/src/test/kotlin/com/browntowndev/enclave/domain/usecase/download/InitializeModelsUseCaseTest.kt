@@ -10,7 +10,6 @@ import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
-import com.browntowndev.enclave.core.testing.FakeTrustedDomainRepository
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -33,9 +32,6 @@ import com.browntowndev.enclave.domain.port.device.SnapdragonTierPort
 import com.browntowndev.enclave.domain.usecase.FakeUtilityModelRepository
 import com.browntowndev.enclave.domain.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.domain.usecase.modelconfig.SyncUtilityModelRegistryUseCase
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -126,7 +122,6 @@ class InitializeModelsUseCaseTest {
     private lateinit var syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase
     private lateinit var utilityModelRepository: FakeUtilityModelRepository
     private lateinit var logPort: FakeLoggingPort
-    private lateinit var trustedDomainRepository: FakeTrustedDomainRepository
     private lateinit var gpuCapabilityPort: FakeGpuCapability
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
     private lateinit var resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase
@@ -143,7 +138,6 @@ class InitializeModelsUseCaseTest {
         checkModelsUseCase = FakeCheckModelsUseCase()
         utilityModelRepository = FakeUtilityModelRepository()
         logPort = FakeLoggingPort()
-        trustedDomainRepository = FakeTrustedDomainRepository()
         gpuCapabilityPort = FakeGpuCapability()
         capabilityPort = FakeLocalImageGenerationCapability()
         syncUtilityModelRegistryUseCase =
@@ -180,12 +174,10 @@ class InitializeModelsUseCaseTest {
                 modelDownloadOrchestrator,
                 checkModelsUseCase,
                 syncUtilityModelRegistryUseCase,
-                trustedDomainRepository,
                 gpuCapabilityPort,
                 capabilityPort,
                 resolveSd15QnnPackCatalogAssetUseCase,
                 qnnPackInstaller,
-                externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 logPort = logPort,
             )
     }
