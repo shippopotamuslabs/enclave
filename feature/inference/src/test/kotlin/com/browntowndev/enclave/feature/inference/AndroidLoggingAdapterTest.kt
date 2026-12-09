@@ -69,12 +69,12 @@ class AndroidLoggingAdapterTest {
     }
 
     @Test
-    fun `error with throwable calls Crashlytics with sanitized throwable when tracking enabled`() {
+    fun `recordExceptionalFailure calls Crashlytics with sanitized throwable when tracking enabled`() {
         val tag = "TestTag"
         val message = "Failed with Bearer secretTokenValue123"
         val throwable = RuntimeException("Upstream failed x-api-key=sk-ant-secretKey12345678")
 
-        adapter.error(tag, message, throwable)
+        adapter.recordExceptionalFailure(tag, message, throwable)
 
         verify {
             crashlytics.log(
@@ -96,20 +96,20 @@ class AndroidLoggingAdapterTest {
     }
 
     @Test
-    fun `error with throwable skips Crashlytics when tracking disabled`() {
+    fun `recordExceptionalFailure skips Crashlytics when tracking disabled`() {
         errorTrackingGate.enabled = false
-        adapter.error("TestTag", "Test message", RuntimeException("Test exception"))
+        adapter.recordExceptionalFailure("TestTag", "Test message", RuntimeException("Test exception"))
         verify(exactly = 0) { crashlytics.log(any()) }
         verify(exactly = 0) { crashlytics.recordException(any()) }
     }
 
     @Test
-    fun `error scrubs email from Crashlytics breadcrumb`() {
+    fun `recordExceptionalFailure scrubs email from Crashlytics breadcrumb`() {
         val tag = "TestTag"
         val message = "Failed for user@example.com"
         val throwable = RuntimeException("Test exception")
 
-        adapter.error(tag, message, throwable)
+        adapter.recordExceptionalFailure(tag, message, throwable)
 
         verify {
             crashlytics.log(
@@ -122,14 +122,14 @@ class AndroidLoggingAdapterTest {
     }
 
     @Test
-    fun `error handles Crashlytics failure gracefully`() {
+    fun `recordExceptionalFailure handles Crashlytics failure gracefully`() {
         every { FirebaseCrashlytics.getInstance() } throws RuntimeException("Firebase not initialized")
 
         val tag = "TestTag"
         val message = "Test message"
         val throwable = RuntimeException("Test exception with Bearer secretBearerToken999")
 
-        adapter.error(tag, message, throwable)
+        adapter.recordExceptionalFailure(tag, message, throwable)
 
         val logs = ShadowLog.getLogsForTag("AndroidLoggingAdapter")
         assertEquals(1, logs.size)
@@ -138,5 +138,17 @@ class AndroidLoggingAdapterTest {
         val loggedThrowableMsg = logs.single().throwable?.message.orEmpty()
         assertFalse(loggedThrowableMsg.contains("secretBearerToken999"))
         assertTrue(loggedThrowableMsg.contains(TelemetryPiiScrubber.REDACTED_SECRET))
+    }
+
+    // ENC-271: plain error() must never reach the crash sink.
+    @Test
+    fun `error logs locally and never touches Crashlytics`() {
+        adapter.error("TestTag", "handled failure", RuntimeException("expected"))
+
+        verify(exactly = 0) { crashlytics.log(any()) }
+        verify(exactly = 0) { crashlytics.recordException(any()) }
+        val logs = ShadowLog.getLogsForTag("TestTag")
+        assertEquals(1, logs.size)
+        assertEquals(Log.ERROR, logs.single().type)
     }
 }

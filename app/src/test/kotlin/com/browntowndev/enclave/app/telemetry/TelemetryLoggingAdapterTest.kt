@@ -15,22 +15,25 @@ import org.junit.jupiter.api.Test
 
 class TelemetryLoggingAdapterTest {
     @Test
-    fun `error with throwable emits detailed ExceptionRecord when tracking enabled`() =
+    fun `error with throwable is local-only and emits no ExceptionRecord (ENC-271)`() =
         runTest {
             val gate = FakeAutomaticErrorTrackingGate(enabled = true)
             val telemetryPort = FakeTelemetryEventPort()
-            val adapter = adapter(this, gate, telemetryPort)
+            val delegate = FakeLoggingPort()
+            val adapter =
+                TelemetryLoggingAdapter(
+                    delegate = delegate,
+                    telemetryEventPort = telemetryPort,
+                    errorTrackingGate = gate,
+                    applicationScope = this,
+                )
             val error = IllegalStateException("boom")
             adapter.error("TestTag", "failed", error)
             advanceUntilIdle()
 
-            val record = telemetryPort.emittedExceptions.single()
-            assertEquals("TestTag", record.tag)
-            assertEquals("failed", record.message)
-            assertEquals(error::class.java.name, record.throwableType)
-            assertEquals(TelemetrySeverity.ERROR, record.severity)
-            assertEquals(FailureClassification.EXCEPTIONAL, record.classification)
-            assertTrue(record.stackTrace.contains("IllegalStateException"))
+            assertTrue(telemetryPort.emittedExceptions.isEmpty())
+            assertEquals(listOf(FakeLoggingPort.ErrorCall("TestTag", "failed", error)), delegate.errorCalls)
+            assertTrue(delegate.exceptionalCalls.isEmpty())
         }
 
     @Test

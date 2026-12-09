@@ -1,9 +1,10 @@
 package com.browntowndev.enclave.core.logging
 
 /**
- * Domain port for logging operations.
- * Implementations can use Android Log, console, file logging, or any other logging mechanism.
- * This abstraction allows domain code to log without depending on Android SDK.
+ * Outer-layer logging port (ENC-270: owned by :core:logging, never by
+ * :core:domain). Sink separation (ENC-271, canon section 11): [error] is
+ * local operational logging only; [recordExceptionalFailure] is the sole
+ * path to the crash sink (Crashlytics) and the persisted exception record.
  */
 interface LoggingPort {
     fun debug(
@@ -29,6 +30,7 @@ interface LoggingPort {
         warning(tag, "$message\n${throwable.stackTraceToString()}")
     }
 
+    /** Local operational log only: never reaches Crashlytics or OTLP exception records. */
     fun error(
         tag: String,
         message: String,

@@ -61,6 +61,9 @@ class AndroidLoggingAdapter
             )
         }
 
+        // ENC-271: error() is local operational logging only. It never touches
+        // Crashlytics, so expected failures/handled errors cannot pollute the
+        // crash sink. Exceptional failures go through recordExceptionalFailure.
         override fun error(
             tag: String,
             message: String,
@@ -69,10 +72,6 @@ class AndroidLoggingAdapter
             val scrubbedMessage = TelemetryPiiScrubber.scrub(message).orEmpty()
             val sanitizedThrowable = throwable?.let(TelemetryPiiScrubber::sanitizeThrowable)
             Log.e(tag, scrubbedMessage, sanitizedThrowable)
-            if (sanitizedThrowable == null || !errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
-                return
-            }
-            publishToCrashlytics(tag, scrubbedMessage, sanitizedThrowable)
         }
 
         override fun recordExceptionalFailure(
