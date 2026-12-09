@@ -93,7 +93,7 @@ fun WelcomeAgeGateStep(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Your models. Your keys. Zero-Knowledge encrypted.",
+                        text = "Your models. Your keys. Your vault.",
                         style =
                             MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = FontWeight.Medium,

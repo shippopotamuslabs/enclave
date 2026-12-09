@@ -27,6 +27,21 @@ interface VaultMetadataPort {
     suspend fun saveWrappedDek(wrappedDek: String?)
 
     /**
+     * Persists salt and wrapped DEK together (ENC-356 slice D KDF rewrap). Stores that can
+     * write both keys in one transaction override this with a single atomic edit; the default
+     * is sequential. Either way the unlock fallback tolerates a crash between the two writes
+     * because the salt bytes do not change during a rewrap, only their declared iteration
+     * count and the wrapped blob.
+     */
+    suspend fun saveSaltAndWrappedDek(
+        salt: String,
+        wrappedDek: String,
+    ) {
+        saveVaultSalt(salt)
+        saveWrappedDek(wrappedDek)
+    }
+
+    /**
      * Clears all locally persisted vault metadata (salt, verification ciphertext, wrapped DEK).
      */
     suspend fun clear() {

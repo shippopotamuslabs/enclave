@@ -36,6 +36,8 @@ class FakeCloudSyncPort : CloudSyncPort {
 
     var getVerificationDataCallCount = 0
 
+    val uploadedVaultMetadata = mutableListOf<VaultMetadata>()
+
     /** Optional shared event log for cross-collaborator ordering assertions. */
     var events: MutableList<String>? = null
 
@@ -133,6 +135,7 @@ class FakeCloudSyncPort : CloudSyncPort {
 
     override suspend fun uploadVaultMetadata(metadata: VaultMetadata): Result<Unit> {
         record("uploadVaultMetadata")
+        uploadedVaultMetadata += metadata
         return Result.success(Unit)
     }
 

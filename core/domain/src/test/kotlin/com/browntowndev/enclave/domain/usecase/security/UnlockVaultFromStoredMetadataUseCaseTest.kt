@@ -29,6 +29,7 @@ private class FakeUnlockVaultUseCase(
         password: String,
         salt: ByteArray,
         wrappedDek: ByteArray,
+        kdfIterations: Int,
     ): Result<Unit> {
         calls += UnlockCall(password, salt, wrappedDek)
         return result
@@ -91,14 +92,15 @@ class UnlockVaultFromStoredMetadataUseCaseTest {
             cloudSyncPort.fetchVaultMetadataResult =
                 Result.success(
                     VaultMetadata(
-                        salt = "cloud-salt",
+                        // ENC-356 slice D: current-generation salt string, so no rewrap runs.
+                        salt = "v2:600000:c2FsdA==",
                         verification = "verification-b64",
                         wrappedDek = "cloud-wrapped",
                     ),
                 )
             cryptoManager.decodeBase64Override = { encoded ->
                 when (encoded) {
-                    "cloud-salt" -> salt
+                    "c2FsdA==" -> salt
                     "cloud-wrapped" -> wrapped
                     else -> error("Unexpected base64 input: $encoded")
                 }
@@ -108,8 +110,62 @@ class UnlockVaultFromStoredMetadataUseCaseTest {
             val result = useCase("pw")
 
             assertTrue(result.isSuccess)
-            assertEquals(listOf("cloud-salt"), vaultMetadataPort.savedSalts)
+            assertEquals(listOf("v2:600000:c2FsdA=="), vaultMetadataPort.savedSalts)
             assertEquals(listOf("cloud-wrapped"), vaultMetadataPort.savedWrappedDeks)
+        }
+
+    @Test
+    fun `ENC-356 legacy local vault rewraps to current KDF parameters after unlock`() =
+        runTest {
+            val salt = ByteArray(16) { 0x11 }
+            val wrapped = ByteArray(32) { 0x22 }
+            vaultMetadataPort.salt = "bGVnYWN5LXNhbHQ="
+            vaultMetadataPort.wrappedDek = "wrapped-b64"
+            cryptoManager.decodeBase64Override = { encoded ->
+                when (encoded) {
+                    "bGVnYWN5LXNhbHQ=" -> salt
+                    "wrapped-b64" -> wrapped
+                    else -> error("Unexpected base64 input: $encoded")
+                }
+            }
+            unlockVaultUseCase.result = Result.success(Unit)
+
+            val result = useCase("pw")
+
+            assertTrue(result.isSuccess)
+            // Same salt bytes, now declaring the current iteration count.
+            val expectedSalt =
+                "v2:600000:" + java.util.Base64.getEncoder().encodeToString(salt)
+            assertEquals(expectedSalt, vaultMetadataPort.salt)
+            assertEquals(1, vaultMetadataPort.savedSalts.size)
+            assertEquals(expectedSalt, vaultMetadataPort.savedSalts.last())
+            assertEquals(
+                java.util.Base64.getEncoder().encodeToString(wrapped),
+                vaultMetadataPort.wrappedDek,
+            )
+        }
+
+    @Test
+    fun `ENC-356 wrong password persists nothing and never rewraps`() =
+        runTest {
+            vaultMetadataPort.salt = "bGVnYWN5LXNhbHQ="
+            vaultMetadataPort.wrappedDek = "wrapped-b64"
+            cryptoManager.decodeBase64Override = { encoded ->
+                when (encoded) {
+                    "bGVnYWN5LXNhbHQ=" -> ByteArray(16) { 0x11 }
+                    "wrapped-b64" -> ByteArray(32) { 0x22 }
+                    else -> error("Unexpected base64 input: $encoded")
+                }
+            }
+            unlockVaultUseCase.result = Result.failure(IllegalStateException("bad tag"))
+
+            val result = useCase("wrong")
+
+            assertTrue(result.isFailure)
+            assertEquals("bGVnYWN5LXNhbHQ=", vaultMetadataPort.salt)
+            assertEquals("wrapped-b64", vaultMetadataPort.wrappedDek)
+            assertTrue(vaultMetadataPort.savedSalts.isEmpty())
+            assertTrue(vaultMetadataPort.savedWrappedDeks.isEmpty())
         }
 
     @Test
