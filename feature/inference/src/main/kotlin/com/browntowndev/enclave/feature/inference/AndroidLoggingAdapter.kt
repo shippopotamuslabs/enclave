@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.inference
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import javax.inject.Inject

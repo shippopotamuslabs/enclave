@@ -4,7 +4,7 @@ package com.browntowndev.enclave.domain.model.media
  * Binary on-disk format for media files encrypted at rest (ENC-356 slice C).
  *
  * Layout: [MAGIC] followed by the raw output of
- * [com.browntowndev.enclave.domain.port.security.CryptoManagerPort.encryptBytes]
+ * [com.browntowndev.enclave.application.port.security.CryptoManagerPort.encryptBytes]
  * (12-byte IV || AES-GCM ciphertext+tag, null AAD — the same byte-blob precedent as
  * cloud-synced studio media). The magic header is what lets a reader distinguish
  * ciphertext from a pre-slice-C legacy plaintext file (raw PNG/JPEG/PDF bytes),

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave
 
-import com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.ToolEnvelopeParser
+import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.ToolEnvelopeParser
 import javax.inject.Inject
 import javax.inject.Singleton
 

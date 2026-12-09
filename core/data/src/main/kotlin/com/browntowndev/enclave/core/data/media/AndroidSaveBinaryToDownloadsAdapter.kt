@@ -4,7 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
-import com.browntowndev.enclave.domain.port.media.SaveBinaryToDownloadsPort
+import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

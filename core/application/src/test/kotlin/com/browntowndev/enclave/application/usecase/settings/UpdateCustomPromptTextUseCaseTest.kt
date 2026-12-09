@@ -1,18 +1,18 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
+import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class UpdateCustomPromptTextUseCaseTest {
-    private lateinit var fakeRepository: FakeSettingsRepository
+    private lateinit var fakeRepository: FakeSettingsPort
     private lateinit var updateCustomPromptTextUseCase: UpdateCustomPromptTextUseCase
 
     @BeforeEach
     fun setup() {
-        fakeRepository = FakeSettingsRepository()
+        fakeRepository = FakeSettingsPort()
         updateCustomPromptTextUseCase = UpdateCustomPromptTextUseCase(fakeRepository)
     }
 

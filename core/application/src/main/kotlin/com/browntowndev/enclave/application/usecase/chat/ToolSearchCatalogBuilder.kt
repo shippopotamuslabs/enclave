@@ -2,9 +2,9 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.domain.search.ToolBm25Index
 import com.browntowndev.enclave.domain.search.toSearchDocument
 

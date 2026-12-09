@@ -4,9 +4,9 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
@@ -17,7 +17,7 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,8 +41,8 @@ class GenerateChatResponseOverrideBehaviorTest {
             override fun clear() {}
         }
 
-    private fun fakeMessageRepository(): FakeMessageRepository =
-        FakeMessageRepository(
+    private fun fakeMessageRepository(): FakeMessagePort =
+        FakeMessagePort(
             initial =
                 listOf(
                     Message(
@@ -75,7 +75,7 @@ class GenerateChatResponseOverrideBehaviorTest {
                 val useCase =
                     GenerateChatResponseUseCase(
                         pipelineExecutor = FakePipelineExecutor(),
-                        chatRepository = FakeChatRepository(),
+                        chatRepository = FakeChatPort(),
                         messageRepository = fakeMessageRepository(),
                         activeModelProvider = activeModelProvider,
                         extractedUrlTracker = noOpTracker,
@@ -136,7 +136,7 @@ class GenerateChatResponseOverrideBehaviorTest {
                 val useCase =
                     GenerateChatResponseUseCase(
                         pipelineExecutor = FakePipelineExecutor(),
-                        chatRepository = FakeChatRepository(),
+                        chatRepository = FakeChatPort(),
                         messageRepository = fakeMessageRepository(),
                         activeModelProvider = activeModelProvider,
                         extractedUrlTracker = noOpTracker,

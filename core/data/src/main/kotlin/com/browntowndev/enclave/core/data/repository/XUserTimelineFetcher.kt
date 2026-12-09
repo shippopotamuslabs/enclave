@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -40,13 +41,19 @@ class XUserTimelineFetcher
             val sanitizedToken = sanitizePaginationToken(paginationToken)
             return try {
                 fetchUserTimelineInternal(cleanUsername, maxResults, sanitizedToken, mapPost)
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                val upstream =
+                    when (e) {
+                        is UpstreamProviderException -> e
+                        is java.io.IOException -> UpstreamProviderException(e.message, e)
+                        else -> throw e
+                    }
                 when {
-                    sanitizedToken != null && isInvalidPaginationTokenError(e) ->
+                    sanitizedToken != null && isInvalidPaginationTokenError(upstream) ->
                         searchFallback(cleanUsername.lowercase(), sanitizedToken)
-                    sanitizedToken == null && shouldFallbackTimelineToSearch(e) ->
+                    sanitizedToken == null && shouldFallbackTimelineToSearch(upstream) ->
                         searchFallback(cleanUsername.lowercase(), null)
-                    else -> throw e
+                    else -> throw upstream
                 }
             }
         }
@@ -90,7 +97,7 @@ class XUserTimelineFetcher
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     val errorBody = response.body.string()
-                    throw IOException("X request failed with HTTP ${response.code}: $errorBody")
+                    throw UpstreamProviderException("X request failed with HTTP ${response.code}: $errorBody")
                 }
                 val body = response.body.string()
                 val parsed = xApiJson.decodeFromString<XSearchResponse>(body)
@@ -140,13 +147,13 @@ class XUserTimelineFetcher
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     val errorBody = response.body.string()
-                    throw IOException("X user lookup failed with HTTP ${response.code}: $errorBody")
+                    throw UpstreamProviderException("X user lookup failed with HTTP ${response.code}: $errorBody")
                 }
                 val body = response.body.string()
                 val parsed = xApiJson.decodeFromString<XUserLookupResponse>(body)
                 val userId =
                     parsed.data?.id
-                        ?: throw IOException("X user @$username not found")
+                        ?: throw UpstreamProviderException("X user @$username not found")
                 userIdCache[username] = userId
                 return userId
             }

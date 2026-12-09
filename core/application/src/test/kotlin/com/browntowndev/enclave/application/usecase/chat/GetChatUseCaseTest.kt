@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -17,12 +17,12 @@ import org.junit.jupiter.api.Test
  * Tests for GetChatUseCase.
  */
 class GetChatUseCaseTest {
-    private lateinit var chatRepository: FakeChatRepository
+    private lateinit var chatRepository: FakeChatPort
     private lateinit var getChatUseCase: GetChatUseCase
 
     @BeforeEach
     fun setUp() {
-        chatRepository = FakeChatRepository()
+        chatRepository = FakeChatPort()
         getChatUseCase = GetChatUseCase(chatRepository)
     }
 

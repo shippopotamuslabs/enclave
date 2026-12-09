@@ -8,39 +8,39 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
-import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
-import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.port.inference.CommittedInferenceTranscriptPort
-import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
-import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
+import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
-import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferenceTranscriptPort
-import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
+import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
@@ -69,10 +69,10 @@ class InferenceFactoryImpl
     constructor(
         private val openRouterAppInfo: OpenRouterAppInfo,
         private val llamaInferenceFiles: LlamaInferenceFiles,
-        private val defaultModelRepository: DefaultModelRepositoryPort,
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val defaultModelRepository: DefaultModelPort,
+        private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
-        private val apiModelRepository: ApiModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
         private val apiKeyProvider: ApiKeyProviderPort,
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val llamaChatSessionManagerProvider: Provider<LlamaChatSessionManager>,
@@ -92,7 +92,7 @@ class InferenceFactoryImpl
         private val telemetryEventPort: TelemetryEventPort,
         private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
         private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
-        private val deviceEnvironmentRepository: DeviceEnvironmentRepositoryPort = NoopDeviceEnvironmentRepository,
+        private val deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val monotonicToolActivation: MonotonicToolActivationPort,
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,

@@ -12,7 +12,7 @@ import com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse

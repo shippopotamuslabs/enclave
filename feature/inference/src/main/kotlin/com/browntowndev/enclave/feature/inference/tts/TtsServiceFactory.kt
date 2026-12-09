@@ -2,9 +2,9 @@ package com.browntowndev.enclave.feature.inference.tts
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.StreamingTtsServicePort
-import com.browntowndev.enclave.domain.port.inference.TtsServiceFactoryPort
-import com.browntowndev.enclave.domain.port.inference.TtsServicePort
+import com.browntowndev.enclave.application.port.inference.StreamingTtsServicePort
+import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
+import com.browntowndev.enclave.application.port.inference.TtsServicePort
 import com.browntowndev.enclave.feature.inference.GoogleGenAiClientProviderPort
 import com.browntowndev.enclave.feature.inference.OpenAiClientProviderPort
 import com.browntowndev.enclave.feature.inference.fal.FalService

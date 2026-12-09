@@ -3,8 +3,8 @@ package com.browntowndev.enclave.application.usecase.security
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull

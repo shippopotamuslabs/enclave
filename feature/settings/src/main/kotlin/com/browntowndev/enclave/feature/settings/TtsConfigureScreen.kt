@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
@@ -49,6 +51,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.TtsVoices
 
@@ -74,7 +77,7 @@ fun TtsConfigureScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val draft = uiState.ttsProviderEditor.assetDraft ?: TtsProviderAssetUi()
-    val isKeySaved = uiState.ttsProviderEditor.selectedReusableCredential != null || draft.id.value.isNotEmpty()
+    val isKeySaved = uiState.ttsProviderEditor.selectedReusableCredential != null || draft.id.isNotEmpty()
     var providerDropdownExpanded by remember { mutableStateOf(false) }
     var voiceDropdownExpanded by remember { mutableStateOf(false) }
     var showModelSelectionSheet by remember { mutableStateOf(false) }
@@ -151,7 +154,7 @@ fun TtsConfigureScreen(
                         DropdownMenuItem(
                             text = { Text(provider.displayName) },
                             onClick = {
-                                onTtsAssetFieldChange(draft.copy(provider = provider, voiceName = ""))
+                                onTtsAssetFieldChange(draft.copy(provider = provider.toAssignmentUi(), voiceName = ""))
                                 providerDropdownExpanded = false
                             },
                         )
@@ -161,13 +164,13 @@ fun TtsConfigureScreen(
 
             val reusableCredentials =
                 reusableCredentialsForProvider(
-                    provider = draft.provider,
+                    provider = draft.provider.toDomain(),
                     apiAssets = uiState.apiProvidersSheet.assets,
                     mediaAssets = uiState.mediaProvidersSheet.assets,
                     ttsAssets = uiState.ttsProvidersSheet.assets,
-                    excludeTtsProviderId = draft.id.takeIf { it.value.isNotEmpty() },
+                    excludeTtsProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { TtsProviderId(it) },
                 )
-            val canUseStoredCredential = draft.id.value.isEmpty() && reusableCredentials.isNotEmpty()
+            val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 
             ApiKeyWithReuseSection(
                 reusableCredentials = reusableCredentials,
@@ -187,7 +190,7 @@ fun TtsConfigureScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (draft.provider == ApiProvider.GOOGLE || draft.provider == ApiProvider.FAL) {
+            if (draft.provider.toDomain() == ApiProvider.GOOGLE || draft.provider.toDomain() == ApiProvider.FAL) {
                 val discovery = uiState.ttsProviderEditor.discovery
                 val hasModels = discovery.models.isNotEmpty()
 
@@ -205,7 +208,7 @@ fun TtsConfigureScreen(
                                 .then(if (hasModels) Modifier.clickable { showModelSelectionSheet = true } else Modifier),
                     ) {
                         EnclaveOutlinedTextField(
-                            value = draft.modelName ?: draft.provider.defaultTtsModelId(),
+                            value = draft.modelName ?: draft.provider.toDomain().defaultTtsModelId(),
                             onValueChange = { onTtsAssetFieldChange(draft.copy(modelName = it)) },
                             readOnly = hasModels,
                             enabled = !hasModels,
@@ -270,7 +273,7 @@ fun TtsConfigureScreen(
             }
 
             // Base URL (for proxies)
-            if (draft.provider == ApiProvider.OPENAI || draft.provider == ApiProvider.FAL) {
+            if (draft.provider.toDomain() == ApiProvider.OPENAI || draft.provider.toDomain() == ApiProvider.FAL) {
                 EnclaveOutlinedTextField(
                     value = draft.baseUrl ?: "",
                     onValueChange = { onTtsAssetFieldChange(draft.copy(baseUrl = it)) },
@@ -280,7 +283,7 @@ fun TtsConfigureScreen(
             }
 
             // Voice Selection
-            val voices = TtsVoices.getVoicesForProvider(draft.provider)
+            val voices = TtsVoices.getVoicesForProvider(draft.provider.toDomain())
             ExposedDropdownMenuBox(
                 expanded = voiceDropdownExpanded,
                 onExpandedChange = { voiceDropdownExpanded = it },
@@ -386,7 +389,7 @@ fun TtsConfigureScreenPreview() {
                             assetDraft =
                                 TtsProviderAssetUi(
                                     displayName = "My Google TTS",
-                                    provider = ApiProvider.GOOGLE,
+                                    provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.GOOGLE,
                                     voiceName = "Puck",
                                     modelName = "gemini-3.1-flash-tts-preview",
                                 ),

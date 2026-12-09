@@ -64,7 +64,9 @@ fun ReassignmentView(
                 modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
             ) {
-                items(reassignmentOptions) { option ->
+                items(reassignmentOptions, key = { option ->
+                    "${option.configId}|${option.mediaProviderId}|${option.displayName}"
+                }) { option ->
                     EnclaveSelectionCard(
                         title = option.displayName,
                         isSelected = selectedOption == option,

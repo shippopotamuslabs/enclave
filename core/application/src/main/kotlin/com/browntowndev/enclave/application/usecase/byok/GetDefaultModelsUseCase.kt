@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.byok
 
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -12,7 +12,7 @@ interface GetDefaultModelsUseCase {
 class GetDefaultModelsUseCaseImpl
     @Inject
     constructor(
-        private val defaultModelRepository: DefaultModelRepositoryPort,
+        private val defaultModelRepository: DefaultModelPort,
     ) : GetDefaultModelsUseCase {
         override fun invoke(): Flow<List<DefaultModelAssignment>> = defaultModelRepository.observeDefaults()
     }

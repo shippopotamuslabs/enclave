@@ -1,12 +1,15 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.studio.AddEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUseCase
+import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.domain.port.media.ShareMediaPort
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.feature.studio.STUDIO_ANIMATE_I2V_UNAVAILABLE
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
 import com.browntowndev.enclave.feature.studio.buildRehydratedAssets
@@ -24,8 +27,11 @@ import javax.inject.Inject
 class StudioMediaActionsCoordinator
     @Inject
     constructor(
-        private val shareMediaPort: ShareMediaPort,
-        private val studioRepository: StudioRepositoryPort,
+        private val shareStudioMediaUseCase: ShareStudioMediaUseCase,
+        private val getStudioMediaByIdUseCase: GetStudioMediaByIdUseCase,
+        private val addEphemeralMediaUseCase: AddEphemeralMediaUseCase,
+        private val deleteStudioMediaUseCase: DeleteStudioMediaUseCase,
+        private val removeEphemeralMediaUseCase: RemoveEphemeralMediaUseCase,
         private val generationCoordinator: StudioGenerationCoordinator,
     ) {
         private lateinit var scope: CoroutineScope
@@ -46,7 +52,7 @@ class StudioMediaActionsCoordinator
             scope.launch {
                 val uris = assetIds.mapNotNull { id -> resolveStudioMediaUi(id)?.effectiveLocalUri() }
                 if (uris.isNotEmpty()) {
-                    shareMediaPort.shareMedia(uris, "*/*")
+                    shareStudioMediaUseCase(uris, "*/*")
                 }
             }
         }
@@ -60,7 +66,7 @@ class StudioMediaActionsCoordinator
                         MediaCapability.VIDEO -> "video/*"
                         MediaCapability.MUSIC -> "audio/*"
                     }
-                shareMediaPort.shareMedia(listOf(asset.effectiveLocalUri()), mimeType)
+                shareStudioMediaUseCase(listOf(asset.effectiveLocalUri()), mimeType)
             }
         }
 
@@ -105,7 +111,7 @@ class StudioMediaActionsCoordinator
 
                 if (assetId == null && rehydrateUris.isNotEmpty()) {
                     buildRehydratedAssets(rehydrateIds, rehydrateUris, rehydrateTypes, rehydratePrompts)
-                        .forEach { studioRepository.addEphemeralMedia(it) }
+                        .forEach { addEphemeralMediaUseCase(it) }
                 }
             }
         }
@@ -130,7 +136,7 @@ class StudioMediaActionsCoordinator
                     if (sessionItem != null) {
                         sessionItem.toAsset()
                     } else {
-                        studioRepository.getMediaById(assetId)
+                        getStudioMediaByIdUseCase(assetId)
                     } ?: return@launch
 
                 if (!autoAnimate) {
@@ -160,14 +166,14 @@ class StudioMediaActionsCoordinator
             generationCoordinator.clearEditAssetId(id)
             generationCoordinator.clearAnimateAssetId(id)
             scope.launch {
-                studioRepository.deleteMedia(id)
-                studioRepository.removeEphemeralMedia(id)
+                deleteStudioMediaUseCase(id)
+                removeEphemeralMediaUseCase(id)
             }
         }
 
         private suspend fun resolveStudioMediaUi(assetId: String): StudioMediaUi? {
             sessionMedia.value.find { it.id == assetId }?.let { return it }
-            return studioRepository.getMediaById(assetId)?.toUi()
+            return getStudioMediaByIdUseCase(assetId)?.toUi()
         }
 
         private suspend fun resolveStudioMediaAsset(
@@ -181,7 +187,7 @@ class StudioMediaActionsCoordinator
             val asset =
                 when {
                     sessionItem != null -> sessionItem.toAsset()
-                    assetId != null -> studioRepository.getMediaById(assetId)
+                    assetId != null -> getStudioMediaByIdUseCase(assetId)
                     else -> null
                 }
             if (asset != null) return asset

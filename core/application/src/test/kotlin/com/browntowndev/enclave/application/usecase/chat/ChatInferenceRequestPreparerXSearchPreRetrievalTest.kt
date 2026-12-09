@@ -3,13 +3,13 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -19,7 +19,7 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.domain.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -28,9 +28,9 @@ import org.junit.jupiter.api.Test
 
 class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
     private lateinit var activeModelProvider: FakeActiveModelProvider
-    private lateinit var settingsRepository: FakeSettingsRepository
-    private lateinit var messageRepository: FakeMessageRepository
-    private lateinit var memoriesRepository: FakeMemoriesRepository
+    private lateinit var settingsRepository: FakeSettingsPort
+    private lateinit var messageRepository: FakeMessagePort
+    private lateinit var memoriesRepository: FakeMemoriesPort
     private lateinit var embeddingEnginePort: FakeEmbeddingEngine
     private val promptComposer = SearchToolPromptComposer()
     private lateinit var searchIntentClassifier: FakeSearchIntentClassifier
@@ -62,7 +62,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
     ) {
         activeModelProvider = FakeActiveModelProvider(configuration = fastConfig)
         settingsRepository =
-            FakeSettingsRepository(
+            FakeSettingsPort(
                 initial =
                     SettingsData(
                         xSearchEnabled = xSearchEnabled,
@@ -70,7 +70,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                     ),
             )
         messageRepository =
-            FakeMessageRepository(
+            FakeMessagePort(
                 initial =
                     listOf(
                         Message(
@@ -80,7 +80,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                         ),
                     ),
             )
-        memoriesRepository = FakeMemoriesRepository()
+        memoriesRepository = FakeMemoriesPort()
         embeddingEnginePort = FakeEmbeddingEngine()
         searchIntentClassifier =
             FakeSearchIntentClassifier().apply {
@@ -98,8 +98,8 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             memoriesRepository = memoriesRepository,
             embeddingEnginePort = embeddingEnginePort,
             promptComposer = promptComposer,
-            defaultModelRepository = FakeDefaultModelRepository(),
-            mediaProviderRepository = FakeMediaProviderRepository(),
+            defaultModelRepository = FakeDefaultModelPort(),
+            mediaProviderRepository = FakeMediaProviderPort(),
             mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = searchIntentClassifier,

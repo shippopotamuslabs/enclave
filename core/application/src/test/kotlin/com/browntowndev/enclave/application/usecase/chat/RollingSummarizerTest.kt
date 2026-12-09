@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -218,7 +218,7 @@ class RollingSummarizerTest {
 
     // ── Fake that exposes sent prompts ─────────────────────────────────────
 
-    private open class FakeInferenceServiceForRollingSummarizer : com.browntowndev.enclave.domain.port.inference.LlmInferencePort {
+    private open class FakeInferenceServiceForRollingSummarizer : com.browntowndev.enclave.application.port.inference.LlmInferencePort {
         private val promptsSent = mutableListOf<String>()
         private var eventsToEmit: List<InferenceEvent> = emptyList()
 

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -9,7 +9,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class DeleteLocalModelMetadataUseCaseTest {
-    private val repository = FakeLocalModelRepository()
+    private val repository = FakeLocalModelPort()
     private lateinit var useCase: DeleteLocalModelMetadataUseCase
 
     @BeforeEach

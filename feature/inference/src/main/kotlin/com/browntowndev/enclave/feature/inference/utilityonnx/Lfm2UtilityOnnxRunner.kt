@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.inference.utilityonnx
 
 import ai.onnxruntime.OrtEnvironment
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.feature.inference.titlegen.Lfm2BpeTokenizer
 import com.browntowndev.enclave.feature.inference.titlegen.TitleGenAssetConfig
 import com.browntowndev.enclave.feature.inference.titlegen.createSession

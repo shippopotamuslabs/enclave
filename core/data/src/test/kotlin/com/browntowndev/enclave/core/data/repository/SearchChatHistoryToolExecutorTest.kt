@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.core.data.repository
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -32,15 +32,15 @@ import java.util.Date
  * seeded chats.
  */
 class SearchChatHistoryToolExecutorTest {
-    private lateinit var messageRepository: FakeMessageRepository
-    private lateinit var chatRepository: FakeChatRepository
+    private lateinit var messageRepository: FakeMessagePort
+    private lateinit var chatRepository: FakeChatPort
     private lateinit var executor: SearchChatHistoryToolExecutor
     private val embeddingVector = floatArrayOf(0.1f, 0.2f, 0.3f)
 
     @BeforeEach
     fun setup() {
-        messageRepository = FakeMessageRepository()
-        chatRepository = FakeChatRepository()
+        messageRepository = FakeMessagePort()
+        chatRepository = FakeChatPort()
         val embeddingEngine = FakeEmbeddingEngine()
         embeddingEngine.uniformEmbedding = embeddingVector
         executor =

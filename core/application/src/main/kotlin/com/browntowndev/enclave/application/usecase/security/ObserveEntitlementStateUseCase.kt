@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.security
 
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.port.repository.EntitlementPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 

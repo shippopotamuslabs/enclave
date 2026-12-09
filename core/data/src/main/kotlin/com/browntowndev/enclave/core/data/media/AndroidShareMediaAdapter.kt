@@ -12,7 +12,7 @@ import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.data.security.EncryptionLockedException
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput
-import com.browntowndev.enclave.domain.port.media.ShareMediaPort
+import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject

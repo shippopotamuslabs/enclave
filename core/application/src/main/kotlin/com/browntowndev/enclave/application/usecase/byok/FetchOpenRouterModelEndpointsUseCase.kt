@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.byok
 
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogPort
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import javax.inject.Inject
 
 interface FetchOpenRouterModelEndpointsUseCase {

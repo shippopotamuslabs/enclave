@@ -6,7 +6,7 @@ package com.browntowndev.enclave.core.data.auth
 import android.content.Context
 import androidx.credentials.CredentialManager
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.domain.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import io.mockk.every

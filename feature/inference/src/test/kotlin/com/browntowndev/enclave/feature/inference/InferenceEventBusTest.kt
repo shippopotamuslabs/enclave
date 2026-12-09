@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
+
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId

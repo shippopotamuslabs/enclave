@@ -2,8 +2,8 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +26,7 @@ sealed interface TtsPlaybackUiState {
     ) : TtsPlaybackUiState
 }
 
+/** Playback controller (ENC-525 classification): drives the TtsPlaybackControllerPort device-playback port directly; playback has no composed read model to move behind a use case. */
 class TtsController
     @Inject
     constructor(

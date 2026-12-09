@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.memory.Memory
@@ -19,13 +19,13 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 class ManageMemoriesToolExecutorTest {
-    private lateinit var memoriesRepository: FakeMemoriesRepository
+    private lateinit var memoriesRepository: FakeMemoriesPort
     private lateinit var embeddingEnginePort: FakeEmbeddingEngine
     private lateinit var executor: ManageMemoriesToolExecutor
 
     @BeforeEach
     fun setup() {
-        memoriesRepository = FakeMemoriesRepository()
+        memoriesRepository = FakeMemoriesPort()
         embeddingEnginePort = FakeEmbeddingEngine()
         executor =
             ManageMemoriesToolExecutor(

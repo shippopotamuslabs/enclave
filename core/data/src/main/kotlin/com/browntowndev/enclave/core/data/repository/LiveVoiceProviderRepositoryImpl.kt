@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepairApplie
 import com.browntowndev.enclave.core.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.port.repository.LiveVoiceProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.transform
 import java.util.UUID
@@ -26,7 +26,7 @@ class LiveVoiceProviderRepositoryImpl
         private val apiKeyManager: ApiKeyManager,
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
-    ) : LiveVoiceProviderRepositoryPort {
+    ) : LiveVoiceProviderPort {
         private fun triggerSync() = syncTrigger.trigger()
 
         override fun getLiveVoiceProviders(): Flow<List<LiveVoiceProviderAsset>> =

@@ -26,33 +26,33 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
-import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.domain.port.inference.CommittedInferenceTranscriptPort
-import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
-import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferenceTranscriptPort
-import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import com.browntowndev.enclave.application.usecase.chat.InferencePromptContentBuilder
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.port.inference.NoopMonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
 import com.browntowndev.enclave.application.usecase.chat.RetrievalHintActivation
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
@@ -139,7 +139,7 @@ class RustLoopInferenceService(
     private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
     private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
     private val telemetryEventPort: TelemetryEventPort? = null,
-    private val deviceEnvironmentRepository: DeviceEnvironmentRepositoryPort = NoopDeviceEnvironmentRepository,
+    private val deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,

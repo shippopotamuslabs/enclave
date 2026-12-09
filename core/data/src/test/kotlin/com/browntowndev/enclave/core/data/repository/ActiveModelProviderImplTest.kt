@@ -12,7 +12,7 @@ import com.browntowndev.enclave.core.data.local.LocalModelConfigurationEntity
 import com.browntowndev.enclave.core.data.local.LocalModelEntity
 import com.browntowndev.enclave.core.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.data.local.TtsProviderEntity
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -40,7 +40,7 @@ import java.nio.file.Paths
 
 @Tag("slow")
 class ActiveModelProviderImplTest {
-    private val defaultModelRepository = FakeDefaultModelRepository()
+    private val defaultModelRepository = FakeDefaultModelPort()
     private val localModelsDao = FakeLocalModelsDao()
     private val localConfigsDao = FakeLocalModelConfigurationsDao()
     private val apiCredentialsDao = FakeApiCredentialsDao()

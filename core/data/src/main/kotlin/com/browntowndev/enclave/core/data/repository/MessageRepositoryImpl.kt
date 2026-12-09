@@ -10,12 +10,12 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageVisionAnalysis
 import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Room implementation of MessageRepository.
+ * Room implementation of MessagePort.
  *
  * Transaction management is delegated to the use case layer via TransactionProvider.
  */
@@ -26,7 +26,7 @@ class MessageRepositoryImpl
         private val persistence: MessagePersistenceCoordinator,
         private val reads: MessageReadCoordinator,
         private val vision: MessageVisionWriter,
-    ) : MessageRepository {
+    ) : MessagePort {
         override suspend fun saveMessage(message: Message): MessageId = persistence.saveMessage(message, scheduleCloudSync = false)
 
         override suspend fun saveEmbedding(

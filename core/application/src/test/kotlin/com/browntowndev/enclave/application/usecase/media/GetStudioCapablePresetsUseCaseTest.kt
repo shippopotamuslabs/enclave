@@ -19,9 +19,9 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -34,14 +34,14 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 
 class GetStudioCapablePresetsUseCaseTest {
-    private lateinit var localRepo: FakeLocalModelRepository
-    private lateinit var mediaProviderRepo: FakeMediaProviderRepository
+    private lateinit var localRepo: FakeLocalModelPort
+    private lateinit var mediaProviderRepo: FakeMediaProviderPort
     private lateinit var useCase: GetStudioCapablePresetsUseCase
 
     @BeforeEach
     fun setup() {
-        localRepo = FakeLocalModelRepository()
-        mediaProviderRepo = FakeMediaProviderRepository()
+        localRepo = FakeLocalModelPort()
+        mediaProviderRepo = FakeMediaProviderPort()
         useCase = GetStudioCapablePresetsUseCase(localRepo, mediaProviderRepo)
     }
 
@@ -254,7 +254,7 @@ class GetStudioCapablePresetsUseCaseTest {
         )
 }
 
-private class FakeLocalModelRepository : LocalModelRepositoryPort {
+private class FakeLocalModelPort : LocalModelPort {
     var assets: List<LocalModelAsset> = emptyList()
 
     override fun observeAllLocalAssets() = flowOf(assets)
@@ -294,7 +294,7 @@ private class FakeLocalModelRepository : LocalModelRepositoryPort {
     ): LocalModelAsset = assets.first { it.metadata.id == id }
 }
 
-private class FakeApiModelRepository : ApiModelRepositoryPort {
+private class FakeApiModelPort : ApiModelPort {
     var credentials: List<ApiCredentials> = emptyList()
     var configurations: List<ApiModelConfiguration> = emptyList()
 
@@ -335,7 +335,7 @@ private class FakeApiModelRepository : ApiModelRepositoryPort {
     override suspend fun deleteConfigurationsForCredentials(credentialsId: ApiCredentialsId) = Unit
 }
 
-private class FakeMediaProviderRepository : MediaProviderRepositoryPort {
+private class FakeMediaProviderPort : MediaProviderPort {
     var providers: List<MediaProviderAsset> = emptyList()
 
     override fun getMediaProviders(): Flow<List<MediaProviderAsset>> = flowOf(providers)

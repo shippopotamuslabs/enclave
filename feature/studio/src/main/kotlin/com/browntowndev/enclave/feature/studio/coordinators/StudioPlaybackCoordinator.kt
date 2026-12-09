@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.usecase.media.StudioTtsPlaybackUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +13,7 @@ import javax.inject.Inject
 class StudioPlaybackCoordinator
     @Inject
     constructor(
-        private val playbackController: TtsPlaybackControllerPort,
+        private val studioTtsPlaybackUseCase: StudioTtsPlaybackUseCase,
     ) {
         private val _isPlayingTts = MutableStateFlow(false)
         val isPlayingTts: StateFlow<Boolean> = _isPlayingTts.asStateFlow()
@@ -30,12 +30,11 @@ class StudioPlaybackCoordinator
 
                 streamingTtsJob?.cancel()
                 streamingTtsJob = null
-                playbackController.stop()
+                studioTtsPlaybackUseCase.stop()
 
                 streamingTtsJob =
                     scope.launch {
-                        playbackController
-                            .play(text)
+                        studioTtsPlaybackUseCase(text)
                             .collect { status ->
                                 when (status) {
                                     is TtsPlaybackStatus.Playing -> {
@@ -58,12 +57,12 @@ class StudioPlaybackCoordinator
         fun onStopTts() {
             streamingTtsJob?.cancel()
             streamingTtsJob = null
-            playbackController.stop()
+            studioTtsPlaybackUseCase.stop()
             _isPlayingTts.value = false
         }
 
         fun onCleared() {
             streamingTtsJob?.cancel()
-            playbackController.stop()
+            studioTtsPlaybackUseCase.stop()
         }
     }

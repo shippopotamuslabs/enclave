@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -14,13 +14,13 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class SearchCurrentChatUseCaseTest {
-    private lateinit var messageRepository: FakeMessageRepository
+    private lateinit var messageRepository: FakeMessagePort
     private lateinit var embeddingEngine: FakeEmbeddingEngine
     private lateinit var useCase: SearchCurrentChatUseCase
 
     @BeforeEach
     fun setup() {
-        messageRepository = FakeMessageRepository()
+        messageRepository = FakeMessagePort()
         embeddingEngine = FakeEmbeddingEngine(dimensions = 2)
         useCase = SearchCurrentChatUseCase(messageRepository, embeddingEngine)
     }

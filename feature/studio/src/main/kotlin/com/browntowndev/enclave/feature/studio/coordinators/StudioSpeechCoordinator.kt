@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
-import com.browntowndev.enclave.domain.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

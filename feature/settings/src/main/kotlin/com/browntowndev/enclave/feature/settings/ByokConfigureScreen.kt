@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
@@ -35,7 +36,6 @@ internal fun LiveVoiceConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val apiKey by viewModel.currentApiKey.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -51,7 +51,7 @@ internal fun LiveVoiceConfigureRoute(
 
     LiveVoiceConfigureScreen(
         uiState = uiState,
-        apiKey = apiKey,
+        apiKey = uiState.currentApiKey,
         onNavigateBack = handleBack,
         onLiveVoiceAssetFieldChange = viewModel::onLiveVoiceAssetFieldChange,
         onApiKeyChange = viewModel::onApiKeyChange,
@@ -77,7 +77,6 @@ internal fun TtsConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val apiKey by viewModel.currentApiKey.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -93,7 +92,7 @@ internal fun TtsConfigureRoute(
 
     TtsConfigureScreen(
         uiState = uiState,
-        apiKey = apiKey,
+        apiKey = uiState.currentApiKey,
         onNavigateBack = handleBack,
         onTtsAssetFieldChange = viewModel::onTtsAssetFieldChange,
         onApiKeyChange = viewModel::onApiKeyChange,
@@ -120,8 +119,6 @@ internal fun ByokConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val apiKey by viewModel.currentApiKey.collectAsStateWithLifecycle()
-    val tavilyApiKey by viewModel.currentTavilyApiKey.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -137,8 +134,8 @@ internal fun ByokConfigureRoute(
 
     ByokConfigureScreen(
         uiState = uiState,
-        apiKey = apiKey,
-        searchApiKey = tavilyApiKey,
+        apiKey = uiState.currentApiKey,
+        searchApiKey = uiState.searchSkillEditor.currentTavilyApiKey,
         onNavigateBack = handleBack,
         onNavigateToCustomHeaders = onNavigateToCustomHeaders,
         onApiModelAssetFieldChange = viewModel::onApiModelAssetFieldChange,
@@ -158,7 +155,7 @@ internal fun ByokConfigureRoute(
             viewModel.onShowOpenRouterProvidersSheet(
                 show = true,
                 modelId = modelId,
-                currentApiKey = apiKey,
+                currentApiKey = uiState.currentApiKey,
                 credentialAlias = credentialAlias,
                 baseUrl = baseUrl,
             )
@@ -230,9 +227,9 @@ fun ByokConfigureScreen(
         }
     val draftAsset =
         uiState.apiProviderEditor.assetDraft ?: ApiModelAssetUi(
-            credentialsId = ApiCredentialsId(""),
+            credentialsId = "",
             displayName = "",
-            provider = ApiProvider.ANTHROPIC,
+            provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.ANTHROPIC,
             baseUrl = ApiProvider.ANTHROPIC.defaultBaseUrl(),
             credentialAlias = "",
             configurations = emptyList(),
@@ -257,7 +254,7 @@ fun ByokConfigureScreen(
                 (
                     apiKey.isNotBlank() ||
                         uiState.apiProviderEditor.selectedReusableCredential != null ||
-                        draftAsset.credentialsId.value.isNotEmpty()
+                        draftAsset.credentialsId.isNotEmpty()
                 )
         }
 
@@ -320,7 +317,7 @@ fun ByokConfigureScreen(
                 )
             } else if (selectedConfig != null) {
                 PresetConfigurationForm(
-                    provider = draftAsset.provider.toUi(),
+                    provider = draftAsset.provider.toDomain().toUi(),
                     parameterSupport = uiState.apiProviderEditor.parameterSupport,
                     config = selectedConfig,
                     selectedModelMetadata =
@@ -332,7 +329,7 @@ fun ByokConfigureScreen(
                         !uiState.apiProviderEditor.discovery.isLoading &&
                             (
                                 apiKey.isNotBlank() ||
-                                    draftAsset.credentialsId.value.isNotEmpty() ||
+                                    draftAsset.credentialsId.isNotEmpty() ||
                                     uiState.apiProviderEditor.selectedReusableCredential != null
                             ),
                     onConfigChange = onApiModelConfigFieldChange,
@@ -364,14 +361,14 @@ fun ByokConfigureScreen(
                     asset = draftAsset,
                     reusableCredentials =
                         reusableCredentialsForProvider(
-                            provider = draftAsset.provider,
+                            provider = draftAsset.provider.toDomain(),
                             apiAssets = uiState.apiProvidersSheet.assets,
                             mediaAssets = uiState.mediaProvidersSheet.assets,
                             ttsAssets = uiState.ttsProvidersSheet.assets,
-                            excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.value.isNotEmpty() },
+                            excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.isNotEmpty() }?.let { ApiCredentialsId(it) },
                         ),
                     selectedReusableCredential = uiState.apiProviderEditor.selectedReusableCredential,
-                    apiKey = apiKey,
+                    apiKey = uiState.currentApiKey,
                     connectionTestStatus = uiState.apiProviderEditor.connectionTestStatus,
                     onAssetChange = onApiModelAssetFieldChange,
                     onApiKeyChange = onApiKeyChange,

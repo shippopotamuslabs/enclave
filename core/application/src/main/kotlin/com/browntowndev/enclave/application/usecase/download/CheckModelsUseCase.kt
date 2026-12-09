@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.exception.ModelsDirectoryException
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.download.ModelFileScannerPort
+import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import javax.inject.Inject
 
 /**

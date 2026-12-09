@@ -5,12 +5,12 @@ import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
@@ -91,11 +91,11 @@ class AutoAssignLocalModelsUseCaseTest {
         mediaProviders: List<MediaProviderAsset> = emptyList(),
         existingAssignments: List<DefaultModelAssignment> = emptyList(),
     ): AutoAssignLocalModelsUseCase {
-        val localModelRepository = FakeLocalModelRepository()
+        val localModelRepository = FakeLocalModelPort()
         localModelRepository.setAssets(localAssets)
-        val defaultModelRepository = FakeDefaultModelRepository()
+        val defaultModelRepository = FakeDefaultModelPort()
         existingAssignments.forEach { defaultModelRepository.seed(it) }
-        val apiModelRepository = FakeApiModelRepository()
+        val apiModelRepository = FakeApiModelPort()
         apiModelRepository.seedCredentials(apiAssets.map { it.credentials })
         apiModelRepository.seedConfigurations(apiAssets.flatMap { it.configurations })
         return AutoAssignLocalModelsUseCase(
@@ -103,8 +103,8 @@ class AutoAssignLocalModelsUseCaseTest {
             GetDefaultModelsUseCaseImpl(defaultModelRepository),
             setDefaultModelUseCase,
             GetApiModelAssetsUseCaseImpl(apiModelRepository),
-            GetTtsProvidersUseCase(FakeTtsProviderRepository(ttsProviders)),
-            GetMediaProvidersUseCase(FakeMediaProviderRepository(mediaProviders)),
+            GetTtsProvidersUseCase(FakeTtsProviderPort(ttsProviders)),
+            GetMediaProvidersUseCase(FakeMediaProviderPort(mediaProviders)),
             capabilityPort,
         )
     }

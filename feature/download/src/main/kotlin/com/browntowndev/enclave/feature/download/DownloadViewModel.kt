@@ -3,16 +3,15 @@ package com.browntowndev.enclave.feature.download
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
+import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
-import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
+import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
-import com.browntowndev.enclave.domain.port.download.ModelDownloadOrchestratorPort
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -21,7 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -54,8 +53,9 @@ class DownloadViewModel
                 .mapNotNull { asset ->
                     // Prefer the asset's own label: variant-substituted assets (e.g. the SD1.5
                     // CPU zip) carry a corrected name that the utilityType default would hide.
-                    val name = asset.metadata.displayName.takeIf { it.isNotBlank() }
-                        ?: asset.metadata.utilityType?.displayName()
+                    val name =
+                        asset.metadata.displayName.takeIf { it.isNotBlank() }
+                            ?: asset.metadata.utilityType?.displayName()
                     name?.let { asset.metadata.sha256 to it }
                 }.toMap()
 
@@ -127,27 +127,32 @@ class DownloadViewModel
         @Volatile
         private var downloadsStarted = false
 
-        val downloadState: StateFlow<DownloadState> =
-            modelDownloadOrchestrator.downloadState
-                .stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly, // Start collecting immediately for test compatibility
-                    initialValue = modelDownloadOrchestrator.downloadState.value,
-                )
-
-        // UI model with anthropomorphized names
-        val fileProgressList: StateFlow<List<FileProgressUiModel>> =
-            modelDownloadOrchestrator.downloadState
-                .map { state -> state.currentDownloads.map { it.toUiModel() } }
-                .stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly, // Start collecting immediately for test compatibility
-                    initialValue = emptyList(),
-                )
-
-        // User preferences
+        // User preferences (folded into uiState, ENC-232)
         private val _wifiOnly = MutableStateFlow(true)
-        val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
+
+        val uiState: StateFlow<DownloadUiState> =
+            combine(
+                modelDownloadOrchestrator.downloadState,
+                _wifiOnly,
+            ) { state, wifiOnly ->
+                DownloadUiState(
+                    status = state.status,
+                    overallProgress = state.overallProgress,
+                    modelsTotal = state.modelsTotal,
+                    modelsComplete = state.modelsComplete,
+                    estimatedTimeRemaining = state.estimatedTimeRemaining,
+                    currentSpeedMBs = state.currentSpeedMBs,
+                    errorMessage = state.errorMessage,
+                    waitingForUnmeteredNetwork = state.waitingForUnmeteredNetwork,
+                    postProcessProgress = state.postProcessProgress,
+                    files = state.currentDownloads.map { it.toUiModel() },
+                    wifiOnly = wifiOnly,
+                )
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly, // Start collecting immediately for test compatibility
+                initialValue = DownloadUiState(wifiOnly = true),
+            )
 
         init {
             // The orchestrator was initialized once at cold start with the unfiltered
@@ -411,3 +416,18 @@ class DownloadViewModel
                 }
         }
     }
+
+/** Single presentation state for the download screen (ENC-232). */
+data class DownloadUiState(
+    val status: DownloadStatus = DownloadStatus.IDLE,
+    val overallProgress: Float = 0f,
+    val modelsTotal: Int = 0,
+    val modelsComplete: Int = 0,
+    val estimatedTimeRemaining: String? = null,
+    val currentSpeedMBs: Double? = null,
+    val errorMessage: String? = null,
+    val waitingForUnmeteredNetwork: Boolean = false,
+    val postProcessProgress: Float? = null,
+    val files: List<DownloadViewModel.FileProgressUiModel> = emptyList(),
+    val wifiOnly: Boolean = true,
+)

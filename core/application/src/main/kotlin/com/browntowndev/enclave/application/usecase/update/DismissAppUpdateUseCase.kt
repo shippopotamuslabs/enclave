@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.update
 
-import com.browntowndev.enclave.domain.port.update.UpdateCheckPreferencesPort
+import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import javax.inject.Inject
 
 /**

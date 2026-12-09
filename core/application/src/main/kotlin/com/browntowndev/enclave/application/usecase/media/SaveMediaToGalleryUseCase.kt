@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.port.media.MediaSaverPort
+import com.browntowndev.enclave.application.port.media.MediaSaverPort
 import javax.inject.Inject
 
 class SaveMediaToGalleryUseCase

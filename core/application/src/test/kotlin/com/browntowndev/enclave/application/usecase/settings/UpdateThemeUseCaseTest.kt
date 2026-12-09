@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
+import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
@@ -8,12 +8,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class UpdateThemeUseCaseTest {
-    private lateinit var fakeRepository: FakeSettingsRepository
+    private lateinit var fakeRepository: FakeSettingsPort
     private lateinit var updateThemeUseCase: UpdateThemeUseCase
 
     @BeforeEach
     fun setup() {
-        fakeRepository = FakeSettingsRepository()
+        fakeRepository = FakeSettingsPort()
         updateThemeUseCase = UpdateThemeUseCase(fakeRepository)
     }
 

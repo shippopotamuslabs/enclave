@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -24,12 +24,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class GetMessageContextToolExecutorTest {
-    private lateinit var messageRepository: FakeMessageRepository
+    private lateinit var messageRepository: FakeMessagePort
     private lateinit var executor: GetMessageContextToolExecutor
 
     @BeforeEach
     fun setup() {
-        messageRepository = FakeMessageRepository()
+        messageRepository = FakeMessagePort()
         executor =
             GetMessageContextToolExecutor(
                 loggingPort = FakeLoggingPort(),
@@ -142,7 +142,7 @@ class GetMessageContextToolExecutorTest {
 
             assertEquals(
                 listOf(
-                    FakeMessageRepository.MessagesAroundCall(
+                    FakeMessagePort.MessagesAroundCall(
                         chatId = ChatId("c1"),
                         timestamp = 1700000000L,
                         before = 5,
@@ -213,7 +213,7 @@ class GetMessageContextToolExecutorTest {
 
             assertEquals(
                 listOf(
-                    FakeMessageRepository.MessagesAroundCall(
+                    FakeMessagePort.MessagesAroundCall(
                         chatId = ChatId("c1"),
                         timestamp = 1700000000L,
                         before = 20,

@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -100,7 +100,7 @@ class ByokModelOnPresetDomainTest {
     @Test
     fun `SCN-PORT-001 Repository Port Omits Model From findMatchingCredentials`() {
         val function =
-            ApiModelRepositoryPort::class.declaredFunctions.first { it.name == "findMatchingCredentials" }
+            ApiModelPort::class.declaredFunctions.first { it.name == "findMatchingCredentials" }
         val paramNames = function.parameters.mapNotNull { it.name }
         assertTrue("provider" in paramNames)
         assertTrue("baseUrl" in paramNames)

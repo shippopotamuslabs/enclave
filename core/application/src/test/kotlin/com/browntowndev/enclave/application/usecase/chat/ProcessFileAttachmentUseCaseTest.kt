@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.core.testing.FakeCloudDocumentExtractor
 import com.browntowndev.enclave.core.testing.FakeFileAttachmentPort
-import com.browntowndev.enclave.domain.port.media.FileAttachmentMetadata
+import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue

@@ -22,7 +22,7 @@ import com.browntowndev.enclave.core.data.remote.firestore.FirestoreSyncStateSto
 import com.browntowndev.enclave.core.data.remote.firestore.testEmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.data.sync.SearchToolSettingsSyncQueue
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -57,7 +57,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private lateinit var preferencesDataStore: InMemoryPreferencesDataStore
     private lateinit var searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue
-    private lateinit var studioRepository: FakeStudioRepository
+    private lateinit var studioRepository: FakeStudioPort
     private lateinit var cleanupRepository: CleanupRepositoryImpl
 
     @BeforeEach
@@ -70,7 +70,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         syncTrigger = RecordingCloudSyncTrigger()
         preferencesDataStore = InMemoryPreferencesDataStore()
         searchToolSettingsSyncQueue = SearchToolSettingsSyncQueue(preferencesDataStore, CoroutineScope(Dispatchers.Unconfined))
-        studioRepository = FakeStudioRepository()
+        studioRepository = FakeStudioPort()
         cleanupRepository =
             CleanupRepositoryImpl(
                 context = context,

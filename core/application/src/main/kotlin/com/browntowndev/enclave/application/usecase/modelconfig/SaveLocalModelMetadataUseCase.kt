@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.modelconfig
 
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import javax.inject.Inject
 
 interface SaveLocalModelMetadataUseCase {
@@ -12,7 +12,7 @@ interface SaveLocalModelMetadataUseCase {
 class SaveLocalModelMetadataUseCaseImpl
     @Inject
     constructor(
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
     ) : SaveLocalModelMetadataUseCase {
         override suspend fun invoke(metadata: LocalModelMetadata): Result<LocalModelId> =
             Result.runCatching {

@@ -1,8 +1,9 @@
 package com.browntowndev.enclave.core.data.download.remote
 
+import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.data.download.DownloadMetaFile
-import com.browntowndev.enclave.domain.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -36,8 +37,23 @@ class HttpFileDownloader
             private const val MAX_REDIRECTS = 5
         }
 
-        @Suppress("CyclomaticComplexMethod")
         override suspend fun downloadFile(
+            config: FileDownloaderPort.FileDownloadConfig,
+            downloadUrl: String,
+            targetDirPath: String,
+            existingBytes: Long,
+            progressCallback: FileDownloaderPort.ProgressCallback?,
+        ): FileDownloaderPort.DownloadResult =
+            try {
+                downloadFileInternal(config, downloadUrl, targetDirPath, existingBytes, progressCallback)
+            } catch (e: FileDownloadException) {
+                throw e
+            } catch (e: IOException) {
+                throw FileDownloadException(e.message, e)
+            }
+
+        @Suppress("CyclomaticComplexMethod")
+        private suspend fun downloadFileInternal(
             config: FileDownloaderPort.FileDownloadConfig,
             downloadUrl: String,
             targetDirPath: String,
@@ -102,7 +118,7 @@ class HttpFileDownloader
                     if (!response.isSuccessful) {
                         val errorMsg = "HTTP ${response.code}: ${response.message}"
                         logger.error(TAG, "Download failed for $filename: $errorMsg")
-                        throw Exception(errorMsg)
+                        throw FileDownloadException(errorMsg)
                     }
 
                     val isResuming = response.code == HTTP_PARTIAL_CONTENT
@@ -119,7 +135,7 @@ class HttpFileDownloader
                     val body =
                         response.body ?: run {
                             logger.error(TAG, "Download failed for $filename: Empty response body")
-                            throw IOException("Empty response body")
+                            throw FileDownloadException("Empty response body")
                         }
 
                     // Use Content-Length when no resume (existingBytes == 0)
@@ -195,7 +211,7 @@ class HttpFileDownloader
                         logger.error(TAG, "SHA-256 mismatch for ${config.filename}. Expected: $expectedHash, Got: $computedHash")
                         tempFile.delete()
                         metaFile.delete()
-                        throw IOException("SHA-256 hash mismatch after download")
+                        throw FileDownloadException("SHA-256 hash mismatch after download")
                     }
                     logger.info(TAG, "SHA-256 verified for ${config.filename}")
 
@@ -256,13 +272,13 @@ class HttpFileDownloader
                     if (!response.isSuccessful) {
                         val errorMsg = "HTTP ${response.code}: ${response.message}"
                         logger.error(TAG, "Download retry failed for $filename: $errorMsg")
-                        throw Exception(errorMsg)
+                        throw FileDownloadException(errorMsg)
                     }
 
                     val body =
                         response.body ?: run {
                             logger.error(TAG, "Download retry failed for $filename: Empty response body")
-                            throw IOException("Empty response body")
+                            throw FileDownloadException("Empty response body")
                         }
 
                     val serverContentLength = response.header("Content-Length")?.toLongOrNull()
@@ -318,7 +334,7 @@ class HttpFileDownloader
                         logger.error(TAG, "SHA-256 mismatch for ${config.filename}. Expected: $expectedHash, Got: $computedHash")
                         tempFile.delete()
                         metaFile.delete()
-                        throw IOException("SHA-256 hash mismatch after download")
+                        throw FileDownloadException("SHA-256 hash mismatch after download")
                     }
                     logger.info(TAG, "SHA-256 verified for ${config.filename}")
 
@@ -376,7 +392,7 @@ class HttpFileDownloader
                         } else {
                             "Too many redirects while downloading ${initialRequest.url}"
                         }
-                    throw IOException(reason)
+                    throw FileDownloadException(reason)
                 }
                 val nextUrl =
                     currentRequest.url.resolve(location)
@@ -417,6 +433,31 @@ class HttpFileDownloader
                     StandardOpenOption.TRUNCATE_EXISTING,
                 )
             }
+
+        override fun isDownloadCompleteOnDisk(
+            targetDirPath: String,
+            filename: String,
+            expectedSizeBytes: Long,
+        ): Boolean {
+            val targetFile = DownloadSecurity.resolveDownloadPaths(java.io.File(targetDirPath), filename).targetFile
+            return targetFile.exists() && targetFile.length() == expectedSizeBytes
+        }
+
+        override fun downloadedFileExists(
+            targetDirPath: String,
+            filename: String,
+        ): Boolean = DownloadSecurity.resolveDownloadPaths(java.io.File(targetDirPath), filename).targetFile.isFile
+
+        override fun prepareResumeOffset(
+            targetDirPath: String,
+            filename: String,
+        ): Long {
+            val paths = DownloadSecurity.resolveDownloadPaths(java.io.File(targetDirPath), filename)
+            val tempLength = if (paths.tempFile.exists()) paths.tempFile.length() else 0L
+            val committedOffset = DownloadMetaFile.safeResumeOffset(paths.metaFile, tempLength)
+            DownloadMetaFile.truncateTempToCommittedOffset(paths.tempFile, committedOffset)
+            return if (paths.tempFile.exists()) committedOffset else 0L
+        }
 
         override suspend fun getServerFileSize(url: String): Long? =
             withContext(Dispatchers.IO) {

@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -20,11 +20,11 @@ class ChatGenerationProgressPersisterTest {
     @Test
     fun `applyState does not persist partial progress before terminal state`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val session =
                 ChatGenerationProgressPersister(
                     chatRepository = chatRepository,
-                    messageRepository = FakeMessageRepository(),
+                    messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                 ).startSession(
@@ -48,11 +48,11 @@ class ChatGenerationProgressPersisterTest {
     @Test
     fun `applyState persists web search sources immediately when attached`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val session =
                 ChatGenerationProgressPersister(
                     chatRepository = chatRepository,
-                    messageRepository = FakeMessageRepository(),
+                    messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                 ).startSession(
@@ -85,11 +85,11 @@ class ChatGenerationProgressPersisterTest {
     @Test
     fun `applyState always persists terminal state with complete content`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val session =
                 ChatGenerationProgressPersister(
                     chatRepository = chatRepository,
-                    messageRepository = FakeMessageRepository(),
+                    messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                 ).startSession(
@@ -110,11 +110,11 @@ class ChatGenerationProgressPersisterTest {
     @Test
     fun `flush with cancelled partial progress does not persist truncated content`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val session =
                 ChatGenerationProgressPersister(
                     chatRepository = chatRepository,
-                    messageRepository = FakeMessageRepository(),
+                    messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                 ).startSession(
@@ -137,11 +137,11 @@ class ChatGenerationProgressPersisterTest {
     @Test
     fun `flush without cancellation does not persist incomplete progress`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val session =
                 ChatGenerationProgressPersister(
                     chatRepository = chatRepository,
-                    messageRepository = FakeMessageRepository(),
+                    messageRepository = FakeMessagePort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     extractedUrlTracker = FakeExtractedUrlTracker(),
                 ).startSession(

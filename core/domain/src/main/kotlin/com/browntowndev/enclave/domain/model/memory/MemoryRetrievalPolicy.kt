@@ -13,7 +13,7 @@ object MemoryRetrievalPolicy {
     /** Maximum L2 distance for a memory to be considered relevant. */
     const val MAX_L2_DISTANCE = 0.85f
 
-    /** Categories always injected via [MemoriesRepository.getCoreMemories]. */
+    /** Categories always injected via [MemoriesPort.getCoreMemories]. */
     val CHAT_EXCLUDED_CATEGORIES: Set<MemoryCategory> =
         setOf(
             MemoryCategory.CORE_IDENTITY,

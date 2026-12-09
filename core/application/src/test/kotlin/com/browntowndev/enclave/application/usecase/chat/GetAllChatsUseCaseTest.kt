@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import app.cash.turbine.test
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import kotlinx.coroutines.test.runTest
@@ -17,7 +17,7 @@ import java.util.Date
  * Expected values come from scenario Givens, NOT from implementation spec.
  */
 class GetAllChatsUseCaseTest {
-    private lateinit var repository: FakeChatRepository
+    private lateinit var repository: FakeChatPort
 
     private val testDate = Date(1700_000_000_000L)
 
@@ -36,7 +36,7 @@ class GetAllChatsUseCaseTest {
 
     @BeforeEach
     fun setup() {
-        repository = FakeChatRepository()
+        repository = FakeChatPort()
     }
 
     // ========================================================================
@@ -46,7 +46,7 @@ class GetAllChatsUseCaseTest {
     /**
      * Scenario A1: Returns chats from repository
      *
-     * Given: ChatRepository.getAllChats() returns Flow with 3 chats
+     * Given: ChatPort.getAllChats() returns Flow with 3 chats
      * When: GetAllChatsUseCase() is invoked
      * Then: Flow emits exactly 3 Chat objects
      */

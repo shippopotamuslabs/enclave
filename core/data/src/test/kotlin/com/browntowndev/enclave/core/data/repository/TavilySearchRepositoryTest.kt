@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.data.repository
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +16,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.io.IOException
 
 /**
  * Translated from MockK to a real OkHttpClient over a stub interceptor
@@ -80,7 +80,7 @@ class TavilySearchRepositoryTest {
         interceptor.respondToAll(code = 503, body = """{"error":"unavailable"}""")
 
         val error =
-            assertThrows<IOException> {
+            assertThrows<UpstreamProviderException> {
                 repository.search("android 17 local network")
             }
 

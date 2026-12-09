@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.data.repository
 
-import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import javax.inject.Inject
 import javax.inject.Singleton
 

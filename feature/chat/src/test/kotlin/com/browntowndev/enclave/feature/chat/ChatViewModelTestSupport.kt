@@ -4,15 +4,15 @@ import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
@@ -24,7 +24,7 @@ import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToo
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
-import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemetryUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -62,20 +62,20 @@ object ChatViewModelTestSupport {
         cancelInferenceUseCase: CancelInferenceUseCase,
         inferenceLockManager: InferenceLockManager,
         modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
-        activeModelProvider: com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort,
+        activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
         loggingPort: LoggingPort = FakeLoggingPort(),
         activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         playbackController: TtsPlaybackControllerPort,
-        studioRepository: StudioRepositoryPort,
+        studioRepository: StudioPort,
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
-        chatRepository: ChatRepository,
+        chatRepository: ChatPort,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
-        uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
-        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(),
+        uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
+        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
     ): ChatViewModel =
         createHarness(
             settingsUseCases = settingsUseCases,
@@ -107,20 +107,20 @@ object ChatViewModelTestSupport {
         cancelInferenceUseCase: CancelInferenceUseCase,
         inferenceLockManager: InferenceLockManager,
         modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
-        activeModelProvider: com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort,
+        activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
         loggingPort: LoggingPort = FakeLoggingPort(),
         activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         playbackController: TtsPlaybackControllerPort,
-        studioRepository: StudioRepositoryPort,
+        studioRepository: StudioPort,
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
-        chatRepository: ChatRepository,
+        chatRepository: ChatPort,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
-        uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
-        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(),
+        uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
+        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
         outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
     ): Harness {
         val chatMessageUiMapper = ChatMessageUiMapper()
@@ -163,7 +163,9 @@ object ChatViewModelTestSupport {
             )
         val artifactExportCoordinator =
             ArtifactExportCoordinator(
-                chatRepository = chatRepository,
+                chatUseCases = chatUseCases,
+                updateArtifactExportPreferenceUseCase =
+                    com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase(chatRepository),
                 exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                 loggingPort = loggingPort,
             )
@@ -197,13 +199,18 @@ object ChatViewModelTestSupport {
             chatInputCoordinator = chatInputCoordinator,
             viewModel =
                 ChatViewModel(
-                    settingsUseCases = settingsUseCases,
                     chatUseCases = chatUseCases,
+                    chatSessionInteractor =
+                        com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor(
+                            chatUseCases = chatUseCases,
+                            settingsUseCases = settingsUseCases,
+                            observeActiveChatTurnSnapshot =
+                                com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
+                            getModelDisplayNameUseCase = modelDisplayNamesUseCase,
+                        ),
                     savedStateHandle = savedStateHandle,
                     inferenceLockManager = inferenceLockManager,
-                    modelDisplayNamesUseCase = modelDisplayNamesUseCase,
                     clearActiveChatTurnSnapshot = com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
-                    observeActiveChatTurnSnapshot = com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
                     markWebSearchSourcesExtracted = com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase(activeChatTurnSnapshotPort),
                     errorHandler = errorHandler,
                     loggingPort = loggingPort,

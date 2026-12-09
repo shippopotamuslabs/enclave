@@ -3,8 +3,8 @@ package com.browntowndev.enclave.application.usecase.artifact
 import com.browntowndev.enclave.domain.model.inference.GenerateArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.domain.port.docgen.DocumentValidationPort
-import com.browntowndev.enclave.domain.port.inference.ArtifactToolExecutorPort
+import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
+import com.browntowndev.enclave.application.port.inference.ArtifactToolExecutorPort
 import javax.inject.Inject
 
 /**

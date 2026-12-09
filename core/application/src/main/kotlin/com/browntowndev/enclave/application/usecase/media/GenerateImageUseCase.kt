@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
-import com.browntowndev.enclave.domain.port.media.ImageGenerationPort
+import com.browntowndev.enclave.application.port.media.ImageGenerationPort
 import javax.inject.Inject
 
 /**

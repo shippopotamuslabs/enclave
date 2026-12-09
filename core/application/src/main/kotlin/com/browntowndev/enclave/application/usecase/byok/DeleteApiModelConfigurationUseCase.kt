@@ -3,9 +3,9 @@ package com.browntowndev.enclave.application.usecase.byok
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -22,8 +22,8 @@ interface DeleteApiModelConfigurationUseCase {
 class DeleteApiModelConfigurationUseCaseImpl
     @Inject
     constructor(
-        private val apiModelRepository: ApiModelRepositoryPort,
-        private val defaultModelRepository: DefaultModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
+        private val defaultModelRepository: DefaultModelPort,
         private val transactionProvider: TransactionProvider,
     ) : DeleteApiModelConfigurationUseCase {
         override suspend fun invoke(

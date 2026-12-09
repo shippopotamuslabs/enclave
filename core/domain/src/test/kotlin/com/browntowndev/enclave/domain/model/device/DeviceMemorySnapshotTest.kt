@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.domain.model.device
 
-import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.domain.model.inference.UtilityOnnxRuntimeRequirements
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse

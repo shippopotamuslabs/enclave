@@ -10,8 +10,8 @@ import com.browntowndev.enclave.domain.model.media.MediaGenerationRequest
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.domain.util.Clock
 import java.util.UUID
 import javax.inject.Inject
@@ -24,7 +24,7 @@ open class GenerateMediaUseCase
         private val generateMusicUseCase: GenerateMusicUseCase,
         private val resolveMediaModelTypeUseCase: ResolveMediaModelTypeUseCase,
         private val resolveAssignedImageGenerationTargetUseCase: ResolveAssignedImageGenerationTargetUseCase,
-        private val studioRepository: StudioRepositoryPort,
+        private val studioRepository: StudioPort,
         private val clock: Clock,
     ) {
         open suspend operator fun invoke(

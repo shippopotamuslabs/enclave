@@ -9,9 +9,9 @@ import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
-import com.browntowndev.enclave.application.usecase.FakeUtilityModelRepository
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
+import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -48,7 +48,7 @@ class UtilityModelFileResolverTest {
     @DisplayName("SCN-RESOLVE-002")
     fun scnResolve002_returnsNullWhenRoomRowMissing() =
         runTest {
-            val repository = FakeUtilityModelRepository()
+            val repository = FakeUtilityModelPort()
             val resolver = resolver(repository)
 
             val path = resolver.resolveUtilityModelPath(UtilityType.WHISPER)
@@ -109,7 +109,7 @@ class UtilityModelFileResolverTest {
             val modelsDir = File(tempDir, ModelConfig.MODELS_DIR).apply { mkdirs() }
             File(modelsDir, "model.onnx").writeBytes(ByteArray(100))
             File(modelsDir, "ggml-base.en.bin").writeBytes(FOUR_ZERO_BYTES)
-            val repository = FakeUtilityModelRepository()
+            val repository = FakeUtilityModelPort()
             repository.upsert(onnxMetadata())
             repository.upsert(whisperMetadata(sizeInBytes = 4L, sha256 = FOUR_ZERO_SHA256))
             val resolver = resolver(repository)
@@ -310,7 +310,7 @@ class UtilityModelFileResolverTest {
 
     private fun internalFilesDir(): File = File(tempDir, "internal").apply { mkdirs() }
 
-    private fun resolver(repository: UtilityModelRepositoryPort = FakeUtilityModelRepository()): UtilityModelFileResolver =
+    private fun resolver(repository: UtilityModelPort = FakeUtilityModelPort()): UtilityModelFileResolver =
         UtilityModelFileResolver(
             externalFilesDirectory = ExternalFilesDirectoryPort { tempDir },
             utilityModelRepository = repository,
@@ -318,8 +318,8 @@ class UtilityModelFileResolverTest {
             manifestStore = QnnPackManifestStore(internalFilesDir()),
         )
 
-    private suspend fun repositoryReturning(metadata: UtilityModelMetadata): UtilityModelRepositoryPort {
-        val repository = FakeUtilityModelRepository()
+    private suspend fun repositoryReturning(metadata: UtilityModelMetadata): UtilityModelPort {
+        val repository = FakeUtilityModelPort()
         repository.upsert(metadata)
         return repository
     }

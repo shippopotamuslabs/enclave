@@ -43,39 +43,44 @@ resumption) and the exact module-graph rule are local.
 | Consume one-shot events via `Channel<Event>` and `LaunchedEffect`. | Use `SharedFlow` for one-shot UI events (can cause dropped events). |
 | Use stable keys on all `LazyColumn` and `LazyRow` items. | Import `:app`, feature, data, UI, or native bridge code into `:core:domain`. |
 | Enforce Clean Architecture dependency inversion at module boundaries. | Allow reverse dependencies into `:core:domain`. |
-| Keep `:core:domain` APIs as domain models, ports, use cases, and test fixtures. | Expose Android/Compose/Hilt/Room/LiteRT types from domain APIs. |
+| Keep `:core:domain` APIs as domain models, domain services/policies, and test fixtures; keep `:core:application` APIs as use cases and outbound ports. | Expose Android/Compose/Hilt/Room/LiteRT types from domain or application APIs, or import `:core:application` into `:core:domain`. |
 | All other rules in this file | Deviate from the exact module dependency graph shown below |
 
 ## 1. Module Boundaries
 
 
-Primary modules: `:app`, `:core:domain`, `:core:data`, `:core:ui`, `:core:testing`,
-`:core:agent`, `:core:docgen`, `:feature:*`, `:llama-android`, `:whisper-android`, and
-`:detekt-rules` (JVM-only static analysis; tracked in ENC-10, not an app runtime dependency).
+Primary modules: `:app`, `:core:domain`, `:core:application`, `:core:data`, `:core:ui`,
+`:core:testing`, `:core:logging`, `:core:agent`, `:core:docgen`, `:feature:*`,
+`:llama-android`, `:whisper-android`, and `:detekt-rules` (JVM-only static analysis;
+tracked in ENC-10, not an app runtime dependency). `:core:logging` is the cross-cutting
+logging-port host module created by ENC-270 (the domain module carries no logging
+capability); it is infrastructure, not a layer.
 
 ### 1.1 Dependency Direction (Strict)
 
 The dependency-direction principle is canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §1. The gospel module template (§6) owns the canonical layering — outbound ports live in the application layer (§4) and `:core:data` is a legacy label for the infrastructure modules, not a canonical peer layer. Enclave's exact module graph (the local instantiation):
 
 ```text
-:app                 → :core:domain, :core:data, :core:ui, :core:agent, :core:docgen, :feature:*
-:feature:*           → :core:domain and only the core/feature modules declared in that module's Gradle file
-:core:data           → :core:domain, :core:docgen
-:core:ui             → :core:domain
-:core:agent          → :core:domain
-:core:docgen         → :core:domain
-:feature:inference   → :core:domain, :llama-android
+:app                 → :core:domain, :core:application, :core:data, :core:ui, :core:agent, :core:docgen, :feature:*
+:feature:*           → :core:domain, :core:application, :core:ui, and only the core/feature modules declared in that module's Gradle file
+:core:application    → :core:domain
+:core:data           → :core:application, :core:domain, :core:docgen
+:core:ui             → :core:domain, :core:application
+:core:agent          → :core:domain, :core:application
+:core:docgen         → :core:domain, :core:application
+:feature:inference   → :core:domain, :core:application, :llama-android
 :llama-android       → native C/C++ wrapper
 :whisper-android     → :core:domain plus native C/C++ wrapper
-:core:domain         → no app, feature, data, UI, or native bridge modules
-:core:testing        → :core:domain only (fakes, MainDispatcherRule, fixtures)
+:core:domain         → no app, feature, data, application, UI, or native bridge modules
+:core:testing        → :core:domain, :core:application, :core:ui, :core:logging (fakes, MainDispatcherRule, fixtures)
 :detekt-rules        → isolated (Detekt API only; not a runtime dependency)
 ```
 
-**Feature dependency tightening (ENC-2 target):** `:feature:*` depends on `:core:domain`
-and `:core:ui` only. Direct `:core:data` imports in feature code are forbidden — data
-implementations are wired in `:app` DI behind domain ports/use cases. Existing direct
-imports are remediation debt under ENC-11/ENC-12, not precedent.
+**Feature dependency tightening (ENC-2 target):** `:feature:*` depends on `:core:domain`,
+`:core:application`, and `:core:ui` only (plus the sanctioned `:feature:inference` /
+`:llama-android` edges recorded in the graph). Direct `:core:data` imports in feature code
+are forbidden — data implementations are wired in `:app` DI behind application ports/use
+cases. Existing direct imports are remediation debt under ENC-11/ENC-12, not precedent.
 
 No reverse dependencies into `:core:domain` are allowed.
 
@@ -86,7 +91,8 @@ Enclave's module table:
 
 | Module | Must NOT import |
 |--------|----------------|
-| `:core:domain` | App, feature, data, UI, native bridge modules, Android UI/framework types in public APIs, Compose, Hilt, Room, LiteRT |
+| `:core:domain` | App, feature, data, application, UI, native bridge modules, Android UI/framework types in public APIs, Compose, Hilt, Room, LiteRT |
+| `:core:application` | Infrastructure, presentation, feature, app shell, Compose, Android framework types in public APIs |
 | `:core:data` | Compose UI |
 | `:feature:inference` | Compose UI |
 
@@ -100,9 +106,10 @@ wired by `:app`.
 Layer responsibilities are canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §3
 (see also its §3.1, domain model policy), read with §4 (Port Ownership). Enclave's layer map:
 
-- **`:core:domain`** — Domain models, `*Port` interfaces, use cases, and test fixtures. (Canon vocabulary, gospel §4: outbound ports are application-layer `*Port` interfaces; Enclave's port interfaces currently live in this module.) Keep domain APIs free of Android/UI/storage/native implementation types.
+- **`:core:domain`** — Domain models, domain rules/policies/services, and test fixtures only. No use cases or outbound ports live here (ENC-260). Keep domain APIs free of Android/UI/storage/native implementation types.
+- **`:core:application`** — Every use case/interactor and every outbound `*Port` interface (gospel §3.2/§4). Depends on `:core:domain` only; pure Kotlin/JVM, no Android/storage/network types in APIs.
 - **`:core:data`** — Infrastructure: implements the `*Port` interfaces (implementation classes may carry the `*Repository` name, gospel §4), Room persistence, network/Firebase integration, WorkManager, and entity/domain mapping. No Compose UI.
-- **`:feature:inference`** — Implements model/provider inference abstractions from domain. No Compose UI.
+- **`:feature:inference`** — Infrastructure adapters implementing application inference ports. No Compose UI.
 - **`:core:ui` and `:feature:*`** — Compose UI and presentation logic. ViewModels map domain to presentation models.
 - **`:app`** — Application shell, navigation wiring, DI composition, app resources, and platform entrypoints.
 
@@ -188,7 +195,7 @@ Canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §14 (Accessibility & Previews)
 
 ## 9. Executable Validation (Agent MUST run before declaring a task complete)
 
-1. **Check Domain Module:** Run `./gradlew :core:domain:assembleDebug`.
+1. **Check Domain/Application Modules:** Run `./gradlew :core:domain:assembleDebug :core:application:assembleDebug`.
 2. **Check App Compilation:** Run `./gradlew :app:assembleDebug`.
 3. **Verify Imports/Style:** Run `./gradlew ktlintCheck` for the changed modules, or the root task before merge.
 

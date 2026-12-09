@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
-import com.browntowndev.enclave.domain.port.inference.CommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 

@@ -3,8 +3,8 @@ package com.browntowndev.enclave.application.usecase.media
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import javax.inject.Inject
 
 /**
@@ -13,8 +13,8 @@ import javax.inject.Inject
 class ResolveAssignedMediaProviderUseCase
     @Inject
     constructor(
-        private val defaultModelRepository: DefaultModelRepositoryPort,
-        private val mediaProviderRepository: MediaProviderRepositoryPort,
+        private val defaultModelRepository: DefaultModelPort,
+        private val mediaProviderRepository: MediaProviderPort,
     ) {
         suspend operator fun invoke(
             modelType: ModelType,

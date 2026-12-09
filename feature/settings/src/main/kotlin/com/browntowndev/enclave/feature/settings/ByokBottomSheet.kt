@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -131,7 +132,7 @@ fun ByokBottomSheet(
                                 }
                             },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName)
+                                pendingDeleteTarget = ByokDeleteTarget.Asset(ApiCredentialsId(asset.credentialsId), asset.displayName)
                             },
                             onEditConfig = { config ->
                                 hideAndNavigate {
@@ -140,11 +141,17 @@ fun ByokBottomSheet(
                                 }
                             },
                             onRequestDeleteConfig = { config ->
-                                pendingDeleteTarget = ByokDeleteTarget.Config(config.id, config.displayName)
+                                pendingDeleteTarget = ByokDeleteTarget.Config(ApiModelConfigurationId(config.id), config.displayName)
                             },
                             onAddConfig = {
                                 hideAndNavigate {
-                                    onSelectApiModelConfig(freshApiPresetDraft(state.asset.provider.toUi()))
+                                    onSelectApiModelConfig(
+                                        freshApiPresetDraft(
+                                            state.asset.provider
+                                                .toDomain()
+                                                .toUi(),
+                                        ),
+                                    )
                                     onNavigateToByokConfigure()
                                 }
                             },
@@ -156,7 +163,7 @@ fun ByokBottomSheet(
                             onDismiss = onDismiss,
                             onSelectAsset = { asset -> onSelectApiModelAsset(asset) },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName)
+                                pendingDeleteTarget = ByokDeleteTarget.Asset(ApiCredentialsId(asset.credentialsId), asset.displayName)
                             },
                             onAddAsset = {
                                 hideAndNavigate {
@@ -248,7 +255,7 @@ internal fun ByokAssetListView(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(apiModels, key = { it.credentialsId.value }) { asset ->
+            items(apiModels, key = { it.credentialsId }) { asset ->
                 val dismissState =
                     rememberSwipeToDismissBoxState(
                         confirmValueChange = { value ->
@@ -373,7 +380,7 @@ internal fun ByokConfigListView(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(asset.configurations, key = { it.id.value }) { config ->
+            items(asset.configurations, key = { it.id }) { config ->
                 val isSwipeEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size)
                 val dismissState =
                     rememberSwipeToDismissBoxState(

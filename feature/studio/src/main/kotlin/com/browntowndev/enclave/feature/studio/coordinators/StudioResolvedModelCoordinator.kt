@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
+import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -8,12 +10,11 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.media.isEligibleFor
-import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
-import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -30,14 +31,13 @@ class StudioResolvedModelCoordinator
     @Inject
     constructor(
         private val resolveMediaModelTypeUseCase: ResolveMediaModelTypeUseCase,
-        private val mediaProviderRepository: MediaProviderRepositoryPort,
+        private val getMediaProvidersUseCase: GetMediaProvidersUseCase,
     ) {
         private var cachedMediaProviders: List<com.browntowndev.enclave.domain.model.config.MediaProviderAsset> =
             emptyList()
 
         fun attachProviderCache(scope: CoroutineScope) {
-            mediaProviderRepository
-                .getMediaProviders()
+            getMediaProvidersUseCase()
                 .onEach { providers -> cachedMediaProviders = providers }
                 .launchIn(scope)
         }
@@ -105,7 +105,7 @@ class StudioResolvedModelCoordinator
                 return
             }
             scope.launch {
-                val providers = mediaProviderRepository.getMediaProvidersSync()
+                val providers = getMediaProvidersUseCase().first()
                 cachedMediaProviders = providers
                 if (!override.isEligibleFor(newModelType, providers)) {
                     overrideCoordinator.clearCommittedOverride()

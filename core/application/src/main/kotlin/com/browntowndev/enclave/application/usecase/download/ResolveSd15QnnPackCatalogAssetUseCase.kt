@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackVariant
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
-import com.browntowndev.enclave.domain.port.device.SnapdragonTierPort
+import com.browntowndev.enclave.application.port.device.SnapdragonTierPort
 import javax.inject.Inject
 
 /**

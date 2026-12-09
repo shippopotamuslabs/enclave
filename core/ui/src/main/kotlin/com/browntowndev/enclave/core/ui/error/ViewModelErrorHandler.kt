@@ -2,16 +2,18 @@ package com.browntowndev.enclave.core.ui.error
 
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Interface for a centralized ViewModel error handler.
  */
 interface ViewModelErrorHandler {
     /**
-     * A [SharedFlow] that emits user-facing error messages to be displayed in a Snackbar.
+     * One-shot user-facing error messages to display in a Snackbar,
+     * delivered via Channel semantics (ENC-233) so events emitted while
+     * no collector is attached are buffered, not dropped.
      */
-    val errorEvents: SharedFlow<String>
+    val errorEvents: Flow<String>
 
     /**
      * Handles an error by logging it and optionally displaying a user-facing message.

@@ -18,11 +18,13 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.usecase.media.PublishTtsPlaybackStatusUseCase
+import com.browntowndev.enclave.application.usecase.media.RemoveTtsPlaybackRequestUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveTtsPlaybackRequestUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRegistryPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.UUID
 import javax.inject.Inject
@@ -43,7 +45,11 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class TtsPlaybackService : MediaSessionService() {
-    @Inject lateinit var registry: TtsPlaybackRegistryPort
+    @Inject lateinit var resolveTtsPlaybackRequestUseCase: ResolveTtsPlaybackRequestUseCase
+
+    @Inject lateinit var publishTtsPlaybackStatusUseCase: PublishTtsPlaybackStatusUseCase
+
+    @Inject lateinit var removeTtsPlaybackRequestUseCase: RemoveTtsPlaybackRequestUseCase
 
     @Inject lateinit var ttsDataSourceFactory: TtsDataSource.Factory
 
@@ -80,14 +86,14 @@ class TtsPlaybackService : MediaSessionService() {
      */
     private fun startPlayback(requestId: String) {
         val request =
-            registry.resolve(requestId) ?: run {
+            resolveTtsPlaybackRequestUseCase(requestId) ?: run {
                 logger.error(TAG, "Request not found in registry: $requestId")
                 stopSelf()
                 return
             }
 
         currentRequestId = requestId
-        registry.publishStatus(requestId, TtsPlaybackStatus.Initializing)
+        publishTtsPlaybackStatusUseCase(requestId, TtsPlaybackStatus.Initializing)
 
         val mediaItem =
             MediaItem
@@ -146,11 +152,11 @@ class TtsPlaybackService : MediaSessionService() {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     logger.debug(TAG, "TTS isPlaying changed: $isPlaying")
                     if (isPlaying) {
-                        currentRequestId?.let { registry.publishStatus(it, TtsPlaybackStatus.Playing) }
+                        currentRequestId?.let { publishTtsPlaybackStatusUseCase(it, TtsPlaybackStatus.Playing) }
                     } else {
                         val state = player?.playbackState
                         if (state == Player.STATE_READY) {
-                            currentRequestId?.let { registry.publishStatus(it, TtsPlaybackStatus.Paused) }
+                            currentRequestId?.let { publishTtsPlaybackStatusUseCase(it, TtsPlaybackStatus.Paused) }
                         }
                     }
                 }
@@ -181,8 +187,8 @@ class TtsPlaybackService : MediaSessionService() {
 
     private fun finishPlayback(status: TtsPlaybackStatus) {
         currentRequestId?.let { requestId ->
-            registry.publishStatus(requestId, status)
-            registry.remove(requestId)
+            publishTtsPlaybackStatusUseCase(requestId, status)
+            removeTtsPlaybackRequestUseCase(requestId)
         }
         currentRequestId = null
         stopSelf()
@@ -190,8 +196,8 @@ class TtsPlaybackService : MediaSessionService() {
 
     fun stopPlayback() {
         currentRequestId?.let { requestId ->
-            registry.publishStatus(requestId, TtsPlaybackStatus.Stopped)
-            registry.remove(requestId)
+            publishTtsPlaybackStatusUseCase(requestId, TtsPlaybackStatus.Stopped)
+            removeTtsPlaybackRequestUseCase(requestId)
         }
         currentRequestId = null
         player?.stop()
@@ -199,8 +205,8 @@ class TtsPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         currentRequestId?.let { requestId ->
-            registry.publishStatus(requestId, TtsPlaybackStatus.Stopped)
-            registry.remove(requestId)
+            publishTtsPlaybackStatusUseCase(requestId, TtsPlaybackStatus.Stopped)
+            removeTtsPlaybackRequestUseCase(requestId)
         }
         currentRequestId = null
 
@@ -261,7 +267,10 @@ class TtsPlaybackService : MediaSessionService() {
         ): MediaSession.ConnectionResult =
             if (isTrustedController(packageName, controller)) {
                 MediaSession.ConnectionResult.accept(
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(COMMAND_PLAY_REQUEST).build(),
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                        .buildUpon()
+                        .add(COMMAND_PLAY_REQUEST)
+                        .build(),
                     MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
                         .buildUpon()
                         .add(Player.COMMAND_STOP)

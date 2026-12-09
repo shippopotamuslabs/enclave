@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.byok
 
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import javax.inject.Inject
 
 interface SaveApiCredentialsUseCase {
@@ -16,7 +16,7 @@ interface SaveApiCredentialsUseCase {
 class SaveApiCredentialsUseCaseImpl
     @Inject
     constructor(
-        private val apiModelRepository: ApiModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
     ) : SaveApiCredentialsUseCase {
         override suspend fun invoke(
             credentials: ApiCredentials,

@@ -1,14 +1,14 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.application.usecase.FakeDefaultModelRepository
+import com.browntowndev.enclave.application.usecase.FakeDefaultModelPort
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
@@ -33,7 +33,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKi
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
-import com.browntowndev.enclave.domain.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
+import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -44,9 +44,9 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertFailsWith
 
 class SetDefaultModelUseCaseTest {
-    private lateinit var repository: FakeDefaultModelRepository
-    private lateinit var apiModelRepository: FakeApiModelRepository
-    private lateinit var localModelRepository: FakeLocalModelRepository
+    private lateinit var repository: FakeDefaultModelPort
+    private lateinit var apiModelRepository: FakeApiModelPort
+    private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var modelPackVerifier: FakeModelPackVerifierPort
     private lateinit var gpuCapabilityPort: FakeGpuCapability
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
@@ -55,9 +55,9 @@ class SetDefaultModelUseCaseTest {
 
     @BeforeEach
     fun setUp() {
-        repository = FakeDefaultModelRepository()
-        apiModelRepository = FakeApiModelRepository()
-        localModelRepository = FakeLocalModelRepository()
+        repository = FakeDefaultModelPort()
+        apiModelRepository = FakeApiModelPort()
+        localModelRepository = FakeLocalModelPort()
         modelPackVerifier = FakeModelPackVerifierPort()
         gpuCapabilityPort = FakeGpuCapability()
         capabilityPort = FakeLocalImageGenerationCapability()
@@ -802,7 +802,7 @@ class SetDefaultModelUseCaseTest {
     /** Returns a preset launch directory instead of resolving one from disk state. */
     private class FakeLocalStableDiffusionTargetResolver :
         LocalStableDiffusionTargetResolver(
-            FakeLocalModelRepository(),
+            FakeLocalModelPort(),
             FakeUtilityModelFile(),
             FakeGpuCapability(),
             FakeLocalImageGenerationCapability(),

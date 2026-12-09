@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.profile.ProfileAnalysisInferencePort
+import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
 
 /**
  * [ProfileAnalysisInferencePort] fake (ENC-28): records every turn and answers

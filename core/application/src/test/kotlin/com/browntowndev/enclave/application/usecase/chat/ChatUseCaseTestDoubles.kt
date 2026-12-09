@@ -1,19 +1,19 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
+import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 
 /** Recording [CreateUserMessageUseCase] fake: returns the canned [result] and records every message. */
 internal class FakeCreateUserMessageUseCase :
     CreateUserMessageUseCase(
         FakeTransactionProvider(),
-        FakeMessageRepository(),
-        FakeChatRepository(),
+        FakeMessagePort(),
+        FakeChatPort(),
     ) {
     val calls = mutableListOf<Message>()
     var result: UserPromptResult? = null
@@ -31,7 +31,7 @@ internal class FakeCreateUserMessageUseCase :
 internal class FakeGenerateChatTitleUseCase :
     GenerateChatTitleUseCase(
         ChatTitleGeneratorPort.Dummy,
-        FakeChatRepository(),
+        FakeChatPort(),
     ) {
     val calls = mutableListOf<Pair<ChatId, String>>()
 
@@ -46,8 +46,8 @@ internal class FakeGenerateChatTitleUseCase :
 /** Recording [CreateAssistantPlaceholderUseCase] fake: records calls, optionally throws [failure]. */
 internal class FakeCreateAssistantPlaceholderUseCase :
     CreateAssistantPlaceholderUseCase(
-        FakeMessageRepository(),
-        FakeChatRepository(),
+        FakeMessagePort(),
+        FakeChatPort(),
     ) {
     data class PlaceholderCall(
         val chatId: ChatId,
@@ -74,8 +74,8 @@ internal class FakeCreateAssistantPlaceholderUseCase :
 /** Recording [RollbackPromptSubmissionUseCase] fake: records calls, rolls nothing back. */
 internal class FakeRollbackPromptSubmissionUseCase :
     RollbackPromptSubmissionUseCase(
-        FakeMessageRepository(),
-        FakeChatRepository(),
+        FakeMessagePort(),
+        FakeChatPort(),
         FakeTransactionProvider(),
     ) {
     data class RollbackCall(

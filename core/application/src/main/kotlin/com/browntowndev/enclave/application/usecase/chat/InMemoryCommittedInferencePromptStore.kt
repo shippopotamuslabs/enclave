@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
