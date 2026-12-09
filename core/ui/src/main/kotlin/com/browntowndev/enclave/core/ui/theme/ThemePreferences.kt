@@ -6,6 +6,6 @@ package com.browntowndev.enclave.core.ui.theme
  * models never enter composables.
  */
 data class ThemePreferences(
-    val family: EnclaveThemeId = EnclaveThemeId.NeoBrutalist,
+    val family: EnclaveThemeId = EnclaveThemeId.Tonal,
     val colorMode: EnclaveColorMode = EnclaveColorMode.System,
 )
