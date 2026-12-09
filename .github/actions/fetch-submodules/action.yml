@@ -1,11 +1,11 @@
 # Materialize the third_party submodules CI actually consumes.
 #
 # Why this composite instead of `actions/checkout` with `submodules: true`:
-# CI jobs selectively fetch whisper-android and/or agent_core (inputs below),
-# and they skip docgen_core (no Gradle/CI consumer). The clones below use
-# absolute public HTTPS URLs under github.com/shippopotamuslabs (the same
-# org/repos `.gitmodules` resolves to via relative sibling paths today;
-# ENC-322 makes those `.gitmodules` entries absolute):
+# CI jobs selectively fetch whisper-android and/or agent_core (inputs below).
+# The clones below use absolute public HTTPS URLs under
+# github.com/shippopotamuslabs (the same org/repos `.gitmodules` resolves
+# to via relative sibling paths today; ENC-322 makes those `.gitmodules`
+# entries absolute):
 #
 #   https://github.com/shippopotamuslabs/whisper-android.git
 #   https://github.com/shippopotamuslabs/agent_core.git
@@ -13,20 +13,25 @@
 # Pins:
 #   whisper-android  gitlink 32682cbcc71b206970fb964b5000d75361465ad5
 #   agent_core       recorded gitlink from `git ls-tree HEAD` (repaired by ENC-283)
+#   docgen_core      recorded gitlink, fetched via `git submodule update --init`
 #
 # whisper.cpp needs no workaround: its `.gitmodules` URL is the public
 # upstream (ggml-org/whisper.cpp) and its pin is fetched via
 # `git submodule update --init`.
 #
-# third_party/docgen_core is deliberately NOT fetched: no Gradle build
-# input or CI job consumes it (only a detekt exclude glob names it).
+# third_party/docgen_core is fetched ONLY by the Rust jobs (docgen-core
+# input): no Gradle build compiles it, but the root Cargo.toml workspace
+# lists it as a member, and cargo workspace resolution fails (exit 101)
+# when any member's manifest is missing. Any job that runs cargo against
+# the workspace — build-agent-bindings.sh, `cargo test` in agent_core —
+# therefore needs docgen_core's manifest on disk (ENC-461).
 #
 # The token input is optional. Sibling repos are public on GitHub, so
 # anonymous HTTPS clones succeed. Callers may still pass a GitHub App
 # installation token (TENSOR_APP_ID / TENSOR_APP_PRIVATE_KEY) when they
 # want authenticated clones.
 name: fetch-submodules
-description: Fetch whisper-android / agent_core / whisper.cpp at recorded pins
+description: Fetch whisper-android / agent_core / whisper.cpp / docgen_core at recorded pins
 
 inputs:
   token:
@@ -39,6 +44,10 @@ inputs:
     default: "true"
   agent-core:
     description: Fetch third_party/agent_core
+    required: false
+    default: "false"
+  docgen-core:
+    description: Fetch third_party/docgen_core (manifest only needed for cargo workspace resolution; Rust jobs only)
     required: false
     default: "false"
 
@@ -74,3 +83,12 @@ runs:
         git clone --quiet "https://${AUTH}github.com/shippopotamuslabs/agent_core.git" third_party/agent_core
         PIN=$(git ls-tree HEAD third_party/agent_core | awk '{print $3}')
         git -C third_party/agent_core checkout --quiet "$PIN"
+
+    # docgen_core's `.gitmodules` URL is the absolute public sibling repo,
+    # so the whisper.cpp shape applies: submodule update at the recorded
+    # gitlink, no token needed (the Rust jobs' app token is scoped to
+    # whisper-android/agent_core and cannot clone this repo).
+    - name: docgen_core (public GitHub, recorded gitlink)
+      if: inputs.docgen-core == 'true'
+      shell: bash
+      run: git submodule update --init third_party/docgen_core
