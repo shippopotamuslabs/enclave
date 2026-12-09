@@ -84,6 +84,36 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
+    fun tonalButtonCorners_pillPressedAndScaleMatchTokensBothModes() {
+        // ENC-137: Tonal adopts the FULL PILL default per the ENC-416 goal
+        // directive (UI_DESIGN_SPEC §8.6/§1.4.5); pressed morph lands at 12.dp.
+        for (dark in listOf(true, false)) {
+            val shapes = TonalSpec.resolve(dark = dark).shapes
+            assertEquals(ShippopotamusButtonPillCorner, shapes.buttonCorner)
+            assertEquals(100.dp, shapes.buttonCorner)
+            assertEquals(ShippopotamusShapeScale.medium, shapes.pressedButtonCorner)
+            assertEquals(12.dp, shapes.pressedButtonCorner)
+            assertEquals(
+                RoundedCornerShape(ShippopotamusShapeScale.medium),
+                RoundedCornerShape(shapes.pressedButtonCorner),
+            )
+            assertEquals(ShippopotamusButtonPressedScale, shapes.buttonPressScale, 0.001f)
+            assertEquals(0.96f, shapes.buttonPressScale, 0.001f)
+        }
+    }
+
+    @Test
+    fun neoButtonCorners_equalCornerRadiusAndNoPressScaleBothModes() {
+        // ENC-137: Neo geometry unchanged — no morph, no press scale.
+        for (dark in listOf(true, false)) {
+            val shapes = NeoBrutalistSpec.resolve(dark = dark).shapes
+            assertEquals(EnclaveNeoTokens.cornerRadius, shapes.buttonCorner)
+            assertEquals(EnclaveNeoTokens.cornerRadius, shapes.pressedButtonCorner)
+            assertEquals(1.0f, shapes.buttonPressScale, 0.001f)
+        }
+    }
+
+    @Test
     fun tonalSurfacePolicy_borderlessDefaultOutlinedOneDpBorderSubtle() {
         val dark = TonalSpec.resolve(dark = true)
         val light = TonalSpec.resolve(dark = false)

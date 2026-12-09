@@ -39,6 +39,21 @@ class EnclaveThemeSpecTest {
     }
 
     @Test
+    fun buttonShape_tonalPillPressMorph_neoUnchanged() {
+        // ENC-137 (BUTTON-SHAPE-GOSPEL §8.6): Tonal pill default + 12.dp/0.96
+        // press morph from tokens; Neo pins to cornerRadius/1.0f.
+        val tonal = TonalSpec.resolve(dark = true)
+        assertEquals(ShippopotamusButtonPillCorner, tonal.shapes.buttonCorner)
+        assertEquals(ShippopotamusShapeScale.medium, tonal.shapes.pressedButtonCorner)
+        assertEquals(ShippopotamusButtonPressedScale, tonal.shapes.buttonPressScale, 0.001f)
+
+        val neo = NeoBrutalistSpec.resolve(dark = true)
+        assertEquals(EnclaveNeoTokens.cornerRadius, neo.shapes.buttonCorner)
+        assertEquals(EnclaveNeoTokens.cornerRadius, neo.shapes.pressedButtonCorner)
+        assertEquals(1.0f, neo.shapes.buttonPressScale, 0.001f)
+    }
+
+    @Test
     fun neoDark_keepsPeachAccent_tonalUsesGospelTokens() {
         assertEquals(PeachAccent, NeoBrutalistSpec.resolve(dark = true).colors.accent)
         assertEquals(ShippopotamusPaletteLight.Accent, TonalSpec.resolve(dark = false).colors.accent)
