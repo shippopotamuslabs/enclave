@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,7 +15,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -94,12 +92,11 @@ internal fun rememberEnclaveButtonPressState(): EnclaveButtonPressState {
 /**
  * The one shared button-press modifier chain (ENC-137) used by both shipped
  * buttons, in order: `graphicsLayer` scale (scale [State] read inside the
- * lambda), [enclaveSurface] with the animated corner shape (corner [State]
- * read in composition), `.clip(...)` to the same animated shape so ripple
- * and focus indication follow the pill/pressed corner instead of the
- * rectangle, then `clickable`. The clip sits after the surface (and its hard
- * shadow) and before `clickable`, so the shadow is not clipped while the
- * indication drawn by `clickable` is.
+ * lambda), then [enclaveSurfaceClipClickable] with the animated corner shape
+ * (corner [State] read in composition) so ripple and focus indication follow
+ * the pill/pressed corner instead of the rectangle. The shared chain keeps
+ * the clip after the surface (and its hard shadow) and before `clickable`,
+ * so the shadow is not clipped while the indication drawn by `clickable` is.
  */
 @Composable
 internal fun Modifier.enclaveButtonPress(
@@ -115,15 +112,15 @@ internal fun Modifier.enclaveButtonPress(
     graphicsLayer {
         scaleX = press.scale.value
         scaleY = press.scale.value
-    }.enclaveSurface(
+    }.enclaveSurfaceClipClickable(
+        shape = RoundedCornerShape(press.corner.value),
+        indication = null,
+        interactionSource = press.interactionSource,
+        enabled = enabled,
+        onClick = onClick,
         backgroundColor = backgroundColor,
         borderColor = borderColor,
         withShadow = withShadow,
         shadowColor = shadowColor,
         shadowOffset = shadowOffset,
-        shape = RoundedCornerShape(press.corner.value),
-    ).clip(RoundedCornerShape(press.corner.value)).clickable(
-        interactionSource = press.interactionSource,
-        enabled = enabled,
-        onClick = onClick,
     )

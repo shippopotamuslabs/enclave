@@ -1,9 +1,14 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -218,4 +223,43 @@ fun Modifier.enclaveSurfaceEdges(
             )
         }
     }
+}
+
+/**
+ * Shared surface-clip-clickable chain (ENC-40): [enclaveSurface] with [shape],
+ * then `.clip(shape)` with the same value so the indication follows the
+ * surface corner, then `clickable`. A null [indication] falls back to
+ * [LocalIndication].current, matching clickable's default. The clip sits
+ * after the surface (and its hard shadow) and before `clickable`, so the
+ * shadow is not clipped while the indication drawn by `clickable` is.
+ */
+@Composable
+internal fun Modifier.enclaveSurfaceClipClickable(
+    shape: Shape,
+    indication: Indication?,
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    backgroundColor: Color,
+    borderColor: Color?,
+    withShadow: Boolean,
+    shadowColor: Color,
+    shadowOffset: Dp,
+    outlined: Boolean = false,
+): Modifier {
+    val resolvedIndication = indication ?: LocalIndication.current
+    return enclaveSurface(
+        backgroundColor = backgroundColor,
+        borderColor = borderColor,
+        withShadow = withShadow,
+        shadowColor = shadowColor,
+        shadowOffset = shadowOffset,
+        shape = shape,
+        outlined = outlined,
+    ).clip(shape).clickable(
+        interactionSource = interactionSource,
+        indication = resolvedIndication,
+        enabled = enabled,
+        onClick = onClick,
+    )
 }
