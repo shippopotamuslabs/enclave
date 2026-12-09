@@ -258,15 +258,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - name: Write CI test init script (base only, no quarantine excludes)
         run: cp .github/scripts/ci-test-init-base.gradle "$RUNNER_TEMP/ci-test-init.gradle"
       - name: Run quarantined tests (non-blocking sidecar, ENC-528)
@@ -384,15 +376,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - name: detekt
         run: ./gradlew detekt
       - name: Upload detekt reports
@@ -422,15 +406,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - name: lint
         run: ./gradlew lintDebug
       - name: Upload lint reports
@@ -460,15 +436,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - name: ktlint
         run: ./gradlew ktlintCheck
       - name: Upload ktlint reports
@@ -567,15 +535,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       # Only the native leg configures modules with externalNativeBuild;
       # gradle.properties pins NDK 27.0.11718014 globally and
       # llama-android overrides to 28.2.13676358.
@@ -734,15 +694,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - name: Validate screenshot goldens
         run: ./gradlew validateDebugScreenshotTest
       - name: Upload screenshot results
@@ -776,15 +728,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - name: Re-record screenshot goldens
         run: ./gradlew updateDebugScreenshotTest
       - name: Upload re-recorded goldens
@@ -890,15 +834,7 @@ jobs:
           agent-core: "true"
           docgen-core: "true"
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - name: Install Rust toolchain + Android target
         uses: dtolnay/rust-toolchain@master
         with:
@@ -1015,15 +951,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - name: Install pinned NDKs + CMake
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -1104,15 +1032,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - name: Install pinned NDKs + CMake
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -1166,15 +1086,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
+      - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/emulator-avd-setup
       - name: Boot emulator and run device tests
         run: |

@@ -1,5 +1,5 @@
-name: Gradle dependency cache
-description: Restore the shared Gradle dependency cache (single home for path/key/restore-keys).
+name: Gradle dependency + build cache
+description: Restore the shared Gradle dependency and build caches (single home for paths/keys/restore-keys).
 runs:
   using: composite
   steps:
@@ -11,3 +11,17 @@ runs:
         key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
         restore-keys: |
           ${{ runner.os }}-gradle-deps-
+    # Build cache (ENC-547, ENC-546 item 3): org.gradle.caching=true
+    # writes to .ci-gradle-home/caches/build-cache-1, which the deps-only
+    # cache above never persisted, so every job recompiled cold. Kept as
+    # a separate cache entry so build-cache growth/eviction cannot
+    # evict the dependency cache. Entries are content-addressed by
+    # Gradle task inputs, so restoring an older snapshot via the
+    # prefix restore-key is safe; a key miss simply recompiles.
+    - uses: actions/cache@v4
+      with:
+        path: |
+          .ci-gradle-home/caches/build-cache-1
+        key: ${{ runner.os }}-gradle-buildcache-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+        restore-keys: |
+          ${{ runner.os }}-gradle-buildcache-
