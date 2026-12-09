@@ -1,8 +1,11 @@
 package com.browntowndev.enclave.core.data.local
 
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.inference.RoomCommittedInferencePromptStore
 import com.browntowndev.enclave.core.data.repository.createMessageRepositoryImpl
+import com.browntowndev.enclave.core.data.repository.realReadRepairApplier
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -19,21 +22,17 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class ChatHistoryRehydratorIntegrationTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class ChatHistoryRehydratorIntegrationTest {
+    private lateinit var database: FakeEnclaveDatabase
     private val logger = FakeLoggingPort()
 
     @BeforeEach
     fun setup() {
-        database =
-            currentInMemoryEnclaveDatabase()
+        database = FakeEnclaveDatabase()
     }
 
     @Test
@@ -123,6 +122,9 @@ class ChatHistoryRehydratorIntegrationTest : InMemoryEnclaveDatabaseTest() {
                     messageVisionAnalysisDao = database.messageVisionAnalysisDao(),
                     chatSummaryDao = database.chatSummaryDao(),
                     embeddingDao = database.embeddingDao(),
+                    messageFileDao = database.messageFileDao(),
+                    readRepairApplier = database.realReadRepairApplier(),
+                    transactionProvider = FakeTransactionProvider(),
                 )
 
             val rehydrator =

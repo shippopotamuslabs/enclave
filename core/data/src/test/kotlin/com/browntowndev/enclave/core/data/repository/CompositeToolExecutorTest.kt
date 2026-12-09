@@ -1,12 +1,10 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.data.FakeApiKeyManager
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeChatRepository
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
@@ -61,15 +59,11 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.io.IOException
 import javax.inject.Provider
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class CompositeToolExecutorTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class CompositeToolExecutorTest {
     private lateinit var searchToolExecutor: FakeSearchToolExecutor
     private lateinit var imageInspectToolExecutor: FakeImageInspectToolExecutor
     private lateinit var extractToolExecutor: FakeExtractToolExecutor
@@ -90,16 +84,7 @@ class CompositeToolExecutorTest : InMemoryEnclaveDatabaseTest() {
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database =
-            currentInMemoryEnclaveDatabase()
-        val apiKeyManager =
-            testApiKeyManager(
-                context,
-                CoroutineScope(SupervisorJob() + Dispatchers.Default),
-                "composite_tool_executor_test_prefs",
-            )
-        val deps = InertDeps(database, apiKeyManager)
+        val deps = InertDeps(FakeEnclaveDatabase(), FakeApiKeyManager())
 
         searchToolExecutor = FakeSearchToolExecutor(deps)
         imageInspectToolExecutor = FakeImageInspectToolExecutor(deps)

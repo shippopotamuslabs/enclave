@@ -1,19 +1,12 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -21,20 +14,16 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
 /**
  * Translated from MockK to hand-written fakes (ENC-28): a recording DAO
- * fake, a real [ApiKeyManager] over Robolectric prefs (key saves/deletes
+ * fake, a real [ApiKeyManager] over in-memory prefs (key saves/deletes
  * are asserted as stored state), and a recording sync trigger. The
- * incidental read-repair applier is the real implementation over an
- * in-memory Room database.
+ * incidental read-repair applier is the real implementation over
+ * [FakeEnclaveDatabase] fakes.
  */
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class TtsProviderRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class TtsProviderRepositoryImplTest {
     private val ttsProviderDao = FakeTtsProviderDao()
     private lateinit var apiKeyManager: ApiKeyManager
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
@@ -43,17 +32,14 @@ class TtsProviderRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     @BeforeEach
     fun setUp() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = currentInMemoryEnclaveDatabase()
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        apiKeyManager =
-            testApiKeyManager(context, CoroutineScope(SupervisorJob() + Dispatchers.Default), "tts_provider_test_prefs")
+        apiKeyManager = fakeApiKeyManager()
         repository =
             TtsProviderRepositoryImpl(
                 syncTrigger,
                 ttsProviderDao,
                 apiKeyManager,
                 testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
-                database.realReadRepairApplier(),
+                FakeEnclaveDatabase().realReadRepairApplier(),
             )
     }
 

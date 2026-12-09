@@ -2,9 +2,8 @@ package com.browntowndev.enclave.core.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeCleanupDao
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.port.repository.TransactionProvider
@@ -19,14 +18,16 @@ import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 /**
  * Translated from MockK to hand-written fakes (ENC-28): recording DAO
  * fakes capture the rows the repository writes, the recording sync trigger
- * counts its calls, and Context is the Robolectric application context.
- * Incidental cleanup DAO / read-repair applier are the real implementations
- * over an in-memory Room database.
+ * counts its calls, and Context is the Robolectric application context
+ * (StudioRepositoryImpl requires an android.content.Context constructor
+ * argument; no hand-written fake Context exists and the test contract
+ * forbids mocking Context, so Robolectric stays — ENC-452). Incidental
+ * cleanup DAO / read-repair applier are the real implementations over the
+ * map-backed fakes in `FakeEnclaveDatabase`.
  */
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
-class StudioRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class StudioRepositorySyncTest {
     private val studioMediaDao = FakeStudioMediaDao()
     private val studioAlbumDao = FakeStudioAlbumDao()
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
@@ -40,7 +41,6 @@ class StudioRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = currentInMemoryEnclaveDatabase()
         context = ApplicationProvider.getApplicationContext()
         activeGenerationPersistence = ActiveStudioGenerationPersistence(InMemoryPreferencesDataStore())
 
@@ -49,10 +49,10 @@ class StudioRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
                 studioMediaDao = studioMediaDao,
                 studioAlbumDao = studioAlbumDao,
                 transactionProvider = transactionProvider,
-                cleanupDao = database.cleanupDao(),
+                cleanupDao = FakeCleanupDao(),
                 syncTrigger = syncTrigger,
                 healer = healer,
-                readRepairApplier = database.realReadRepairApplier(),
+                readRepairApplier = FakeEnclaveDatabase().realReadRepairApplier(),
                 activeGenerationPersistence = activeGenerationPersistence,
                 context = context,
             )

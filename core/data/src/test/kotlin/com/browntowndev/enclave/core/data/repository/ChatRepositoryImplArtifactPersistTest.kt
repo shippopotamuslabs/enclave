@@ -1,11 +1,9 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.DocumentDao
 import com.browntowndev.enclave.core.data.local.DocumentEntity
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.core.data.security.CryptoAtRestEncryptionService
@@ -21,22 +19,18 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class ChatRepositoryImplArtifactPersistTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class ChatRepositoryImplArtifactPersistTest {
+    private lateinit var database: FakeEnclaveDatabase
     private lateinit var documentDao: DocumentDao
     private lateinit var repository: ChatRepositoryImpl
 
     @BeforeEach
     fun setup() =
         runTest {
-            database =
-                currentInMemoryEnclaveDatabase()
+            database = FakeEnclaveDatabase()
             documentDao = database.documentDao()
             repository = database.chatRepositoryImpl(RecordingCloudSyncTrigger())
 

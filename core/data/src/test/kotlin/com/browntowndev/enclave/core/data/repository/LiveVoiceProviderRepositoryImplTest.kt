@@ -1,10 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
+import com.browntowndev.enclave.core.data.FakeSharedPreferences
 import com.browntowndev.enclave.core.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
@@ -21,28 +18,24 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class LiveVoiceProviderRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class LiveVoiceProviderRepositoryImplTest {
+    private lateinit var database: FakeEnclaveDatabase
     private lateinit var liveVoiceProviderDao: LiveVoiceProviderDao
     private lateinit var apiKeyManager: ApiKeyManager
     private lateinit var repository: LiveVoiceProviderRepositoryImpl
 
     @BeforeEach
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database =
-            currentInMemoryEnclaveDatabase()
+        database = FakeEnclaveDatabase()
         liveVoiceProviderDao = database.liveVoiceProviderDao()
+        val prefs = FakeSharedPreferences()
         apiKeyManager =
-            testApiKeyManager(
-                context,
+            ApiKeyManager(
+                { prefs },
+                InMemoryPreferencesDataStore(),
                 CoroutineScope(SupervisorJob() + Dispatchers.Default),
-                "live_voice_provider_repository_test_prefs",
             )
         repository =
             LiveVoiceProviderRepositoryImpl(

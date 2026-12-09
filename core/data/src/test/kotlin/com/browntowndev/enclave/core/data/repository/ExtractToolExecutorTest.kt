@@ -1,15 +1,13 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.data.FakeApiKeyManager
+import com.browntowndev.enclave.core.data.FakeChatDao
+import com.browntowndev.enclave.core.data.FakeMessageDaos
+import com.browntowndev.enclave.core.data.FakeWebSearchSourceDao
 import com.browntowndev.enclave.core.data.local.ChatEntity
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.local.MessageDao
 import com.browntowndev.enclave.core.data.local.MessageEntity
-import com.browntowndev.enclave.core.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.data.local.WebSearchSourceEntity
-import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
@@ -23,9 +21,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.port.repository.SettingsData
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -33,32 +28,24 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 import kotlin.test.assertFailsWith
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class ExtractToolExecutorTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
-    private lateinit var webSearchSourceDao: WebSearchSourceDao
-    private lateinit var apiKeyManager: ApiKeyManager
+class ExtractToolExecutorTest {
+    private lateinit var chatDao: FakeChatDao
+    private lateinit var messageDao: MessageDao
+    private lateinit var webSearchSourceDao: FakeWebSearchSourceDao
+    private lateinit var apiKeyManager: FakeApiKeyManager
     private lateinit var allowedExtractUrlStore: FakeAllowedExtractUrlStore
 
     @BeforeEach
     fun setup() {
         allowedExtractUrlStore = FakeAllowedExtractUrlStore()
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database =
-            currentInMemoryEnclaveDatabase()
-        webSearchSourceDao = database.webSearchSourceDao()
-        apiKeyManager =
-            testApiKeyManager(
-                context,
-                CoroutineScope(SupervisorJob() + Dispatchers.Default),
-                "extract_tool_executor_test_prefs",
-            )
+        chatDao = FakeChatDao()
+        messageDao = FakeMessageDaos().dao
+        webSearchSourceDao = FakeWebSearchSourceDao()
+        apiKeyManager = FakeApiKeyManager()
     }
 
     private fun executor(
@@ -80,10 +67,10 @@ class ExtractToolExecutorTest : InMemoryEnclaveDatabaseTest() {
         allowedExtractUrlStore.registerUrls(null, listOf(url))
         allowedExtractUrlStore.registerUrls(ChatId("chat-1"), listOf(url))
         val chatId = ChatId("chat-1")
-        database.chatDao().upsert(
+        chatDao.upsert(
             ChatEntity(id = chatId, name = "Chat", created = Date(), lastModified = Date(), pinned = false),
         )
-        database.messageDao().upsert(
+        messageDao.upsert(
             MessageEntity(
                 id = MessageId("msg-1"),
                 chatId = chatId,

@@ -1,10 +1,9 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
+import com.browntowndev.enclave.core.data.FakeWebSearchSourceDao
 import com.browntowndev.enclave.core.data.local.ChatDao
 import com.browntowndev.enclave.core.data.local.ChatEntity
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.WebSearchSourceEntity
 import com.browntowndev.enclave.core.data.local.dao.message.MessageDao
@@ -23,14 +22,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class ChatRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class ChatRepositoryImplTest {
+    private lateinit var database: FakeEnclaveDatabase
     private lateinit var chatDao: ChatDao
     private lateinit var messageDao: MessageDao
     private lateinit var repository: ChatRepositoryImpl
@@ -39,8 +35,7 @@ class ChatRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
 
     @BeforeEach
     fun setup() {
-        database =
-            currentInMemoryEnclaveDatabase()
+        database = FakeEnclaveDatabase()
         chatDao = database.chatDao()
         messageDao = database.messageDao()
         repository = database.chatRepositoryImpl(RecordingCloudSyncTrigger())
@@ -156,7 +151,9 @@ class ChatRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                     extracted = true,
                 )
             messageDao.upsert(messageEntity)
-            database.webSearchSourceDao().upsert(sourceEntity)
+            val webSearchSourceDao = database.webSearchSourceDao() as FakeWebSearchSourceDao
+            webSearchSourceDao.chatIdsByMessageId[messageId] = chatId
+            webSearchSourceDao.upsert(sourceEntity)
 
             val result = repository.getMessagesForChat(chatId).first()
 

@@ -1,58 +1,40 @@
 package com.browntowndev.enclave.core.data.repository
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.data.FakeApiKeyManager
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.data.local.ApiModelConfigurationsDao
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
-import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class ApiModelRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class ApiModelRepositorySyncTest {
+    private lateinit var database: FakeEnclaveDatabase
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private lateinit var apiCredentialsDao: ApiCredentialsDao
     private lateinit var apiModelConfigurationsDao: ApiModelConfigurationsDao
-    private lateinit var apiKeyManager: ApiKeyManager
+    private val apiKeyManager = FakeApiKeyManager()
     private val cryptoManager = FakeCryptoManagerPort()
 
     private lateinit var repository: ApiModelRepositoryImpl
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database =
-            currentInMemoryEnclaveDatabase()
+        database = FakeEnclaveDatabase()
         syncTrigger = RecordingCloudSyncTrigger()
         apiCredentialsDao = database.apiCredentialsDao()
         apiModelConfigurationsDao = database.apiModelConfigurationsDao()
-        apiKeyManager =
-            testApiKeyManager(
-                context,
-                CoroutineScope(SupervisorJob() + Dispatchers.Default),
-                "api_model_repository_sync_test_prefs",
-            )
         repository =
             ApiModelRepositoryImpl(
                 syncTrigger = syncTrigger,

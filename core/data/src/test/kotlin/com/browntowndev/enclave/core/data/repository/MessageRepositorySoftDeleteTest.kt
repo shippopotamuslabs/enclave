@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.core.data.repository
 
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
+import com.browntowndev.enclave.core.data.FakeMessageDaos
+import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
-import com.browntowndev.enclave.core.data.local.messageDao
+import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -15,30 +15,35 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import java.util.Date
 
 /**
- * Translated from MockK to a real in-memory Room database (ENC-28):
- * soft-delete behavior is asserted on the stored rows (the row remains with
- * deleted = 1 and drops out of the active query) and on the recording sync
- * trigger's call count.
+ * Soft-delete behavior asserted on the fake message store rows (the row
+ * remains with deleted = true and drops out of the active query) and on
+ * the recording sync trigger's call count.
  */
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class MessageRepositorySoftDeleteTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class MessageRepositorySoftDeleteTest {
+    private lateinit var database: FakeEnclaveDatabase
+    private lateinit var messageDaos: FakeMessageDaos
     private lateinit var repository: MessageRepositoryImpl
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
 
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = currentInMemoryEnclaveDatabase()
+        database = FakeEnclaveDatabase()
+        messageDaos = FakeMessageDaos(database)
         repository =
             createMessageRepositoryImpl(
-                database = database,
                 syncTrigger = syncTrigger,
+                messageDao = messageDaos.dao,
+                messageVisionAnalysisDao = database.messageVisionAnalysisDao(),
+                chatSummaryDao = database.chatSummaryDao(),
+                embeddingDao = database.embeddingDao(),
+                transactionProvider = FakeTransactionProvider(),
+                readRepairApplier = database.realReadRepairApplier(),
+                messageFileDao = database.messageFileDao(),
             )
     }
 
@@ -48,16 +53,16 @@ class MessageRepositorySoftDeleteTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val chatId = ChatId("chat-soft-1")
             val messageId = MessageId("msg-soft-1")
-            database.seedChat(chatId)
-            database.messageDao().upsert(
+            seedChat(chatId)
+            messageDaos.dao.upsert(
                 MessageEntity(id = messageId, chatId = chatId, content = "to delete", role = Role.USER),
             )
 
             repository.softDeleteMessage(messageId)
 
-            // The row is soft-deleted: gone from the active (deleted = 0) query, still stored.
-            assertEquals(null, database.messageQueryDao().getMessageById(messageId))
-            assertTrue(database.messageQueryDao().getAllIds().contains(messageId))
+            // The row is soft-deleted: gone from the active (deleted = false) query, still stored.
+            assertEquals(null, messageDaos.query.getMessageById(messageId))
+            assertTrue(messageDaos.query.getAllIds().contains(messageId))
             assertEquals(1, syncTrigger.triggerCalls)
         }
 
@@ -68,11 +73,11 @@ class MessageRepositorySoftDeleteTest : InMemoryEnclaveDatabaseTest() {
             val chatId = ChatId("chat-soft-1")
             val deletedId = MessageId("msg-soft-2")
             val activeId = MessageId("msg-soft-3")
-            database.seedChat(chatId)
-            database.messageDao().upsert(
+            seedChat(chatId)
+            messageDaos.dao.upsert(
                 MessageEntity(id = deletedId, chatId = chatId, content = "will delete", role = Role.USER, createdAt = 1L),
             )
-            database.messageDao().upsert(
+            messageDaos.dao.upsert(
                 MessageEntity(id = activeId, chatId = chatId, content = "still visible", role = Role.USER, createdAt = 2L),
             )
 
@@ -85,4 +90,16 @@ class MessageRepositorySoftDeleteTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(activeId, afterResult.single().id)
             assert(afterResult.none { it.id == deletedId })
         }
+
+    private suspend fun seedChat(chatId: ChatId) {
+        database.chatDao().upsert(
+            ChatEntity(
+                id = chatId,
+                name = "chat-$chatId",
+                created = Date(0L),
+                lastModified = Date(0L),
+                pinned = false,
+            ),
+        )
+    }
 }

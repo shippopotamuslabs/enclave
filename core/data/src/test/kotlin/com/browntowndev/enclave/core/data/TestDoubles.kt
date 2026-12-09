@@ -110,7 +110,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 import java.util.concurrent.Executor
 
@@ -239,7 +241,14 @@ class FakeApiKeyManager :
     val clearClaimedSyncCalls = mutableListOf<Collection<String>>()
     val clearClaimedDeleteCalls = mutableListOf<Collection<String>>()
 
-    override fun get(credentialAlias: String): String? = storedValues[credentialAlias]
+    override fun get(credentialAlias: String): String? =
+        if (credentialAlias in storedValues) {
+            storedValues[credentialAlias]
+        } else {
+            // save() is final on ApiKeyManager and writes only to prefs; fall back to it
+            // so save-then-get round-trips through this fake.
+            super.get(credentialAlias)
+        }
 
     override suspend fun getClaimedSyncAliases(): Set<String> = claimedSyncAliases
 
@@ -391,44 +400,113 @@ class FakeChatDao : ChatDao() {
     var countActiveChatsResult: Int = 0
     var chatByIdResult: ChatEntity? = null
 
+    val chatsById = LinkedHashMap<ChatId, ChatEntity>()
+    private val chatsFlow = MutableStateFlow<List<ChatEntity>>(emptyList())
+
+    private fun publish() {
+        chatsFlow.value = chatsById.values.toList()
+    }
+
+    private fun put(chat: ChatEntity) {
+        chatsById[chat.id] = chat
+        publish()
+    }
+
     override suspend fun upsert(chatEntity: ChatEntity): Long {
         upsertCalls += chatEntity
+        put(chatEntity)
         return 1L
     }
 
-    override suspend fun insertIfAbsent(chatEntity: ChatEntity): Long = 1L
+    override suspend fun insertIfAbsent(chatEntity: ChatEntity): Long {
+        if (chatsById.containsKey(chatEntity.id)) return -1L
+        put(chatEntity)
+        return 1L
+    }
 
-    override suspend fun update(chatEntity: ChatEntity): Int = 1
+    override suspend fun update(chatEntity: ChatEntity): Int {
+        if (!chatsById.containsKey(chatEntity.id)) return 0
+        put(chatEntity)
+        return 1
+    }
 
-    override suspend fun delete(chatEntity: ChatEntity): Int = 1
+    override suspend fun delete(chatEntity: ChatEntity): Int {
+        if (chatsById.remove(chatEntity.id) == null) return 0
+        publish()
+        return 1
+    }
 
-    override fun getAllChats(): Flow<List<ChatEntity>> = flowOf(emptyList())
+    override fun getAllChats(): Flow<List<ChatEntity>> =
+        chatsFlow.map { chats ->
+            chats
+                .filter { !it.deleted }
+                .sortedWith(compareByDescending<ChatEntity> { it.pinned }.thenByDescending { it.lastModified })
+        }
 
-    override suspend fun countActiveChats(): Int = countActiveChatsResult
+    override suspend fun countActiveChats(): Int =
+        if (chatsById.isEmpty()) countActiveChatsResult else chatsById.values.count { !it.deleted }
 
-    override suspend fun getChatById(id: ChatId): ChatEntity? = chatByIdResult
+    override suspend fun getChatById(id: ChatId): ChatEntity? =
+        if (chatsById.isEmpty()) {
+            chatByIdResult
+        } else {
+            chatsById[id]?.takeUnless { it.deleted }
+        }
 
-    override suspend fun getChatsByIds(ids: List<ChatId>): List<ChatEntity> = emptyList()
+    override suspend fun getChatsByIds(ids: List<ChatId>): List<ChatEntity> =
+        ids.mapNotNull { chatsById[it]?.takeUnless { chat -> chat.deleted } }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        chatsById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<ChatEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<ChatEntity> =
+        if (chatsById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            chatsById.values.filter { it.pendingSync == 2 }
+        }
 
     override suspend fun markSynced(ids: List<ChatId>) {
         markSyncedCalls += ids
+        ids.forEach { id ->
+            chatsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
     }
 
     override suspend fun updatePinStatus(
         chatId: ChatId,
         timestamp: Long,
-    ): Int = 1
+    ): Int {
+        val chat = chatsById[chatId] ?: return 0
+        put(chat.copy(pinned = !chat.pinned, pendingSync = 1, updatedAt = timestamp))
+        return 1
+    }
 
     override suspend fun softDeleteById(
         chatId: ChatId,
         timestamp: Long,
-    ): Int = 1
+    ): Int {
+        val chat = chatsById[chatId] ?: return 0
+        put(chat.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        return 1
+    }
 
-    override suspend fun purgeDeleted(ids: List<ChatId>): Int = 0
+    override suspend fun purgeDeleted(ids: List<ChatId>): Int {
+        var removed = 0
+        ids.forEach { id ->
+            if (chatsById[id]?.deleted == true) {
+                chatsById.remove(id)
+                removed++
+            }
+        }
+        if (removed > 0) publish()
+        return removed
+    }
 
     override suspend fun deleteOrphanedPlaceholders(): Int = 0
 
@@ -436,45 +514,114 @@ class FakeChatDao : ChatDao() {
         chatId: ChatId,
         newName: String,
         timestamp: Long,
-    ): Int = 1
+    ): Int {
+        val chat = chatsById[chatId] ?: return 0
+        put(chat.copy(name = newName, pendingSync = 1, updatedAt = timestamp))
+        return 1
+    }
 
     override fun searchChats(
         query: String,
         messageIds: List<MessageId>,
-    ): Flow<List<ChatEntity>> = flowOf(emptyList())
+    ): Flow<List<ChatEntity>> =
+        chatsFlow.map { chats ->
+            chats.filter { chat ->
+                !chat.deleted && chat.name.contains(query, ignoreCase = true)
+            }
+        }
 }
 
 class FakeChatSummaryDao : ChatSummaryDao() {
     var claimedForSyncResult: List<ChatSummaryEntity> = emptyList()
     val markSyncedCalls = mutableListOf<List<Long>>()
 
-    override fun getSummaryForChat(chatId: ChatId): Flow<ChatSummaryEntity?> = flowOf(null)
+    val summariesById = LinkedHashMap<Long, ChatSummaryEntity>()
+    private var nextId = 1L
+    private val summariesFlow = MutableStateFlow<List<ChatSummaryEntity>>(emptyList())
 
-    override suspend fun getSummaryForChatSync(chatId: ChatId): ChatSummaryEntity? = null
+    private fun publish() {
+        summariesFlow.value = summariesById.values.toList()
+    }
 
-    override suspend fun insertOrUpdateSummary(summary: ChatSummaryEntity) = Unit
+    private fun put(summary: ChatSummaryEntity): ChatSummaryEntity {
+        val stored =
+            if (summary.id == 0L) {
+                summary.copy(id = nextId++)
+            } else {
+                if (summary.id >= nextId) nextId = summary.id + 1
+                summary
+            }
+        summariesById[stored.id] = stored
+        publish()
+        return stored
+    }
 
-    override suspend fun getByIdSync(id: Long): ChatSummaryEntity? = null
+    override fun getSummaryForChat(chatId: ChatId): Flow<ChatSummaryEntity?> =
+        summariesFlow.map { summaries ->
+            summaries.firstOrNull { it.chatId == chatId && !it.deleted }
+        }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun getSummaryForChatSync(chatId: ChatId): ChatSummaryEntity? =
+        summariesById.values.firstOrNull { it.chatId == chatId && !it.deleted }
 
-    override suspend fun getClaimedForSync(): List<ChatSummaryEntity> = claimedForSyncResult
+    override suspend fun insertOrUpdateSummary(summary: ChatSummaryEntity) {
+        // REPLACE on the chat_id unique column: drop any prior row for the chat.
+        summariesById.values
+            .filter { it.chatId == summary.chatId && it.id != summary.id }
+            .forEach { summariesById.remove(it.id) }
+        put(summary)
+    }
+
+    override suspend fun getByIdSync(id: Long): ChatSummaryEntity? = summariesById[id]
+
+    override suspend fun claimPending() {
+        summariesById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { summariesById[it.id] = it.copy(pendingSync = 2) }
+        publish()
+    }
+
+    override suspend fun getClaimedForSync(): List<ChatSummaryEntity> =
+        if (summariesById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            summariesById.values.filter { it.pendingSync == 2 }
+        }
 
     override suspend fun markSynced(ids: List<Long>) {
         markSyncedCalls += ids
+        ids.forEach { id ->
+            summariesById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { summariesById[id] = it.copy(pendingSync = 0) }
+        }
+        publish()
     }
 
     override suspend fun softDeleteById(
         id: Long,
         timestamp: Long,
-    ): Int = 1
+    ): Int {
+        val summary = summariesById[id] ?: return 0
+        summariesById[id] = summary.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)
+        publish()
+        return 1
+    }
 
     override suspend fun deleteSummaryForChat(
         chatId: ChatId,
         timestamp: Long,
-    ): Int = 1
+    ): Int {
+        val targets = summariesById.values.filter { it.chatId == chatId }
+        targets.forEach {
+            summariesById[it.id] = it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)
+        }
+        if (targets.isNotEmpty()) publish()
+        return targets.size
+    }
 
-    override suspend fun getSummaryByChatIdIncludingDeletedSync(chatId: ChatId): ChatSummaryEntity? = null
+    override suspend fun getSummaryByChatIdIncludingDeletedSync(chatId: ChatId): ChatSummaryEntity? =
+        summariesById.values.firstOrNull { it.chatId == chatId }
 }
 
 class FakeFirestoreSyncPlaceholderDao : FirestoreSyncPlaceholderDao() {
@@ -487,65 +634,148 @@ class FakeMessageInferenceTelemetryDao : MessageInferenceTelemetryDao() {
     var claimedForSyncResult: List<MessageInferenceTelemetryEntity> = emptyList()
     val markSyncedCalls = mutableListOf<List<String>>()
 
-    override suspend fun insertAll(rows: List<MessageInferenceTelemetryEntity>) = Unit
+    val rowsById = LinkedHashMap<String, MessageInferenceTelemetryEntity>()
+    private val rowsFlow = MutableStateFlow<List<MessageInferenceTelemetryEntity>>(emptyList())
 
-    override suspend fun upsert(entity: MessageInferenceTelemetryEntity) = Unit
+    private fun publish() {
+        rowsFlow.value = rowsById.values.toList()
+    }
 
-    override suspend fun getById(id: String): MessageInferenceTelemetryEntity? = null
+    private fun put(row: MessageInferenceTelemetryEntity) {
+        rowsById[row.id] = row
+        publish()
+    }
 
-    override fun observeByMessageId(messageId: String): Flow<List<MessageInferenceTelemetryEntity>> = flowOf(emptyList())
+    override suspend fun insertAll(rows: List<MessageInferenceTelemetryEntity>) {
+        rows.forEach(::put)
+    }
 
-    override fun observeByChatId(chatId: String): Flow<List<MessageInferenceTelemetryEntity>> = flowOf(emptyList())
+    override suspend fun upsert(entity: MessageInferenceTelemetryEntity) = put(entity)
 
-    override fun observeAll(): Flow<List<MessageInferenceTelemetryEntity>> = flowOf(emptyList())
+    override suspend fun getById(id: String): MessageInferenceTelemetryEntity? = rowsById[id]
 
-    override suspend fun claimPending() = Unit
+    override fun observeByMessageId(messageId: String): Flow<List<MessageInferenceTelemetryEntity>> =
+        rowsFlow.map { rows ->
+            rows
+                .filter { it.messageId == messageId && !it.deleted }
+                .sortedBy { it.sequenceIndex }
+        }
 
-    override suspend fun getClaimedForSync(): List<MessageInferenceTelemetryEntity> = claimedForSyncResult
+    override fun observeByChatId(chatId: String): Flow<List<MessageInferenceTelemetryEntity>> =
+        rowsFlow.map { rows -> rows.filter { it.chatId == chatId && !it.deleted } }
+
+    override fun observeAll(): Flow<List<MessageInferenceTelemetryEntity>> =
+        rowsFlow.map { rows -> rows.filter { !it.deleted } }
+
+    override suspend fun claimPending() {
+        rowsById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
+
+    override suspend fun getClaimedForSync(): List<MessageInferenceTelemetryEntity> =
+        if (rowsById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            rowsById.values.filter { it.pendingSync == 2 }
+        }
 
     override suspend fun markSynced(ids: List<String>) {
         markSyncedCalls += ids
+        ids.forEach { id ->
+            rowsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
     }
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        rowsById[id]?.let { put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
+    }
 
     override suspend fun softDeleteAllActiveForMessage(
         messageId: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        rowsById.values
+            .filter { it.messageId == messageId && !it.deleted }
+            .forEach { put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
+    }
 }
 
 class FakeMessageTranscriptSegmentDao : MessageTranscriptSegmentDao() {
     var claimedForSyncResult: List<MessageTranscriptSegmentEntity> = emptyList()
     val markSyncedCalls = mutableListOf<List<String>>()
 
-    override fun observeSegmentsForChat(chatId: ChatId): Flow<List<MessageTranscriptSegmentEntity>> = flowOf(emptyList())
+    /** Message-to-chat linkage for the `observeSegmentsForChat` join. */
+    val chatIdsByMessageId = mutableMapOf<MessageId, ChatId>()
 
-    override suspend fun getById(id: String): MessageTranscriptSegmentEntity? = null
+    val segmentsById = LinkedHashMap<String, MessageTranscriptSegmentEntity>()
+    private val segmentsFlow = MutableStateFlow<List<MessageTranscriptSegmentEntity>>(emptyList())
+
+    private fun publish() {
+        segmentsFlow.value = segmentsById.values.toList()
+    }
+
+    private fun put(segment: MessageTranscriptSegmentEntity) {
+        segmentsById[segment.id] = segment
+        publish()
+    }
+
+    override fun observeSegmentsForChat(chatId: ChatId): Flow<List<MessageTranscriptSegmentEntity>> =
+        segmentsFlow.map { segments ->
+            segments
+                .filter { !it.deleted && chatIdsByMessageId[it.messageId] == chatId }
+                .sortedWith(compareBy<MessageTranscriptSegmentEntity> { it.messageId.value }.thenBy { it.ordinal })
+        }
+
+    override suspend fun getById(id: String): MessageTranscriptSegmentEntity? = segmentsById[id]
 
     override suspend fun softDeleteAllActiveForMessage(
         messageId: MessageId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        segmentsById.values
+            .filter { it.messageId == messageId && !it.deleted }
+            .forEach { put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
+    }
 
-    override suspend fun insertAll(segments: List<MessageTranscriptSegmentEntity>) = Unit
+    override suspend fun insertAll(segments: List<MessageTranscriptSegmentEntity>) {
+        segments.forEach(::put)
+    }
 
-    override suspend fun upsert(entity: MessageTranscriptSegmentEntity) = Unit
+    override suspend fun upsert(entity: MessageTranscriptSegmentEntity) = put(entity)
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        segmentsById[id]?.let { put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        segmentsById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<MessageTranscriptSegmentEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<MessageTranscriptSegmentEntity> =
+        if (segmentsById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            segmentsById.values.filter { it.pendingSync == 2 }
+        }
 
     override suspend fun markSynced(ids: List<String>) {
         markSyncedCalls += ids
+        ids.forEach { id ->
+            segmentsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
     }
 }
 
@@ -557,50 +787,109 @@ class FakeDocumentDao : DocumentDao {
     val searchSimilarBlocksQueries = mutableListOf<androidx.sqlite.db.SupportSQLiteQuery>()
     var searchSimilarBlocksResult: List<String> = emptyList()
 
-    override fun getAllDocuments(): Flow<List<DocumentEntity>> = flowOf(allDocuments)
+    /** Message-to-chat linkage for the `getDocumentsByChatIdFlow` / `softDeleteByChatId` joins. */
+    val chatIdsByMessageId = mutableMapOf<MessageId, ChatId>()
 
-    override suspend fun getDocumentById(id: String): DocumentEntity? = documentsById[id]
+    private val documentsFlow = MutableStateFlow<List<DocumentEntity>>(emptyList())
 
-    override fun getDocumentsByChatIdFlow(chatId: ChatId): Flow<List<DocumentEntity>> = flowOf(emptyList())
+    private fun publish() {
+        documentsFlow.value = documentsById.values.filterNotNull()
+    }
 
-    override fun getDocumentsByMessageIdFlow(messageId: MessageId): Flow<List<DocumentEntity>> = flowOf(emptyList())
+    private fun put(document: DocumentEntity) {
+        documentsById[document.id] = document
+        publish()
+    }
+
+    override fun getAllDocuments(): Flow<List<DocumentEntity>> =
+        documentsFlow.map { stored ->
+            if (stored.isEmpty()) {
+                allDocuments
+            } else {
+                stored.filter { !it.deleted }.sortedByDescending { it.createdAt }
+            }
+        }
+
+    override suspend fun getDocumentById(id: String): DocumentEntity? =
+        documentsById[id]?.takeUnless { it.deleted }
+
+    override fun getDocumentsByChatIdFlow(chatId: ChatId): Flow<List<DocumentEntity>> =
+        documentsFlow.map { stored ->
+            stored.filter { !it.deleted && chatIdsByMessageId[it.messageId] == chatId }
+        }
+
+    override fun getDocumentsByMessageIdFlow(messageId: MessageId): Flow<List<DocumentEntity>> =
+        documentsFlow.map { stored ->
+            stored.filter { it.messageId == messageId && !it.deleted }
+        }
 
     override suspend fun insertDocument(document: DocumentEntity) {
         insertedDocuments += document
+        put(document)
     }
 
     override suspend fun updateDocument(document: DocumentEntity) {
         updatedDocuments += document
+        put(document)
     }
 
     override suspend fun deleteDocument(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        documentsById[id]?.let {
+            put(it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1))
+        }
+    }
 
     override suspend fun updateTargetFormat(
         artifactId: String,
         targetFormat: MimeType,
         timestamp: Long,
-    ) = Unit
+    ) {
+        documentsById[artifactId]?.let {
+            put(it.copy(targetFormat = targetFormat, updatedAt = timestamp, pendingSync = 1))
+        }
+    }
 
     override suspend fun softDeleteByMessageId(
         messageId: MessageId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        documentsById.values
+            .filterNotNull()
+            .filter { it.messageId == messageId }
+            .forEach { put(it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1)) }
+    }
 
     override suspend fun softDeleteByChatId(
         chatId: ChatId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        documentsById.values
+            .filterNotNull()
+            .filter { !it.deleted && chatIdsByMessageId[it.messageId] == chatId }
+            .forEach { put(it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1)) }
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        documentsById.values
+            .filterNotNull()
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<DocumentEntity> = emptyList()
+    override suspend fun getClaimedForSync(): List<DocumentEntity> =
+        documentsById.values.filterNotNull().filter { it.pendingSync == 2 }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        // SQL has no pending_sync = 2 guard for documents.
+        ids.forEach { id ->
+            documentsById[id]?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 
-    override suspend fun getAllIds(): List<String> = emptyList()
+    override suspend fun getAllIds(): List<String> = documentsById.keys.toList()
 
     override suspend fun deleteBlockEmbedding(query: androidx.sqlite.db.SupportSQLiteQuery): Int = 0
 
@@ -613,6 +902,8 @@ class FakeDocumentDao : DocumentDao {
 }
 
 class FakeEmbeddingDao : EmbeddingDao {
+    val embeddingsByMessageId = LinkedHashMap<String, EmbeddingEntity>()
+
     override suspend fun searchSimilarMessages(query: androidx.sqlite.db.SupportSQLiteQuery): List<String> = emptyList()
 
     override suspend fun searchMemoryEmbeddingMatches(query: androidx.sqlite.db.SupportSQLiteQuery): List<MemoryEmbeddingMatch> =
@@ -620,498 +911,1228 @@ class FakeEmbeddingDao : EmbeddingDao {
 
     override suspend fun insertEmbedding(query: androidx.sqlite.db.SupportSQLiteQuery): Long = 0L
 
-    override suspend fun getEmbeddingMetadata(messageId: String): EmbeddingEntity? = null
+    override suspend fun getEmbeddingMetadata(messageId: String): EmbeddingEntity? = embeddingsByMessageId[messageId]
 
-    override suspend fun insertEmbeddingMetadata(entity: EmbeddingEntity) = Unit
+    override suspend fun insertEmbeddingMetadata(entity: EmbeddingEntity) {
+        embeddingsByMessageId[entity.messageId] = entity
+    }
 
-    override suspend fun deleteEmbeddingMetadata(messageId: String) = Unit
+    override suspend fun deleteEmbeddingMetadata(messageId: String) {
+        embeddingsByMessageId.remove(messageId)
+    }
 }
 
 class FakeLocalModelConfigurationsDao : LocalModelConfigurationsDao {
     var claimedForSyncResult: List<LocalModelConfigurationEntity> = emptyList()
 
-    override suspend fun getAllForAsset(localModelId: LocalModelId): List<LocalModelConfigurationEntity> = emptyList()
+    val configurationsById = LinkedHashMap<LocalModelConfigurationId, LocalModelConfigurationEntity>()
+    private val configurationsFlow = MutableStateFlow<List<LocalModelConfigurationEntity>>(emptyList())
 
-    override suspend fun getById(id: LocalModelConfigurationId): LocalModelConfigurationEntity? = null
+    private fun publish() {
+        configurationsFlow.value = configurationsById.values.toList()
+    }
+
+    private fun put(entity: LocalModelConfigurationEntity) {
+        configurationsById[entity.id] = entity
+        publish()
+    }
+
+    override suspend fun getAllForAsset(localModelId: LocalModelId): List<LocalModelConfigurationEntity> =
+        configurationsById.values.filter { it.localModelId == localModelId && !it.deleted }
+
+    override suspend fun getById(id: LocalModelConfigurationId): LocalModelConfigurationEntity? =
+        configurationsById[id]?.takeUnless { it.deleted }
 
     override suspend fun getByModelIdAndName(
         localModelId: LocalModelId,
         displayName: String,
-    ): LocalModelConfigurationEntity? = null
+    ): LocalModelConfigurationEntity? =
+        configurationsById.values.firstOrNull {
+            it.localModelId == localModelId && it.displayName == displayName && !it.deleted
+        }
 
-    override suspend fun upsert(entity: LocalModelConfigurationEntity) = Unit
+    override suspend fun upsert(entity: LocalModelConfigurationEntity) = put(entity)
 
     override suspend fun softDeleteById(
         id: LocalModelConfigurationId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        configurationsById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<LocalModelConfigurationId>) = Unit
+    override suspend fun purgeDeleted(ids: List<LocalModelConfigurationId>) {
+        ids.forEach { id ->
+            if (configurationsById[id]?.deleted == true) configurationsById.remove(id)
+        }
+        publish()
+    }
 
     override suspend fun deleteAllForAsset(
         localModelId: LocalModelId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        configurationsById.values
+            .filter { it.localModelId == localModelId }
+            .forEach { put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        configurationsById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<LocalModelConfigurationEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<LocalModelConfigurationEntity> =
+        if (configurationsById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            configurationsById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<LocalModelConfigurationId>) = Unit
+    override suspend fun markSynced(ids: List<LocalModelConfigurationId>) {
+        ids.forEach { id ->
+            configurationsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
+
+    /** Active (non-deleted) configurations, for cross-DAO EXISTS checks in [FakeLocalModelsDao]. */
+    fun activeConfigurations(): List<LocalModelConfigurationEntity> =
+        configurationsFlow.value.filter { !it.deleted }
 }
 
 class FakeLocalModelsDao : LocalModelsDao {
     var claimedForSyncResult: List<LocalModelEntity> = emptyList()
 
-    override suspend fun getById(id: LocalModelId): LocalModelEntity? = null
+    /**
+     * Configurations backing the EXISTS subqueries in [getAllActive] /
+     * [getSoftDeletedModels]. Tests may set this directly or via [linkConfigurations].
+     */
+    var configurations: List<LocalModelConfigurationEntity> = emptyList()
 
-    override suspend fun getBySha256(sha256: String): LocalModelEntity? = null
+    fun linkConfigurations(configurationsDao: FakeLocalModelConfigurationsDao) {
+        configurations = configurationsDao.activeConfigurations()
+    }
 
-    override suspend fun getAll(): List<LocalModelEntity> = emptyList()
+    val modelsById = LinkedHashMap<LocalModelId, LocalModelEntity>()
+    private val modelsFlow = MutableStateFlow<List<LocalModelEntity>>(emptyList())
 
-    override suspend fun getAllActive(): List<LocalModelEntity> = emptyList()
+    private fun publish() {
+        modelsFlow.value = modelsById.values.toList()
+    }
 
-    override fun observeAllActive(): Flow<List<LocalModelEntity>> = flowOf(emptyList())
+    private fun put(entity: LocalModelEntity) {
+        modelsById[entity.id] = entity
+        publish()
+    }
 
-    override suspend fun getSoftDeletedModels(): List<LocalModelEntity> = emptyList()
+    private fun hasActiveConfiguration(modelId: LocalModelId): Boolean =
+        configurations.any { it.localModelId == modelId && !it.deleted }
 
-    override suspend fun upsert(entity: LocalModelEntity): Long = 1L
+    override suspend fun getById(id: LocalModelId): LocalModelEntity? =
+        modelsById[id]?.takeUnless { it.deleted }
+
+    override suspend fun getBySha256(sha256: String): LocalModelEntity? =
+        modelsById.values.firstOrNull { it.sha256 == sha256 && !it.deleted }
+
+    override suspend fun getAll(): List<LocalModelEntity> =
+        modelsById.values.filter { !it.deleted }
+
+    override suspend fun getAllActive(): List<LocalModelEntity> =
+        modelsById.values.filter { !it.deleted && hasActiveConfiguration(it.id) }
+
+    override fun observeAllActive(): Flow<List<LocalModelEntity>> =
+        modelsFlow.map { models ->
+            models.filter { !it.deleted && hasActiveConfiguration(it.id) }
+        }
+
+    override suspend fun getSoftDeletedModels(): List<LocalModelEntity> =
+        modelsById.values.filter { !it.deleted && !hasActiveConfiguration(it.id) }
+
+    override suspend fun upsert(entity: LocalModelEntity): Long {
+        put(entity)
+        return 1L
+    }
 
     override suspend fun softDeleteById(
         id: LocalModelId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        modelsById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<LocalModelId>) = Unit
+    override suspend fun purgeDeleted(ids: List<LocalModelId>) {
+        ids.forEach { id ->
+            if (modelsById[id]?.deleted == true) modelsById.remove(id)
+        }
+        publish()
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        modelsById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<LocalModelEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<LocalModelEntity> =
+        if (modelsById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            modelsById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<LocalModelId>) = Unit
+    override suspend fun markSynced(ids: List<LocalModelId>) {
+        ids.forEach { id ->
+            modelsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeMemoriesDao : MemoriesDao {
     var claimedForSyncResult: List<MemoriesEntity> = emptyList()
 
-    override suspend fun insertMemory(memory: MemoriesEntity) = Unit
+    val memoriesById = LinkedHashMap<String, MemoriesEntity>()
+    private val memoriesFlow = MutableStateFlow<List<MemoriesEntity>>(emptyList())
 
-    override suspend fun updateMemory(memory: MemoriesEntity) = Unit
+    private fun publish() {
+        memoriesFlow.value = memoriesById.values.toList()
+    }
+
+    private fun put(memory: MemoriesEntity) {
+        memoriesById[memory.id] = memory
+        publish()
+    }
+
+    override suspend fun insertMemory(memory: MemoriesEntity) = put(memory)
+
+    override suspend fun updateMemory(memory: MemoriesEntity) {
+        if (memoriesById.containsKey(memory.id)) put(memory)
+    }
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        memoriesById[id]?.let { put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
+    }
 
-    override suspend fun purgeDeleted(ids: List<String>) = Unit
+    override suspend fun purgeDeleted(ids: List<String>) {
+        ids.forEach { id ->
+            if (memoriesById[id]?.deleted == true) memoriesById.remove(id)
+        }
+        publish()
+    }
 
-    override suspend fun getMemoryById(id: String): MemoriesEntity? = null
+    override suspend fun getMemoryById(id: String): MemoriesEntity? =
+        memoriesById[id]?.takeUnless { it.deleted }
 
-    override suspend fun getMemoriesByCategories(categories: List<MemoryCategory>): List<MemoriesEntity> = emptyList()
+    override suspend fun getMemoriesByCategories(categories: List<MemoryCategory>): List<MemoriesEntity> =
+        memoriesById.values.filter { !it.deleted && it.category in categories }
 
-    override fun getAllMemoriesFlow(): Flow<List<MemoriesEntity>> = flowOf(emptyList())
+    override fun getAllMemoriesFlow(): Flow<List<MemoriesEntity>> =
+        memoriesFlow.map { memories ->
+            memories.filter { !it.deleted }.sortedByDescending { it.updatedAt }
+        }
 
     override suspend fun searchMemoriesRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<MemoriesEntity> = emptyList()
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        memoriesById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<MemoriesEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<MemoriesEntity> =
+        if (memoriesById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            memoriesById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        ids.forEach { id ->
+            memoriesById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 
-    override suspend fun getAllIds(): List<String> = emptyList()
+    override suspend fun getAllIds(): List<String> =
+        memoriesById.values.filter { !it.deleted }.map { it.id }
 }
 
 class FakeMessageFileDao : MessageFileDao {
     var claimedForSyncResult: List<MessageFileEntity> = emptyList()
 
-    override suspend fun insert(entity: MessageFileEntity) = Unit
+    /** Message-to-chat linkage for the `softDeleteByChatId` subquery. */
+    val chatIdsByMessageId = mutableMapOf<MessageId, ChatId>()
 
-    override suspend fun getById(id: String): MessageFileEntity? = null
+    val filesById = LinkedHashMap<String, MessageFileEntity>()
 
-    override suspend fun getByIdIncludingDeleted(id: String): MessageFileEntity? = null
+    private fun put(file: MessageFileEntity) {
+        filesById[file.id] = file
+    }
 
-    override suspend fun getByMessageId(messageId: MessageId): List<MessageFileEntity> = emptyList()
+    override suspend fun insert(entity: MessageFileEntity) = put(entity)
+
+    override suspend fun getById(id: String): MessageFileEntity? =
+        filesById[id]?.takeUnless { it.deleted }
+
+    override suspend fun getByIdIncludingDeleted(id: String): MessageFileEntity? = filesById[id]
+
+    override suspend fun getByMessageId(messageId: MessageId): List<MessageFileEntity> =
+        filesById.values.filter { it.messageId == messageId.value && !it.deleted }
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        filesById[id]?.let {
+            put(
+                it.copy(deleted = true, syncStatus = "PENDING_UPLOAD", updatedAt = timestamp),
+            )
+        }
+    }
 
-    override suspend fun getPendingUploads(): List<MessageFileEntity> = emptyList()
+    override suspend fun getPendingUploads(): List<MessageFileEntity> =
+        filesById.values.filter { it.syncStatus == "PENDING_UPLOAD" && !it.deleted }
 
-    override suspend fun getPendingDeletions(): List<MessageFileEntity> = emptyList()
+    override suspend fun getPendingDeletions(): List<MessageFileEntity> =
+        filesById.values.filter { it.deleted && it.syncStatus != "DELETED" }
 
     override suspend fun markCloudDeleted(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        filesById[id]?.let { put(it.copy(syncStatus = "DELETED", updatedAt = timestamp)) }
+    }
 
     override suspend fun updateStatus(
         id: String,
         status: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        filesById[id]?.let { put(it.copy(syncStatus = status, updatedAt = timestamp)) }
+    }
 
     override suspend fun updateStagingUrl(
         id: String,
         url: String?,
-    ) = Unit
+    ) {
+        filesById[id]?.let { put(it.copy(stagingRemoteUrl = url)) }
+    }
 
     override suspend fun markUploaded(
         id: String,
         remoteUrl: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        filesById[id]?.let {
+            put(
+                it.copy(
+                    syncStatus = "UPLOADED",
+                    remoteUrl = remoteUrl,
+                    stagingRemoteUrl = null,
+                    pendingSync = 1,
+                    updatedAt = timestamp,
+                ),
+            )
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<String>) = Unit
+    override suspend fun purgeDeleted(ids: List<String>) {
+        ids.forEach { id ->
+            if (filesById[id]?.deleted == true) filesById.remove(id)
+        }
+    }
 
     override suspend fun softDeleteByMessageId(
         messageId: MessageId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        filesById.values
+            .filter { it.messageId == messageId.value && !it.deleted }
+            .forEach {
+                put(it.copy(deleted = true, syncStatus = "PENDING_UPLOAD", updatedAt = timestamp))
+            }
+    }
 
     override suspend fun softDeleteByChatId(
         chatId: ChatId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        filesById.values
+            .filter {
+                !it.deleted && chatIdsByMessageId[MessageId(it.messageId)] == chatId
+            }.forEach {
+                put(it.copy(deleted = true, syncStatus = "PENDING_UPLOAD", updatedAt = timestamp))
+            }
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        filesById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<MessageFileEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<MessageFileEntity> =
+        if (filesById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            filesById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        ids.forEach { id ->
+            filesById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeMessageVisionAnalysisDao : MessageVisionAnalysisDao {
     var claimedForSyncResult: List<MessageVisionAnalysisEntity> = emptyList()
 
-    override suspend fun upsert(entity: MessageVisionAnalysisEntity) = Unit
+    val analysesById = LinkedHashMap<String, MessageVisionAnalysisEntity>()
 
-    override suspend fun getById(id: String): MessageVisionAnalysisEntity? = null
+    private fun put(entity: MessageVisionAnalysisEntity) {
+        analysesById[entity.id] = entity
+    }
+
+    override suspend fun upsert(entity: MessageVisionAnalysisEntity) = put(entity)
+
+    override suspend fun getById(id: String): MessageVisionAnalysisEntity? =
+        analysesById[id]?.takeUnless { it.deleted }
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        analysesById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<String>) = Unit
+    override suspend fun purgeDeleted(ids: List<String>) {
+        ids.forEach { id ->
+            if (analysesById[id]?.deleted == true) analysesById.remove(id)
+        }
+    }
 
-    override suspend fun getByUserMessageIds(userMessageIds: List<MessageId>): List<MessageVisionAnalysisEntity> = emptyList()
+    override suspend fun getByUserMessageIds(userMessageIds: List<MessageId>): List<MessageVisionAnalysisEntity> =
+        analysesById.values
+            .filter { !it.deleted && it.userMessageId in userMessageIds }
+            .sortedBy { it.createdAt }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        analysesById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<MessageVisionAnalysisEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<MessageVisionAnalysisEntity> =
+        if (analysesById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            analysesById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        ids.forEach { id ->
+            analysesById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeStudioAlbumDao : StudioAlbumDao {
     var claimedForSyncResult: List<StudioAlbumEntity> = emptyList()
 
-    override fun observeAllAlbums(): Flow<List<StudioAlbumEntity>> = flowOf(emptyList())
+    val albumsById = LinkedHashMap<String, StudioAlbumEntity>()
+    private val albumsFlow = MutableStateFlow<List<StudioAlbumEntity>>(emptyList())
 
-    override suspend fun insertAlbum(album: StudioAlbumEntity) = Unit
+    private fun publish() {
+        albumsFlow.value = albumsById.values.toList()
+    }
+
+    private fun put(album: StudioAlbumEntity) {
+        albumsById[album.id] = album
+        publish()
+    }
+
+    override fun observeAllAlbums(): Flow<List<StudioAlbumEntity>> =
+        albumsFlow.map { albums ->
+            albums.filter { !it.deleted }.sortedBy { it.name }
+        }
+
+    override suspend fun insertAlbum(album: StudioAlbumEntity) = put(album)
 
     override suspend fun updateAlbumName(
         id: String,
         name: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        albumsById[id]?.let { put(it.copy(name = name, pendingSync = 1, updatedAt = timestamp)) }
+    }
 
-    override suspend fun getAlbumById(id: String): StudioAlbumEntity? = null
+    override suspend fun getAlbumById(id: String): StudioAlbumEntity? =
+        albumsById[id]?.takeUnless { it.deleted }
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        albumsById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<String>) = Unit
+    override suspend fun purgeDeleted(ids: List<String>) {
+        ids.forEach { id ->
+            if (albumsById[id]?.deleted == true) albumsById.remove(id)
+        }
+        publish()
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        albumsById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<StudioAlbumEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<StudioAlbumEntity> =
+        if (albumsById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            albumsById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        ids.forEach { id ->
+            albumsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeStudioMediaDao : StudioMediaDao {
     var claimedForSyncResult: List<StudioMediaEntity> = emptyList()
     val insertMediaCalls = mutableListOf<StudioMediaEntity>()
 
-    override fun getAllMedia(): Flow<List<StudioMediaEntity>> = flowOf(emptyList())
+    val mediaById = LinkedHashMap<String, StudioMediaEntity>()
+    private val mediaFlow = MutableStateFlow<List<StudioMediaEntity>>(emptyList())
+
+    private fun publish() {
+        mediaFlow.value = mediaById.values.toList()
+    }
+
+    private fun put(media: StudioMediaEntity) {
+        mediaById[media.id] = media
+        publish()
+    }
+
+    override fun getAllMedia(): Flow<List<StudioMediaEntity>> =
+        mediaFlow.map { media ->
+            media.filter { !it.deleted }.sortedByDescending { it.createdAt }
+        }
 
     override suspend fun insertMedia(media: StudioMediaEntity) {
         insertMediaCalls += media
+        put(media)
     }
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mediaById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<String>) = Unit
+    override suspend fun purgeDeleted(ids: List<String>) {
+        ids.forEach { id ->
+            if (mediaById[id]?.deleted == true) mediaById.remove(id)
+        }
+        publish()
+    }
 
-    override suspend fun getMediaById(id: String): StudioMediaEntity? = null
+    override suspend fun getMediaById(id: String): StudioMediaEntity? =
+        mediaById[id]?.takeUnless { it.deleted }
 
     override suspend fun updateMediaAlbum(
         mediaIds: List<String>,
         albumId: String?,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mediaIds.forEach { id ->
+            mediaById[id]?.let {
+                put(it.copy(albumId = albumId, pendingSync = 1, updatedAt = timestamp))
+            }
+        }
+    }
 
     override suspend fun reassignMediaToDefault(
         albumId: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mediaById.values
+            .filter { it.albumId == albumId }
+            .forEach { put(it.copy(albumId = null, pendingSync = 1, updatedAt = timestamp)) }
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        mediaById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<StudioMediaEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<StudioMediaEntity> =
+        if (mediaById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            mediaById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        ids.forEach { id ->
+            mediaById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 
-    override suspend fun getPendingUploads(): List<StudioMediaEntity> = emptyList()
+    override suspend fun getPendingUploads(): List<StudioMediaEntity> =
+        mediaById.values.filter { it.syncStatus == "PENDING_UPLOAD" && !it.deleted }
 
-    override suspend fun getUploaded(): List<StudioMediaEntity> = emptyList()
+    override suspend fun getUploaded(): List<StudioMediaEntity> =
+        mediaById.values.filter { it.syncStatus == "UPLOADED" && !it.deleted }
 
-    override suspend fun getPendingDeletions(): List<StudioMediaEntity> = emptyList()
+    override suspend fun getPendingDeletions(): List<StudioMediaEntity> =
+        mediaById.values.filter { it.deleted && it.syncStatus != "DELETED" }
 
-    override suspend fun markCloudDeleted(id: String) = Unit
+    override suspend fun markCloudDeleted(id: String) {
+        mediaById[id]?.let { put(it.copy(syncStatus = "DELETED")) }
+    }
 
     override suspend fun updateStagingUrl(
         id: String,
         url: String?,
-    ) = Unit
+    ) {
+        mediaById[id]?.let { put(it.copy(stagingRemoteUrl = url)) }
+    }
 
     override suspend fun markUploaded(
         id: String,
         remoteUrl: String,
         updatedAt: Long,
-    ) = Unit
+    ) {
+        mediaById[id]?.let {
+            put(
+                it.copy(
+                    remoteUrl = remoteUrl,
+                    stagingRemoteUrl = null,
+                    syncStatus = "UPLOADED",
+                    pendingSync = 1,
+                    updatedAt = updatedAt,
+                ),
+            )
+        }
+    }
 
     override suspend fun markUploadFailed(
         id: String,
         updatedAt: Long,
-    ) = Unit
+    ) {
+        mediaById[id]?.let { put(it.copy(syncStatus = "FAILED", updatedAt = updatedAt)) }
+    }
 }
 
 class FakeTtsProviderDao : TtsProviderDao {
     var claimedForSyncResult: List<TtsProviderEntity> = emptyList()
 
-    override fun getTtsProviders(): Flow<List<TtsProviderEntity>> = flowOf(emptyList())
+    val providersById = LinkedHashMap<String, TtsProviderEntity>()
+    private val providersFlow = MutableStateFlow<List<TtsProviderEntity>>(emptyList())
 
-    override suspend fun getTtsProvidersSync(): List<TtsProviderEntity> = emptyList()
+    private fun publish() {
+        providersFlow.value = providersById.values.toList()
+    }
 
-    override suspend fun getTtsProvider(id: String): TtsProviderEntity? = null
+    private fun put(entity: TtsProviderEntity) {
+        providersById[entity.id] = entity
+        publish()
+    }
 
-    override suspend fun upsertTtsProvider(entity: TtsProviderEntity) = Unit
+    override fun getTtsProviders(): Flow<List<TtsProviderEntity>> =
+        providersFlow.map { providers -> providers.filter { !it.deleted } }
+
+    override suspend fun getTtsProvidersSync(): List<TtsProviderEntity> =
+        providersById.values.filter { !it.deleted }
+
+    override suspend fun getTtsProvider(id: String): TtsProviderEntity? =
+        providersById[id]?.takeUnless { it.deleted }
+
+    override suspend fun upsertTtsProvider(entity: TtsProviderEntity) = put(entity)
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        providersById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<String>) = Unit
+    override suspend fun purgeDeleted(ids: List<String>) {
+        ids.forEach { id ->
+            if (providersById[id]?.deleted == true) providersById.remove(id)
+        }
+        publish()
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        providersById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<TtsProviderEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<TtsProviderEntity> =
+        if (providersById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            providersById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        ids.forEach { id ->
+            providersById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeLiveVoiceProviderDao : LiveVoiceProviderDao {
     var claimedForSyncResult: List<LiveVoiceProviderEntity> = emptyList()
 
-    override fun getLiveVoiceProviders(): Flow<List<LiveVoiceProviderEntity>> = flowOf(emptyList())
+    val providersById = LinkedHashMap<String, LiveVoiceProviderEntity>()
+    private val providersFlow = MutableStateFlow<List<LiveVoiceProviderEntity>>(emptyList())
 
-    override suspend fun getLiveVoiceProvidersSync(): List<LiveVoiceProviderEntity> = emptyList()
+    private fun publish() {
+        providersFlow.value = providersById.values.toList()
+    }
 
-    override suspend fun getLiveVoiceProvider(id: String): LiveVoiceProviderEntity? = null
+    private fun put(entity: LiveVoiceProviderEntity) {
+        providersById[entity.id] = entity
+        publish()
+    }
 
-    override suspend fun upsertLiveVoiceProvider(entity: LiveVoiceProviderEntity) = Unit
+    override fun getLiveVoiceProviders(): Flow<List<LiveVoiceProviderEntity>> =
+        providersFlow.map { providers -> providers.filter { !it.deleted } }
+
+    override suspend fun getLiveVoiceProvidersSync(): List<LiveVoiceProviderEntity> =
+        providersById.values.filter { !it.deleted }
+
+    override suspend fun getLiveVoiceProvider(id: String): LiveVoiceProviderEntity? =
+        providersById[id]?.takeUnless { it.deleted }
+
+    override suspend fun upsertLiveVoiceProvider(entity: LiveVoiceProviderEntity) = put(entity)
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        providersById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<String>) = Unit
+    override suspend fun purgeDeleted(ids: List<String>) {
+        ids.forEach { id ->
+            if (providersById[id]?.deleted == true) providersById.remove(id)
+        }
+        publish()
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        providersById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<LiveVoiceProviderEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<LiveVoiceProviderEntity> =
+        if (providersById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            providersById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        ids.forEach { id ->
+            providersById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeUtilityModelsDao : UtilityModelsDao {
     var claimedForSyncResult: List<UtilityModelEntity> = emptyList()
 
-    override suspend fun getById(id: UtilityModelId): UtilityModelEntity? = null
+    val modelsById = LinkedHashMap<UtilityModelId, UtilityModelEntity>()
+    private val modelsFlow = MutableStateFlow<List<UtilityModelEntity>>(emptyList())
 
-    override suspend fun getByUtilityType(utilityType: UtilityType): UtilityModelEntity? = null
+    private fun publish() {
+        modelsFlow.value = modelsById.values.toList()
+    }
 
-    override suspend fun getBySha256(sha256: String): UtilityModelEntity? = null
+    private fun put(entity: UtilityModelEntity) {
+        modelsById[entity.id] = entity
+        publish()
+    }
 
-    override suspend fun getAll(): List<UtilityModelEntity> = emptyList()
+    override suspend fun getById(id: UtilityModelId): UtilityModelEntity? =
+        modelsById[id]?.takeUnless { it.deleted }
 
-    override fun observeAllActive(): Flow<List<UtilityModelEntity>> = flowOf(emptyList())
+    override suspend fun getByUtilityType(utilityType: UtilityType): UtilityModelEntity? =
+        modelsById.values.firstOrNull { it.utilityType == utilityType && !it.deleted }
 
-    override suspend fun upsert(entity: UtilityModelEntity): Long = 1L
+    override suspend fun getBySha256(sha256: String): UtilityModelEntity? =
+        modelsById.values.firstOrNull { it.sha256 == sha256 && !it.deleted }
+
+    override suspend fun getAll(): List<UtilityModelEntity> =
+        modelsById.values.filter { !it.deleted }
+
+    override fun observeAllActive(): Flow<List<UtilityModelEntity>> =
+        modelsFlow.map { models -> models.filter { !it.deleted } }
+
+    override suspend fun upsert(entity: UtilityModelEntity): Long {
+        put(entity)
+        return 1L
+    }
 
     override suspend fun softDeleteById(
         id: UtilityModelId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        modelsById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        modelsById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<UtilityModelEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<UtilityModelEntity> =
+        if (modelsById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            modelsById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<UtilityModelId>) = Unit
+    override suspend fun markSynced(ids: List<UtilityModelId>) {
+        ids.forEach { id ->
+            modelsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeWebSearchSourceDao : WebSearchSourceDao {
     var claimedForSyncResult: List<WebSearchSourceEntity> = emptyList()
 
-    override suspend fun insertAll(sources: List<WebSearchSourceEntity>) = Unit
+    /** Message-to-chat linkage for the `getByChatIdFlow` join. */
+    val chatIdsByMessageId = mutableMapOf<MessageId, ChatId>()
 
-    override suspend fun upsert(entity: WebSearchSourceEntity) = Unit
+    val sourcesById = LinkedHashMap<String, WebSearchSourceEntity>()
+    private val sourcesFlow = MutableStateFlow<List<WebSearchSourceEntity>>(emptyList())
 
-    override suspend fun getById(id: String): WebSearchSourceEntity? = null
+    private fun publish() {
+        sourcesFlow.value = sourcesById.values.toList()
+    }
+
+    private fun put(entity: WebSearchSourceEntity) {
+        sourcesById[entity.id] = entity
+        publish()
+    }
+
+    override suspend fun insertAll(sources: List<WebSearchSourceEntity>) {
+        sources.forEach(::put)
+    }
+
+    override suspend fun upsert(entity: WebSearchSourceEntity) = put(entity)
+
+    override suspend fun getById(id: String): WebSearchSourceEntity? =
+        sourcesById[id]?.takeUnless { it.deleted }
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        sourcesById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<String>) = Unit
+    override suspend fun purgeDeleted(ids: List<String>) {
+        ids.forEach { id ->
+            if (sourcesById[id]?.deleted == true) sourcesById.remove(id)
+        }
+        publish()
+    }
 
-    override suspend fun getByMessageId(messageId: MessageId): List<WebSearchSourceEntity> = emptyList()
+    override suspend fun getByMessageId(messageId: MessageId): List<WebSearchSourceEntity> =
+        sourcesById.values.filter { it.messageId == messageId && !it.deleted }
 
-    override fun getByChatIdFlow(chatId: ChatId): Flow<List<WebSearchSourceEntity>> = flowOf(emptyList())
+    override fun getByChatIdFlow(chatId: ChatId): Flow<List<WebSearchSourceEntity>> =
+        sourcesFlow.map { sources ->
+            sources.filter { !it.deleted && chatIdsByMessageId[it.messageId] == chatId }
+        }
 
     override suspend fun markExtracted(
         url: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        sourcesById.values
+            .filter { it.url == url }
+            .forEach { put(it.copy(extracted = true, pendingSync = 1, updatedAt = timestamp)) }
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        sourcesById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<WebSearchSourceEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<WebSearchSourceEntity> =
+        if (sourcesById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            sourcesById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        ids.forEach { id ->
+            sourcesById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeApiCredentialsDao : ApiCredentialsDao {
     var claimedForSyncResult: List<com.browntowndev.enclave.core.data.local.ApiCredentialsEntity> = emptyList()
     val markSyncedCalls = mutableListOf<List<ApiCredentialsId>>()
 
-    override fun observeAll(): Flow<List<com.browntowndev.enclave.core.data.local.ApiCredentialsEntity>> = flowOf(emptyList())
+    val credentialsById = LinkedHashMap<ApiCredentialsId, com.browntowndev.enclave.core.data.local.ApiCredentialsEntity>()
+    private val credentialsFlow =
+        MutableStateFlow<List<com.browntowndev.enclave.core.data.local.ApiCredentialsEntity>>(emptyList())
 
-    override suspend fun getAll(): List<com.browntowndev.enclave.core.data.local.ApiCredentialsEntity> = emptyList()
+    private fun publish() {
+        credentialsFlow.value = credentialsById.values.toList()
+    }
 
-    override suspend fun getById(id: ApiCredentialsId): com.browntowndev.enclave.core.data.local.ApiCredentialsEntity? = null
+    private fun put(entity: com.browntowndev.enclave.core.data.local.ApiCredentialsEntity) {
+        credentialsById[entity.id] = entity
+        publish()
+    }
+
+    private fun activeSorted() =
+        credentialsById.values
+            .filter { !it.deleted }
+            .sortedByDescending { it.updatedAt }
+
+    override fun observeAll(): Flow<List<com.browntowndev.enclave.core.data.local.ApiCredentialsEntity>> =
+        credentialsFlow.map { activeSorted() }
+
+    override suspend fun getAll(): List<com.browntowndev.enclave.core.data.local.ApiCredentialsEntity> =
+        activeSorted()
+
+    override suspend fun getById(id: ApiCredentialsId): com.browntowndev.enclave.core.data.local.ApiCredentialsEntity? =
+        credentialsById[id]?.takeUnless { it.deleted }
 
     override suspend fun getByCredentialAlias(credentialAlias: String): com.browntowndev.enclave.core.data.local.ApiCredentialsEntity? =
-        null
+        credentialsById.values.firstOrNull { it.credentialAlias == credentialAlias && !it.deleted }
 
     override suspend fun getByApiKeySignature(signature: String): com.browntowndev.enclave.core.data.local.ApiCredentialsEntity? =
-        null
+        credentialsById.values.firstOrNull { it.apiKeySignature == signature && !it.deleted }
 
-    override suspend fun getAllCredentialAliases(): List<String> = emptyList()
+    override suspend fun getAllCredentialAliases(): List<String> =
+        credentialsById.values.map { it.credentialAlias }
 
     override suspend fun releaseDeletedIdentityLocks(
         credentialAlias: String,
         apiKeySignature: String?,
-    ) = Unit
+    ) {
+        credentialsById.values
+            .filter { entity ->
+                entity.deleted &&
+                    (
+                        entity.credentialAlias == credentialAlias ||
+                            (apiKeySignature != null && entity.apiKeySignature == apiKeySignature)
+                    )
+            }.forEach { entity ->
+                put(
+                    entity.copy(
+                        credentialAlias = "deleted-${entity.id.value}-${entity.credentialAlias}",
+                        apiKeySignature = null,
+                    ),
+                )
+            }
+    }
 
-    override suspend fun insert(entity: com.browntowndev.enclave.core.data.local.ApiCredentialsEntity): Long = 1L
+    override suspend fun insert(entity: com.browntowndev.enclave.core.data.local.ApiCredentialsEntity): Long {
+        put(entity)
+        return 1L
+    }
 
-    override suspend fun update(entity: com.browntowndev.enclave.core.data.local.ApiCredentialsEntity) = Unit
+    override suspend fun update(entity: com.browntowndev.enclave.core.data.local.ApiCredentialsEntity) {
+        if (credentialsById.containsKey(entity.id)) put(entity)
+    }
 
-    override suspend fun upsert(entity: com.browntowndev.enclave.core.data.local.ApiCredentialsEntity): Long = 1L
+    override suspend fun upsert(entity: com.browntowndev.enclave.core.data.local.ApiCredentialsEntity): Long {
+        put(entity)
+        return 1L
+    }
 
     override suspend fun softDeleteById(
         id: ApiCredentialsId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        credentialsById[id]?.let { entity ->
+            put(
+                entity.copy(
+                    deleted = true,
+                    pendingSync = 1,
+                    updatedAt = timestamp,
+                    credentialAlias = "deleted-${entity.id.value}-${entity.credentialAlias}",
+                    apiKeySignature = null,
+                ),
+            )
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<ApiCredentialsId>) = Unit
+    override suspend fun purgeDeleted(ids: List<ApiCredentialsId>) {
+        ids.forEach { id ->
+            if (credentialsById[id]?.deleted == true) credentialsById.remove(id)
+        }
+        publish()
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        credentialsById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
     override suspend fun getClaimedForSync(): List<com.browntowndev.enclave.core.data.local.ApiCredentialsEntity> =
-        claimedForSyncResult
+        if (credentialsById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            credentialsById.values.filter { it.pendingSync == 2 }
+        }
 
     override suspend fun markSynced(ids: List<ApiCredentialsId>) {
         markSyncedCalls += ids
+        ids.forEach { id ->
+            credentialsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
     }
 }
 
 class FakeApiModelConfigurationsDao : ApiModelConfigurationsDao {
     var claimedForSyncResult: List<com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity> = emptyList()
 
+    val configurationsById =
+        LinkedHashMap<ApiModelConfigurationId, com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity>()
+    private val configurationsFlow =
+        MutableStateFlow<List<com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity>>(emptyList())
+
+    private fun publish() {
+        configurationsFlow.value = configurationsById.values.toList()
+    }
+
+    private fun put(entity: com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity) {
+        configurationsById[entity.id] = entity
+        publish()
+    }
+
     override fun observeAll(): Flow<List<com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity>> =
-        flowOf(emptyList())
+        configurationsFlow.map { configurations -> configurations.filter { !it.deleted } }
 
     override suspend fun getAllForCredentials(
         credentialsId: ApiCredentialsId,
-    ): List<com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity> = emptyList()
+    ): List<com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity> =
+        configurationsById.values.filter { it.apiCredentialsId == credentialsId && !it.deleted }
 
     override suspend fun getById(
         id: ApiModelConfigurationId,
-    ): com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity? = null
+    ): com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity? =
+        configurationsById[id]?.takeUnless { it.deleted }
 
-    override suspend fun upsert(entity: com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity) = Unit
+    override suspend fun upsert(entity: com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity) =
+        put(entity)
 
     override suspend fun softDeleteById(
         id: ApiModelConfigurationId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        configurationsById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<ApiModelConfigurationId>) = Unit
+    override suspend fun purgeDeleted(ids: List<ApiModelConfigurationId>) {
+        ids.forEach { id ->
+            if (configurationsById[id]?.deleted == true) configurationsById.remove(id)
+        }
+        publish()
+    }
 
     override suspend fun deleteAllForCredentials(
         credentialsId: ApiCredentialsId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        configurationsById.values
+            .filter { it.apiCredentialsId == credentialsId }
+            .forEach { put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        configurationsById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
     override suspend fun getClaimedForSync(): List<com.browntowndev.enclave.core.data.local.ApiModelConfigurationEntity> =
-        claimedForSyncResult
+        if (configurationsById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            configurationsById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<ApiModelConfigurationId>) = Unit
+    override suspend fun markSynced(ids: List<ApiModelConfigurationId>) {
+        ids.forEach { id ->
+            configurationsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeDefaultModelsDao : DefaultModelsDao {
     var claimedForSyncResult: List<DefaultModelEntity> = emptyList()
 
-    override suspend fun getDefault(modelType: ModelType): DefaultModelEntity? = null
+    val defaultsByModelType = LinkedHashMap<ModelType, DefaultModelEntity>()
+    private val defaultsFlow = MutableStateFlow<List<DefaultModelEntity>>(emptyList())
 
-    override fun observeAll(): Flow<List<DefaultModelEntity>> = flowOf(emptyList())
+    private fun publish() {
+        defaultsFlow.value = defaultsByModelType.values.toList()
+    }
 
-    override fun observeAllWithDetails(): Flow<List<DefaultModelAssignmentView>> = flowOf(emptyList())
+    private fun put(entity: DefaultModelEntity) {
+        defaultsByModelType[entity.modelType] = entity
+        publish()
+    }
 
-    override suspend fun getAll(): List<DefaultModelEntity> = emptyList()
+    override suspend fun getDefault(modelType: ModelType): DefaultModelEntity? =
+        defaultsByModelType[modelType]?.takeUnless { it.deleted }
 
-    override suspend fun upsert(entity: DefaultModelEntity) = Unit
+    override fun observeAll(): Flow<List<DefaultModelEntity>> =
+        defaultsFlow.map { defaults -> defaults.filter { !it.deleted } }
+
+    override fun observeAllWithDetails(): Flow<List<DefaultModelAssignmentView>> =
+        defaultsFlow.map { defaults ->
+            // Joined display fields stay null: the LEFT JOIN targets are other DAOs'
+            // tables, which this fake does not own. Tests asserting joined names
+            // belong on a real database (see DefaultModelRepositoryImplTest).
+            defaults
+                .filter { !it.deleted }
+                .map { entity ->
+                    DefaultModelAssignmentView(
+                        modelType = entity.modelType,
+                        localConfigId = entity.localConfigId,
+                        apiConfigId = entity.apiConfigId,
+                        localPresetName = null,
+                        apiPresetName = null,
+                        apiModelId = null,
+                        localAssetName = null,
+                        apiAssetName = null,
+                        apiCredentialsId = null,
+                        apiProviderName = null,
+                        ttsProviderId = entity.ttsProviderId,
+                        ttsAssetName = null,
+                        ttsProviderName = null,
+                        ttsVoiceName = null,
+                        mediaProviderId = entity.mediaProviderId,
+                        mediaAssetName = null,
+                        mediaProviderName = null,
+                        mediaModelName = null,
+                        mediaCapability = null,
+                        liveVoiceProviderId = entity.liveVoiceProviderId,
+                    )
+                }
+        }
+
+    override suspend fun getAll(): List<DefaultModelEntity> =
+        defaultsByModelType.values.filter { !it.deleted }
+
+    override suspend fun upsert(entity: DefaultModelEntity) = put(entity)
 
     override suspend fun softDeleteById(
         modelType: ModelType,
         timestamp: Long,
-    ) = Unit
+    ) {
+        defaultsByModelType[modelType]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(modelTypes: List<ModelType>) = Unit
+    override suspend fun purgeDeleted(modelTypes: List<ModelType>) {
+        modelTypes.forEach { modelType ->
+            if (defaultsByModelType[modelType]?.deleted == true) {
+                defaultsByModelType.remove(modelType)
+            }
+        }
+        publish()
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        defaultsByModelType.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<DefaultModelEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<DefaultModelEntity> =
+        if (defaultsByModelType.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            defaultsByModelType.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(modelTypes: List<ModelType>) = Unit
+    override suspend fun markSynced(modelTypes: List<ModelType>) {
+        modelTypes.forEach { modelType ->
+            defaultsByModelType[modelType]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
 class FakeMediaProviderDao : MediaProviderDao {
@@ -1119,74 +2140,226 @@ class FakeMediaProviderDao : MediaProviderDao {
     val upsertCalls = mutableListOf<MediaProviderEntity>()
     var claimedForSyncResult: List<MediaProviderEntity> = emptyList()
 
-    override suspend fun getMediaProvider(id: String): MediaProviderEntity? = null
+    val providersById = LinkedHashMap<String, MediaProviderEntity>()
+    private val providersFlow = MutableStateFlow<List<MediaProviderEntity>>(emptyList())
 
-    override fun observeAllMediaProviders(): Flow<List<MediaProviderEntity>> = observeAllResult
+    private fun publish() {
+        providersFlow.value = providersById.values.toList()
+    }
+
+    private fun put(entity: MediaProviderEntity) {
+        providersById[entity.id] = entity
+        publish()
+    }
+
+    override suspend fun getMediaProvider(id: String): MediaProviderEntity? =
+        providersById[id]?.takeUnless { it.deleted }
+
+    override fun observeAllMediaProviders(): Flow<List<MediaProviderEntity>> =
+        if (providersById.isEmpty()) {
+            observeAllResult
+        } else {
+            providersFlow.map { providers ->
+                providers
+                    .filter { !it.deleted }
+                    .sortedByDescending { it.updatedAt }
+            }
+        }
 
     override suspend fun upsert(entity: MediaProviderEntity) {
         upsertCalls += entity
+        put(entity)
     }
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        providersById[id]?.let {
+            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+        }
+    }
 
-    override suspend fun purgeDeleted(ids: List<String>) = Unit
+    override suspend fun purgeDeleted(ids: List<String>) {
+        ids.forEach { id ->
+            if (providersById[id]?.deleted == true) providersById.remove(id)
+        }
+        publish()
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        providersById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { put(it.copy(pendingSync = 2)) }
+    }
 
-    override suspend fun getClaimedForSync(): List<MediaProviderEntity> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<MediaProviderEntity> =
+        if (providersById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            providersById.values.filter { it.pendingSync == 2 }
+        }
 
-    override suspend fun markSynced(ids: List<String>) = Unit
+    override suspend fun markSynced(ids: List<String>) {
+        ids.forEach { id ->
+            providersById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { put(it.copy(pendingSync = 0)) }
+        }
+    }
 }
 
-class FakeMessageQueryDao : MessageQueryDao {
+/**
+ * Shared in-memory store behind the fake message sub-DAOs, so writes through
+ * [FakeMessageCommandDao] / [FakeMessageSyncCommandDao] are visible to
+ * [FakeMessageQueryDao] reads, mirroring the three Room DAOs over one table.
+ */
+class FakeMessageStore {
+    val messagesById = LinkedHashMap<MessageId, MessageEntity>()
+    val filesById = LinkedHashMap<String, MessageFileEntity>()
+    val webSearchSourcesById = LinkedHashMap<String, WebSearchSourceEntity>()
+
+    val messagesFlow = MutableStateFlow<List<MessageEntity>>(emptyList())
+
+    fun publishMessages() {
+        messagesFlow.value = messagesById.values.toList()
+    }
+
+    fun putMessage(message: MessageEntity) {
+        messagesById[message.id] = message
+        publishMessages()
+    }
+
+    fun putFile(file: MessageFileEntity) {
+        filesById[file.id] = file
+    }
+
+    /** Mirrors the Room `@Relation`: every file row for the message, deleted or not. */
+    fun withFiles(message: MessageEntity): MessageWithFiles =
+        MessageWithFiles(
+            message = message,
+            files = filesById.values.filter { it.messageId == message.id.value },
+        )
+
+    /** `ORDER BY created_at IS NULL, created_at ASC` — nulls last. */
+    fun sortedByCreatedAt(messages: List<MessageEntity>): List<MessageEntity> =
+        messages.sortedWith(compareBy<MessageEntity> { it.createdAt == null }.thenBy { it.createdAt })
+}
+
+class FakeMessageQueryDao(
+    private val store: FakeMessageStore = FakeMessageStore(),
+) : MessageQueryDao {
     var claimedForSyncResult: List<MessageWithFiles> = emptyList()
     var messageByIdResult: MessageWithFiles? = null
 
-    override suspend fun getMessageChatIdById(id: MessageId): ChatId? = null
+    val messageStore: FakeMessageStore get() = store
 
-    override suspend fun getMessageById(id: MessageId): MessageWithFiles? = messageByIdResult
+    override suspend fun getMessageChatIdById(id: MessageId): ChatId? =
+        store.messagesById[id]?.takeUnless { it.deleted }?.chatId
 
-    override fun getMessages(ids: List<MessageId>): Flow<List<MessageWithFiles>> = flowOf(emptyList())
+    override suspend fun getMessageById(id: MessageId): MessageWithFiles? =
+        if (store.messagesById.isEmpty()) {
+            messageByIdResult
+        } else {
+            store.messagesById[id]
+                ?.takeUnless { it.deleted }
+                ?.let { store.withFiles(it) }
+        }
+
+    override fun getMessages(ids: List<MessageId>): Flow<List<MessageWithFiles>> =
+        store.messagesFlow.map { messages ->
+            if (messages.isEmpty() && store.messagesById.isEmpty()) {
+                emptyList()
+            } else {
+                messages
+                    .filter { it.id in ids && !it.deleted }
+                    .map { store.withFiles(it) }
+            }
+        }
 
     override suspend fun getMessagesForChat(
         chatId: ChatId,
         ids: List<MessageId>,
-    ): List<MessageWithFiles> = emptyList()
+    ): List<MessageWithFiles> =
+        store.sortedByCreatedAt(
+            store.messagesById.values.filter {
+                it.chatId == chatId && it.id in ids && !it.deleted
+            },
+        ).map { store.withFiles(it) }
 
-    override fun getAllMessages(): Flow<List<MessageWithFiles>> = flowOf(emptyList())
+    override fun getAllMessages(): Flow<List<MessageWithFiles>> =
+        store.messagesFlow.map { messages ->
+            store.sortedByCreatedAt(messages.filter { !it.deleted }).map { store.withFiles(it) }
+        }
 
-    override suspend fun getMessagesByChatId(chatId: ChatId): List<MessageWithFiles> = emptyList()
+    override suspend fun getMessagesByChatId(chatId: ChatId): List<MessageWithFiles> =
+        store.sortedByCreatedAt(
+            store.messagesById.values.filter { it.chatId == chatId && !it.deleted },
+        ).map { store.withFiles(it) }
 
     override suspend fun getMessagesBefore(
         chatId: ChatId,
         timestamp: Long,
         limit: Int,
-    ): List<MessageWithFiles> = emptyList()
+    ): List<MessageWithFiles> =
+        store.messagesById.values
+            .filter { it.chatId == chatId && it.createdAt != null && it.createdAt < timestamp }
+            .sortedByDescending { it.createdAt }
+            .take(limit)
+            .map { store.withFiles(it) }
 
     override suspend fun getMessagesAfter(
         chatId: ChatId,
         timestamp: Long,
         limit: Int,
-    ): List<MessageWithFiles> = emptyList()
+    ): List<MessageWithFiles> =
+        store.messagesById.values
+            .filter { it.chatId == chatId && it.createdAt != null && it.createdAt > timestamp }
+            .sortedBy { it.createdAt }
+            .take(limit)
+            .map { store.withFiles(it) }
 
-    override fun getMessagesByChatIdFlow(chatId: ChatId): Flow<List<MessageWithFiles>> = flowOf(emptyList())
+    override fun getMessagesByChatIdFlow(chatId: ChatId): Flow<List<MessageWithFiles>> =
+        store.messagesFlow.map { messages ->
+            store
+                .sortedByCreatedAt(messages.filter { it.chatId == chatId && !it.deleted })
+                .map { store.withFiles(it) }
+        }
 
     override suspend fun getMessagesByStates(
         chatId: ChatId,
         states: List<MessageState>,
-    ): List<MessageWithFiles> = emptyList()
+    ): List<MessageWithFiles> =
+        store.sortedByCreatedAt(
+            store.messagesById.values.filter { it.chatId == chatId && it.messageState in states },
+        ).map { store.withFiles(it) }
 
-    override suspend fun getClaimedForSync(): List<MessageWithFiles> = claimedForSyncResult
+    override suspend fun getClaimedForSync(): List<MessageWithFiles> =
+        if (store.messagesById.isEmpty()) {
+            claimedForSyncResult
+        } else {
+            store.messagesById.values
+                .filter { it.pendingSync == 2 }
+                .map { store.withFiles(it) }
+        }
 
-    override suspend fun getAllIds(): List<MessageId> = emptyList()
+    override suspend fun getAllIds(): List<MessageId> = store.messagesById.keys.toList()
 }
 
-class FakeMessageCommandDao : MessageCommandDao {
+class FakeMessageCommandDao(
+    private val store: FakeMessageStore = FakeMessageStore(),
+) : MessageCommandDao {
     val upsertCalls = mutableListOf<MessageEntity>()
     val updateCalls = mutableListOf<MessageEntity>()
+
+    val messageStore: FakeMessageStore get() = store
+
+    private fun mutate(
+        id: MessageId,
+        transform: (MessageEntity) -> MessageEntity,
+    ) {
+        store.messagesById[id]?.let { store.putMessage(transform(it)) }
+    }
 
     override suspend fun updateMessageContent(
         id: MessageId,
@@ -1194,93 +2367,162 @@ class FakeMessageCommandDao : MessageCommandDao {
         thinkingDuration: Int?,
         thinkingRaw: String?,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) {
+            it.copy(
+                content = content,
+                thinkingDurationSeconds = thinkingDuration?.toLong(),
+                thinkingRaw = thinkingRaw,
+                pendingSync = 1,
+                updatedAt = timestamp,
+            )
+        }
+    }
 
     override suspend fun updateMessageState(
         id: MessageId,
         messageState: MessageState,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) { it.copy(messageState = messageState, pendingSync = 1, updatedAt = timestamp) }
+    }
 
     override suspend fun updateMessageCreatedAt(
         id: MessageId,
         timestamp: Long,
         syncTimestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) { it.copy(createdAt = timestamp, pendingSync = 1, updatedAt = syncTimestamp) }
+    }
 
     override suspend fun updateMessageContentText(
         id: MessageId,
         content: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) { it.copy(content = content, pendingSync = 1, updatedAt = timestamp) }
+    }
 
     override suspend fun updateMessageModelType(
         id: MessageId,
         modelType: ModelType,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) { it.copy(modelType = modelType, pendingSync = 1, updatedAt = timestamp) }
+    }
 
     override suspend fun updateThinkingDuration(
         id: MessageId,
         thinkingDuration: Int,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) {
+            it.copy(
+                thinkingDurationSeconds = thinkingDuration.toLong(),
+                pendingSync = 1,
+                updatedAt = timestamp,
+            )
+        }
+    }
 
     override suspend fun appendMessageContentAtomic(
         id: MessageId,
         suffix: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) { it.copy(content = it.content + suffix, pendingSync = 1, updatedAt = timestamp) }
+    }
 
     override suspend fun appendThinkingRawAtomic(
         id: MessageId,
         suffix: String,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) {
+            it.copy(
+                thinkingRaw = (it.thinkingRaw ?: "") + suffix,
+                pendingSync = 1,
+                updatedAt = timestamp,
+            )
+        }
+    }
 
     override suspend fun upsert(messageEntity: MessageEntity): Long {
         upsertCalls += messageEntity
+        store.putMessage(messageEntity)
         return 1L
     }
 
-    override suspend fun insertIfAbsent(messageEntity: MessageEntity): Long = 1L
+    override suspend fun insertIfAbsent(messageEntity: MessageEntity): Long {
+        if (store.messagesById.containsKey(messageEntity.id)) return -1L
+        store.putMessage(messageEntity)
+        return 1L
+    }
 
-    override suspend fun insertFiles(files: List<MessageFileEntity>) = Unit
+    override suspend fun insertFiles(files: List<MessageFileEntity>) {
+        files.forEach { store.putFile(it) }
+    }
 
     override suspend fun update(messageEntity: MessageEntity) {
         updateCalls += messageEntity
+        if (store.messagesById.containsKey(messageEntity.id)) {
+            store.putMessage(messageEntity)
+        }
     }
 
     override suspend fun softDeleteById(
         id: MessageId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) { it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp) }
+    }
 
-    override suspend fun purgeDeleted(ids: List<MessageId>) = Unit
+    override suspend fun purgeDeleted(ids: List<MessageId>) {
+        ids.forEach { id ->
+            if (store.messagesById[id]?.deleted == true) store.messagesById.remove(id)
+        }
+        store.publishMessages()
+    }
 
     override suspend fun updateThinkingStartTime(
         messageId: MessageId,
         startTime: Long,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(messageId) {
+            it.copy(thinkingStartTime = startTime, pendingSync = 1, updatedAt = timestamp)
+        }
+    }
 
     override suspend fun updateThinkingEndTime(
         messageId: MessageId,
         endTime: Long,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(messageId) {
+            it.copy(thinkingEndTime = endTime, pendingSync = 1, updatedAt = timestamp)
+        }
+    }
 
     override suspend fun updateThinkingRaw(
         messageId: MessageId,
         thinkingRaw: String?,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(messageId) {
+            it.copy(thinkingRaw = thinkingRaw, pendingSync = 1, updatedAt = timestamp)
+        }
+    }
 
     override suspend fun updateMessagePipelineStep(
         messageId: MessageId,
         pipelineStep: PipelineStep?,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(messageId) {
+            it.copy(pipelineStep = pipelineStep, pendingSync = 1, updatedAt = timestamp)
+        }
+    }
 
     override suspend fun updateMessageMedia(
         id: MessageId,
@@ -1289,44 +2531,83 @@ class FakeMessageCommandDao : MessageCommandDao {
         mediaTypesJson: String?,
         media_prompts_json: String?,
         timestamp: Long,
-    ) = Unit
+    ) {
+        mutate(id) {
+            it.copy(
+                generatedMediaUrisJson = mediaUrisJson,
+                generatedMediaAssetIdsJson = mediaAssetIdsJson,
+                generatedMediaTypesJson = mediaTypesJson,
+                generatedMediaPromptsJson = media_prompts_json,
+                pendingSync = 1,
+                updatedAt = timestamp,
+            )
+        }
+    }
 }
 
-class FakeMessageSyncCommandDao : MessageSyncCommandDao {
+class FakeMessageSyncCommandDao(
+    private val store: FakeMessageStore = FakeMessageStore(),
+) : MessageSyncCommandDao {
     val markSyncedCalls = mutableListOf<List<MessageId>>()
+
+    val messageStore: FakeMessageStore get() = store
 
     override suspend fun softDeleteAllActiveByChatId(
         chatId: ChatId,
         timestamp: Long,
-    ) = Unit
+    ) {
+        store.messagesById.values
+            .filter { it.chatId == chatId && !it.deleted }
+            .forEach {
+                store.putMessage(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+            }
+    }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPending() {
+        store.messagesById.values
+            .filter { it.pendingSync == 1 }
+            .forEach { store.putMessage(it.copy(pendingSync = 2)) }
+    }
 
     override suspend fun markSynced(ids: List<MessageId>) {
         markSyncedCalls += ids
+        ids.forEach { id ->
+            store.messagesById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { store.putMessage(it.copy(pendingSync = 0)) }
+        }
     }
 
-    override suspend fun insertWebSearchSources(sources: List<WebSearchSourceEntity>) = Unit
+    override suspend fun insertWebSearchSources(sources: List<WebSearchSourceEntity>) {
+        sources.forEach { store.webSearchSourcesById[it.id] = it }
+    }
 
     override suspend fun updateMessageArtifacts(
         id: MessageId,
         artifactsJson: String?,
         timestamp: Long,
-    ) = Unit
+    ) {
+        store.messagesById[id]?.let {
+            store.putMessage(
+                it.copy(artifactsJson = artifactsJson, pendingSync = 1, updatedAt = timestamp),
+            )
+        }
+    }
 }
 
 /**
- * A real composite [MessageDao] wired over fake sub-DAOs, mirroring
- * `MessageDaoTestFactory` but without a Room database. `persistAllMessageData`
- * runs through a [MessageDaoPersist] over [FakeEnclaveDatabase], whose
- * transaction support throws if actually exercised.
+ * A real composite [MessageDao] wired over fake sub-DAOs sharing one
+ * [FakeMessageStore], mirroring `MessageDaoTestFactory` but without a Room
+ * database. `persistAllMessageData` runs through a [MessageDaoPersist] over
+ * [FakeEnclaveDatabase], whose `withTransaction` executes the block directly.
  */
 class FakeMessageDaos(
     database: EnclaveDatabase = FakeEnclaveDatabase(),
 ) {
-    val query = FakeMessageQueryDao()
-    val command = FakeMessageCommandDao()
-    val sync = FakeMessageSyncCommandDao()
+    val store = FakeMessageStore()
+    val query = FakeMessageQueryDao(store)
+    val command = FakeMessageCommandDao(store)
+    val sync = FakeMessageSyncCommandDao(store)
     val dao: MessageDao =
         MessageDao(
             query = query,
@@ -1344,66 +2625,145 @@ class FakeProfileCorpusDao : ProfileCorpusDao {
     val deleteMessagesForRunCalls = mutableListOf<String>()
     val deleteConversationsForRunCalls = mutableListOf<String>()
 
-    override suspend fun insertConversation(entity: ProfileCorpusConversationEntity) = Unit
+    val conversationsById = LinkedHashMap<String, ProfileCorpusConversationEntity>()
+    val corpusMessagesById = LinkedHashMap<String, ProfileCorpusMessageEntity>()
 
-    override suspend fun insertConversations(entities: List<ProfileCorpusConversationEntity>) = Unit
+    override suspend fun insertConversation(entity: ProfileCorpusConversationEntity) {
+        conversationsById[entity.id] = entity
+    }
 
-    override suspend fun insertMessages(entities: List<ProfileCorpusMessageEntity>) = Unit
+    override suspend fun insertConversations(entities: List<ProfileCorpusConversationEntity>) {
+        entities.forEach { conversationsById[it.id] = it }
+    }
 
-    override suspend fun getConversationsForRun(runId: String): List<ProfileCorpusConversationEntity> = emptyList()
+    override suspend fun insertMessages(entities: List<ProfileCorpusMessageEntity>) {
+        entities.forEach { corpusMessagesById[it.id] = it }
+    }
+
+    override suspend fun getConversationsForRun(runId: String): List<ProfileCorpusConversationEntity> =
+        conversationsById.values
+            .filter { it.corpusRunId == runId }
+            .sortedByDescending { it.createdAtMs }
 
     override suspend fun getSelectedConversations(runId: String): List<ProfileCorpusConversationEntity> =
-        selectedConversationsResult
+        if (selectedConversationsResult.isNotEmpty()) {
+            selectedConversationsResult
+        } else {
+            conversationsById.values
+                .filter { it.corpusRunId == runId && it.selectedForAnalysis }
+                .sortedWith(
+                    compareByDescending<ProfileCorpusConversationEntity> { it.signalScore }
+                        .thenByDescending { it.createdAtMs },
+                )
+        }
 
-    override suspend fun getConversationById(id: String): ProfileCorpusConversationEntity? = null
+    override suspend fun getConversationById(id: String): ProfileCorpusConversationEntity? =
+        conversationsById[id]
 
-    override suspend fun getMessageById(id: String): ProfileCorpusMessageEntity? = null
+    override suspend fun getMessageById(id: String): ProfileCorpusMessageEntity? =
+        corpusMessagesById[id]
 
     override suspend fun getMessagesForConversation(conversationId: String): List<ProfileCorpusMessageEntity> =
-        messagesForConversation[conversationId] ?: emptyList()
+        if (messagesForConversation.containsKey(conversationId)) {
+            messagesForConversation[conversationId] ?: emptyList()
+        } else {
+            corpusMessagesById.values
+                .filter { it.conversationId == conversationId }
+                .sortedBy { it.orderIndex }
+        }
 
-    override suspend fun getUserMessagesForRun(runId: String): List<ProfileCorpusMessageEntity> = emptyList()
+    override suspend fun getUserMessagesForRun(runId: String): List<ProfileCorpusMessageEntity> =
+        corpusMessagesById.values
+            .filter { it.corpusRunId == runId && it.role == "USER" }
+            .sortedBy { it.orderIndex }
 
-    override suspend fun getConversationCount(runId: String): Int = 0
+    override suspend fun getConversationCount(runId: String): Int =
+        conversationsById.values.count { it.corpusRunId == runId }
 
-    override suspend fun getTotalSelectedUserTokens(runId: String): Int? = null
+    override suspend fun getTotalSelectedUserTokens(runId: String): Int? {
+        val selected =
+            conversationsById.values.filter { it.corpusRunId == runId && it.selectedForAnalysis }
+        return if (selected.isEmpty()) null else selected.sumOf { it.userTokenCount }
+    }
 
-    override suspend fun updateConversation(entity: ProfileCorpusConversationEntity) = Unit
+    override suspend fun updateConversation(entity: ProfileCorpusConversationEntity) {
+        if (conversationsById.containsKey(entity.id)) {
+            conversationsById[entity.id] = entity
+        }
+    }
 
     override suspend fun updateSignalScore(
         id: String,
         score: Float,
-    ) = Unit
+    ) {
+        conversationsById[id]?.let { conversationsById[id] = it.copy(signalScore = score) }
+    }
 
     override suspend fun updateClusterId(
         id: String,
         clusterId: Int,
-    ) = Unit
+    ) {
+        conversationsById[id]?.let { conversationsById[id] = it.copy(clusterId = clusterId) }
+    }
 
     override suspend fun updateSelected(
         id: String,
         selected: Boolean,
-    ) = Unit
+    ) {
+        conversationsById[id]?.let { conversationsById[id] = it.copy(selectedForAnalysis = selected) }
+    }
 
     override suspend fun deleteConversationsForRun(runId: String) {
         deleteConversationsForRunCalls += runId
+        conversationsById.values
+            .filter { it.corpusRunId == runId }
+            .forEach { conversationsById.remove(it.id) }
     }
 
     override suspend fun deleteMessagesForRun(runId: String) {
         deleteMessagesForRunCalls += runId
+        corpusMessagesById.values
+            .filter { it.corpusRunId == runId }
+            .forEach { corpusMessagesById.remove(it.id) }
     }
 
     override suspend fun searchSelectedConversations(
         runId: String,
         query: String,
         limit: Int,
-    ): List<ProfileCorpusConversationEntity> = searchSelectedResult
+    ): List<ProfileCorpusConversationEntity> {
+        if (searchSelectedResult.isNotEmpty()) return searchSelectedResult
+        val needle = query.trim('%')
+        return conversationsById.values
+            .filter { conversation ->
+                conversation.corpusRunId == runId &&
+                    conversation.selectedForAnalysis &&
+                    (
+                        conversation.title.contains(needle, ignoreCase = true) ||
+                            corpusMessagesById.values.any { message ->
+                                message.conversationId == conversation.id &&
+                                    message.role == "USER" &&
+                                    message.content.contains(needle, ignoreCase = true)
+                            }
+                    )
+            }.sortedByDescending { it.signalScore }
+            .take(limit)
+    }
 
     override suspend fun getMessagesPage(
         conversationId: String,
         pageSize: Int,
         offset: Int,
-    ): List<ProfileCorpusMessageEntity> = messagesPageResults[Triple(conversationId, pageSize, offset)] ?: emptyList()
+    ): List<ProfileCorpusMessageEntity> =
+        if (messagesPageResults.containsKey(Triple(conversationId, pageSize, offset))) {
+            messagesPageResults[Triple(conversationId, pageSize, offset)] ?: emptyList()
+        } else {
+            corpusMessagesById.values
+                .filter { it.conversationId == conversationId }
+                .sortedBy { it.orderIndex }
+                .drop(offset)
+                .take(pageSize)
+        }
 }
 
 class FakeProfileFindingsDao : ProfileFindingsDao {
@@ -1413,25 +2773,42 @@ class FakeProfileFindingsDao : ProfileFindingsDao {
     val getByCategoryCalls = mutableListOf<Pair<String, String>>()
     val deleteAllCalls = mutableListOf<String>()
 
+    val findingsById = LinkedHashMap<String, ProfileFindingsEntity>()
+
     override suspend fun insert(entity: ProfileFindingsEntity): Long {
         insertCalls += entity
+        findingsById[entity.id] = entity
         return 1L
     }
 
-    override suspend fun getById(id: String): ProfileFindingsEntity? = null
+    override suspend fun getById(id: String): ProfileFindingsEntity? = findingsById[id]
 
-    override suspend fun getAll(runId: String): List<ProfileFindingsEntity> = getAllResult
+    override suspend fun getAll(runId: String): List<ProfileFindingsEntity> =
+        if (getAllResult.isNotEmpty()) {
+            getAllResult
+        } else {
+            findingsById.values
+                .filter { it.corpusRunId == runId }
+                .sortedBy { it.createdAtMs }
+        }
 
     override suspend fun getByCategory(
         runId: String,
         category: String,
     ): List<ProfileFindingsEntity> {
         getByCategoryCalls += runId to category
-        return getByCategoryResults[category] ?: emptyList()
+        // Programmed stub results win over stored rows (existing tests seed this way).
+        getByCategoryResults[category]?.let { return it }
+        return findingsById.values
+            .filter { it.corpusRunId == runId && it.category == category }
+            .sortedBy { it.createdAtMs }
     }
 
     override suspend fun deleteAll(runId: String) {
         deleteAllCalls += runId
+        findingsById.values
+            .filter { it.corpusRunId == runId }
+            .forEach { findingsById.remove(it.id) }
     }
 }
 
@@ -1485,88 +2862,119 @@ class FakeTelemetryEventDao : TelemetryEventDao() {
 }
 
 class FakeCleanupDao : CleanupDao {
-    override suspend fun deleteChats() = Unit
+    /** Names of the delete methods invoked, in order. */
+    val calls = mutableListOf<String>()
 
-    override suspend fun deleteMessageCommittedInferencePrompts() = Unit
+    private fun record(name: String) {
+        calls += name
+    }
 
-    override suspend fun deleteMessages() = Unit
+    override suspend fun deleteChats() = record("deleteChats")
 
-    override suspend fun deleteMessageTranscriptSegments() = Unit
+    override suspend fun deleteMessageCommittedInferencePrompts() =
+        record("deleteMessageCommittedInferencePrompts")
 
-    override suspend fun deleteMessageInferenceTelemetry() = Unit
+    override suspend fun deleteMessages() = record("deleteMessages")
 
-    override suspend fun deleteChatSummaries() = Unit
+    override suspend fun deleteMessageTranscriptSegments() =
+        record("deleteMessageTranscriptSegments")
 
-    override suspend fun deleteMessageFiles() = Unit
+    override suspend fun deleteMessageInferenceTelemetry() =
+        record("deleteMessageInferenceTelemetry")
 
-    override suspend fun deleteDocuments() = Unit
+    override suspend fun deleteChatSummaries() = record("deleteChatSummaries")
 
-    override suspend fun deleteVisionAnalysis() = Unit
+    override suspend fun deleteMessageFiles() = record("deleteMessageFiles")
 
-    override suspend fun deleteMemories() = Unit
+    override suspend fun deleteDocuments() = record("deleteDocuments")
 
-    override suspend fun deleteStudioMedia() = Unit
+    override suspend fun deleteVisionAnalysis() = record("deleteVisionAnalysis")
 
-    override suspend fun deleteStudioAlbums() = Unit
+    override suspend fun deleteMemories() = record("deleteMemories")
 
-    override suspend fun deleteApiCredentials() = Unit
+    override suspend fun deleteStudioMedia() = record("deleteStudioMedia")
 
-    override suspend fun deleteApiModelConfigurations() = Unit
+    override suspend fun deleteStudioAlbums() = record("deleteStudioAlbums")
 
-    override suspend fun deleteAllDefaultModels() = Unit
+    override suspend fun deleteApiCredentials() = record("deleteApiCredentials")
 
-    override suspend fun deleteLocalModelConfigurations() = Unit
+    override suspend fun deleteApiModelConfigurations() = record("deleteApiModelConfigurations")
 
-    override suspend fun deleteLocalModels() = Unit
+    override suspend fun deleteAllDefaultModels() = record("deleteAllDefaultModels")
 
-    override suspend fun deleteUtilityModels() = Unit
+    override suspend fun deleteLocalModelConfigurations() =
+        record("deleteLocalModelConfigurations")
 
-    override suspend fun deleteTtsProviders() = Unit
+    override suspend fun deleteLocalModels() = record("deleteLocalModels")
 
-    override suspend fun deleteLiveVoiceProviders() = Unit
+    override suspend fun deleteUtilityModels() = record("deleteUtilityModels")
 
-    override suspend fun deleteMediaProviders() = Unit
+    override suspend fun deleteTtsProviders() = record("deleteTtsProviders")
 
-    override suspend fun deleteEmbeddings() = Unit
+    override suspend fun deleteLiveVoiceProviders() = record("deleteLiveVoiceProviders")
 
-    override suspend fun deleteMemoryEmbeddings(query: androidx.sqlite.db.SupportSQLiteQuery): Long = 0L
+    override suspend fun deleteMediaProviders() = record("deleteMediaProviders")
 
-    override suspend fun deleteDocumentEmbeddings(query: androidx.sqlite.db.SupportSQLiteQuery): Long = 0L
+    override suspend fun deleteEmbeddings() = record("deleteEmbeddings")
 
-    override suspend fun deleteArtifactBlockEmbeddings(query: androidx.sqlite.db.SupportSQLiteQuery): Long = 0L
+    override suspend fun deleteMemoryEmbeddings(query: androidx.sqlite.db.SupportSQLiteQuery): Long {
+        record("deleteMemoryEmbeddings")
+        return 0L
+    }
 
-    override suspend fun deleteWebSearchSources() = Unit
+    override suspend fun deleteDocumentEmbeddings(query: androidx.sqlite.db.SupportSQLiteQuery): Long {
+        record("deleteDocumentEmbeddings")
+        return 0L
+    }
 
-    override suspend fun deleteProfileCorpusMessages() = Unit
+    override suspend fun deleteArtifactBlockEmbeddings(query: androidx.sqlite.db.SupportSQLiteQuery): Long {
+        record("deleteArtifactBlockEmbeddings")
+        return 0L
+    }
 
-    override suspend fun deleteProfileCorpusConversations() = Unit
+    override suspend fun deleteWebSearchSources() = record("deleteWebSearchSources")
 
-    override suspend fun deleteProfileCorpusFindings() = Unit
+    override suspend fun deleteProfileCorpusMessages() = record("deleteProfileCorpusMessages")
 
-    override suspend fun deleteProfileAnalysisRuns() = Unit
+    override suspend fun deleteProfileCorpusConversations() =
+        record("deleteProfileCorpusConversations")
 
-    override suspend fun deleteTelemetryEvents() = Unit
+    override suspend fun deleteProfileCorpusFindings() = record("deleteProfileCorpusFindings")
+
+    override suspend fun deleteProfileAnalysisRuns() = record("deleteProfileAnalysisRuns")
+
+    override suspend fun deleteTelemetryEvents() = record("deleteTelemetryEvents")
 }
 
 class FakeMessageCommittedInferencePromptDao : MessageCommittedInferencePromptDao {
-    override suspend fun insertOrUpdate(entity: MessageCommittedInferencePromptEntity) = Unit
+    val promptsByMessageId = LinkedHashMap<MessageId, MessageCommittedInferencePromptEntity>()
 
-    override suspend fun getByMessageId(messageId: MessageId): MessageCommittedInferencePromptEntity? = null
+    override suspend fun insertOrUpdate(entity: MessageCommittedInferencePromptEntity) {
+        promptsByMessageId[entity.messageId] = entity
+    }
 
-    override suspend fun deleteByMessageId(messageId: MessageId) = Unit
+    override suspend fun getByMessageId(messageId: MessageId): MessageCommittedInferencePromptEntity? =
+        promptsByMessageId[messageId]
+
+    override suspend fun deleteByMessageId(messageId: MessageId) {
+        promptsByMessageId.remove(messageId)
+    }
 }
 
 /**
- * [EnclaveDatabase] subclass returning the hand-written DAO fakes. There is no
- * SQLite backing: opening a real connection throws, which only matters if a
- * test drives `withTransaction` through a default DAO (tests that exercise
- * persistence use a real in-memory database instead).
+ * [EnclaveDatabase] subclass returning the hand-written DAO fakes, sharing one
+ * [FakeMessageStore] across the message sub-DAOs. There is no SQLite backing:
+ * the open helper is a fake whose `SupportSQLiteDatabase` proxy only tracks
+ * transaction state, so `withTransaction {}` executes its block directly.
+ * Real queries through the open helper throw.
  */
 class FakeEnclaveDatabase : EnclaveDatabase() {
+    val messageStore = FakeMessageStore()
+
     private val fakeChatDao = FakeChatDao()
-    private val fakeMessageQueryDao = FakeMessageQueryDao()
-    private val fakeMessageCommandDao = FakeMessageCommandDao()
-    private val fakeMessageSyncCommandDao = FakeMessageSyncCommandDao()
+    private val fakeMessageQueryDao = FakeMessageQueryDao(messageStore)
+    private val fakeMessageCommandDao = FakeMessageCommandDao(messageStore)
+    private val fakeMessageSyncCommandDao = FakeMessageSyncCommandDao(messageStore)
     private val fakeChatSummaryDao = FakeChatSummaryDao()
     private val fakeLocalModelsDao = FakeLocalModelsDao()
     private val fakeLocalModelConfigurationsDao = FakeLocalModelConfigurationsDao()
@@ -1657,10 +3065,92 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun profileAnalysisRunDao(): ProfileAnalysisRunDao = fakeProfileAnalysisRunDao
 
-    override fun createInvalidationTracker(): InvalidationTracker = InvalidationTracker(this)
+    private val fakeOpenHelper = FakeSupportSQLiteOpenHelper()
+    private val fakeInvalidationTracker = InvalidationTracker(this)
+
+    override val openHelper: SupportSQLiteOpenHelper get() = fakeOpenHelper
+
+    override val invalidationTracker: InvalidationTracker get() = fakeInvalidationTracker
+
+    override val transactionExecutor: java.util.concurrent.Executor =
+        java.util.concurrent.Executor { it.run() }
+
+    @Suppress("DEPRECATION")
+    override fun beginTransaction() = Unit
+
+    @Suppress("DEPRECATION")
+    override fun endTransaction() = Unit
+
+    @Suppress("DEPRECATION")
+    override fun setTransactionSuccessful() = Unit
+
+    override fun createInvalidationTracker(): InvalidationTracker = fakeInvalidationTracker
 
     override fun createOpenHelper(config: DatabaseConfiguration): SupportSQLiteOpenHelper =
-        throw UnsupportedOperationException("FakeEnclaveDatabase has no SQLite backing")
+        FakeSupportSQLiteOpenHelper()
 
     override fun clearAllTables() = Unit
+}
+
+/** [SupportSQLiteOpenHelper] whose writable database only tracks transaction state. */
+private class FakeSupportSQLiteOpenHelper : SupportSQLiteOpenHelper {
+    private val fakeDatabase: androidx.sqlite.db.SupportSQLiteDatabase = fakeSupportSQLiteDatabase()
+
+    override val writableDatabase: androidx.sqlite.db.SupportSQLiteDatabase get() = fakeDatabase
+
+    override val readableDatabase: androidx.sqlite.db.SupportSQLiteDatabase get() = fakeDatabase
+
+    override fun close() = Unit
+
+    override fun setWriteAheadLoggingEnabled(enabled: Boolean) = Unit
+
+    override val databaseName: String? get() = "fake-enclave-database"
+}
+
+/**
+ * Proxy [androidx.sqlite.db.SupportSQLiteDatabase] supporting the transaction
+ * calls `RoomDatabase.withTransaction` makes; any real query throws.
+ */
+private fun fakeSupportSQLiteDatabase(): androidx.sqlite.db.SupportSQLiteDatabase {
+    var inTransaction = false
+    val handler =
+        java.lang.reflect.InvocationHandler { proxy, method, _ ->
+            when (method.name) {
+                "beginTransaction" -> {
+                    inTransaction = true
+                    null
+                }
+                "endTransaction" -> {
+                    inTransaction = false
+                    null
+                }
+                "setTransactionSuccessful" -> null
+                "inTransaction" -> inTransaction
+                "isOpen" -> true
+                "isReadOnly" -> false
+                "close" -> null
+                "execSQL" -> null
+                "query" ->
+                    throw UnsupportedOperationException(
+                        "FakeEnclaveDatabase has no SQLite backing for query",
+                    )
+                "equals" -> proxy === method
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "FakeSupportSQLiteDatabase"
+                else ->
+                    when (method.returnType) {
+                        java.lang.Boolean.TYPE -> false
+                        java.lang.Integer.TYPE -> 0
+                        java.lang.Long.TYPE -> 0L
+                        java.lang.Double.TYPE -> 0.0
+                        java.lang.Float.TYPE -> 0f
+                        else -> null
+                    }
+            }
+        }
+    return java.lang.reflect.Proxy.newProxyInstance(
+        androidx.sqlite.db.SupportSQLiteDatabase::class.java.classLoader,
+        arrayOf(androidx.sqlite.db.SupportSQLiteDatabase::class.java),
+        handler,
+    ) as androidx.sqlite.db.SupportSQLiteDatabase
 }

@@ -6,8 +6,6 @@ package com.browntowndev.enclave.core.data.remote.firestore
 
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks
@@ -20,20 +18,17 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
-class FirestoreSyncProductionWiringTest : InMemoryEnclaveDatabaseTest() {
+class FirestoreSyncProductionWiringTest {
     private lateinit var database: EnclaveDatabase
 
     @BeforeEach
     fun setup() {
-        database =
-            currentInMemoryEnclaveDatabase()
+        // Fully-qualified core.data fake: its withTransaction executes the block
+        // and its DAO getters return shared fakes (the same-package legacy
+        // FakeEnclaveDatabase throws on open and returns fresh DAOs per getter).
+        database = com.browntowndev.enclave.core.data.FakeEnclaveDatabase()
     }
 
     @Test
@@ -51,8 +46,7 @@ class FirestoreSyncProductionWiringTest : InMemoryEnclaveDatabaseTest() {
             every { firestore.document("users/alice/chats/chat-bad") } returns docRef
             every { docRef.get() } returns Tasks.forResult(snapshot)
 
-            // Real in-memory Room database: `database.withTransaction` runs for real
-            // (the previous mockkStatic stub of RoomDatabaseKt is gone).
+            // FakeEnclaveDatabase: `withTransaction` executes its block directly.
             val localStore =
                 RoomFirestoreSyncLocalStore(
                     database = database,

@@ -4,10 +4,9 @@
 
 package com.browntowndev.enclave.core.data.remote.firestore.handlers
 
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeUtilityModelsDao
 import com.browntowndev.enclave.core.data.local.UtilityModelEntity
+import com.browntowndev.enclave.core.data.local.UtilityModelsDao
 import com.browntowndev.enclave.core.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.data.remote.firestore.testSyncContext
 import com.browntowndev.enclave.core.data.remote.testFirestoreSyncDaos
@@ -21,22 +20,15 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
-class UtilityModelSyncHandlerTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class UtilityModelSyncHandlerTest {
+    private val utilityModelsDao = FakeUtilityModelsDao()
     private lateinit var handler: UtilityModelSyncHandler
 
     @BeforeEach
     fun setup() {
-        database =
-            currentInMemoryEnclaveDatabase()
-        handler = UtilityModelSyncHandler(createContext(database))
+        handler = UtilityModelSyncHandler(createContext(utilityModelsDao))
     }
 
     @Test
@@ -81,7 +73,7 @@ class UtilityModelSyncHandlerTest : InMemoryEnclaveDatabaseTest() {
     @DisplayName("SCN-SYNC-002")
     fun scnSync002_remoteNewerUpdatedAtOverwritesLocalRow() =
         runTest {
-            val dao = database.utilityModelsDao()
+            val dao = utilityModelsDao
             dao.upsert(
                 UtilityModelEntity(
                     id = UtilityModelId("whisper-id"),
@@ -122,7 +114,7 @@ class UtilityModelSyncHandlerTest : InMemoryEnclaveDatabaseTest() {
     @DisplayName("SCN-SYNC-003")
     fun scnSync003_localNewerUpdatedAtSkipsRemoteOverwrite() =
         runTest {
-            val dao = database.utilityModelsDao()
+            val dao = utilityModelsDao
             dao.upsert(
                 UtilityModelEntity(
                     id = UtilityModelId("whisper-id"),
@@ -157,6 +149,6 @@ class UtilityModelSyncHandlerTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("keep.bin", dao.getByUtilityType(UtilityType.WHISPER)?.localFilename)
         }
 
-    private fun createContext(database: EnclaveDatabase): FirestoreSyncContext =
-        testSyncContext(daos = testFirestoreSyncDaos(utilityModelsDao = database.utilityModelsDao()))
+    private fun createContext(utilityModelsDao: UtilityModelsDao): FirestoreSyncContext =
+        testSyncContext(daos = testFirestoreSyncDaos(utilityModelsDao = utilityModelsDao))
 }
