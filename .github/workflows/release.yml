@@ -104,6 +104,7 @@ jobs:
   certification-assemble:
     name: certification-assemble
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [certify-ref]
     steps:
       - uses: actions/checkout@v4
@@ -124,7 +125,13 @@ jobs:
         run: ./scripts/fetch-native-deps.sh
       - uses: ./.github/actions/ephemeral-keystore
       - name: Assemble release (ephemeral signing)
-        run: ./gradlew :app:assembleRelease
+        # Mirror ci.yml assemble-release-gate (ENC-519): 2g metaspace
+        # for R8 and the Crashlytics mapping-upload exclusion (the
+        # ephemeral gate environment hangs on the upload task; the
+        # signed release job below keeps the full assembleRelease).
+        run: >-
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8"
+          assembleRelease -x :app:uploadCrashlyticsMappingFileRelease
       - uses: actions/upload-artifact@v4
         with:
           name: certification-apk
