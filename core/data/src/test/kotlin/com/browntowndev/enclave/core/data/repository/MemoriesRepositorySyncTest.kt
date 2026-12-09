@@ -1,8 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeCleanupDao
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.MemoriesEntity
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -13,19 +12,17 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+
 
 /**
  * Translated from MockK to hand-written fakes (ENC-28): recording DAO fakes
  * capture the entities the repository writes, and the recording sync
  * trigger counts its calls. Incidental cleanup DAO / read-repair applier
- * are the real implementations over an in-memory Room database.
+ * are the real implementations over the map-backed fakes in
+ * `FakeEnclaveDatabase` (ENC-452).
  */
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class MemoriesRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class MemoriesRepositorySyncTest {
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private val memoriesDao = FakeMemoriesDao()
     private val embeddingDao = FakeEmbeddingDao()
@@ -36,7 +33,6 @@ class MemoriesRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = currentInMemoryEnclaveDatabase()
         embeddingEngine.uniformEmbedding = floatArrayOf(0.1f)
 
         repository =
@@ -46,8 +42,8 @@ class MemoriesRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
                 embeddingDao = embeddingDao,
                 embeddingEngine = embeddingEngine,
                 healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
-                readRepairApplier = database.realReadRepairApplier(),
-                cleanupDao = database.cleanupDao(),
+                readRepairApplier = FakeEnclaveDatabase().realReadRepairApplier(),
+                cleanupDao = FakeCleanupDao(),
                 transactionProvider = FakeTransactionProvider(),
             )
     }

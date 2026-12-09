@@ -3,12 +3,8 @@
 
 package com.browntowndev.enclave.core.data
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.MediaProviderEntity
-import com.browntowndev.enclave.core.data.local.clearForNextTest
 import com.browntowndev.enclave.core.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.data.remote.firestore.handlers.MediaProviderSyncHandler
@@ -35,50 +31,23 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
 import org.objectweb.asm.AnnotationVisitor
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.Opcodes
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.concurrent.atomic.AtomicBoolean
 
-@ExtendWith(RobolectricExtension::class)
+// No real database is opened (ENC-452): the read-repair applier is the real
+// implementation over the map-backed fakes in FakeEnclaveDatabase, and DB-01
+// reads the @Database annotation from the compiled class bytes via ASM
+// without opening SQL.
 @Tag("slow")
 class MediaTaskPersistenceRedTest {
     private val mediaProviderDao = FakeMediaProviderDao()
-
-    companion object {
-        private val databaseLazy: Lazy<EnclaveDatabase> =
-            lazy {
-                val context = ApplicationProvider.getApplicationContext<Context>()
-                Room
-                    .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                    .allowMainThreadQueries()
-                    .build()
-            }
-
-        @JvmStatic
-        @AfterAll
-        fun closeSharedDatabase() {
-            if (databaseLazy.isInitialized()) {
-                databaseLazy.value.close()
-            }
-        }
-    }
-
-    // Lazy so DB-01 (annotation read) and SYNC-01/02/03 (handler + fakes) never
-    // open a real database or WorkManager (ENC-253). Only ENTITY tests build these.
-    // Once opened, the database is shared by the class and cleared between tests
-    // (ENC-400). Closing it in @AfterEach would build a new one for the next entity test.
-    private val database: EnclaveDatabase
-        get() = databaseLazy.value
 
     private val repositoryLazy =
         lazy {
@@ -87,17 +56,10 @@ class MediaTaskPersistenceRedTest {
                 mediaProviderDao = mediaProviderDao,
                 apiKeyManager = FakeApiKeyManager(),
                 healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
-                readRepairApplier = database.realReadRepairApplier(),
+                readRepairApplier = FakeEnclaveDatabase().realReadRepairApplier(),
             )
         }
     private val repository: MediaProviderRepositoryImpl by repositoryLazy
-
-    @BeforeEach
-    fun clearSharedDatabase() {
-        if (databaseLazy.isInitialized()) {
-            database.clearForNextTest()
-        }
-    }
 
     @Test
     fun `ENTITY-01 entity to domain mapper reads tasks_mask`() =

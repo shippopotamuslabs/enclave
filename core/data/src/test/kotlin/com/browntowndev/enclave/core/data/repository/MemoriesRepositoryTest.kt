@@ -1,8 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeCleanupDao
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.MemoriesEntity
 import com.browntowndev.enclave.core.data.local.MemoryEmbeddingMatch
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -18,21 +17,18 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+
 
 /**
  * Translated from MockK to hand-written fakes (ENC-28): the DAOs under test
  * are recording fakes (the assertions target the entities and raw SQL the
  * repository builds), the embedding engine is the `:core:testing` fake, the
  * sync trigger records its calls, and the incidental cleanup DAO /
- * read-repair applier are the real implementations over an in-memory Room
- * database.
+ * read-repair applier are the real implementations over the map-backed
+ * fakes in `FakeEnclaveDatabase` (ENC-452).
  */
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class MemoriesRepositoryTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class MemoriesRepositoryTest {
     private lateinit var memoriesDao: FakeMemoriesDao
     private lateinit var embeddingDao: FakeEmbeddingDao
     private lateinit var embeddingEngine: FakeEmbeddingEngine
@@ -43,7 +39,6 @@ class MemoriesRepositoryTest : InMemoryEnclaveDatabaseTest() {
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database = currentInMemoryEnclaveDatabase()
         memoriesDao = FakeMemoriesDao()
         embeddingDao = FakeEmbeddingDao()
         embeddingEngine = FakeEmbeddingEngine()
@@ -54,8 +49,8 @@ class MemoriesRepositoryTest : InMemoryEnclaveDatabaseTest() {
                 embeddingDao,
                 embeddingEngine,
                 healer,
-                database.realReadRepairApplier(),
-                cleanupDao = database.cleanupDao(),
+                FakeEnclaveDatabase().realReadRepairApplier(),
+                cleanupDao = FakeCleanupDao(),
                 transactionProvider = FakeTransactionProvider(),
             )
     }
