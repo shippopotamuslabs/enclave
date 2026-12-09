@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
@@ -15,7 +15,7 @@ import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -35,7 +35,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
@@ -60,7 +60,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.GeneratingText("partial doc", ModelType.FAST))
@@ -91,7 +91,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.GeneratingText("partial", ModelType.FAST))
@@ -128,7 +128,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
@@ -183,7 +183,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
@@ -211,7 +211,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.GeneratingText("Before tools.", ModelType.FAST))
@@ -237,7 +237,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
@@ -257,7 +257,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.GeneratingText("First", ModelType.FAST))
@@ -279,7 +279,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
@@ -311,7 +311,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val snapshot =
@@ -337,7 +337,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val snapshot =
@@ -358,7 +358,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
@@ -383,7 +383,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             manager.reduce(MessageGenerationState.ThinkingLive("hmm", ModelType.FAST))
@@ -402,7 +402,7 @@ class ChatGenerationAccumulatorManagerTest {
     fun `crew mode creates distinct assistant messages per model step`() =
         runTest {
             val chatRepository =
-                FakeChatRepository().apply {
+                FakeChatPort().apply {
                     assistantMessageIdsByModelType[ModelType.MAIN] = MessageId("main-assistant")
                     assistantMessageIdsByModelType[ModelType.FINAL_SYNTHESIS] = MessageId("final-assistant")
                 }
@@ -425,7 +425,7 @@ class ChatGenerationAccumulatorManagerTest {
                 1,
                 chatRepository.createAssistantMessageCalls.count {
                     it ==
-                        FakeChatRepository.CreateAssistantMessageCall(
+                        FakeChatPort.CreateAssistantMessageCall(
                             chatId = ChatId("chat"),
                             userMessageId = MessageId("user"),
                             modelType = ModelType.MAIN,
@@ -437,7 +437,7 @@ class ChatGenerationAccumulatorManagerTest {
                 1,
                 chatRepository.createAssistantMessageCalls.count {
                     it ==
-                        FakeChatRepository.CreateAssistantMessageCall(
+                        FakeChatPort.CreateAssistantMessageCall(
                             chatId = ChatId("chat"),
                             userMessageId = MessageId("user"),
                             modelType = ModelType.FINAL_SYNTHESIS,
@@ -451,7 +451,7 @@ class ChatGenerationAccumulatorManagerTest {
     fun `toMessagesState reuses unchanged message snapshot when another crew message updates`() =
         runTest {
             val chatRepository =
-                FakeChatRepository().apply {
+                FakeChatPort().apply {
                     assistantMessageIdsByModelType[ModelType.MAIN] = MessageId("main-assistant")
                 }
             val manager =
@@ -495,7 +495,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val beforeTelemetry =
@@ -540,7 +540,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val result =
@@ -565,7 +565,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val result =
@@ -595,7 +595,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val result =
@@ -628,7 +628,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val result =
@@ -657,7 +657,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val result =
@@ -684,7 +684,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val source1 =
@@ -737,7 +737,7 @@ class ChatGenerationAccumulatorManagerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                 )
 
             val placeholder =

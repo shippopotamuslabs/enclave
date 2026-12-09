@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopCompactionTrigger
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.domain.util.TokenCounter
 import kotlinx.coroutines.flow.toList
 
@@ -113,7 +113,7 @@ class RollingSummarizer(
             val result =
                 responseFlow
                     .toList()
-                    .filterIsInstance<com.browntowndev.enclave.domain.port.inference.InferenceEvent.PartialResponse>()
+                    .filterIsInstance<com.browntowndev.enclave.application.port.inference.InferenceEvent.PartialResponse>()
                     .joinToString("") { it.chunk }
             result.trim().takeIf { it.isNotBlank() }
         } catch (_: Exception) {

@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKi
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilityPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.domain.model.device.SnapdragonTier
 import com.browntowndev.enclave.feature.inference.media.local.SnapdragonDeviceClassifier
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime

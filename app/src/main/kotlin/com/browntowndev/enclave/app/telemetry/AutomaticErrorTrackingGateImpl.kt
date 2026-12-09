@@ -5,7 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
-import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import kotlinx.coroutines.CoroutineScope

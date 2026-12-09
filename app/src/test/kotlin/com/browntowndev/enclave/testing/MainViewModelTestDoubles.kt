@@ -3,20 +3,20 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeSnapdragonTier
-import com.browntowndev.enclave.core.testing.FakeUtilityModelRepository
+import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
@@ -25,13 +25,13 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
-import com.browntowndev.enclave.domain.port.security.BiometricCipherPort
-import com.browntowndev.enclave.domain.usecase.download.CheckModelEligibilityUseCase
-import com.browntowndev.enclave.domain.usecase.download.CheckModelsUseCase
-import com.browntowndev.enclave.domain.usecase.download.InitializeModelsUseCase
-import com.browntowndev.enclave.domain.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SyncLocalModelRegistryUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SyncUtilityModelRegistryUseCase
+import com.browntowndev.enclave.application.port.security.BiometricCipherPort
+import com.browntowndev.enclave.application.usecase.download.CheckModelEligibilityUseCase
+import com.browntowndev.enclave.application.usecase.download.CheckModelsUseCase
+import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
+import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
 import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
@@ -70,17 +70,17 @@ class FakeInitializeModelsUseCase(
         FakeModelConfigFetcher(),
         FakeActiveModelProvider(),
         SyncLocalModelRegistryUseCase(
-            FakeLocalModelRepository(),
-            FakeDefaultModelRepository(),
+            FakeLocalModelPort(),
+            FakeDefaultModelPort(),
             FakeTransactionProvider(),
         ),
-        FakeLocalModelRepository(),
+        FakeLocalModelPort(),
         FakeModelDownloadOrchestrator(),
         CheckModelsUseCase(
             FakeModelFileScanner(),
             CheckModelEligibilityUseCase(),
         ),
-        SyncUtilityModelRegistryUseCase(FakeUtilityModelRepository()),
+        SyncUtilityModelRegistryUseCase(FakeUtilityModelPort()),
         FakeGpuCapability(),
         FakeLocalImageGenerationCapability(),
         ResolveSd15QnnPackCatalogAssetUseCase(FakeSnapdragonTier()),
@@ -109,7 +109,7 @@ class FakeCreateVaultUseCase : CreateVaultUseCase(FakeCryptoManagerPort()) {
 }
 
 class FakeUnlockVaultUseCase :
-    UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelRepository(), FakeApiKeyProvider()) {
+    UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelPort(), FakeApiKeyProvider()) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
 

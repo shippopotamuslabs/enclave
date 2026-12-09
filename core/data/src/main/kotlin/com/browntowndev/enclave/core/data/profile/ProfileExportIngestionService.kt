@@ -7,8 +7,8 @@ import com.browntowndev.enclave.core.data.profile.parse.GenericFallbackParser
 import com.browntowndev.enclave.core.data.profile.parse.ProviderExportDetector
 import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
-import com.browntowndev.enclave.domain.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.domain.port.profile.ProfileExportStoragePort
+import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
+import com.browntowndev.enclave.application.port.profile.ProfileExportStoragePort
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

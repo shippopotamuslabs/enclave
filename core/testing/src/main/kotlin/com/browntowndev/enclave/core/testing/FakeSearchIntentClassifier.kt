@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.inference.SearchIntentClassifierPort
+import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 
 /** [SearchIntentClassifierPort] fake (ENC-28) with scripted answers. */
 class FakeSearchIntentClassifier : SearchIntentClassifierPort {

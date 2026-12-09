@@ -2,12 +2,12 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
-import com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelPackUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,45 +32,46 @@ class ModelReDownloadViewModel
             const val FAILURE_DELAY_MS = 3000L
         }
 
-        private val _reDownloadStates = MutableStateFlow<Map<String, ReDownloadProgressUi>>(emptyMap())
-        val reDownloadStates: StateFlow<Map<String, ReDownloadProgressUi>> = _reDownloadStates.asStateFlow()
-
-        private val _packReDownloadStates = MutableStateFlow<Map<String, ReDownloadProgressUi>>(emptyMap())
-        val packReDownloadStates: StateFlow<Map<String, ReDownloadProgressUi>> = _packReDownloadStates.asStateFlow()
+        private val _uiState = MutableStateFlow(ReDownloadUiState())
+        val uiState: StateFlow<ReDownloadUiState> = _uiState.asStateFlow()
 
         fun reDownloadModel(modelId: String) {
             viewModelScope.launch {
-                _reDownloadStates.value = _reDownloadStates.value + (modelId to ReDownloadProgressUi.Preparing)
+                _uiState.update { it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Preparing)) }
 
                 reDownloadModelUseCase(LocalModelId(modelId))
                     .onSuccess {
                         observeDownloadProgress(modelId)
                     }.onFailure { error ->
-                        _reDownloadStates.value = _reDownloadStates.value +
-                            (modelId to ReDownloadProgressUi.Failed(error.message ?: "Unknown error"))
+                        _uiState.update {
+                            it.copy(
+                                modelStates =
+                                    it.modelStates + (modelId to ReDownloadProgressUi.Failed(error.message ?: "Unknown error")),
+                            )
+                        }
                         delay(FAILURE_DELAY_MS)
-                        _reDownloadStates.value = _reDownloadStates.value - modelId
+                        _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
                     }
             }
         }
 
         fun reDownloadPack(packId: String) {
             viewModelScope.launch {
-                _packReDownloadStates.update { it + (packId to ReDownloadProgressUi.Preparing) }
+                _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Preparing)) }
 
                 reDownloadModelPackUseCase(packId)
                     .onSuccess { scheduled ->
                         if (scheduled.isEmpty()) {
-                            _packReDownloadStates.update { it - packId }
+                            _uiState.update { it.copy(packStates = it.packStates - packId) }
                         } else {
                             observePackDownloadProgress(packId)
                         }
                     }.onFailure { error ->
-                        _packReDownloadStates.update {
-                            it + (packId to ReDownloadProgressUi.Failed(error.message ?: "Unknown error"))
+                        _uiState.update {
+                            it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Failed(error.message ?: "Unknown error")))
                         }
                         delay(FAILURE_DELAY_MS)
-                        _packReDownloadStates.update { it - packId }
+                        _uiState.update { it.copy(packStates = it.packStates - packId) }
                     }
             }
         }
@@ -84,7 +85,7 @@ class ModelReDownloadViewModel
                             if (awaitingFinalizer) {
                                 markPackComplete(packId)
                             } else {
-                                _packReDownloadStates.update { it - packId }
+                                _uiState.update { it.copy(packStates = it.packStates - packId) }
                             }
                             return@takeWhile false
                         }
@@ -126,12 +127,10 @@ class ModelReDownloadViewModel
                             if (awaitingFinalizer) {
                                 markModelComplete(modelId)
                             } else {
-                                _reDownloadStates.value = _reDownloadStates.value - modelId
+                                _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
                             }
                             return@takeWhile false
                         }
-
-                        val modelProgress = workInfo.unassignedFileProgress
 
                         when {
                             workInfo.isTerminalSuccess -> {
@@ -146,17 +145,14 @@ class ModelReDownloadViewModel
                                 workInfo.isFinalizing -> {
                                 awaitingFinalizer = true
                                 val extractProgress = workInfo.postProcessProgress
-                                _reDownloadStates.value = _reDownloadStates.value +
-                                    (modelId to ReDownloadProgressUi.Finalizing(extractProgress))
+                                _uiState.update {
+                                    it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Finalizing(extractProgress)))
+                                }
                             }
-                            modelProgress != null -> {
-                                val parts = modelProgress.split("|")
-                                if (parts.size >= 3) {
-                                    val downloaded = parts[1].toLongOrNull() ?: 0L
-                                    val total = parts[2].toLongOrNull() ?: 1L
-                                    val progress = if (total > 0) downloaded.toFloat() / total else 0f
-                                    _reDownloadStates.value = _reDownloadStates.value +
-                                        (modelId to ReDownloadProgressUi.Downloading(progress))
+                            workInfo.totalBytes > 0 -> {
+                                val progress = workInfo.downloadedBytes.toFloat() / workInfo.totalBytes.toFloat()
+                                _uiState.update {
+                                    it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Downloading(progress)))
                                 }
                             }
                         }
@@ -166,28 +162,29 @@ class ModelReDownloadViewModel
         }
 
         private suspend fun markPackComplete(packId: String) {
-            _packReDownloadStates.update { it + (packId to ReDownloadProgressUi.Complete) }
+            _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Complete)) }
             delay(SUCCESS_DELAY_MS)
-            _packReDownloadStates.update { it - packId }
+            _uiState.update { it.copy(packStates = it.packStates - packId) }
         }
 
         private suspend fun markPackFailed(packId: String) {
-            _packReDownloadStates.update { it + (packId to ReDownloadProgressUi.Failed("Download failed")) }
+            _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Failed("Download failed"))) }
             delay(FAILURE_DELAY_MS)
-            _packReDownloadStates.update { it - packId }
+            _uiState.update { it.copy(packStates = it.packStates - packId) }
         }
 
         private suspend fun markModelComplete(modelId: String) {
-            _reDownloadStates.value = _reDownloadStates.value + (modelId to ReDownloadProgressUi.Complete)
+            _uiState.update { it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Complete)) }
             delay(SUCCESS_DELAY_MS)
-            _reDownloadStates.value = _reDownloadStates.value - modelId
+            _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
         }
 
         private suspend fun markModelFailed(modelId: String) {
-            _reDownloadStates.value = _reDownloadStates.value +
-                (modelId to ReDownloadProgressUi.Failed("Download failed"))
+            _uiState.update {
+                it.copy(modelStates = it.modelStates + (modelId to ReDownloadProgressUi.Failed("Download failed")))
+            }
             delay(FAILURE_DELAY_MS)
-            _reDownloadStates.value = _reDownloadStates.value - modelId
+            _uiState.update { it.copy(modelStates = it.modelStates - modelId) }
         }
 
         private fun updatePackDownloading(
@@ -195,7 +192,7 @@ class ModelReDownloadViewModel
             packId: String,
         ) {
             val aggregate = workInfo.aggregateProgress ?: return
-            _packReDownloadStates.update { it + (packId to ReDownloadProgressUi.Downloading(aggregate)) }
+            _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Downloading(aggregate))) }
         }
 
         private fun updatePackFinalizing(
@@ -203,6 +200,6 @@ class ModelReDownloadViewModel
             packId: String,
         ) {
             val extractProgress = workInfo.postProcessProgress
-            _packReDownloadStates.update { it + (packId to ReDownloadProgressUi.Finalizing(extractProgress)) }
+            _uiState.update { it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Finalizing(extractProgress))) }
         }
     }

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.data.profile.parse
 
-import com.browntowndev.enclave.domain.port.profile.ConversationExportParser
+import com.browntowndev.enclave.application.port.profile.ConversationExportParser
 
 /**
  * Picks the right [ConversationExportParser] for a given zip entry.

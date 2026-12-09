@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.inference.tts
 
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.StreamingTtsServicePort
+import com.browntowndev.enclave.application.port.inference.StreamingTtsServicePort
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow

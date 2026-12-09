@@ -1,15 +1,15 @@
 package com.browntowndev.enclave.app
 
-import com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelConfigurationUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelConfigurationUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelMetadataUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelMetadataUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.modelconfig.SaveLocalModelConfigurationUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SaveLocalModelConfigurationUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.modelconfig.SaveLocalModelMetadataUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SaveLocalModelMetadataUseCaseImpl
+import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelConfigurationUseCaseImpl
+import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelMetadataUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelMetadataUseCaseImpl
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.modelconfig.SaveLocalModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SaveLocalModelConfigurationUseCaseImpl
+import com.browntowndev.enclave.application.usecase.modelconfig.SaveLocalModelMetadataUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SaveLocalModelMetadataUseCaseImpl
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

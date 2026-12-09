@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase
 
-import com.browntowndev.enclave.domain.usecase.settings.UpdateSelectedPromptOptionUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateSelectedPromptOptionUseCase
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
@@ -8,12 +8,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class UpdateSelectedPromptOptionUseCaseTest {
-    private lateinit var fakeRepository: FakeSettingsRepository
+    private lateinit var fakeRepository: FakeSettingsPort
     private lateinit var updateSelectedPromptOptionUseCase: UpdateSelectedPromptOptionUseCase
 
     @BeforeEach
     fun setup() {
-        fakeRepository = FakeSettingsRepository()
+        fakeRepository = FakeSettingsPort()
         updateSelectedPromptOptionUseCase = UpdateSelectedPromptOptionUseCase(fakeRepository)
     }
 

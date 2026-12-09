@@ -2,6 +2,14 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
+import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -13,27 +21,20 @@ import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
-import com.browntowndev.enclave.domain.usecase.settings.ObserveEmbeddingProgressUseCase
-import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
-import com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase
-import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
 import com.browntowndev.enclave.domain.theme.ThemeFamily
-import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
-import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -80,17 +81,14 @@ internal class SettingsViewModel
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
         private val _usageSpendPeriod = MutableStateFlow(UsagePeriodUi.LIFETIME)
-        private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+        private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
 
         private val _currentApiKey = MutableStateFlow("")
         private val _currentTavilyApiKey = MutableStateFlow("")
         private val _currentExaApiKey = MutableStateFlow("")
         private val _currentXApiKey = MutableStateFlow("")
 
-        val currentApiKey: StateFlow<String> = _currentApiKey
-        val currentTavilyApiKey: StateFlow<String> = _currentTavilyApiKey
-        val currentXApiKey: StateFlow<String> = _currentXApiKey
-        val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
+        val snackbarMessages: Flow<String> = _snackbarMessages.receiveAsFlow()
 
         private val localModelUseCases = settingsUseCases.localModels
         private val assignmentUseCases = settingsUseCases.assignments
@@ -161,13 +159,14 @@ internal class SettingsViewModel
                     ),
                 ),
                 _themeFamily,
-            ) { state, family ->
-                state.copy(home = state.home.copy(themeFamily = family))
+                _currentApiKey,
+            ) { state, family, apiKey ->
+                state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey)
             }.stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly,
-                    initialValue = SettingsUiState(),
-                )
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = SettingsUiState(),
+            )
 
         init {
             localModelsDelegate.observeActiveLocalModels(viewModelScope, localModelAssetsFlow, _localModelsState)
@@ -263,16 +262,16 @@ internal class SettingsViewModel
             dataControlsDelegate.onAutomaticErrorTrackingChange(viewModelScope, TAG, enabled)
 
         fun onConfirmDeleteAllChats() =
-            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.tryEmit(it) }
+            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.trySend(it) }
 
         fun onConfirmDeleteAllMedia() =
-            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.tryEmit(it) }
+            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.trySend(it) }
 
         fun onConfirmDeleteAllMemories() =
-            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.tryEmit(it) }
+            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.trySend(it) }
 
         fun onConfirmDeleteAllArtifacts() =
-            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.tryEmit(it) }
+            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, TAG, _dataControlsState) { _snackbarMessages.trySend(it) }
 
         fun onConfirmDeleteAccount() = dataControlsDelegate.onConfirmDeleteAccount(viewModelScope, TAG, _dataControlsState)
 
@@ -350,7 +349,7 @@ internal class SettingsViewModel
                     currentApiKey = currentApiKey,
                     credentialAlias = credentialAlias,
                     baseUrl = baseUrl,
-                    onShowSnackbar = { msg -> _snackbarMessages.tryEmit(msg) },
+                    onShowSnackbar = { msg -> _snackbarMessages.trySend(msg) },
                 )
             }
         }
@@ -372,30 +371,27 @@ internal class SettingsViewModel
 
         fun onTestApiProviderConnection() =
             apiProvidersDelegate.onTestApiProviderConnection(viewModelScope, _apiState, _currentApiKey) {
-                _snackbarMessages.tryEmit(it)
+                _snackbarMessages.trySend(it)
             }
 
         fun onSaveApiCredentials(onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit) =
             apiProvidersDelegate.onSaveApiCredentials(viewModelScope, TAG, _apiState, _currentApiKey, onSuccess) {
-                _snackbarMessages.tryEmit(it)
+                _snackbarMessages.trySend(it)
             }
 
         fun onStartCreateApiModelAsset() = apiProvidersDelegate.onStartCreateApiModelAsset(_apiState)
 
         fun onShowTtsProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowTtsProvidersSheet(_ttsState, show)
 
-        fun onShowLiveVoiceProvidersSheet(show: Boolean) =
-            apiProvidersDelegate.onShowLiveVoiceProvidersSheet(_liveVoiceState, show)
+        fun onShowLiveVoiceProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowLiveVoiceProvidersSheet(_liveVoiceState, show)
 
         fun onFetchTtsModels() = apiProvidersDelegate.onFetchTtsModels(viewModelScope, TAG, _ttsState, _currentApiKey)
 
-        fun onFetchLiveVoiceModels() =
-            apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, TAG, _liveVoiceState, _currentApiKey)
+        fun onFetchLiveVoiceModels() = apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, TAG, _liveVoiceState, _currentApiKey)
 
         fun onStartCreateTtsProviderAsset() = apiProvidersDelegate.onStartCreateTtsProviderAsset(_ttsState)
 
-        fun onStartCreateLiveVoiceProviderAsset() =
-            apiProvidersDelegate.onStartCreateLiveVoiceProviderAsset(_liveVoiceState)
+        fun onStartCreateLiveVoiceProviderAsset() = apiProvidersDelegate.onStartCreateLiveVoiceProviderAsset(_liveVoiceState)
 
         fun onTtsAssetFieldChange(asset: TtsProviderAssetUi) =
             apiProvidersDelegate.onTtsAssetFieldChange(
@@ -498,7 +494,10 @@ internal class SettingsViewModel
             apiProvidersDelegate.onSaveApiModelConfig(viewModelScope, TAG, _apiState, onSuccess)
 
         fun onSelectReusableApiCredential(credentialAlias: String?) {
-            val provider = _apiState.value.assetDraft?.provider ?: return
+            val provider =
+                _apiState.value.assetDraft
+                    ?.provider
+                    ?.toDomain() ?: return
             val reusableCredential = findReusableCredential(provider, credentialAlias)
             _currentApiKey.value = ""
             _apiState.value =
@@ -511,8 +510,12 @@ internal class SettingsViewModel
 
         fun onSelectReusableLiveVoiceApiCredential(credentialAlias: String?) {
             val provider =
-                _liveVoiceState.value.assetDraft?.provider
-                    ?: _liveVoiceState.value.selectedAsset?.provider
+                _liveVoiceState.value.assetDraft
+                    ?.provider
+                    ?.toDomain()
+                    ?: _liveVoiceState.value.selectedAsset
+                        ?.provider
+                        ?.toDomain()
                     ?: return
             val reusableCredential = findReusableCredential(provider, credentialAlias)
             _currentApiKey.value = ""
@@ -531,8 +534,12 @@ internal class SettingsViewModel
 
         fun onSelectReusableTtsApiCredential(credentialAlias: String?) {
             val provider =
-                _ttsState.value.assetDraft?.provider
-                    ?: _ttsState.value.selectedAsset?.provider
+                _ttsState.value.assetDraft
+                    ?.provider
+                    ?.toDomain()
+                    ?: _ttsState.value.selectedAsset
+                        ?.provider
+                        ?.toDomain()
                     ?: return
             val reusableCredential = findReusableCredential(provider, credentialAlias)
             _currentApiKey.value = ""
@@ -556,9 +563,9 @@ internal class SettingsViewModel
             val draft = _mediaState.value.assetDraft ?: return
             val reusableCredential =
                 findReusableCredential(
-                    provider = draft.provider,
+                    provider = draft.provider.toDomain(),
                     credentialAlias = credentialAlias,
-                    excludeMediaProviderId = draft.id.takeIf { it.value.isNotEmpty() },
+                    excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) },
                 )
             _currentApiKey.value = ""
             _mediaState.value =

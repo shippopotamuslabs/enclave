@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.util.ExtractUrlProvenance
 
 /** In-memory [AllowedExtractUrlStorePort] fake preserving real URL provenance normalization. */

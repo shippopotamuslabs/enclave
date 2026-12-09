@@ -1,17 +1,17 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.settings.GetLiveVoiceProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetTtsProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
@@ -21,8 +21,8 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.media.LiveVoicePort
-import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoicePort
+import com.browntowndev.enclave.application.port.media.LiveVoiceSession
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -53,8 +53,8 @@ private class FakeLiveVoicePort : LiveVoicePort {
 }
 
 class LiveVoiceSessionUseCaseTest {
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val ttsProviderRepository = FakeTtsProviderRepository()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val ttsProviderRepository = FakeTtsProviderPort()
     private val liveVoiceProviderRepository = FakeLiveVoiceProviderRepository()
     private val liveVoicePort = FakeLiveVoicePort()
     private val apiKeyProvider = FakeApiKeyProvider()
@@ -62,15 +62,15 @@ class LiveVoiceSessionUseCaseTest {
     private val resolveAssignedModelSelectionUseCase =
         ResolveAssignedModelSelectionUseCase(
             GetDefaultModelsUseCaseImpl(defaultModelRepository),
-            GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository()),
-            GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
+            GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort()),
+            GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
             GetTtsProvidersUseCase(ttsProviderRepository),
             GetLiveVoiceProvidersUseCase(liveVoiceProviderRepository),
         )
 
     private val fakeSession =
         object : LiveVoiceSession {
-            override fun events() = emptyFlow<com.browntowndev.enclave.domain.port.media.LiveVoiceEvent>()
+            override fun events() = emptyFlow<com.browntowndev.enclave.application.port.media.LiveVoiceEvent>()
 
             override suspend fun sendAudio(pcm16: ByteArray) = Unit
 

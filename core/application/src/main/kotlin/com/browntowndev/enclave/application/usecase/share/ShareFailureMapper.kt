@@ -1,8 +1,7 @@
 package com.browntowndev.enclave.application.usecase.share
 
 import com.browntowndev.enclave.domain.exception.SubscriptionRequiredException
-import java.io.IOException
-import java.net.UnknownHostException
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 
 internal object ShareFailureMapper {
     const val DEFAULT_SHARE_MESSAGE = "Couldn't share this conversation. Please try again."
@@ -20,16 +19,16 @@ internal object ShareFailureMapper {
 
         val messages = errors.mapNotNull { it.message?.lowercase() }
 
-        if (errors.any { it is UnknownHostException || (it is IOException && it !is java.io.InterruptedIOException) }) {
-            return NETWORK_MESSAGE
-        }
-
         if (messages.any { it.contains("unauthenticated") || it.contains("must be logged in") }) {
             return SIGN_IN_REQUIRED_MESSAGE
         }
 
         if (messages.any { it.contains("assistant message not found") }) {
             return MESSAGE_NOT_FOUND_MESSAGE
+        }
+
+        if (errors.any { it is UpstreamProviderException }) {
+            return NETWORK_MESSAGE
         }
 
         return DEFAULT_SHARE_MESSAGE

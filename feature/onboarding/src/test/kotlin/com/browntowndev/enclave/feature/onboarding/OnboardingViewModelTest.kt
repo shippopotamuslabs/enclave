@@ -7,12 +7,12 @@ import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticError
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeResolveOnboardingFlowModeUseCase
-import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -22,11 +22,11 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
-import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.FakeSettingsPort
+import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveTtsProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeLoggingPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,13 +44,13 @@ import org.junit.jupiter.api.extension.ExtendWith
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
 class OnboardingViewModelTest {
-    private lateinit var fakeSettingsRepository: FakeSettingsRepository
+    private lateinit var fakeSettingsRepository: FakeSettingsPort
     private lateinit var fakeBulkAssign: FakeBulkAssignApiProviderUseCase
     private lateinit var fakeLogging: FakeLoggingPort
 
     // ENC-28: fakes from :core:testing; the real use cases run over them.
-    private lateinit var fakeTtsRepository: FakeTtsProviderRepository
-    private lateinit var fakeMediaRepository: FakeMediaProviderRepository
+    private lateinit var fakeTtsRepository: FakeTtsProviderPort
+    private lateinit var fakeMediaRepository: FakeMediaProviderPort
     private lateinit var fakeFetchModels: FakeFetchApiProviderModelsUseCase
     private lateinit var fakeFetchDetail: FakeFetchApiProviderModelDetailUseCase
     private lateinit var fakeResolveFlowMode: FakeResolveOnboardingFlowModeUseCase
@@ -62,11 +62,11 @@ class OnboardingViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        fakeSettingsRepository = FakeSettingsRepository()
+        fakeSettingsRepository = FakeSettingsPort()
         fakeBulkAssign = FakeBulkAssignApiProviderUseCase()
         fakeLogging = FakeLoggingPort()
-        fakeTtsRepository = FakeTtsProviderRepository()
-        fakeMediaRepository = FakeMediaProviderRepository()
+        fakeTtsRepository = FakeTtsProviderPort()
+        fakeMediaRepository = FakeMediaProviderPort()
         // Default: discovery returns an empty catalog.
         fakeFetchModels = FakeFetchApiProviderModelsUseCase()
         fakeFetchDetail = FakeFetchApiProviderModelDetailUseCase()

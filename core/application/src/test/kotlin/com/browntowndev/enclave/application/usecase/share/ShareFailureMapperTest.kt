@@ -1,10 +1,9 @@
 package com.browntowndev.enclave.application.usecase.share
 
 import com.browntowndev.enclave.domain.exception.SubscriptionRequiredException
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import java.io.IOException
-import java.net.UnknownHostException
 
 class ShareFailureMapperTest {
     @Test
@@ -29,7 +28,7 @@ class ShareFailureMapperTest {
 
     @Test
     fun `maps network failures to network message`() {
-        val message = ShareFailureMapper.userMessageFor(UnknownHostException("offline"))
+        val message = ShareFailureMapper.userMessageFor(UpstreamProviderException("offline"))
 
         assertEquals(ShareFailureMapper.NETWORK_MESSAGE, message)
     }
@@ -45,10 +44,10 @@ class ShareFailureMapperTest {
     }
 
     @Test
-    fun `maps wrapped io failures to network message`() {
+    fun `maps wrapped upstream failures to network message`() {
         val message =
             ShareFailureMapper.userMessageFor(
-                RuntimeException("Callable failed", IOException("timeout")),
+                RuntimeException("Callable failed", UpstreamProviderException("timeout")),
             )
 
         assertEquals(ShareFailureMapper.NETWORK_MESSAGE, message)

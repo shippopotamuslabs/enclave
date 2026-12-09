@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference.di
 
-import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.docgen
 
-import com.browntowndev.enclave.domain.port.cloud.CloudDocumentExtractorPort
-import com.browntowndev.enclave.domain.port.media.FileAttachmentMetadata
-import com.browntowndev.enclave.domain.port.media.FileAttachmentPort
+import com.browntowndev.enclave.application.port.cloud.CloudDocumentExtractorPort
+import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
+import com.browntowndev.enclave.application.port.media.FileAttachmentPort
 import javax.inject.Inject
 
 class LocalDocumentExtractorAdapter

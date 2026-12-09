@@ -11,8 +11,8 @@ import com.browntowndev.enclave.core.data.repository.TelemetryEventRepositoryImp
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.feature.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.feature.inference.OpenRouterAppInfo

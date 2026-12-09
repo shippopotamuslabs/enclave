@@ -2,8 +2,8 @@ package com.browntowndev.enclave.app
 
 import com.browntowndev.enclave.app.tts.InMemoryTtsPlaybackRegistry
 import com.browntowndev.enclave.app.tts.TtsPlaybackController
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRegistryPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackRegistryPort
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

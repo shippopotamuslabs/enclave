@@ -2,11 +2,11 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaToGalleryUseCase
+import com.browntowndev.enclave.application.usecase.media.SaveMediaToGalleryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -16,14 +16,14 @@ class FullscreenMediaSaveViewModel
     constructor(
         private val saveMediaToGalleryUseCase: SaveMediaToGalleryUseCase,
     ) : ViewModel() {
-        private val _saveFeedback = MutableSharedFlow<String>(extraBufferCapacity = 1)
-        val saveFeedback: SharedFlow<String> = _saveFeedback.asSharedFlow()
+        private val _saveFeedback = Channel<String>(Channel.BUFFERED)
+        val saveFeedback: Flow<String> = _saveFeedback.receiveAsFlow()
 
         fun saveToGallery(asset: StudioMediaUi) {
             viewModelScope.launch {
                 saveMediaToGalleryUseCase(asset.effectiveLocalUri(), asset.mediaType)
-                    .onSuccess { _saveFeedback.emit(SAVE_SUCCESS_MESSAGE) }
-                    .onFailure { _saveFeedback.emit(SAVE_FAILURE_MESSAGE) }
+                    .onSuccess { _saveFeedback.trySend(SAVE_SUCCESS_MESSAGE) }
+                    .onFailure { _saveFeedback.trySend(SAVE_FAILURE_MESSAGE) }
             }
         }
 

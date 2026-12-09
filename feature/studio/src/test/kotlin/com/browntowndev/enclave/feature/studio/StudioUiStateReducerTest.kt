@@ -2,8 +2,8 @@ package com.browntowndev.enclave.feature.studio
 
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
-import com.browntowndev.enclave.domain.port.media.SpeechState
-import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse

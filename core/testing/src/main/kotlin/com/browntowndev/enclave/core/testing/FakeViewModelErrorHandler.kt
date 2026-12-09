@@ -1,16 +1,16 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /** Recording [ViewModelErrorHandler] fake (ENC-28). */
 class FakeViewModelErrorHandler : ViewModelErrorHandler {
-    private val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    override val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
+    private val _errorEvents = Channel<String>(Channel.BUFFERED)
+    override val errorEvents: Flow<String> = _errorEvents.receiveAsFlow()
 
     val handledThrowables = mutableListOf<Throwable>()
     val handledMessages = mutableListOf<String>()
@@ -30,7 +30,7 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
         handledMessages += message
         handledTags += tag
         handledUserMessages += userMessage
-        _errorEvents.tryEmit(userMessage)
+        _errorEvents.trySend(userMessage)
     }
 
     override fun coroutineExceptionHandler(
@@ -41,6 +41,6 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
         CoroutineExceptionHandler { _, throwable ->
             handledThrowables += throwable
             handledMessages += message
-            _errorEvents.tryEmit(userMessage)
+            _errorEvents.trySend(userMessage)
         }
 }

@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.data.profile.parse
 import com.browntowndev.enclave.domain.model.profile.ConversationProvider
 import com.browntowndev.enclave.domain.model.profile.ConversationRecord
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
-import com.browntowndev.enclave.domain.port.profile.ConversationExportParser
+import com.browntowndev.enclave.application.port.profile.ConversationExportParser
 
 /** Stub — Google Gemini Takeout parsing not yet implemented. */
 class GoogleExportParser

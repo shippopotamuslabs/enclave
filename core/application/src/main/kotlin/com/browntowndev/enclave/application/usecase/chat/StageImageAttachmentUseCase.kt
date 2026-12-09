@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.port.media.ImageAttachmentStoragePort
+import com.browntowndev.enclave.application.port.media.ImageAttachmentStoragePort
 import javax.inject.Inject
 
 open class StageImageAttachmentUseCase

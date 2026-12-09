@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
-import com.browntowndev.enclave.domain.port.inference.AgentPolicyPort
-import com.browntowndev.enclave.domain.port.inference.AgentPolicyRepairResult
+import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
+import com.browntowndev.enclave.application.port.inference.AgentPolicyRepairResult
 import javax.inject.Inject
 import javax.inject.Singleton
 

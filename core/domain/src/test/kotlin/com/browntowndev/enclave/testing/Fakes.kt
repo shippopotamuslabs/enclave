@@ -36,12 +36,12 @@ import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
-import com.browntowndev.enclave.domain.port.download.ModelDownloadOrchestratorPort
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -225,7 +225,7 @@ class FakeModelDownloadOrchestrator : ModelDownloadOrchestratorPort {
     }
 }
 
-class FakeLocalModelRepository : LocalModelRepositoryPort {
+class FakeLocalModelPort : LocalModelPort {
     private val _assets = MutableStateFlow<Map<LocalModelId, LocalModelAsset>>(emptyMap())
 
     fun registerAsset(
@@ -303,7 +303,7 @@ class FakeLocalModelRepository : LocalModelRepositoryPort {
     }
 }
 
-class FakeApiModelRepository : ApiModelRepositoryPort {
+class FakeApiModelPort : ApiModelPort {
     private val _credentials = MutableStateFlow<List<ApiCredentials>>(emptyList())
     private val _configs = MutableStateFlow<List<ApiModelConfiguration>>(emptyList())
     private var nextCredId = 1
@@ -404,7 +404,7 @@ class FakeApiModelRepository : ApiModelRepositoryPort {
     private fun String?.normalizedBaseUrl(): String = this?.trim().orEmpty()
 }
 
-class FakeDefaultModelRepository : DefaultModelRepositoryPort {
+class FakeDefaultModelPort : DefaultModelPort {
     private val _defaults = MutableStateFlow<List<DefaultModelAssignment>>(emptyList())
 
     override suspend fun getDefault(modelType: ModelType): DefaultModelAssignment? = _defaults.value.find { it.modelType == modelType }

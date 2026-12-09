@@ -1,21 +1,15 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult
-import com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveApiProviderDraftUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.TestApiProviderConnectionUseCase
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -47,7 +41,9 @@ class ByokModelOnPresetSettingsRedTest {
                 deletionHelper = deletionHelper,
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler = errorHandler,
-                loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
+                loggingPort =
+                    com.browntowndev.enclave.core.testing
+                        .FakeLoggingPort(),
             )
         mapper = ApiModelAssetUiMapper()
         uiStateFactory =
@@ -80,9 +76,9 @@ class ByokModelOnPresetSettingsRedTest {
         val ui = mapper.map(asset)
         // The asset UI carries the credential identity only; model data lives on
         // the per-configuration UI (see MAPPER-002).
-        assertEquals(ApiCredentialsId("1"), ui.credentialsId)
+        assertEquals("1", ui.credentialsId)
         assertEquals("My OpenAI", ui.displayName)
-        assertEquals(ApiProvider.OPENAI, ui.provider)
+        assertEquals(ApiProvider.OPENAI.toAssignmentUi(), ui.provider)
         assertEquals("openai", ui.credentialAlias)
         assertTrue(ui.configurations.isEmpty())
     }
@@ -107,22 +103,19 @@ class ByokModelOnPresetSettingsRedTest {
         assertEquals(true, isMultimodal)
     }
 
-
-
-
     @Test
     fun `SCN-UI-CRED-001 Reusable Credential Subtitle Provider Only`() {
         val matching =
             ApiModelAssetUi(
-                credentialsId = ApiCredentialsId("1"),
+                credentialsId = "1",
                 displayName = "Work Key",
-                provider = ApiProvider.OPENAI,
+                provider = ApiProvider.OPENAI.toAssignmentUi(),
                 baseUrl = null,
                 credentialAlias = "openai-main",
                 configurations = emptyList(),
             )
-        val otherProvider = matching.copy(credentialsId = ApiCredentialsId("2"), provider = ApiProvider.XAI, credentialAlias = "xai-main")
-        val blankAlias = matching.copy(credentialsId = ApiCredentialsId("3"), credentialAlias = "")
+        val otherProvider = matching.copy(credentialsId = "2", provider = ApiProvider.XAI.toAssignmentUi(), credentialAlias = "xai-main")
+        val blankAlias = matching.copy(credentialsId = "3", credentialAlias = "")
 
         val result =
             reusableCredentialsForProvider(
@@ -132,7 +125,7 @@ class ByokModelOnPresetSettingsRedTest {
 
         assertEquals(1, result.size)
         val reusable = result.single()
-        assertEquals(ApiCredentialsId("1"), reusable.credentialsId)
+        assertEquals("1", reusable.credentialsId)
         assertEquals("Work Key", reusable.displayName)
         // The subtitle is the provider label only — never a model id.
         assertEquals("OpenAI", reusable.providerLabel)
@@ -150,9 +143,9 @@ class ByokModelOnPresetSettingsRedTest {
                     ApiProvidersTransientState(
                         assetDraft =
                             ApiModelAssetUi(
-                                credentialsId = ApiCredentialsId(""),
+                                credentialsId = "",
                                 displayName = "Key",
-                                provider = ApiProvider.OPENAI,
+                                provider = ApiProvider.OPENAI.toAssignmentUi(),
                                 baseUrl = null,
                                 credentialAlias = "",
                                 configurations = emptyList(),
@@ -185,7 +178,7 @@ class ByokModelOnPresetSettingsRedTest {
                 ApiModelDiscoveryResult(
                     models = emptyList(),
                     scope =
-                        com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                        com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                             provider = ApiProvider.XAI,
                             baseUrl = "https://api.x.ai/v1",
                             credentialAlias = null,
@@ -196,9 +189,9 @@ class ByokModelOnPresetSettingsRedTest {
                     ApiProvidersTransientState(
                         assetDraft =
                             ApiModelAssetUi(
-                                credentialsId = ApiCredentialsId("cred"),
+                                credentialsId = "cred",
                                 displayName = "xAI",
-                                provider = ApiProvider.XAI,
+                                provider = ApiProvider.XAI.toAssignmentUi(),
                                 baseUrl = "https://api.x.ai/v1",
                                 credentialAlias = "alias",
                                 configurations = emptyList(),
@@ -220,7 +213,7 @@ class ByokModelOnPresetSettingsRedTest {
             val saveDraft = apiProviderUseCases.saveApiProviderDraft
             saveDraft.result =
                 Result.success(
-                    com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraftSaveResult(
+                    com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult(
                         persistedAsset =
                             com.browntowndev.enclave.domain.model.config.ApiModelAsset(
                                 credentials =
@@ -239,9 +232,9 @@ class ByokModelOnPresetSettingsRedTest {
                     ApiProvidersTransientState(
                         assetDraft =
                             ApiModelAssetUi(
-                                credentialsId = ApiCredentialsId(""),
+                                credentialsId = "",
                                 displayName = "My Key",
-                                provider = ApiProvider.OPENAI,
+                                provider = ApiProvider.OPENAI.toAssignmentUi(),
                                 baseUrl = null,
                                 credentialAlias = "",
                                 configurations = emptyList(),
@@ -259,13 +252,9 @@ class ByokModelOnPresetSettingsRedTest {
             assertFalse("isMultimodal" in draftNames)
         }
 
-
-
-
-
     private fun presetUi(modelId: String): ApiModelConfigUi =
         ApiModelConfigUi(
-            credentialsId = ApiCredentialsId("cred"),
+            credentialsId = "cred",
             modelId = modelId,
         )
 
@@ -279,5 +268,4 @@ class ByokModelOnPresetSettingsRedTest {
             isMultimodal = isMultimodal,
             displayName = "Preset",
         )
-
 }

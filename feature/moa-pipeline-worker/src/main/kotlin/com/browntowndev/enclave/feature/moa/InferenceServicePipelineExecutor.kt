@@ -1,13 +1,14 @@
 package com.browntowndev.enclave.feature.moa
 
+import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
+import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
+import com.browntowndev.enclave.application.usecase.inference.GetPipelineStateUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
-import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
-import com.browntowndev.enclave.domain.port.repository.PipelineStateRepository
-import com.browntowndev.enclave.feature.inference.InferenceEventBus
 import com.browntowndev.enclave.feature.moa.service.InferenceServiceStarter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -33,7 +34,8 @@ class InferenceServicePipelineExecutor
     @Inject
     constructor(
         private val serviceStarter: InferenceServiceStarter,
-        private val pipelineStateRepository: PipelineStateRepository,
+        private val clearPipelineStateUseCase: ClearPipelineStateUseCase,
+        private val getPipelineStateUseCase: GetPipelineStateUseCase,
         private val inferenceEventBus: InferenceEventBus,
     ) : PipelineExecutorPort {
         override fun executePipeline(
@@ -73,7 +75,7 @@ class InferenceServicePipelineExecutor
 
         override suspend fun stopPipeline(pipelineId: String) {
             serviceStarter.stopService()
-            pipelineStateRepository.clearPipelineState(pipelineId)
+            clearPipelineStateUseCase(pipelineId)
         }
 
         override suspend fun resumeFromState(
@@ -82,7 +84,7 @@ class InferenceServicePipelineExecutor
             onComplete: () -> Unit,
             onError: (Throwable) -> Unit,
         ): Flow<MessageGenerationState> {
-            val savedState = pipelineStateRepository.getPipelineState(chatId)
+            val savedState = getPipelineStateUseCase(chatId)
 
             if (savedState == null) {
                 val error = IllegalStateException("No saved pipeline state found for resume")

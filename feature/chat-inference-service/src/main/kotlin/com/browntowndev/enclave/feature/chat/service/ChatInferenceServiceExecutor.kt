@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.ChatInferenceExecutorPort
+import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutorPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow

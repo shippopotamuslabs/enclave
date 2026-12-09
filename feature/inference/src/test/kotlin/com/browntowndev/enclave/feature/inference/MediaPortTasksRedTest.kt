@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.inference
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -32,7 +32,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class MediaPortTasksRedTest {
     private val apiKeyProvider = FakeApiKeyProvider()
     private val studioRepository = RecordingStudioRepository()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
+    private val mediaProviderRepository = FakeMediaProviderPort()
     private val gpuCapabilityPort = KnobbedGpuCapabilityPort(supported = true)
     private val falImageAdapter = FakeFalImageGenerationAdapter()
     private val falVideoAdapter = FakeFalVideoGenerationAdapter()

@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.inference.media
 
-import com.browntowndev.enclave.domain.port.media.GpuCapabilityPort
-import com.browntowndev.enclave.domain.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
+import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
+import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import javax.inject.Inject
 
 class GpuCapabilityPortImpl

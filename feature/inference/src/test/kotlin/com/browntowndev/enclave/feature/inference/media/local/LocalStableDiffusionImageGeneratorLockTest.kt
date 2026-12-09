@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.inference.media.local
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
@@ -45,7 +45,7 @@ class LocalStableDiffusionImageGeneratorLockTest {
                     engine = engine,
                     nativeRuntime = runtime,
                     inferenceLockManager = lockManager,
-                    studioRepository = FakeStudioRepository(),
+                    studioRepository = FakeStudioPort(),
                     dispatcher = Dispatchers.Unconfined,
                 )
 

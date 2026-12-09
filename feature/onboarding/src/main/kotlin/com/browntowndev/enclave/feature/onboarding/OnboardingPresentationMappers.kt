@@ -7,8 +7,8 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
-import com.browntowndev.enclave.domain.usecase.settings.MediaProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.TtsProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.MediaProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 
 fun OnboardingFlowMode.toUi(): OnboardingFlowModeUi =
     when (this) {

@@ -12,9 +12,9 @@ import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.update.LatestRelease
-import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.FakeSettingsPort
+import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
+import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
@@ -81,7 +81,7 @@ class MainViewModelUpdateCheckTest {
     private val updatePrefs = FakeUpdateCheckPreferencesPort()
     private val clock = TestClock(1_000_000_000L)
 
-    private val settingsRepository = FakeSettingsRepository()
+    private val settingsRepository = FakeSettingsPort()
 
     private lateinit var viewModel: MainViewModel
 

@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.inference.di
 
-import com.browntowndev.enclave.domain.port.media.GpuCapabilityPort
-import com.browntowndev.enclave.domain.port.media.ImageGenerationPort
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCancelPort
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
-import com.browntowndev.enclave.domain.port.media.MusicGenerationPort
-import com.browntowndev.enclave.domain.port.media.VideoGenerationPort
+import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
+import com.browntowndev.enclave.application.port.media.ImageGenerationPort
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCancelPort
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
+import com.browntowndev.enclave.application.port.media.MusicGenerationPort
+import com.browntowndev.enclave.application.port.media.VideoGenerationPort
 import com.browntowndev.enclave.feature.inference.media.GpuCapabilityPortImpl
 import com.browntowndev.enclave.feature.inference.media.ImageGenerationPortImpl
 import com.browntowndev.enclave.feature.inference.media.MusicGenerationPortImpl

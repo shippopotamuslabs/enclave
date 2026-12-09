@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.usecase.FakeChatRepository
-import com.browntowndev.enclave.application.usecase.FakeMessageRepository
+import com.browntowndev.enclave.application.usecase.FakeChatPort
+import com.browntowndev.enclave.application.usecase.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -23,8 +23,8 @@ class RollbackPromptSubmissionUseCaseTest {
     fun dopgD06_existingChatSoftDeletesBoth() =
         runTest {
             val chatId = ChatId("chat-rb-existing")
-            val messageRepository = FakeMessageRepository()
-            val chatRepository = FakeChatRepository()
+            val messageRepository = FakeMessagePort()
+            val chatRepository = FakeChatPort()
             val transactionProvider = FakeTransactionProvider()
             messageRepository.saveMessage(
                 Message(
@@ -64,8 +64,8 @@ class RollbackPromptSubmissionUseCaseTest {
             val chatId = ChatId("chat-rb-new")
             val userMessageId = MessageId("user-rb-1")
             val assistantMessageId = MessageId("asst-rb-1")
-            val messageRepository = FakeMessageRepository()
-            val chatRepository = FakeChatRepository()
+            val messageRepository = FakeMessagePort()
+            val chatRepository = FakeChatPort()
             val transactionProvider = FakeTransactionProvider()
             chatRepository.createChat(
                 Chat(id = chatId, name = "New", created = Date(), lastModified = Date()),

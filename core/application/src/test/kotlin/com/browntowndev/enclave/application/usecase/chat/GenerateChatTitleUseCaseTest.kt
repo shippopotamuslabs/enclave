@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.usecase.FakeChatRepository
+import com.browntowndev.enclave.application.usecase.FakeChatPort
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
+import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -12,12 +12,12 @@ import org.junit.jupiter.api.Test
 import java.util.Date
 
 class GenerateChatTitleUseCaseTest {
-    private lateinit var chatRepository: FakeChatRepository
+    private lateinit var chatRepository: FakeChatPort
     private val chatId = ChatId("chat-1")
 
     @BeforeEach
     fun setup() {
-        chatRepository = FakeChatRepository()
+        chatRepository = FakeChatPort()
         chatRepository.setChats(
             listOf(
                 Chat(id = chatId, name = "Fallback truncated title", created = Date(), lastModified = Date()),

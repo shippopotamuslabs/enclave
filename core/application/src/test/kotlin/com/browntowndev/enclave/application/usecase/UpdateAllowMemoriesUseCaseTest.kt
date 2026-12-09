@@ -1,18 +1,18 @@
 package com.browntowndev.enclave.application.usecase
 
-import com.browntowndev.enclave.domain.usecase.settings.UpdateAllowMemoriesUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateAllowMemoriesUseCase
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class UpdateAllowMemoriesUseCaseTest {
-    private lateinit var fakeRepository: FakeSettingsRepository
+    private lateinit var fakeRepository: FakeSettingsPort
     private lateinit var updateAllowMemoriesUseCase: UpdateAllowMemoriesUseCase
 
     @BeforeEach
     fun setup() {
-        fakeRepository = FakeSettingsRepository()
+        fakeRepository = FakeSettingsPort()
         updateAllowMemoriesUseCase = UpdateAllowMemoriesUseCase(fakeRepository)
     }
 

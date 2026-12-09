@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.data.security
 
 import com.browntowndev.enclave.core.data.security.CryptoManagerImpl
-import com.browntowndev.enclave.domain.port.security.decryptBytesLegacyFallback
-import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
+import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
+import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue

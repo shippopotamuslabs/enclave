@@ -8,8 +8,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
-import com.browntowndev.enclave.domain.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -20,8 +20,8 @@ open class PersistVoiceTurnUseCase
     @Inject
     constructor(
         private val createUserMessageUseCase: CreateUserMessageUseCase,
-        private val messageRepository: MessageRepository,
-        private val chatRepository: ChatRepository,
+        private val messageRepository: MessagePort,
+        private val chatRepository: ChatPort,
         private val generateChatTitleUseCase: GenerateChatTitleUseCase,
     ) {
         open suspend operator fun invoke(

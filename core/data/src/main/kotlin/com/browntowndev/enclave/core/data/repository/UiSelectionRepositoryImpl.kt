@@ -6,13 +6,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /**
- * DataStore-backed implementation of [UiSelectionRepository]. Stores the user's last-selected
+ * DataStore-backed implementation of [UiSelectionPort]. Stores the user's last-selected
  * chat mode and studio media type as string preference keys inside the shared `"settings"`
  * Preferences DataStore. Unknown/corrupted values fall back to the domain defaults.
  */
@@ -20,7 +20,7 @@ class UiSelectionRepositoryImpl
     @Inject
     internal constructor(
         private val dataStore: DataStore<Preferences>,
-    ) : UiSelectionRepository {
+    ) : UiSelectionPort {
         companion object {
             private val CHAT_MODE_KEY = stringPreferencesKey("ui_selected_chat_mode")
             private val STUDIO_MEDIA_TYPE_KEY = stringPreferencesKey("ui_selected_studio_media_type")

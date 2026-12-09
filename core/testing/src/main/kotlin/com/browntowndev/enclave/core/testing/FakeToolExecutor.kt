@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 
 /** [ToolExecutorPort] fake (ENC-28): records requests and returns a canned result per tool. */
 class FakeToolExecutor : ToolExecutorPort {

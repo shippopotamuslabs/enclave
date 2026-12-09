@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference.utilityonnx
 
 import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 
 /**
  * Resolved on-disk paths for the shared LFM2.5 utility ONNX bundle (title gen + compaction).

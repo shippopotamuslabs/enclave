@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.moa.service
 
+import com.browntowndev.enclave.application.usecase.inference.ExecuteCouncilPipelineUseCase
+
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -7,6 +9,10 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.annotation.VisibleForTesting
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -16,13 +22,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.PipelineStateRepository
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
-import com.browntowndev.enclave.feature.inference.InferenceEventBus
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -65,17 +64,14 @@ class InferenceService : Service() {
         private const val THERMAL_CHECK_INTERVAL_MS = 1_000L
     }
 
-    @Inject
-    lateinit var notificationManager: android.app.NotificationManager
+    private val notificationManager: android.app.NotificationManager
+        get() = getSystemService(android.app.NotificationManager::class.java)
 
     @Inject
     lateinit var logger: LoggingPort
 
     @Inject
-    lateinit var inferenceFactoryProvider: dagger.Lazy<InferenceFactoryPort>
-
-    @Inject
-    lateinit var activeModelProvider: ActiveModelProviderPort
+    lateinit var executeCouncilPipelineUseCase: ExecuteCouncilPipelineUseCase
 
     @Inject
     lateinit var inferenceEventBus: InferenceEventBus
@@ -83,8 +79,6 @@ class InferenceService : Service() {
     @Inject
     lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister
 
-    @Inject
-    lateinit var pipelineStateRepository: PipelineStateRepository
 
     @VisibleForTesting
     internal var serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -284,133 +278,20 @@ class InferenceService : Service() {
         initialState: PipelineState,
         persistenceSession: ChatGenerationProgressSession?,
     ) {
-        var currentState = initialState
-        var currentStep = currentState.currentStep
-
-        @Suppress("LoopWithTooManyJumpStatements")
-        while (true) {
-            logger.info(TAG, "Executing step: ${currentStep.name}")
-            val prompt = CouncilPipelinePromptBuilder.buildPromptForStep(currentState, activeModelProvider)
-            val modelType = CouncilPipelineStepSupport.getModelTypeForStep(currentStep)
-
-            emitPipelineState(
+        val powerManager = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        val finalState =
+            executeCouncilPipelineUseCase(
                 chatId = chatId,
-                state = MessageGenerationState.Processing(modelType),
+                initialState = initialState,
                 persistenceSession = persistenceSession,
+                onStepProgress = { step, hasMoreSteps ->
+                    updateProgressNotification(step, hasMoreSteps)
+                },
+                onThermalCheck = {
+                    powerManager?.let { enforceThermalHeadroomOrAbort(it) }
+                },
             )
-
-            val maxTokensOverride =
-                CouncilPipelinePromptBuilder.calculateMaxTokensForStep(currentStep, activeModelProvider)
-            val result =
-                executeStepForPipeline(
-                    chatId = chatId,
-                    prompt = prompt,
-                    step = currentStep,
-                    toolingEnabled = currentState.toolingEnabled,
-                    maxTokensOverride = maxTokensOverride,
-                )
-
-            logger.debug(TAG, "${currentStep.name} completed (${result.output.length} chars)")
-
-            currentState = currentState.withStepOutput(currentStep, result.output)
-            pipelineStateRepository.persistPipelineState(chatId, currentState)
-
-            emitPipelineState(
-                chatId = chatId,
-                state =
-                    MessageGenerationState.StepCompleted(
-                        stepOutput = result.output,
-                        modelDisplayName =
-                            CouncilPipelineStepSupport.getModelDisplayNameForStep(
-                                currentStep,
-                                activeModelProvider,
-                            ),
-                        modelType = modelType,
-                        stepType = currentStep,
-                    ),
-                persistenceSession = persistenceSession,
-            )
-
-            if (currentStep == PipelineStep.FINAL) {
-                logger.info(TAG, "Pipeline complete for chat: $chatId")
-                emitPipelineState(
-                    chatId = chatId,
-                    state = MessageGenerationState.Finished(modelType),
-                    persistenceSession = persistenceSession,
-                )
-                pipelineStateRepository.clearPipelineState(chatId)
-                showCompletionNotification(chatId, currentState.durationSeconds())
-                break
-            }
-
-            currentState = currentState.withNextStep() ?: break
-            currentStep = currentState.currentStep
-            updateProgressNotification(currentStep, hasMoreSteps = currentStep.next() != null)
-        }
-    }
-
-    private suspend fun emitPipelineState(
-        chatId: String,
-        state: MessageGenerationState,
-        persistenceSession: ChatGenerationProgressSession?,
-    ) {
-        inferenceEventBus.emitPipelineState(chatId, state)
-        persistenceSession?.applyState(state)
-    }
-
-    private suspend fun executeStepForPipeline(
-        chatId: String,
-        prompt: String,
-        step: PipelineStep,
-        toolingEnabled: Boolean,
-        maxTokensOverride: Int? = null,
-    ): StepResult {
-        val output = StringBuilder()
-        val modelType = CouncilPipelineStepSupport.getModelTypeForStep(step)
-
-        inferenceFactoryProvider.get().withInferenceService(modelType) { service ->
-            val config = activeModelProvider.getActiveConfiguration(modelType)
-
-            val currentMaxTokens = config?.maxTokens ?: 1024
-            val finalMaxTokens =
-                if (maxTokensOverride != null) {
-                    kotlin.math.min(maxTokensOverride, currentMaxTokens)
-                } else {
-                    currentMaxTokens
-                }
-
-            val options =
-                GenerationOptions(
-                    reasoningBudget = if (config?.thinkingEnabled == true) 1024 else 0,
-                    modelType = modelType,
-                    maxTokens = finalMaxTokens,
-                    toolingEnabled = toolingEnabled,
-                    activeTools =
-                        if (toolingEnabled) {
-                            listOf(ToolDefinition.ATTACHED_IMAGE_INSPECT)
-                        } else {
-                            emptyList()
-                        },
-                    chatId = ChatId(chatId),
-                )
-
-            val powerManager = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
-
-            service.sendPrompt(prompt, options = options, closeConversation = true).collect { event ->
-                powerManager?.let { enforceThermalHeadroomOrAbort(it) }
-                CouncilPipelineInferenceEventMapper.handlePipelineInferenceEvent(
-                    event = event,
-                    chatId = chatId,
-                    step = step,
-                    inferenceEventBus = inferenceEventBus,
-                    onPartialChunk = { chunk ->
-                        output.append(chunk)
-                    },
-                )
-            }
-        }
-
-        return StepResult(output = output.toString())
+        showCompletionNotification(chatId, finalState.durationSeconds())
     }
 
     private fun readThermalHeadroom(powerManager: android.os.PowerManager): Float =
@@ -437,8 +318,7 @@ class InferenceService : Service() {
     }
 
     @VisibleForTesting
-    internal fun createCancelPendingIntent(): PendingIntent =
-        CouncilPipelineNotifications.createCancelPendingIntent(this)
+    internal fun createCancelPendingIntent(): PendingIntent = CouncilPipelineNotifications.createCancelPendingIntent(this)
 
     @VisibleForTesting
     internal fun createProgressNotification(
@@ -480,7 +360,4 @@ class InferenceService : Service() {
         )
     }
 
-    private data class StepResult(
-        val output: String,
-    )
 }

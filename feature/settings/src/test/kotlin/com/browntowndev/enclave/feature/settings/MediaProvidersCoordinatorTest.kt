@@ -1,12 +1,9 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMediaUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -23,7 +20,8 @@ class MediaProvidersCoordinatorTest {
     private val apiProviderUseCases = FakeSettingsApiProviderUseCases()
     private val mediaUseCases = FakeSettingsMediaUseCases()
     private val fetchApiProviderModelDetailUseCase =
-        com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase()
+        com.browntowndev.enclave.core.testing
+            .FakeFetchApiProviderModelDetailUseCase()
     private val errorHandler = FakeViewModelErrorHandler()
 
     private lateinit var coordinator: MediaProvidersCoordinator
@@ -56,8 +54,8 @@ class MediaProvidersCoordinatorTest {
 
             coordinator.onStartCreateMediaProviderAsset(mediaState)
 
-            assertEquals(MediaCapability.IMAGE, mediaState.value.assetDraft?.capability)
-            assertEquals(ApiProvider.OPENAI, mediaState.value.assetDraft?.provider)
+            assertEquals(MediaCapability.IMAGE.toAssignmentUi(), mediaState.value.assetDraft?.capability)
+            assertEquals(ApiProvider.OPENAI.toAssignmentUi(), mediaState.value.assetDraft?.provider)
         }
 
     @Test
@@ -68,8 +66,8 @@ class MediaProvidersCoordinatorTest {
             val currentApiKey = MutableStateFlow("secret")
             val asset =
                 MediaProviderAssetUi(
-                    provider = ApiProvider.OPENAI,
-                    capability = MediaCapability.IMAGE,
+                    provider = ApiProvider.OPENAI.toAssignmentUi(),
+                    capability = MediaCapability.IMAGE.toAssignmentUi(),
                 )
 
             coordinator.onSelectMediaProviderAsset(this, "tag", mediaState, apiState, currentApiKey, asset)
@@ -87,8 +85,8 @@ class MediaProvidersCoordinatorTest {
                         assetDraft =
                             MediaProviderAssetUi(
                                 displayName = "OpenAI Images",
-                                provider = ApiProvider.OPENAI,
-                                capability = MediaCapability.IMAGE,
+                                provider = ApiProvider.OPENAI.toAssignmentUi(),
+                                capability = MediaCapability.IMAGE.toAssignmentUi(),
                                 modelName = "dall-e-3",
                             ),
                         selectedReusableApiCredentialAlias = "openai",
@@ -108,8 +106,18 @@ class MediaProvidersCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(1, mediaUseCases.saveMediaProvider.calls.size)
-            assertEquals("openai", mediaUseCases.saveMediaProvider.calls.single().first.credentialAlias)
-            assertEquals(null, mediaUseCases.saveMediaProvider.calls.single().second)
+            assertEquals(
+                "openai",
+                mediaUseCases.saveMediaProvider.calls
+                    .single()
+                    .first.credentialAlias,
+            )
+            assertEquals(
+                null,
+                mediaUseCases.saveMediaProvider.calls
+                    .single()
+                    .second,
+            )
         }
 
     @Test
@@ -120,8 +128,8 @@ class MediaProvidersCoordinatorTest {
                     MediaProvidersTransientState(
                         assetDraft =
                             MediaProviderAssetUi(
-                                provider = ApiProvider.FAL,
-                                capability = MediaCapability.MUSIC,
+                                provider = ApiProvider.FAL.toAssignmentUi(),
+                                capability = MediaCapability.MUSIC.toAssignmentUi(),
                                 credentialAlias = "alias",
                             ),
                     ),
@@ -149,14 +157,14 @@ class MediaProvidersCoordinatorTest {
                 )
 
             val mockScope =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                     provider = ApiProvider.FAL,
                     baseUrl = "",
                     credentialAlias = "alias",
                 )
 
             apiProviderUseCases.discoverApiModels.result =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult(
                     models = discoveredModels,
                     scope = mockScope,
                 )
@@ -185,10 +193,14 @@ class MediaProvidersCoordinatorTest {
                     MediaProvidersTransientState(
                         assetDraft =
                             MediaProviderAssetUi(
-                                provider = ApiProvider.FAL,
-                                capability = MediaCapability.IMAGE,
+                                provider = ApiProvider.FAL.toAssignmentUi(),
+                                capability = MediaCapability.IMAGE.toAssignmentUi(),
                                 modelName = "fal-ai/recraft/v3",
-                                tasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE),
+                                tasks =
+                                    setOf(
+                                        com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE
+                                            .toAssignmentUi(),
+                                    ),
                                 credentialAlias = "alias",
                             ),
                     ),
@@ -213,10 +225,10 @@ class MediaProvidersCoordinatorTest {
                 )
 
             apiProviderUseCases.discoverApiModels.result =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult(
                     models = discoveredModels,
                     scope =
-                        com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                        com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                             provider = ApiProvider.FAL,
                             baseUrl = "",
                             credentialAlias = "alias",

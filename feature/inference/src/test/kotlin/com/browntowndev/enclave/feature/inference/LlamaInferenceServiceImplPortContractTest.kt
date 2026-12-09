@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -23,7 +23,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
-import com.browntowndev.enclave.domain.util.ToolEnvelopeParser
+import com.browntowndev.enclave.application.util.ToolEnvelopeParser
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
 
 /**
  * TOOL-PARSE-001 LI-01 — `LlamaInferenceServiceImpl.completeSingleTurn` maps
- * the [com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort]'s
+ * the [com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort]'s
  * `successes` directly to `AgentRawToolCall`s.
  *
  * The placeholder text `"TWO_ENVELOPE_TEXT"` proves the port is consulted —
@@ -46,7 +46,7 @@ import kotlin.test.assertTrue
 class LlamaInferenceServiceImplPortContractTest {
     private val sessionManager = FakeLlamaChatSessionManager()
     private val loggingPort = FakeLoggingPort()
-    private val localModelRepository = FakeLocalModelRepository()
+    private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
     private lateinit var fakePort: FakeToolEnvelopeParserPort
 

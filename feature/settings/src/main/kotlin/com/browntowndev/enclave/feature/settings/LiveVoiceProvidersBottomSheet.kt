@@ -88,7 +88,7 @@ fun LiveVoiceProvidersBottomSheet(
                 message = "Delete ${asset.displayName}? This Live Voice provider will be removed.",
                 confirmLabel = "Delete",
                 onConfirm = {
-                    onDeleteLiveVoiceProviderAsset(asset.id)
+                    onDeleteLiveVoiceProviderAsset(LiveVoiceProviderId(asset.id))
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },
@@ -125,7 +125,7 @@ internal fun LiveVoiceProvidersSheetContent(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(assets, key = { it.id.value }) { asset ->
+            items(assets, key = { it.id }) { asset ->
                 val dismissState =
                     rememberSwipeToDismissBoxState(
                         confirmValueChange = { value ->

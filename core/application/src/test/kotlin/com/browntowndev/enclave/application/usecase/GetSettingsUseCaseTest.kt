@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase
 
-import com.browntowndev.enclave.domain.usecase.settings.GetSettingsUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetSettingsUseCase
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import kotlinx.coroutines.flow.first
@@ -10,12 +10,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class GetSettingsUseCaseTest {
-    private lateinit var fakeRepository: FakeSettingsRepository
+    private lateinit var fakeRepository: FakeSettingsPort
     private lateinit var getSettingsUseCase: GetSettingsUseCase
 
     @BeforeEach
     fun setup() {
-        fakeRepository = FakeSettingsRepository()
+        fakeRepository = FakeSettingsPort()
         getSettingsUseCase = GetSettingsUseCase(fakeRepository)
     }
 

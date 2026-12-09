@@ -1,5 +1,12 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -7,18 +14,11 @@ import com.browntowndev.enclave.domain.model.config.ApiModelPricingFormat
 import com.browntowndev.enclave.domain.model.config.ApiModelSavedPricing
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.ApiPresetDraft
-import com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.ModelDeletionTarget
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-import com.browntowndev.enclave.core.logging.LoggingPort
 
 internal class ByokProvidersCoordinator
     @Inject
@@ -233,7 +233,7 @@ internal class ByokProvidersCoordinator
                     val result =
                         apiProviderUseCases.discoverApiModels(
                             ApiModelDiscoveryRequest(
-                                provider = assetDraft.provider,
+                                provider = assetDraft.provider.toDomain(),
                                 currentApiKey = currentApiKey.value,
                                 credentialAlias = credentialAlias,
                                 baseUrl = assetDraft.baseUrl,
@@ -275,9 +275,9 @@ internal class ByokProvidersCoordinator
                     apiProviderUseCases
                         .saveApiProviderDraft(
                             ApiProviderDraft(
-                                id = assetDraft.credentialsId,
+                                id = ApiCredentialsId(assetDraft.credentialsId),
                                 displayName = assetDraft.displayName,
-                                provider = assetDraft.provider,
+                                provider = assetDraft.provider.toDomain(),
                                 baseUrl = assetDraft.baseUrl,
                                 credentialAlias = assetDraft.credentialAlias,
                                 apiKey = currentApiKey.value,
@@ -315,9 +315,9 @@ internal class ByokProvidersCoordinator
                     selectedAsset = null,
                     assetDraft =
                         ApiModelAssetUi(
-                            credentialsId = ApiCredentialsId(""),
+                            credentialsId = "",
                             displayName = "",
-                            provider = ApiProvider.OPENAI,
+                            provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI,
                             baseUrl = null,
                             credentialAlias = "",
                             configurations = emptyList(),
@@ -376,20 +376,22 @@ internal class ByokProvidersCoordinator
             val assetDraft = apiState.value.assetDraft ?: apiState.value.selectedAsset ?: return
             val presetDraft = apiState.value.presetDraft ?: return
             val parentCredentialsId =
-                if (presetDraft.credentialsId.value.isNotEmpty()) {
-                    presetDraft.credentialsId
-                } else {
-                    assetDraft.credentialsId
-                }
+                ApiCredentialsId(
+                    if (presetDraft.credentialsId.isNotEmpty()) {
+                        presetDraft.credentialsId
+                    } else {
+                        assetDraft.credentialsId
+                    },
+                )
 
             scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to save API configuration", "Failed to save configuration")) {
                 apiProviderUseCases
                     .saveApiPreset(
-                        provider = assetDraft.provider,
+                        provider = assetDraft.provider.toDomain(),
                         parentCredentialsId = parentCredentialsId,
                         defaultReasoningEffort =
                             apiProviderUseCases.applyApiModelMetadataDefaults.defaultReasoningEffort(
-                                provider = assetDraft.provider,
+                                provider = assetDraft.provider.toDomain(),
                                 modelId = presetDraft.modelId,
                             ),
                         draft = presetDraft.toDomain(),
@@ -409,7 +411,7 @@ internal class ByokProvidersCoordinator
             val canTest =
                 currentApiKey.value.isNotBlank() ||
                     credentialAlias != null ||
-                    assetDraft.credentialsId.value.isNotEmpty()
+                    assetDraft.credentialsId.isNotEmpty()
             if (!canTest) return
 
             apiState.update { it.copy(connectionTestStatus = ApiConnectionTestStatus.TESTING) }
@@ -422,7 +424,7 @@ internal class ByokProvidersCoordinator
             ) {
                 val result =
                     apiProviderUseCases.testApiProviderConnection(
-                        provider = assetDraft.provider,
+                        provider = assetDraft.provider.toDomain(),
                         currentApiKey = currentApiKey.value,
                         credentialAlias = credentialAlias,
                         baseUrl = assetDraft.baseUrl,
@@ -459,7 +461,12 @@ internal class ByokProvidersCoordinator
             asset: ApiModelAssetUi?,
         ) {
             val preset = apiState.value.presetDraft
-            if (asset?.provider != ApiProvider.XAI || preset == null || preset.modelId.isBlank()) return
+            if (asset?.provider != com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.XAI ||
+                preset == null ||
+                preset.modelId.isBlank()
+            ) {
+                return
+            }
             if (apiState.value.discoveredApiModels.isEmpty()) return
             if (apiState.value.discoveredModelFor(preset)?.contextWindowTokens != null) return
 
@@ -476,7 +483,7 @@ internal class ByokProvidersCoordinator
                 val result =
                     apiProviderUseCases.discoverApiModels(
                         ApiModelDiscoveryRequest(
-                            provider = asset.provider,
+                            provider = asset.provider.toDomain(),
                             currentApiKey = currentApiKey.value,
                             credentialAlias = credentialAlias,
                             baseUrl = asset.baseUrl,
@@ -521,7 +528,7 @@ internal class ByokProvidersCoordinator
                     val result =
                         apiProviderUseCases.discoverApiModels(
                             ApiModelDiscoveryRequest(
-                                provider = asset.provider,
+                                provider = asset.provider.toDomain(),
                                 currentApiKey = currentApiKey.value,
                                 credentialAlias = credentialAlias,
                                 baseUrl = asset.baseUrl,
@@ -544,8 +551,8 @@ internal class ByokProvidersCoordinator
 
         private fun ApiModelConfigUi.toDomain(): ApiPresetDraft =
             ApiPresetDraft(
-                id = id,
-                credentialsId = credentialsId,
+                id = ApiModelConfigurationId(id),
+                credentialsId = ApiCredentialsId(credentialsId),
                 modelId = modelId,
                 isMultimodal = isMultimodal,
                 displayName = displayName,
@@ -565,10 +572,10 @@ internal class ByokProvidersCoordinator
                 frequencyPenaltyDisabled = frequencyPenaltyDisabled,
                 presencePenaltyDisabled = presencePenaltyDisabled,
                 systemPrompt = systemPrompt,
-                reasoningEffort = reasoningEffort,
+                reasoningEffort = reasoningEffort?.toDomain(),
                 includeReasoningContentOnRequest = includeReasoningContentOnRequest,
                 customHeaders = customHeaders.map { it.key to it.value },
-                openRouterRouting = openRouterRouting,
+                openRouterRouting = openRouterRouting.toDomain(),
                 pricing =
                     ApiModelSavedPricing(
                         promptUsdPerMillion = ApiModelPricingFormat.parseUsdPerMillion(promptPriceUsdPerMillion),
@@ -583,7 +590,7 @@ internal class ByokProvidersCoordinator
             credentialAlias: String?,
         ): String =
             apiConnectionFingerprint(
-                provider = asset.provider,
+                provider = asset.provider.toDomain(),
                 baseUrl = asset.baseUrl,
                 apiKey = apiKey,
                 credentialAlias = credentialAlias,

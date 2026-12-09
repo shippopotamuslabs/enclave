@@ -2,8 +2,8 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update

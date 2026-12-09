@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
@@ -16,7 +16,7 @@ class GenerateChatResponseUseCaseTelemetryPersistenceTest {
     @Test
     fun `accumulator persists telemetry rows with assistant message`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
 
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -36,7 +36,7 @@ class GenerateChatResponseUseCaseTelemetryPersistenceTest {
 
             PersistAccumulatedChatMessagesUseCase(
                 chatRepository = chatRepository,
-                messageRepository = FakeMessageRepository(),
+                messageRepository = FakeMessagePort(),
                 embeddingEngine = FakeEmbeddingEngine(),
                 extractedUrls = emptySet(),
             )(manager)

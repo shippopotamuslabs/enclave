@@ -1,5 +1,28 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.StudioTtsPlaybackUseCase
+import com.browntowndev.enclave.application.usecase.studio.AddEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
+import com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveEphemeralStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeShareMediaPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
+import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -10,33 +33,20 @@ import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
-import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
-import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase
-import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaProviderCapabilitiesUseCase
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioMediaActionsCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioModelOverrideCoordinator
-import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPlaybackCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPromptCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioRemoteCapabilitiesCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioSpeechCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
+import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -53,10 +63,10 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class MultimodalViewModelAnimateTest {
     private val shareMediaPort = FakeShareMediaPort()
-    private val studioRepository = FakeStudioRepository()
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
-    private val localModelRepository = FakeLocalModelRepository()
+    private val studioRepository = FakeStudioPort()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val mediaProviderRepository = FakeMediaProviderPort()
+    private val localModelRepository = FakeLocalModelPort()
     private val resolveMediaProviderCapabilitiesUseCase =
         FakeResolveMediaProviderCapabilitiesUseCase(
             ProviderCapabilities(
@@ -105,24 +115,44 @@ class MultimodalViewModelAnimateTest {
         kotlinx.coroutines.runBlocking { mediaProviderRepository.saveMediaProvider(providerAsset, null) }
         studioRepository.cacheEphemeralUri = "cache://video.mp4"
 
-        val generationCoordinator = StudioGenerationCoordinator(studioRepository, dispatcher)
-        val albumSelectionCoordinator = StudioAlbumSelectionCoordinator(studioRepository)
+        val generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher))
+        val albumSelectionCoordinator =
+            StudioAlbumSelectionCoordinator(
+                ObserveEphemeralStudioMediaUseCase(studioRepository),
+                ObserveStudioAlbumsUseCase(studioRepository),
+                ObserveStudioMediaUseCase(studioRepository),
+                CreateStudioAlbumUseCase(studioRepository),
+                PromoteEphemeralMediaUseCase(studioRepository),
+            )
         val speechCoordinator = StudioSpeechCoordinator(chatUseCases)
-        val playbackCoordinator = StudioPlaybackCoordinator(playbackController)
+        val playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController))
         val studioUiStateReducer = StudioUiStateReducer()
         val capabilitiesCoordinator = StudioCapabilitiesCoordinator()
 
         val remoteCapabilitiesCoordinator =
             StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase)
-        val promptCoordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
+        val promptCoordinator =
+            StudioPromptCoordinator(generationCoordinator)
         val mediaActionsCoordinator =
-            StudioMediaActionsCoordinator(shareMediaPort, studioRepository, generationCoordinator)
+            StudioMediaActionsCoordinator(
+                ShareStudioMediaUseCase(shareMediaPort),
+                GetStudioMediaByIdUseCase(studioRepository),
+                AddEphemeralMediaUseCase(studioRepository),
+                DeleteStudioMediaUseCase(studioRepository),
+                RemoveEphemeralMediaUseCase(studioRepository),
+                generationCoordinator,
+            )
         val uiSelectionRepository = FakeUiSelectionRepository()
 
         viewModel =
             MultimodalViewModel(
-                observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-                getMediaProviders = com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
+                observeDefaultModelAssignments =
+                    com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(
+                        defaultModelRepository,
+                    ),
+                getMediaProviders =
+                    com.browntowndev.enclave.application.usecase.studio
+                        .GetMediaProvidersUseCase(mediaProviderRepository),
                 getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
                 generationCoordinator = generationCoordinator,
                 albumSelectionCoordinator = albumSelectionCoordinator,
@@ -133,13 +163,22 @@ class MultimodalViewModelAnimateTest {
                 remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
                 promptCoordinator = promptCoordinator,
                 mediaActionsCoordinator = mediaActionsCoordinator,
-                getSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
-                    setSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+                getSelectedStudioMediaType =
+                    com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
+                        uiSelectionRepository,
+                    ),
+                setSelectedStudioMediaType =
+                    com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
+                        uiSelectionRepository,
+                    ),
                 overrideCoordinator = StudioModelOverrideCoordinator(),
                 resolvedModelCoordinator =
                     StudioResolvedModelCoordinator(
                         resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
-                        mediaProviderRepository = mediaProviderRepository,
+                        getMediaProvidersUseCase =
+                            com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
+                                mediaProviderRepository,
+                            ),
                     ),
                 getStudioCapablePresetsUseCase = GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
             )

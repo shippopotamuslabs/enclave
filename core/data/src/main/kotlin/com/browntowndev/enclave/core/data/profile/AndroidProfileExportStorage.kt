@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.profile
 
 import android.content.Context
 import android.net.Uri
-import com.browntowndev.enclave.domain.port.profile.ProfileExportStoragePort
+import com.browntowndev.enclave.application.port.profile.ProfileExportStoragePort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.InputStream

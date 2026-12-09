@@ -41,6 +41,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveApiKeyField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
@@ -144,15 +146,15 @@ fun ProviderSelectionField(
                             when {
                                 provider == ApiProviderUi.DEEPSEEK -> DeepSeekEndpoint.OFFICIAL.baseUrl
                                 provider == ApiProviderUi.ZAI -> ZaiEndpoint.PUBLIC.baseUrl
-                                asset.provider == ApiProvider.ZAI -> provider.defaultBaseUrl
+                                asset.provider.toDomain() == ApiProvider.ZAI -> provider.defaultBaseUrl
                                 asset.baseUrl.isNullOrBlank() ||
-                                    asset.baseUrl == asset.provider.defaultBaseUrl() ->
+                                    asset.baseUrl == asset.provider.toDomain().defaultBaseUrl() ->
                                     provider.defaultBaseUrl
                                 else -> asset.baseUrl
                             }
                         onAssetChange(
                             asset.copy(
-                                provider = provider.toDomain(),
+                                provider = provider.toDomain().toAssignmentUi(),
                                 baseUrl = nextBaseUrl,
                             ),
                         )
@@ -370,8 +372,8 @@ internal fun reusableCredentialsForProvider(
     val fromApi =
         apiAssets
             .filter { asset ->
-                asset.provider == provider &&
-                    asset.credentialsId != excludeApiCredentialsId &&
+                asset.provider.toDomain() == provider &&
+                    asset.credentialsId != excludeApiCredentialsId?.value &&
                     asset.credentialAlias.isNotBlank()
             }.map { asset ->
                 ReusableApiCredentialUi(
@@ -384,30 +386,28 @@ internal fun reusableCredentialsForProvider(
     val fromMedia =
         mediaAssets
             .filter { asset ->
-                asset.provider == provider &&
-                    asset.id != excludeMediaProviderId &&
+                asset.provider.toDomain() == provider &&
+                    asset.id != excludeMediaProviderId?.value &&
                     asset.credentialAlias.isNotBlank()
             }.map { asset ->
                 ReusableApiCredentialUi(
                     credentialsId =
-                        com.browntowndev.enclave.domain.model.config
-                            .ApiCredentialsId(""),
+                        "",
                     displayName = asset.displayName,
-                    providerLabel = "${asset.provider.displayName} • ${asset.capability.displayName}",
+                    providerLabel = "${asset.provider.displayName} • ${asset.capability.toDomain().displayName}",
                     credentialAlias = asset.credentialAlias,
                 )
             }
     val fromTts =
         ttsAssets
             .filter { asset ->
-                asset.provider == provider &&
-                    asset.id != excludeTtsProviderId &&
+                asset.provider.toDomain() == provider &&
+                    asset.id != excludeTtsProviderId?.value &&
                     asset.credentialAlias.isNotBlank()
             }.map { asset ->
                 ReusableApiCredentialUi(
                     credentialsId =
-                        com.browntowndev.enclave.domain.model.config
-                            .ApiCredentialsId(""),
+                        "",
                     displayName = asset.displayName,
                     providerLabel = asset.provider.displayName,
                     credentialAlias = asset.credentialAlias,
@@ -416,14 +416,13 @@ internal fun reusableCredentialsForProvider(
     val fromLiveVoice =
         liveVoiceAssets
             .filter { asset ->
-                asset.provider == provider &&
-                    asset.id != excludeLiveVoiceProviderId &&
+                asset.provider.toDomain() == provider &&
+                    asset.id != excludeLiveVoiceProviderId?.value &&
                     asset.credentialAlias.isNotBlank()
             }.map { asset ->
                 ReusableApiCredentialUi(
                     credentialsId =
-                        com.browntowndev.enclave.domain.model.config
-                            .ApiCredentialsId(""),
+                        "",
                     displayName = asset.displayName,
                     providerLabel = asset.provider.displayName,
                     credentialAlias = asset.credentialAlias,
@@ -451,18 +450,16 @@ internal fun resolveSelectedReusableCredential(
     mediaModels.find { it.credentialAlias == alias }?.let { asset ->
         return ReusableApiCredentialUi(
             credentialsId =
-                com.browntowndev.enclave.domain.model.config
-                    .ApiCredentialsId(""),
+                "",
             displayName = asset.displayName,
-            providerLabel = "${asset.provider.displayName} • ${asset.capability.displayName}",
+            providerLabel = "${asset.provider.displayName} • ${asset.capability.toDomain().displayName}",
             credentialAlias = asset.credentialAlias,
         )
     }
     ttsModels.find { it.credentialAlias == alias }?.let { asset ->
         return ReusableApiCredentialUi(
             credentialsId =
-                com.browntowndev.enclave.domain.model.config
-                    .ApiCredentialsId(""),
+                "",
             displayName = asset.displayName,
             providerLabel = asset.provider.displayName,
             credentialAlias = asset.credentialAlias,
@@ -471,8 +468,7 @@ internal fun resolveSelectedReusableCredential(
     return displayNameFallback?.let { displayName ->
         ReusableApiCredentialUi(
             credentialsId =
-                com.browntowndev.enclave.domain.model.config
-                    .ApiCredentialsId(""),
+                "",
             displayName = displayName,
             providerLabel = "",
             credentialAlias = alias,
@@ -581,7 +577,7 @@ fun CredentialsConfigurationForm(
     onSelectReusableCredential: (String?) -> Unit,
     onTestConnection: () -> Unit,
 ) {
-    val isKeySaved = selectedReusableCredential != null || asset.credentialsId.value.isNotEmpty()
+    val isKeySaved = selectedReusableCredential != null || asset.credentialsId.isNotEmpty()
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ProviderSelectionField(
@@ -589,7 +585,7 @@ fun CredentialsConfigurationForm(
             onAssetChange = onAssetChange,
         )
 
-        when (asset.provider) {
+        when (asset.provider.toDomain()) {
             ApiProvider.ZAI ->
                 ZaiEndpointSelectionField(
                     asset = asset,
@@ -612,7 +608,7 @@ fun CredentialsConfigurationForm(
         ApiKeyWithReuseSection(
             reusableCredentials = reusableCredentials,
             selectedReusableCredential = selectedReusableCredential,
-            canUseStoredCredential = asset.credentialsId.value.isEmpty() && reusableCredentials.isNotEmpty(),
+            canUseStoredCredential = asset.credentialsId.isEmpty() && reusableCredentials.isNotEmpty(),
             apiKey = apiKey,
             keyPresent = isKeySaved,
             onApiKeyChange = onApiKeyChange,
@@ -622,7 +618,7 @@ fun CredentialsConfigurationForm(
         val canTestConnection =
             apiKey.isNotBlank() ||
                 selectedReusableCredential != null ||
-                asset.credentialsId.value.isNotEmpty()
+                asset.credentialsId.isNotEmpty()
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
@@ -881,7 +877,7 @@ fun TuningConfiguration(
             modifier = Modifier.fillMaxWidth(),
         ) {
             EnclaveOutlinedTextField(
-                value = reasoningSelectionLabel(config.reasoningEffort, reasoningPolicy),
+                value = reasoningSelectionLabel(config.reasoningEffort?.toDomain(), reasoningPolicy),
                 onValueChange = {},
                 readOnly = true,
                 label = {
@@ -911,7 +907,7 @@ fun TuningConfiguration(
                     DropdownMenuItem(
                         text = { Text(option.label) },
                         onClick = {
-                            onConfigChange(config.copy(reasoningEffort = option.effort.toDomain()))
+                            onConfigChange(config.copy(reasoningEffort = option.effort.toDomain().toAssignmentUi()))
                             reasoningDropdownExpanded = false
                         },
                     )
@@ -1045,8 +1041,8 @@ fun PresetConfigurationForm(
 
         if (provider == ApiProviderUi.OPENROUTER) {
             OpenRouterRoutingCard(
-                routing = config.openRouterRouting.toUi(),
-                onRoutingChange = { onConfigChange(config.copy(openRouterRouting = it.toDomain())) },
+                routing = config.openRouterRouting.toDomain().toUi(),
+                onRoutingChange = { onConfigChange(config.copy(openRouterRouting = it.toDomain().toAssignmentUi())) },
                 canSelectTargetProvider = config.modelId.isNotBlank(),
                 onShowProvidersSheet = onShowOpenRouterProvidersSheet,
             )

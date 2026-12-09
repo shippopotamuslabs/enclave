@@ -4,7 +4,7 @@ import android.util.Log
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.LlamaModelConfig
-import com.browntowndev.enclave.domain.port.inference.LlamaEnginePort
+import com.browntowndev.enclave.application.port.inference.LlamaEnginePort
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel

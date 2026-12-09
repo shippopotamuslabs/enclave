@@ -3,12 +3,29 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.chat.ActiveTurnSnapshotState
+import com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.dbMessagesFingerprint
+import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
+import com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase
+import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -16,24 +33,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
-import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
-import com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase
-import com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase
-import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
-import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.media.SpeechState
-import com.browntowndev.enclave.domain.port.repository.SettingsData
-import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.domain.usecase.inference.ResolveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
-import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
-import com.browntowndev.enclave.application.usecase.chat.MergeDbMessagesWithOptimisticUseCase
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
@@ -45,11 +44,11 @@ import com.browntowndev.enclave.feature.chat.delegates.LiveVoiceCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.SpeechInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ToolExecutionBannerCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.TtsController
-import com.browntowndev.enclave.feature.chat.delegates.maybeAcknowledgeCompletedTurn
-import com.browntowndev.enclave.feature.chat.delegates.resolveActiveTurnSnapshotObserveKey
+import com.browntowndev.enclave.application.usecase.chat.maybeAcknowledgeCompletedTurn
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicyResolver
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
@@ -74,7 +73,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -88,13 +86,11 @@ import javax.inject.Inject
 class ChatViewModel
     @Inject
     constructor(
-        private val settingsUseCases: SettingsUseCases,
         private val chatUseCases: ChatUseCases,
+        private val chatSessionInteractor: ChatSessionInteractor,
         private val savedStateHandle: SavedStateHandle,
         inferenceLockManager: InferenceLockManager,
-        private val modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
         private val clearActiveChatTurnSnapshot: ClearActiveChatTurnSnapshotUseCase,
-        private val observeActiveChatTurnSnapshot: ObserveActiveChatTurnSnapshotUseCase,
         private val markWebSearchSourcesExtracted: MarkWebSearchSourcesExtractedUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
@@ -120,18 +116,16 @@ class ChatViewModel
         private val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase =
             ResolveOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
     ) : ViewModel() {
-        private val mergeDbMessagesWithOptimisticUseCase = MergeDbMessagesWithOptimisticUseCase()
 
         val initialChatId: ChatId?
             get() = savedStateHandle.get<String>("chatId")?.let { ChatId(it) }
 
-        val speechState: StateFlow<SpeechState> = speechInputCoordinator.speechState
         val artifactExportMessages = artifactExportCoordinator.artifactExportMessages
         val shareUiEvents = chatShareCoordinator.shareUiEvents
         private val _chatErrorMessages = Channel<Int>(Channel.BUFFERED)
         val chatErrorMessages: Flow<Int> = _chatErrorMessages.receiveAsFlow()
 
-        val pendingOutboundToolConfirmation: StateFlow<OutboundToolConfirmationUi?> =
+        private val pendingOutboundToolConfirmationFlow: StateFlow<OutboundToolConfirmationUi?> =
             observeOutboundToolConfirmation()
                 .map { request ->
                     request?.let {
@@ -146,24 +140,11 @@ class ChatViewModel
                     initialValue = null,
                 )
 
-        private val modelDisplayNamesFlow =
-            flow {
-                emit(
-                    ModelType.entries.associateWith { type ->
-                        runCatching { modelDisplayNamesUseCase(type) }
-                            .getOrElse { ActiveModelConfigurationDecryptException.USER_MESSAGE }
-                    },
-                )
-            }.stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.Eagerly,
-                initialValue = emptyMap(),
-            )
-
         private val _isModelOverrideSheetVisible = MutableStateFlow(false)
 
         private val modelOverrideSheetAssetsFlow =
-            chatUseCases.getChatCapablePresetsUseCase()
+            chatUseCases
+                .getChatCapablePresetsUseCase()
                 .map { presets ->
                     ModelOverrideSheetAssets(
                         localAssets = presets.localAssets.map(localModelAssetUiMapper::map),
@@ -175,36 +156,6 @@ class ChatViewModel
                     initialValue = ModelOverrideSheetAssets(),
                 )
 
-        private val photoAttachmentPolicyFlow =
-            combine(
-                settingsUseCases.getSettings(),
-                chatInputCoordinator.selectedMode,
-                chatInputCoordinator.selectedModelOverride,
-            ) { _, selectedMode, modelOverride ->
-                selectedMode to modelOverride
-            }.mapLatest { (selectedMode, modelOverride) ->
-                photoAttachmentPolicyResolver.resolve(selectedMode, modelOverride)
-            }
-
-        private val hasTtsProviderAssignedFlow =
-            settingsUseCases.assignments
-                .getDefaultModels()
-                .map { assignments ->
-                    assignments.any { assignment ->
-                        assignment.modelType == ModelType.TTS && assignment.ttsProviderId != null
-                    }
-                }.distinctUntilChanged()
-
-        private val hasLiveVoiceProviderAssignedFlow =
-            settingsUseCases.assignments
-                .getDefaultModels()
-                .map { assignments ->
-                    assignments.any { assignment ->
-                        assignment.modelType == ModelType.LIVE_VOICE &&
-                            assignment.liveVoiceProviderId != null
-                    }
-                }.distinctUntilChanged()
-
         private val navigationChatIdFlow =
             savedStateHandle
                 .getStateFlow<String?>(SAVED_STATE_CHAT_ID_KEY, null)
@@ -215,165 +166,45 @@ class ChatViewModel
                     initialValue = initialChatId,
                 )
 
-        private val activeChatIdFlow =
-            combine(
-                navigationChatIdFlow,
-                inferenceOrchestrator.currentChatId,
-            ) { navigationChatId, sessionChatId ->
-                navigationChatId ?: sessionChatId
-            }.distinctUntilChanged()
-
-        private val dbMessagesFlow =
-            activeChatIdFlow
-                .flatMapLatest { id: ChatId? ->
-                    if (id == null) {
-                        flowOf(emptyList())
-                    } else {
-                        chatUseCases.getChat(id)
+        // ENC-525: session read-model flows owned by the application-layer interactor.
+        private val chatSessionFlows =
+            chatSessionInteractor.sessionFlows(
+                scope = viewModelScope,
+                navigationChatId = navigationChatIdFlow,
+                sessionChatId = inferenceOrchestrator.currentChatId,
+                optimisticUserMessage = inferenceOrchestrator.optimisticUserMessage,
+                requestedTurnKey = inferenceOrchestrator.requestedTurnKey,
+                acknowledgedTurnKeys = inferenceOrchestrator.acknowledgedTurnKeys,
+                debugLog = { tag, message ->
+                    if (BuildConfig.DEBUG) {
+                        loggingPort.debug(tag, message)
                     }
-                }.distinctUntilChangedBy { messages -> messages.dbMessagesFingerprint() }
-                .shareIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly,
-                    replay = 1,
-                )
-
-        private val mergedDbMessagesFlow =
-            combine(
-                dbMessagesFlow,
-                inferenceOrchestrator.optimisticUserMessage,
-            ) { dbMessages, optimisticUserMessage ->
-                when {
-                    optimisticUserMessage == null -> dbMessages
-                    dbMessages.any { it.id == optimisticUserMessage.id } -> dbMessages
-                    else ->
-                        mergeDbMessagesWithOptimisticUseCase(
-                            dbMessages = dbMessages,
-                            optimisticUserMessage = optimisticUserMessage,
-                        )
-                }
-            }.distinctUntilChangedBy { messages -> messages.dbMessagesFingerprint() }
-                .shareIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly,
-                    replay = 1,
-                )
-
-        private val activeTurnCandidateFlow =
-            combine(
-                activeChatIdFlow,
-                mergedDbMessagesFlow,
-                inferenceOrchestrator.requestedTurnKey,
-            ) { chatId, messages, requestedTurnKey ->
-                val incompleteKey =
-                    chatId?.let { id ->
-                        messages
-                            .lastOrNull { message ->
-                                message.role == Role.ASSISTANT && message.messageState != MessageState.COMPLETE
-                            }?.let { message -> ActiveChatTurnKey(id, message.id) }
-                    }
-                val requestedKey =
-                    requestedTurnKey?.takeIf { key ->
-                        key.chatId == chatId
-                    }
-                ActiveTurnCandidate(
-                    chatId = chatId,
-                    messages = messages,
-                    key = requestedKey ?: incompleteKey,
-                )
-            }
-
-        private val activeTurnKeyFlow =
-            combine(
-                activeTurnCandidateFlow,
-                inferenceOrchestrator.acknowledgedTurnKeys,
-            ) { candidate, acknowledgedKeys ->
-                candidate to acknowledgedKeys
-            }.scan(null as ActiveChatTurnKey?) { currentKey, (candidate, acknowledgedKeys) ->
-                val candidateKey = candidate.key?.takeUnless { key -> key in acknowledgedKeys }
-                when {
-                    currentKey != null && currentKey in acknowledgedKeys -> null
-                    candidateKey != null -> candidateKey
-                    currentKey != null &&
-                        candidate.chatId == currentKey.chatId &&
-                        candidate.messages.any { message ->
-                            message.id == currentKey.assistantMessageId &&
-                                message.messageState == MessageState.COMPLETE
-                        } -> currentKey
-                    else -> null
-                }
-            }.distinctUntilChanged()
-                .stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                    initialValue = null,
-                )
-
-        private val activeTurnSnapshotObserveKeyFlow =
-            combine(
-                mergedDbMessagesFlow,
-                activeChatIdFlow,
-                inferenceOrchestrator.requestedTurnKey,
-                inferenceOrchestrator.acknowledgedTurnKeys,
-                activeTurnKeyFlow,
-            ) { messages, chatId, requestedTurnKey, acknowledgedKeys, retainedKey ->
-                val incompleteKey =
-                    chatId?.let { id ->
-                        messages
-                            .lastOrNull { message ->
-                                message.role == Role.ASSISTANT && message.messageState != MessageState.COMPLETE
-                            }?.let { message -> ActiveChatTurnKey(id, message.id) }
-                    }
-                val requestedKey =
-                    requestedTurnKey?.takeIf { key ->
-                        key.chatId == chatId
-                    }
-                val resultKey =
-                    resolveActiveTurnSnapshotObserveKey(
-                        requestedKey = requestedKey,
-                        incompleteKey = incompleteKey,
-                        acknowledgedKeys = acknowledgedKeys,
-                        retainedKey = retainedKey,
-                    )
-                val incompleteAssistantId =
-                    messages
-                        .lastOrNull { message ->
-                            message.role == Role.ASSISTANT &&
-                                message.messageState != MessageState.COMPLETE
-                        }?.id
-                        ?.value
-                        ?.take(4)
-                if (BuildConfig.DEBUG) {
-                    loggingPort.debug(
-                        "ObserveKeyCompute",
-                        "chatId=${chatId?.value} dbMsgs=${messages.size}/$incompleteAssistantId " +
-                            "req=${requestedTurnKey?.assistantMessageId?.value?.take(4)}" +
-                            "@${requestedTurnKey?.chatId?.value} " +
-                            "ack=${acknowledgedKeys.map { it.assistantMessageId.value.take(4) }} " +
-                            "retained=${retainedKey?.assistantMessageId?.value?.take(4)} " +
-                            "result=${resultKey?.assistantMessageId?.value?.take(4)}",
-                    )
-                }
-                resultKey
-            }.distinctUntilChanged()
-                .shareIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly,
-                    replay = 1,
-                )
-
-        private val _activeTurnSnapshotState =
-            MutableStateFlow(
-                ActiveTurnSnapshotState(
-                    key = null,
-                    snapshot = null,
-                ),
+                },
             )
-        private val activeTurnSnapshotStateFlow = _activeTurnSnapshotState.asStateFlow()
+
+        private val activeChatIdFlow = chatSessionFlows.activeChatId
+        private val dbMessagesFlow = chatSessionFlows.dbMessages
+        private val mergedDbMessagesFlow = chatSessionFlows.mergedDbMessages
+        private val activeTurnKeyFlow = chatSessionFlows.activeTurnKey
+        private val activeTurnSnapshotStateFlow = chatSessionFlows.snapshotStates
+        private val modelDisplayNamesFlow = chatSessionFlows.modelDisplayNames
+        private val hasTtsProviderAssignedFlow = chatSessionFlows.hasTtsProviderAssigned
+        private val hasLiveVoiceProviderAssignedFlow = chatSessionFlows.hasLiveVoiceProviderAssigned
+
+        private val photoAttachmentPolicyFlow =
+            combine(
+                chatSessionFlows.settings,
+                chatInputCoordinator.selectedMode,
+                chatInputCoordinator.selectedModelOverride,
+            ) { _, selectedMode, modelOverride ->
+                selectedMode to modelOverride
+            }.mapLatest { (selectedMode, modelOverride) ->
+                photoAttachmentPolicyResolver.resolve(selectedMode, modelOverride)
+            }
 
         private val uiInputsFlow =
             combine(
-                settingsUseCases.getSettings(),
+                chatSessionFlows.settings,
                 chatInputCoordinator.inputText,
                 chatInputCoordinator.selectedMode,
                 chatInputCoordinator.selectedModelOverride,
@@ -444,7 +275,7 @@ class ChatViewModel
                     dbMessages = args[2] as List<Message>,
                     activeTurnSnapshotState = args[3] as ActiveTurnSnapshotState,
                     ttsPlayback = args[4] as TtsPlaybackState,
-                    studioMediaMap = args[5] as Map<String, com.browntowndev.enclave.domain.port.repository.StudioMediaAsset>,
+                    studioMediaMap = args[5] as Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>,
                     shareState = args[6] as ShareState,
                     isReadOnly = args[7] as Boolean,
                     sharedMessages = args[8] as List<Message>,
@@ -477,7 +308,7 @@ class ChatViewModel
                     replay = 1,
                 )
 
-        val uiState: StateFlow<ChatUiState> =
+        private val uiStateWithoutPendingConfirmation: Flow<ChatUiState> =
             combine(
                 reduceResultFlow,
                 chatTelemetryCoordinator.responseStatsSheet,
@@ -492,6 +323,11 @@ class ChatViewModel
                     modelOverrideSheetLocalAssets = sheetAssets.localAssets,
                     modelOverrideSheetApiAssets = sheetAssets.apiAssets,
                 )
+            }
+
+        val uiState: StateFlow<ChatUiState> =
+            combine(uiStateWithoutPendingConfirmation, pendingOutboundToolConfirmationFlow) { state, pendingConfirmation ->
+                state.copy(pendingOutboundToolConfirmation = pendingConfirmation)
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
@@ -556,48 +392,6 @@ class ChatViewModel
                 }
             }
 
-            viewModelScope.launch {
-                activeTurnSnapshotObserveKeyFlow.collectLatest { key ->
-                    if (key == null) {
-                        if (BuildConfig.DEBUG) {
-                            loggingPort.debug(
-                                "ChatVM",
-                                "snapshotFlow key=null snapshot=null",
-                            )
-                        }
-                        _activeTurnSnapshotState.value =
-                            ActiveTurnSnapshotState(
-                                key = null,
-                                snapshot = null,
-                            )
-                    } else {
-                        _activeTurnSnapshotState.value =
-                            ActiveTurnSnapshotState(
-                                key = key,
-                                snapshot = null,
-                            )
-                        observeActiveChatTurnSnapshot(key)
-                            .conflate()
-                            .distinctUntilChanged()
-                            .collect { snapshot ->
-                                if (BuildConfig.DEBUG) {
-                                    loggingPort.debug(
-                                        "ChatVM",
-                                        "snapshotFlow key=${key.assistantMessageId.value} " +
-                                            "snapshot=${snapshot?.messages?.values?.firstOrNull()?.messageState} " +
-                                            "segs=${snapshot?.messages?.values?.firstOrNull()?.transcriptSegments?.size}",
-                                    )
-                                }
-                                _activeTurnSnapshotState.value =
-                                    ActiveTurnSnapshotState(
-                                        key = key,
-                                        snapshot = snapshot,
-                                    )
-                            }
-                    }
-                }
-            }
-
             speechInputCoordinator.observeResults(viewModelScope) { text ->
                 chatInputCoordinator.onInputChange(text)
             }
@@ -640,7 +434,6 @@ class ChatViewModel
         fun onInputChange(inputText: String) = chatInputCoordinator.onInputChange(inputText)
 
         fun onEditMessage(message: String) = chatInputCoordinator.onInputChange(message)
-
 
         fun onPlayTts(text: String) {
             ttsController.onPlayTts(
@@ -690,11 +483,11 @@ class ChatViewModel
         }
 
         fun onModelOverrideSelected(
-            localId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId?,
-            apiId: com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId?,
-            @Suppress("UnusedParameter") ttsId: com.browntowndev.enclave.domain.model.config.TtsProviderId?,
-            @Suppress("UnusedParameter") mediaId: com.browntowndev.enclave.domain.model.config.MediaProviderId?,
-            @Suppress("UnusedParameter") liveVoiceId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId?,
+            localId: String?,
+            apiId: String?,
+            @Suppress("UnusedParameter") ttsId: String?,
+            @Suppress("UnusedParameter") mediaId: String?,
+            @Suppress("UnusedParameter") liveVoiceId: String?,
         ) {
             val sheetAssets = modelOverrideSheetAssetsFlow.value
             when {
@@ -710,7 +503,7 @@ class ChatViewModel
                             ?: "Local model"
                     chatInputCoordinator.onModelOverrideSelected(
                         ChatModelOverride.Local(
-                            configId = localId,
+                            configId = com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId(localId),
                             displayName = displayName,
                         ),
                     )
@@ -727,7 +520,7 @@ class ChatViewModel
                             ?: "API model"
                     chatInputCoordinator.onModelOverrideSelected(
                         ChatModelOverride.Api(
-                            configId = apiId,
+                            configId = com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId(apiId),
                             displayName = displayName,
                         ),
                     )
@@ -913,7 +706,11 @@ class ChatViewModel
             val chatId = inferenceOrchestrator.currentChatId.value ?: initialChatId ?: return
             val snapshot = activeTurnSnapshotStateFlow.value.snapshot
             val inMemoryRows =
-                snapshot?.messages?.values?.flatMap { it.telemetryRows }.orEmpty()
+                snapshot
+                    ?.messages
+                    ?.values
+                    ?.flatMap { it.telemetryRows }
+                    .orEmpty()
             chatTelemetryCoordinator.onChatStatsClick(
                 chatId = chatId,
                 inMemoryTelemetryRows = inMemoryRows,
@@ -1008,7 +805,7 @@ private data class ChatUiCombineInputs(
     val dbMessages: List<Message>,
     val activeTurnSnapshotState: ActiveTurnSnapshotState,
     val ttsPlayback: TtsPlaybackState,
-    val studioMediaMap: Map<String, com.browntowndev.enclave.domain.port.repository.StudioMediaAsset>,
+    val studioMediaMap: Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>,
     val shareState: ShareState,
     val isReadOnly: Boolean,
     val sharedMessages: List<Message>,
@@ -1083,17 +880,6 @@ private data class TtsPlaybackState(
     val isPausedTts: Boolean,
 )
 
-private data class ActiveTurnCandidate(
-    val chatId: ChatId?,
-    val messages: List<Message>,
-    val key: ActiveChatTurnKey?,
-)
-
-private data class ActiveTurnSnapshotState(
-    val key: ActiveChatTurnKey?,
-    val snapshot: AccumulatedMessages?,
-)
-
 private fun ChatUiState.activeTurnKeyFromIndicator(): ActiveChatTurnKey? {
     val chatId = chatId ?: return null
     val messageId = activeIndicatorMessageId ?: return null
@@ -1104,27 +890,3 @@ private fun ChatUiState.activeTurnKeyFromIndicator(): ActiveChatTurnKey? {
 }
 
 internal fun List<Message>.dbMessagesFingerprintForTesting(): Any = dbMessagesFingerprint()
-
-private data class DbMessagesFingerprint(
-    val messages: List<DbMessageFingerprint>,
-)
-
-private data class DbMessageFingerprint(
-    val id: MessageId,
-    val updatedAt: Long?,
-    val messageState: MessageState,
-    val fallbackMessage: Message?,
-)
-
-private fun List<Message>.dbMessagesFingerprint(): DbMessagesFingerprint =
-    DbMessagesFingerprint(
-        messages =
-            map { message ->
-                DbMessageFingerprint(
-                    id = message.id,
-                    updatedAt = message.updatedAt,
-                    messageState = message.messageState,
-                    fallbackMessage = message.takeIf { it.updatedAt == null },
-                )
-            },
-    )

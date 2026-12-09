@@ -1,16 +1,16 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.domain.port.repository.CleanupRepository
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
-import com.browntowndev.enclave.domain.port.security.BiometricPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.repository.CleanupPort
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.security.BiometricPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import javax.inject.Inject
 
 /**
  * Adopts the cloud-side vault as the source of truth on this device. Destructive — wipes all
- * local user data via [CleanupRepository.clearAllData], caches the cloud DEK, persists the
+ * local user data via [CleanupPort.clearAllData], caches the cloud DEK, persists the
  * cloud salt / wrappedDek / verification locally, and clears the AndroidKeyStore-bound DEK
  * alias so a stale biometric blob (wrapping the OLD plaintext DEK) cannot decrypt with the
  * wrong key on the next biometric unlock.
@@ -23,7 +23,7 @@ open class AdoptCloudVaultUseCase
     constructor(
         private val cryptoManager: CryptoManagerPort,
         private val vaultMetadataPort: VaultMetadataPort,
-        private val cleanupRepository: CleanupRepository,
+        private val cleanupRepository: CleanupPort,
         private val biometricPort: BiometricPort,
         private val cloudSyncPort: CloudSyncPort,
     ) {

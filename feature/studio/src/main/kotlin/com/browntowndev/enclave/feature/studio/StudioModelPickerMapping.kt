@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
-import com.browntowndev.enclave.domain.usecase.media.StudioCapablePresets
+import com.browntowndev.enclave.application.usecase.media.StudioCapablePresets
 
 internal fun StudioCapablePresets.toPickerUi(): StudioCapablePresetsUi =
     StudioCapablePresetsUi(

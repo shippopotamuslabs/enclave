@@ -140,13 +140,13 @@ class FakeDocumentDao : DocumentDao {
 }
 
 /**
- * [com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort] fake (ENC-28)
+ * [com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort] fake (ENC-28)
  * with a scripted concurrency cap that tracks how many [getEmbedding] calls are
  * simultaneously in flight (each call holds for 50ms of caller-context time).
  */
 class ConcurrencyTrackingEmbeddingEngine(
     override val maxConcurrentEmbeddings: Int,
-) : com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort {
+) : com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort {
     private val lock = Any()
     private var activeCalls = 0
 

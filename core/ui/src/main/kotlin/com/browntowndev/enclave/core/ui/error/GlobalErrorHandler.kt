@@ -5,13 +5,12 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.util.Log
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
-import kotlinx.coroutines.CancellationException
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlin.coroutines.CoroutineContext
 
@@ -19,13 +18,27 @@ import kotlin.coroutines.CoroutineContext
  * Global exception handler that catches uncaught coroutine exceptions.
  * Registered via ServiceLoader in app/src/main/resources/META-INF/services/kotlinx.coroutines.CoroutineExceptionHandler
  */
+
+/**
+ * Plain-callback sink for exceptional failures (ENC-231 inversion):
+ * :core:ui no longer depends on a logging port; the app shell binds
+ * this to its logging implementation.
+ */
+fun interface ExceptionalFailureRecorder {
+    fun record(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+    )
+}
+
 class GlobalErrorHandler : CoroutineExceptionHandler {
     override val key = CoroutineExceptionHandler.Key
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface ErrorHandlerEntryPoint {
-        fun loggingPort(): LoggingPort
+        fun exceptionalFailureRecorder(): ExceptionalFailureRecorder
     }
 
     override fun handleException(
@@ -49,10 +62,10 @@ class GlobalErrorHandler : CoroutineExceptionHandler {
                     app,
                     ErrorHandlerEntryPoint::class.java,
                 )
-            val loggingPort = entryPoint.loggingPort()
+            val recorder = entryPoint.exceptionalFailureRecorder()
 
             // Reaching this handler means unhandled: exceptional by canon E2.
-            loggingPort.recordExceptionalFailure("GlobalErrorHandler", "Uncaught coroutine exception", exception)
+            recorder.record("GlobalErrorHandler", "Uncaught coroutine exception", exception)
         } catch (e: Exception) {
             // Fallback if Hilt is not yet initialized or other issues.
             // Scrubbed: raw throwables must never reach logcat unsanitised (F6).

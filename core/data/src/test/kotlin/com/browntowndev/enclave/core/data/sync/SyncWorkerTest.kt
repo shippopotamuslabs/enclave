@@ -6,6 +6,7 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.usecase.sync.SyncPendingChangesUseCase
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -185,6 +186,7 @@ class SyncWorkerTest {
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker? = SyncWorker(appContext, workerParameters, cloudSyncPort, loggingPort) { currentUid }
+        ): ListenableWorker? =
+            SyncWorker(appContext, workerParameters, SyncPendingChangesUseCase(cloudSyncPort), loggingPort) { currentUid }
     }
 }

@@ -8,11 +8,11 @@ import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
-import com.browntowndev.enclave.domain.port.download.ModelDownloadOrchestratorPort
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
-import com.browntowndev.enclave.domain.usecase.download.InitializeFileProgressUseCase
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +26,7 @@ class ModelDownloadOrchestratorImpl
     @Inject
     constructor(
         private val sessionManager: DownloadSessionManager,
-        private val deviceEnvironmentRepository: DeviceEnvironmentRepositoryPort,
+        private val deviceEnvironmentRepository: DeviceEnvironmentPort,
         private val initializeFileProgress: InitializeFileProgressUseCase,
         private val workScheduler: DownloadWorkScheduler,
         private val logger: LoggingPort,

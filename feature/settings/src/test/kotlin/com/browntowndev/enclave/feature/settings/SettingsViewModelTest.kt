@@ -1,65 +1,43 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesRepository
-import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
 import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
-
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.application.usecase.settings.*
+import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.model.settings.AppTheme
-import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
-import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.domain.port.auth.UserProfile
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
-import com.browntowndev.enclave.domain.port.repository.SettingsData
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LogoutUseCase
-import com.browntowndev.enclave.domain.usecase.byok.ClearDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.media.DeleteMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetMediaProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
-import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
+import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetModelPacksForSettingsUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
-import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelUseCase
-import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.settings.*
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCasesImpl
-import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
-import org.junit.jupiter.api.DisplayName
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.memory.MemoryCategory
+import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -68,9 +46,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import java.math.BigDecimal
 
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -120,7 +98,9 @@ class SettingsViewModelTest {
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
     private val entitlementPort = FakeEntitlementPort()
 
-    private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesRepository()
+    private val memoriesRepository =
+        com.browntowndev.enclave.core.testing
+            .FakeMemoriesPort()
 
     private val localModelAssetUiMapper = LocalModelAssetUiMapper()
     private val apiModelAssetUiMapper = ApiModelAssetUiMapper()
@@ -163,17 +143,17 @@ class SettingsViewModelTest {
                 com.browntowndev.enclave.domain.model.config.ApiModelAsset(
                     credentials =
                         com.browntowndev.enclave.domain.model.config.ApiCredentials(
-                            id = uiAsset.credentialsId,
+                            id = ApiCredentialsId(uiAsset.credentialsId),
                             displayName = uiAsset.displayName,
-                            provider = uiAsset.provider,
+                            provider = uiAsset.provider.toDomain(),
                             baseUrl = uiAsset.baseUrl,
                             credentialAlias = uiAsset.credentialAlias,
                         ),
                     configurations =
                         uiAsset.configurations.map { config ->
                             com.browntowndev.enclave.domain.model.config.ApiModelConfiguration(
-                                id = config.id,
-                                apiCredentialsId = config.credentialsId,
+                                id = ApiModelConfigurationId(config.id),
+                                apiCredentialsId = ApiCredentialsId(config.credentialsId),
                                 modelId = config.modelId,
                                 isMultimodal = config.isMultimodal,
                                 displayName = config.displayName,
@@ -271,16 +251,23 @@ class SettingsViewModelTest {
                 dataControls = dataControlsUseCases,
             )
 
-        val embeddingProgressPort = com.browntowndev.enclave.core.testing.FakeEmbeddingProgressPort()
-
+        val embeddingProgressPort =
+            com.browntowndev.enclave.core.testing
+                .FakeEmbeddingProgressPort()
 
         val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
         val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
         val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
         val createVaultUseCase = FakeCreateVaultUseCase()
-        val cryptoManager = com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()
-        val vaultMetadataPort = com.browntowndev.enclave.core.testing.FakeVaultMetadataPort()
-        val cloudSyncPort = com.browntowndev.enclave.core.testing.FakeCloudSyncPort()
+        val cryptoManager =
+            com.browntowndev.enclave.core.testing
+                .FakeCryptoManagerPort()
+        val vaultMetadataPort =
+            com.browntowndev.enclave.core.testing
+                .FakeVaultMetadataPort()
+        val cloudSyncPort =
+            com.browntowndev.enclave.core.testing
+                .FakeCloudSyncPort()
         val generalDelegate =
             SettingsGeneralDelegate(
                 settingsUseCases.preferences,
@@ -314,7 +301,8 @@ class SettingsViewModelTest {
         val searchDelegate =
             SettingsSearchDelegate(
                 settingsUseCases.preferences,
-                com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                com.browntowndev.enclave.core.testing
+                    .FakeCloudSyncPort(),
                 errorHandler,
             )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
@@ -343,10 +331,17 @@ class SettingsViewModelTest {
                 assignmentsDelegate = assignmentsDelegate,
                 deletionHelper = deletionHelper,
                 errorHandler = errorHandler,
-                observeEmbeddingProgress = com.browntowndev.enclave.domain.usecase.settings.ObserveEmbeddingProgressUseCase(embeddingProgressPort),
-                observeDownloadWorkUseCase = com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesRepository()),
-                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesRepository()),
+                observeEmbeddingProgress =
+                    com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase(
+                        embeddingProgressPort,
+                    ),
+                observeDownloadWorkUseCase =
+                    com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
+                        com.browntowndev.enclave.core.testing.download
+                            .FakeDownloadWorkObserverPort(),
+                    ),
+                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
+                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
             )
     }
 
@@ -434,7 +429,7 @@ class SettingsViewModelTest {
             viewModel.onTtsAssetFieldChange(
                 TtsProviderAssetUi(
                     displayName = "Google TTS",
-                    provider = ApiProvider.GOOGLE,
+                    provider = ApiProvider.GOOGLE.toAssignmentUi(),
                     voiceName = "Puck",
                 ),
             )
@@ -467,7 +462,7 @@ class SettingsViewModelTest {
             viewModel.onTtsAssetFieldChange(
                 TtsProviderAssetUi(
                     displayName = "Google TTS",
-                    provider = ApiProvider.GOOGLE,
+                    provider = ApiProvider.GOOGLE.toAssignmentUi(),
                     voiceName = "Puck",
                     useAsDefault = true,
                 ),
@@ -492,7 +487,7 @@ class SettingsViewModelTest {
                     .TtsProviderId("existing-tts-id")
             val existingAsset =
                 TtsProviderAssetUi(
-                    id = ttsId,
+                    id = ttsId.value,
                     displayName = "Existing TTS",
                     useAsDefault = false,
                 )
@@ -506,7 +501,11 @@ class SettingsViewModelTest {
                 listOf(FakeSetDefaultModelUseCase.Args(ModelType.TTS, null, null, ttsId, null, null)),
                 setDefaultModelCalls,
             )
-            assertEquals(true, viewModel.uiState.value.ttsProviderEditor.assetDraft?.useAsDefault)
+            assertEquals(
+                true,
+                viewModel.uiState.value.ttsProviderEditor.assetDraft
+                    ?.useAsDefault,
+            )
         }
 
     @Test
@@ -517,7 +516,7 @@ class SettingsViewModelTest {
                     .TtsProviderId("existing-tts-id")
             val existingAsset =
                 TtsProviderAssetUi(
-                    id = ttsId,
+                    id = ttsId.value,
                     displayName = "Existing TTS",
                     useAsDefault = true,
                 )
@@ -528,7 +527,11 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(ModelType.TTS), clearDefaultModelCalls)
-            assertEquals(false, viewModel.uiState.value.ttsProviderEditor.assetDraft?.useAsDefault)
+            assertEquals(
+                false,
+                viewModel.uiState.value.ttsProviderEditor.assetDraft
+                    ?.useAsDefault,
+            )
         }
 
     @Test
@@ -542,7 +545,7 @@ class SettingsViewModelTest {
     fun `onXApiKeyChange updates current key`() =
         runTest {
             viewModel.onXApiKeyChange("new-x-key")
-            assertEquals("new-x-key", viewModel.currentXApiKey.value)
+            assertEquals("new-x-key", viewModel.uiState.value.xSearchEditor.currentApiKey)
         }
 
     @Test
@@ -553,7 +556,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, clearXApiKeyCallCount)
-            assertEquals("", viewModel.currentXApiKey.value)
+            assertEquals("", viewModel.uiState.value.xSearchEditor.currentApiKey)
         }
 
     @Test
@@ -567,7 +570,7 @@ class SettingsViewModelTest {
 
             assertEquals(listOf(true), updateXSearchEnabledCalls)
             assertEquals(listOf("x-api-key"), saveXApiKeyCalls)
-            assertEquals("", viewModel.currentXApiKey.value)
+            assertEquals("", viewModel.uiState.value.xSearchEditor.currentApiKey)
             assertEquals(false, viewModel.uiState.value.xSearchEditor.enabled)
         }
 
@@ -591,7 +594,6 @@ class SettingsViewModelTest {
         runTest {
             val existingMemory = StoredMemory(id = "mem-1", text = "Old memory", category = MemoryCategory.PREFERENCES)
             val updatedDraft = existingMemory.copy(text = "Updated memory")
-
 
             viewModel.onEditMemory(existingMemory)
             viewModel.onUpdateMemoryDraft(updatedDraft.text, updatedDraft.category)
@@ -647,7 +649,7 @@ class SettingsViewModelTest {
             viewModel.onSaveLocalModelConfig(onSuccess = { successCalls++ })
             advanceUntilIdle()
 
-            assertEquals(listOf(asset.metadataId), saveLocalModelPresetCalls)
+            assertEquals(listOf(LocalModelId(asset.metadataId)), saveLocalModelPresetCalls)
             assertEquals(1, successCalls)
         }
 
@@ -734,7 +736,7 @@ class SettingsViewModelTest {
             viewModel.onSaveLocalModelConfig(onSuccess = { successCalls++ })
             advanceUntilIdle()
 
-            assertEquals(listOf(asset.metadataId), saveLocalModelPresetCalls)
+            assertEquals(listOf(LocalModelId(asset.metadataId)), saveLocalModelPresetCalls)
             assertEquals(1, successCalls)
         }
 
@@ -743,18 +745,16 @@ class SettingsViewModelTest {
         runTest {
             val draft =
                 MockSettingsData.apiModels.first().copy(
-                    credentialsId =
-                        com.browntowndev.enclave.domain.model.config
-                            .ApiCredentialsId("api-1"),
+                    credentialsId = "api-1",
                     displayName = "OpenAI",
                 )
             val persistedAsset =
                 com.browntowndev.enclave.domain.model.config.ApiModelAsset(
                     credentials =
                         com.browntowndev.enclave.domain.model.config.ApiCredentials(
-                            id = draft.credentialsId,
+                            id = ApiCredentialsId(draft.credentialsId),
                             displayName = draft.displayName,
-                            provider = draft.provider,
+                            provider = draft.provider.toDomain(),
                             baseUrl = draft.baseUrl,
                             credentialAlias = "alias-1",
                         ),
@@ -762,7 +762,7 @@ class SettingsViewModelTest {
                 )
             saveApiProviderDraftUseCase.result =
                 Result.success(
-                    com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraftSaveResult(
+                    com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult(
                         persistedAsset = persistedAsset,
                         createdPreset = null,
                     ),
@@ -776,7 +776,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, saveApiProviderDraftCalls.size)
-            assertEquals(draft.credentialsId, saveApiProviderDraftCalls.single().id)
+            assertEquals(ApiCredentialsId(draft.credentialsId), saveApiProviderDraftCalls.single().id)
             assertEquals("new-key", saveApiProviderDraftCalls.single().apiKey)
             assertEquals(
                 "OpenAI",
@@ -894,8 +894,8 @@ class SettingsViewModelTest {
             viewModel.onMediaAssetFieldChange(
                 MediaProviderAssetUi(
                     displayName = "xAI Images",
-                    provider = ApiProvider.XAI,
-                    capability = MediaCapability.IMAGE,
+                    provider = ApiProvider.XAI.toAssignmentUi(),
+                    capability = MediaCapability.IMAGE.toAssignmentUi(),
                     credentialAlias = "xai-alias",
                 ),
             )
@@ -944,13 +944,13 @@ class SettingsViewModelTest {
             viewModel.onSelectApiModelAsset(asset)
             advanceUntilIdle()
 
-            val changedAsset = asset.copy(provider = ApiProvider.ANTHROPIC)
+            val changedAsset = asset.copy(provider = ApiProvider.ANTHROPIC.toAssignmentUi())
             viewModel.onApiModelAssetFieldChange(changedAsset)
             advanceUntilIdle()
 
             assertEquals(0, viewModel.uiState.value.apiProviderEditor.discovery.models.size)
             assertEquals(
-                ApiProvider.ANTHROPIC,
+                ApiProvider.ANTHROPIC.toAssignmentUi(),
                 viewModel.uiState.value.apiProviderEditor.assetDraft
                     ?.provider,
             )
@@ -988,7 +988,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                asset.credentials.id,
+                asset.credentials.id.value,
                 viewModel.uiState.value.apiProvidersSheet.selectedAsset
                     ?.credentialsId,
             )
@@ -1000,8 +1000,8 @@ class SettingsViewModelTest {
             val mediaAsset =
                 MediaProviderAssetUi(
                     displayName = "DALL-E 3",
-                    provider = ApiProvider.OPENAI,
-                    capability = MediaCapability.IMAGE,
+                    provider = ApiProvider.OPENAI.toAssignmentUi(),
+                    capability = MediaCapability.IMAGE.toAssignmentUi(),
                     credentialAlias = "media-alias",
                 )
 
@@ -1032,7 +1032,8 @@ class SettingsViewModelTest {
             // Only the image-capable model survives the media discovery filter.
             assertEquals(
                 listOf("dall-e-3"),
-                viewModel.uiState.value.mediaProviderEditor.discovery.models.map { it.modelId },
+                viewModel.uiState.value.mediaProviderEditor.discovery.models
+                    .map { it.modelId },
             )
         }
 
@@ -1052,55 +1053,64 @@ class SettingsViewModelTest {
     fun set007_disabledJuggernautHiddenFromAssignment() =
         runTest {
             val juggernautSha = ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_SHA
-            val juggernautAsset = LocalModelAsset(
-                metadata = LocalModelMetadata(
-                    id = LocalModelId("juggernaut-model"),
-                    displayName = ModelPackTestFixtures.JUGGERNAUT_PACK_DISPLAY,
-                    huggingFaceModelName = "xororz/sdxl-qnn",
-                    remoteFileName = ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_FILE,
-                    localFileName = ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_FILE,
-                    sha256 = juggernautSha,
-                    sizeInBytes = 3_747_687_306L,
-                    modelFileFormat = ModelFileFormat.BIN,
-                    source = DownloadSource.HUGGING_FACE,
-                ),
-                configurations = listOf(
-                    LocalModelConfiguration(
-                        id = com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId(ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID),
-                        localModelId = LocalModelId("juggernaut-model"),
-                        displayName = ModelPackTestFixtures.JUGGERNAUT_PACK_DISPLAY,
-                        maxTokens = 0,
-                        contextWindow = 0,
-                        temperature = 0.0,
-                        topP = 1.0,
-                        topK = 1,
-                        repetitionPenalty = 1.0,
-                        systemPrompt = "",
-                        defaultAssignments = listOf(ModelType.IMAGE_EDIT),
-                    ),
-                ),
-            )
-            val juggernautPack = ModelPack(
-                packId = ModelPackTestFixtures.JUGGERNAUT_PACK_ID,
-                displayName = ModelPackTestFixtures.JUGGERNAUT_PACK_DISPLAY,
-                slot = ModelType.IMAGE_EDIT,
-                members = listOf(ModelPackMember(ModelPackRole.DIFFUSION, juggernautAsset)),
-            )
-            val packRow = ModelPackSettingsRow(
-                pack = juggernautPack,
-                completeness = ModelPackCompleteness(
+            val juggernautAsset =
+                LocalModelAsset(
+                    metadata =
+                        LocalModelMetadata(
+                            id = LocalModelId("juggernaut-model"),
+                            displayName = ModelPackTestFixtures.JUGGERNAUT_PACK_DISPLAY,
+                            huggingFaceModelName = "xororz/sdxl-qnn",
+                            remoteFileName = ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_FILE,
+                            localFileName = ModelPackTestFixtures.JUGGERNAUT_DIFFUSION_FILE,
+                            sha256 = juggernautSha,
+                            sizeInBytes = 3_747_687_306L,
+                            modelFileFormat = ModelFileFormat.BIN,
+                            source = DownloadSource.HUGGING_FACE,
+                        ),
+                    configurations =
+                        listOf(
+                            LocalModelConfiguration(
+                                id =
+                                    com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId(
+                                        ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID,
+                                    ),
+                                localModelId = LocalModelId("juggernaut-model"),
+                                displayName = ModelPackTestFixtures.JUGGERNAUT_PACK_DISPLAY,
+                                maxTokens = 0,
+                                contextWindow = 0,
+                                temperature = 0.0,
+                                topP = 1.0,
+                                topK = 1,
+                                repetitionPenalty = 1.0,
+                                systemPrompt = "",
+                                defaultAssignments = listOf(ModelType.IMAGE_EDIT),
+                            ),
+                        ),
+                )
+            val juggernautPack =
+                ModelPack(
                     packId = ModelPackTestFixtures.JUGGERNAUT_PACK_ID,
-                    installedCount = 0,
-                    totalCount = 2,
-                    isComplete = false,
-                    members = emptyList(),
-                ),
-                isDiffusionSoftDeleted = false,
-                areUtilityRegistryEntriesAbsent = true,
-                showDownloadAction = false,
-                disabledReason = "Requires Snapdragon 8 Gen 3+ with QNN.",
-                isEligible = false,
-            )
+                    displayName = ModelPackTestFixtures.JUGGERNAUT_PACK_DISPLAY,
+                    slot = ModelType.IMAGE_EDIT,
+                    members = listOf(ModelPackMember(ModelPackRole.DIFFUSION, juggernautAsset)),
+                )
+            val packRow =
+                ModelPackSettingsRow(
+                    pack = juggernautPack,
+                    completeness =
+                        ModelPackCompleteness(
+                            packId = ModelPackTestFixtures.JUGGERNAUT_PACK_ID,
+                            installedCount = 0,
+                            totalCount = 2,
+                            isComplete = false,
+                            members = emptyList(),
+                        ),
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = true,
+                    showDownloadAction = false,
+                    disabledReason = "Requires Snapdragon 8 Gen 3+ with QNN.",
+                    isEligible = false,
+                )
 
             getModelPacksForSettingsUseCase.result = listOf(packRow)
             localModelAssetsStateFlow.value = listOf(juggernautAsset)
@@ -1116,12 +1126,14 @@ class SettingsViewModelTest {
                 )
             assertTrue(
                 assignmentOptions.none { asset ->
-                    asset.configurations.any { it.id.value == ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID }
+                    asset.configurations.any { it.id == ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID }
                 },
             )
             assertEquals(
                 "Requires Snapdragon 8 Gen 3+ with QNN.",
-                viewModel.uiState.value.localModelsSheet.modelPacks.single().disabledReason,
+                viewModel.uiState.value.localModelsSheet.modelPacks
+                    .single()
+                    .disabledReason,
             )
         }
 
@@ -1130,55 +1142,63 @@ class SettingsViewModelTest {
     fun set002_disabledSdxlHiddenFromAssignment() =
         runTest {
             val sdxlSha = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"
-            val sdxlAsset = LocalModelAsset(
-                metadata = LocalModelMetadata(
-                    id = LocalModelId("sdxl-model"),
-                    displayName = "Stable Diffusion XL",
-                    huggingFaceModelName = "xororz/sdxl-qnn",
-                    remoteFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
-                    localFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
-                    sha256 = sdxlSha,
-                    sizeInBytes = 3_504_485_672L,
-                    modelFileFormat = ModelFileFormat.BIN,
-                    source = DownloadSource.HUGGING_FACE,
-                ),
-                configurations = listOf(
-                    LocalModelConfiguration(
-                        id = com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId("sdxl-local-config"),
-                        localModelId = LocalModelId("sdxl-model"),
-                        displayName = "Stable Diffusion XL",
-                        maxTokens = 0,
-                        contextWindow = 0,
-                        temperature = 0.0,
-                        topP = 1.0,
-                        topK = 1,
-                        repetitionPenalty = 1.0,
-                        systemPrompt = "",
-                        defaultAssignments = listOf(ModelType.IMAGE_GENERATION),
-                    )
+            val sdxlAsset =
+                LocalModelAsset(
+                    metadata =
+                        LocalModelMetadata(
+                            id = LocalModelId("sdxl-model"),
+                            displayName = "Stable Diffusion XL",
+                            huggingFaceModelName = "xororz/sdxl-qnn",
+                            remoteFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                            localFileName = "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+                            sha256 = sdxlSha,
+                            sizeInBytes = 3_504_485_672L,
+                            modelFileFormat = ModelFileFormat.BIN,
+                            source = DownloadSource.HUGGING_FACE,
+                        ),
+                    configurations =
+                        listOf(
+                            LocalModelConfiguration(
+                                id =
+                                    com.browntowndev.enclave.domain.model.config
+                                        .LocalModelConfigurationId("sdxl-local-config"),
+                                localModelId = LocalModelId("sdxl-model"),
+                                displayName = "Stable Diffusion XL",
+                                maxTokens = 0,
+                                contextWindow = 0,
+                                temperature = 0.0,
+                                topP = 1.0,
+                                topK = 1,
+                                repetitionPenalty = 1.0,
+                                systemPrompt = "",
+                                defaultAssignments = listOf(ModelType.IMAGE_GENERATION),
+                            ),
+                        ),
                 )
-            )
-            val sdxlPack = ModelPack(
-                packId = "sdxl-t2i",
-                displayName = "Stable Diffusion XL",
-                slot = ModelType.IMAGE_GENERATION,
-                members = listOf(ModelPackMember(ModelPackRole.DIFFUSION, sdxlAsset)),
-            )
-            val packRow = ModelPackSettingsRow(
-                pack = sdxlPack,
-                completeness = ModelPackCompleteness(
+            val sdxlPack =
+                ModelPack(
                     packId = "sdxl-t2i",
-                    installedCount = 0,
-                    totalCount = 1,
-                    isComplete = false,
-                    members = emptyList(),
-                ),
-                isDiffusionSoftDeleted = false,
-                areUtilityRegistryEntriesAbsent = true,
-                showDownloadAction = false,
-                disabledReason = "Requires Snapdragon 8 Gen 3+ with QNN.",
-                isEligible = false,
-            )
+                    displayName = "Stable Diffusion XL",
+                    slot = ModelType.IMAGE_GENERATION,
+                    members = listOf(ModelPackMember(ModelPackRole.DIFFUSION, sdxlAsset)),
+                )
+            val packRow =
+                ModelPackSettingsRow(
+                    pack = sdxlPack,
+                    completeness =
+                        ModelPackCompleteness(
+                            packId = "sdxl-t2i",
+                            installedCount = 0,
+                            totalCount = 1,
+                            isComplete = false,
+                            members = emptyList(),
+                        ),
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = true,
+                    showDownloadAction = false,
+                    disabledReason = "Requires Snapdragon 8 Gen 3+ with QNN.",
+                    isEligible = false,
+                )
 
             getModelPacksForSettingsUseCase.result = listOf(packRow)
             localModelAssetsStateFlow.value = listOf(sdxlAsset)
@@ -1195,7 +1215,7 @@ class SettingsViewModelTest {
                 )
             assertTrue(
                 assignmentOptions.none { asset ->
-                    asset.configurations.any { it.id.value == "sdxl-local-config" }
+                    asset.configurations.any { it.id == "sdxl-local-config" }
                 },
             )
             // The pack row must still surface with the exact Gen2 disabled reason and be ineligible.

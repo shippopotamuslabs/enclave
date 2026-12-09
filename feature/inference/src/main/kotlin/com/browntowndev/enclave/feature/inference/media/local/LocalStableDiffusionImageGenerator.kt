@@ -10,10 +10,10 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationMemoryPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.InferenceType
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import kotlinx.coroutines.CancellationException
@@ -49,7 +49,7 @@ open class LocalStableDiffusionImageGenerator
         private val engine: LocalImageGenerationEngine,
         private val nativeRuntime: NativeLocalImageGenRuntime,
         private val inferenceLockManager: InferenceLockManager,
-        private val studioRepository: StudioRepositoryPort,
+        private val studioRepository: StudioPort,
         private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) {
         open suspend fun generate(

@@ -1,10 +1,12 @@
 package com.browntowndev.enclave.feature.moa
 
-import com.browntowndev.enclave.core.testing.FakePipelineStateRepository
+import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
+import com.browntowndev.enclave.application.usecase.inference.GetPipelineStateUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
+import com.browntowndev.enclave.core.testing.FakePipelineStatePort
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.feature.inference.InferenceEventBus
 import com.browntowndev.enclave.feature.moa.service.FakeInferenceServiceStarter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -20,7 +22,7 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class InferenceServicePipelineExecutorTest {
     private lateinit var serviceStarter: FakeInferenceServiceStarter
-    private lateinit var pipelineStateRepository: FakePipelineStateRepository
+    private lateinit var pipelineStateRepository: FakePipelineStatePort
     private lateinit var inferenceEventBus: InferenceEventBus
 
     private lateinit var executor: InferenceServicePipelineExecutor
@@ -28,13 +30,14 @@ class InferenceServicePipelineExecutorTest {
     @BeforeEach
     fun setup() {
         serviceStarter = FakeInferenceServiceStarter()
-        pipelineStateRepository = FakePipelineStateRepository()
+        pipelineStateRepository = FakePipelineStatePort()
         inferenceEventBus = InferenceEventBus()
 
         executor =
             InferenceServicePipelineExecutor(
                 serviceStarter = serviceStarter,
-                pipelineStateRepository = pipelineStateRepository,
+                clearPipelineStateUseCase = ClearPipelineStateUseCase(pipelineStateRepository),
+                getPipelineStateUseCase = GetPipelineStateUseCase(pipelineStateRepository),
                 inferenceEventBus = inferenceEventBus,
             )
     }

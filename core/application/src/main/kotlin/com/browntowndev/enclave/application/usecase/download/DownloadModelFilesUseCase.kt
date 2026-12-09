@@ -1,0 +1,186 @@
+package com.browntowndev.enclave.application.usecase.download
+
+import com.browntowndev.enclave.application.port.download.FileDownloaderPort
+import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
+import com.browntowndev.enclave.domain.model.download.DownloadArtifact
+import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
+import com.browntowndev.enclave.domain.model.download.FileStatus
+import com.browntowndev.enclave.domain.model.download.ModelConfig
+import com.browntowndev.enclave.domain.model.download.requiredArtifacts
+import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
+import com.browntowndev.enclave.domain.model.error.FileDownloadException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+
+/**
+ * Downloads all artifacts for the given specs with bounded concurrency
+ * (ENC-521). Progress/completion is reported through [onProgressUpdate]
+ * callbacks so driving workers own tracker/notification mechanics;
+ * resume-offset bookkeeping lives in the downloader adapter behind
+ * [FileDownloaderPort.prepareResumeOffset].
+ */
+class DownloadModelFilesUseCase
+    @Inject
+    constructor(
+        private val fileDownloader: FileDownloaderPort,
+        private val modelUrlProvider: ModelUrlProviderPort,
+    ) {
+        data class Outcome(
+            val downloadedShas: List<String>,
+            val failuresBySha: Map<String, String>,
+        )
+
+        suspend operator fun invoke(
+            specs: List<DownloadFileSpec>,
+            targetDirPath: String,
+            preservedFailures: Map<String, String>,
+            onProgressUpdate: (
+                spec: DownloadFileSpec,
+                status: FileStatus,
+                bytesDownloaded: Long,
+                totalBytes: Long,
+            ) -> Unit = { _, _, _, _ -> },
+            onForceProgressUpdate: suspend () -> Unit = {},
+        ): Outcome {
+            val uniqueSpecs = specs.distinctBy { it.sha256 }
+            val semaphore = Semaphore(ModelConfig.CONCURRENT_DOWNLOADS)
+            val artifactLocks = ConcurrentHashMap<String, Mutex>()
+            val failures = ConcurrentHashMap<String, String>()
+
+            val downloadedShas =
+                coroutineScope {
+                    uniqueSpecs
+                        .map { spec ->
+                            async {
+                                if (spec.sha256 in preservedFailures) {
+                                    return@async spec.sha256
+                                }
+                                try {
+                                    semaphore.withPermit {
+                                        downloadSpec(
+                                            spec = spec,
+                                            targetDirPath = targetDirPath,
+                                            artifactLocks = artifactLocks,
+                                            onProgressUpdate = onProgressUpdate,
+                                            onForceProgressUpdate = onForceProgressUpdate,
+                                        )
+                                    }
+                                    spec.sha256
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: FileDownloadException) {
+                                    failures[spec.sha256] = errorMessageFor(e)
+                                    delay(500)
+                                    null
+                                } catch (e: SocketTimeoutException) {
+                                    failures[spec.sha256] = "Download timed out: ${e.message}"
+                                    delay(500)
+                                    null
+                                } catch (e: SocketException) {
+                                    failures[spec.sha256] = "Connection reset: ${e.message}"
+                                    delay(500)
+                                    null
+                                } catch (e: Exception) {
+                                    failures[spec.sha256] = e.message ?: "Download failed"
+                                    null
+                                }
+                            }
+                        }.awaitAll()
+                        .filterNotNull()
+                }
+            return Outcome(downloadedShas = downloadedShas, failuresBySha = failures)
+        }
+
+        private fun errorMessageFor(e: FileDownloadException): String =
+            when (val cause = e.cause) {
+                is SocketTimeoutException -> "Download timed out: ${cause.message}"
+                is SocketException -> "Connection reset: ${cause.message}"
+                else -> e.message ?: "Download failed"
+            }
+
+        private suspend fun downloadSpec(
+            spec: DownloadFileSpec,
+            targetDirPath: String,
+            artifactLocks: ConcurrentHashMap<String, Mutex>,
+            onProgressUpdate: (DownloadFileSpec, FileStatus, Long, Long) -> Unit,
+            onForceProgressUpdate: suspend () -> Unit,
+        ) {
+            val artifacts = spec.requiredArtifacts()
+            val totalExpectedBytes = spec.totalArtifactSizeInBytes()
+
+            val allArtifactsPresent =
+                artifacts.all { artifact ->
+                    fileDownloader.isDownloadCompleteOnDisk(targetDirPath, artifact.localFileName, artifact.sizeInBytes)
+                }
+            if (allArtifactsPresent) {
+                onProgressUpdate(spec, FileStatus.COMPLETE, totalExpectedBytes, totalExpectedBytes)
+                onForceProgressUpdate()
+                return
+            }
+
+            onProgressUpdate(spec, FileStatus.DOWNLOADING, 0L, totalExpectedBytes)
+
+            var completedBytes = 0L
+            artifacts.forEach { artifact ->
+                val artifactLock = artifactLocks.getOrPut(artifact.localFileName) { Mutex() }
+                artifactLock.withLock {
+                    val downloadUrl = modelUrlProvider.getModelDownloadUrl(specWithArtifactName(spec, artifact))
+                    if (fileDownloader.isDownloadCompleteOnDisk(targetDirPath, artifact.localFileName, artifact.sizeInBytes)) {
+                        completedBytes += artifact.sizeInBytes
+                        return@withLock
+                    }
+                    val existingBytes = fileDownloader.prepareResumeOffset(targetDirPath, artifact.localFileName)
+                    val downloadResult =
+                        fileDownloader.downloadFile(
+                            config =
+                                FileDownloaderPort.FileDownloadConfig(
+                                    filename = artifact.localFileName,
+                                    expectedSha256 = artifact.sha256,
+                                    expectedSizeBytes = artifact.sizeInBytes,
+                                ),
+                            downloadUrl = downloadUrl,
+                            targetDirPath = targetDirPath,
+                            existingBytes = existingBytes,
+                            progressCallback =
+                                object : FileDownloaderPort.ProgressCallback {
+                                    override fun onProgress(
+                                        bytesDownloaded: Long,
+                                        totalBytes: Long,
+                                    ) {
+                                        onProgressUpdate(
+                                            spec,
+                                            FileStatus.DOWNLOADING,
+                                            completedBytes + bytesDownloaded,
+                                            totalExpectedBytes.coerceAtLeast(completedBytes + totalBytes),
+                                        )
+                                    }
+                                },
+                        )
+                    completedBytes += downloadResult.totalBytes
+                }
+            }
+
+            onProgressUpdate(spec, FileStatus.COMPLETE, totalExpectedBytes, totalExpectedBytes)
+            onForceProgressUpdate()
+        }
+
+        private fun specWithArtifactName(
+            spec: DownloadFileSpec,
+            artifact: DownloadArtifact,
+        ): DownloadFileSpec =
+            spec.copy(
+                remoteFileName = artifact.remoteFileName,
+                localFileName = artifact.localFileName,
+            )
+    }

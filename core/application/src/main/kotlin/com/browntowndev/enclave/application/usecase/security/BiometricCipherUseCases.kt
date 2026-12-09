@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.domain.port.security.BiometricCipherPort
+import com.browntowndev.enclave.application.port.security.BiometricCipherPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import javax.crypto.Cipher
 import javax.inject.Inject

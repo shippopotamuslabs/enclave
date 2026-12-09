@@ -10,7 +10,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
@@ -311,7 +311,7 @@ class CryptoManagerImplTest {
     ): UnlockVaultFromStoredMetadataUseCase =
         UnlockVaultFromStoredMetadataUseCase(
             unlockVaultUseCase =
-                UnlockVaultUseCase(cryptoManager, FakeApiModelRepository(), FakeApiKeyProvider()),
+                UnlockVaultUseCase(cryptoManager, FakeApiModelPort(), FakeApiKeyProvider()),
             cryptoManager = cryptoManager,
             vaultMetadataPort = vaultPort,
             cloudSyncPort = FakeCloudSyncPort(),

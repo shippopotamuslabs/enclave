@@ -1,13 +1,14 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.LiveVoiceProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.LiveVoiceProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLiveVoiceUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -51,7 +52,7 @@ internal class LiveVoiceProvidersCoordinator
                     val result =
                         apiProviderUseCases.discoverApiModels(
                             ApiModelDiscoveryRequest(
-                                provider = draft.provider,
+                                provider = draft.provider.toDomain(),
                                 currentApiKey = currentApiKey.value,
                                 credentialAlias = credentialAlias,
                                 baseUrl = draft.baseUrl,
@@ -60,7 +61,7 @@ internal class LiveVoiceProvidersCoordinator
                         )
                     liveVoiceState.update { state ->
                         state.copy(
-                            discoveredApiModels = result.models.filterLiveVoiceModels(draft.provider),
+                            discoveredApiModels = result.models.filterLiveVoiceModels(draft.provider.toDomain()),
                             discoveredApiModelScope = result.scope,
                             isDiscoveryTruncated = result.isTruncated,
                         )
@@ -71,13 +72,14 @@ internal class LiveVoiceProvidersCoordinator
             }
         }
 
-        fun onStartCreateLiveVoiceProviderAsset(
-            liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
-        ) {
+        fun onStartCreateLiveVoiceProviderAsset(liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>) {
             liveVoiceState.update {
                 it.copy(
                     selectedAsset = null,
-                    assetDraft = LiveVoiceProviderAssetUi(provider = ApiProvider.GOOGLE),
+                    assetDraft =
+                        LiveVoiceProviderAssetUi(
+                            provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.GOOGLE,
+                        ),
                 )
             }
         }
@@ -114,7 +116,7 @@ internal class LiveVoiceProvidersCoordinator
                 )
             }
 
-            if (asset.id.value.isNotBlank()) {
+            if (asset.id.isNotBlank()) {
                 scope.launch(
                     errorHandler.coroutineExceptionHandler(tag, "Failed to update default Live Voice provider", "Failed to update setting"),
                 ) {
@@ -123,7 +125,7 @@ internal class LiveVoiceProvidersCoordinator
                             modelType = ModelType.LIVE_VOICE,
                             localConfigId = null,
                             apiConfigId = null,
-                            liveVoiceProviderId = asset.id,
+                            liveVoiceProviderId = LiveVoiceProviderId(asset.id),
                         )
                     } else if (previousDraft?.useAsDefault == true) {
                         assignmentsUseCases.clearDefaultModel(ModelType.LIVE_VOICE)
@@ -181,9 +183,9 @@ internal class LiveVoiceProvidersCoordinator
                     liveVoiceUseCases
                         .saveLiveVoiceProvider(
                             LiveVoiceProviderDraft(
-                                id = draft.id,
+                                id = LiveVoiceProviderId(draft.id),
                                 displayName = draft.displayName,
-                                provider = draft.provider,
+                                provider = draft.provider.toDomain(),
                                 modelName = draft.modelName,
                                 voiceName = draft.voiceName,
                                 baseUrl = draft.baseUrl,

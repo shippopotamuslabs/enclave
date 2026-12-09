@@ -6,7 +6,7 @@ import android.net.NetworkCapabilities
 import android.os.StatFs
 import android.util.Log
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,7 +25,7 @@ class DeviceEnvironmentRepository
     @Inject
     constructor(
         @param:ApplicationContext private val context: Context,
-    ) : DeviceEnvironmentRepositoryPort {
+    ) : DeviceEnvironmentPort {
         companion object {
             private const val TAG = "DeviceEnvironmentRepo"
         }

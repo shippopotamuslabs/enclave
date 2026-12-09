@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.inference.tts
 
-import com.browntowndev.enclave.domain.port.inference.TtsServicePort
+import com.browntowndev.enclave.application.port.inference.TtsServicePort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable

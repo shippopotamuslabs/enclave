@@ -1,20 +1,20 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
-import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.auth.UserProfile
-import com.browntowndev.enclave.domain.port.repository.SettingsData
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -92,7 +92,7 @@ class SettingsUiStateFactoryTest {
 
         val downloads = state.localModelsSheet.availableDownloads
         assertEquals(1, downloads.size)
-        assertEquals(LocalModelId("soft-deleted"), downloads[0].metadataId)
+        assertEquals("soft-deleted", downloads[0].metadataId)
         assertTrue(downloads[0].isSoftDeleted)
     }
 
@@ -109,7 +109,7 @@ class SettingsUiStateFactoryTest {
 
         val models = state.localModelsSheet.models
         assertEquals(1, models.size)
-        assertEquals(LocalModelId("downloaded"), models[0].metadataId)
+        assertEquals("downloaded", models[0].metadataId)
         assertFalse(models[0].isSoftDeleted)
     }
 
@@ -146,7 +146,7 @@ class SettingsUiStateFactoryTest {
 
         val state = factory.create(localAssets = listOf(softDeletedModel), defaults = defaultFactoryArgs())
 
-        val inDownloaded = state.localModelsSheet.models.any { it.metadataId == LocalModelId("ghost") }
+        val inDownloaded = state.localModelsSheet.models.any { it.metadataId == "ghost" }
         assertFalse(inDownloaded)
     }
 
@@ -156,7 +156,7 @@ class SettingsUiStateFactoryTest {
 
         val state = factory.create(localAssets = listOf(downloadedModel), defaults = defaultFactoryArgs())
 
-        val inDownloads = state.localModelsSheet.availableDownloads.any { it.metadataId == LocalModelId("present") }
+        val inDownloads = state.localModelsSheet.availableDownloads.any { it.metadataId == "present" }
         assertFalse(inDownloads)
     }
 
