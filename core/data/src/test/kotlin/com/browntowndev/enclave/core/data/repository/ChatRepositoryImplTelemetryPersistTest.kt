@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.ChatEntity
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageEntity
 import com.browntowndev.enclave.core.data.local.MessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.data.local.messageDao
@@ -18,22 +16,18 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class ChatRepositoryImplTelemetryPersistTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class ChatRepositoryImplTelemetryPersistTest {
+    private lateinit var database: FakeEnclaveDatabase
     private lateinit var telemetryDao: MessageInferenceTelemetryDao
     private lateinit var repository: ChatRepositoryImpl
 
     @BeforeEach
     fun setup() =
         runTest {
-            database =
-                currentInMemoryEnclaveDatabase()
+            database = FakeEnclaveDatabase()
             telemetryDao = database.messageInferenceTelemetryDao()
             repository = database.chatRepositoryImpl(RecordingCloudSyncTrigger())
 
