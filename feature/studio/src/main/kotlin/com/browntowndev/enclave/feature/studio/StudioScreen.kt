@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
@@ -33,10 +32,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.rememberGlassChromePadding
+import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.rememberHazeState
 import com.browntowndev.enclave.feature.studio.components.StudioOptionsBottomSheet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -54,7 +55,8 @@ fun StudioScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    val hazeState = rememberHazeState()
+    val hazeState = rememberGlassHazeState()
+    val chrome = rememberGlassChromePadding()
     val context = LocalContext.current
     val visibleGallery = remember(uiState.gallery) { uiState.gallery }
     val groupedGallery = uiState.groupedGallery
@@ -150,8 +152,7 @@ fun StudioScreen(
             }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    EnclaveTabScaffold(
         topBar = {
             StudioTopBar(
                 selectedCount = uiState.selectedMediaItemIds.size,
@@ -167,8 +168,9 @@ fun StudioScreen(
                 hazeState = hazeState,
             )
         },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
+        overlayTopBar = chrome.active,
+        horizontalPadding = 0.dp,
+    ) {
         Column(
             modifier =
                 Modifier
@@ -181,7 +183,7 @@ fun StudioScreen(
                 activeGenerationPrompt = uiState.activeGenerationPrompt,
                 generationPlaceholderCount = generationPlaceholderCount,
                 listState = listState,
-                topPadding = padding.calculateTopPadding(),
+                topPadding = if (chrome.active) chrome.top else 0.dp,
                 onMediaClick = { id ->
                     if (uiState.selectedMediaItemIds.isNotEmpty()) {
                         val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
