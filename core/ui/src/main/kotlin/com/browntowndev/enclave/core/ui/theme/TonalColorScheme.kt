@@ -6,75 +6,91 @@ import androidx.compose.material3.lightColorScheme
 
 /**
  * Complete Material 3 [ColorScheme] for the Tonal (Material) family (ENC-37,
- * UI_DESIGN_SPEC §1.4.1), derived solely from the Gospel palettes
- * ([ShippopotamusPalette] / [ShippopotamusPaletteLight]). Every builder role is
- * set explicitly — no role falls through to the M3 baseline default in
- * non-dynamic mode. The neutral [TonalSpec] keeps the family-shared roles;
- * the Material-only roles live here at the `Theme.kt` bridge, per §1.4.1.
+ * UI_DESIGN_SPEC §1.4.1). Every builder role is set explicitly — no role falls
+ * through to the M3 baseline default in non-dynamic mode.
+ *
+ * Two sources, one definition each: shared roles are read from the resolved
+ * spec's `EnclaveColors` ([EnclaveThemeSpec.colors], mapped once by
+ * [TonalSpec]) — accent, onAccent, accentMuted, textPrimary, textMuted,
+ * surfaceBase/Raised/Sunken, error, onError and the border roles. Palette
+ * tokens are used ONLY for Material-only roles that have no spec role:
+ * containers, inverse roles, scrim, the `*Fixed`/`*FixedDim` backgrounds and
+ * the surfaceContainer tiers. This file no longer re-derives the shared roles
+ * from the palettes, so spec and scheme cannot drift.
  *
  * Derivation notes (all values are Gospel tokens; no new hex):
  * - Surfaces follow the Gospel ramps: dark climbs BgBase → BgSubtle → Surface1
  *   → Surface2 → Surface3 across Lowest…Highest; light descends Surface1 (white)
  *   → BgBase → Surface2 → BgSubtle → BorderSubtle (PALETTE-LIGHT elevation: raised
  *   is brighter, containers darken as they climb, the inverse of dark).
- * - `surface`/`background` preserve the historical spec mapping (Surface1/BgBase)
- *   in both modes so existing spec-driven rendering is unchanged.
- * - Primary containers use the Gospel alpha token AccentMutedBg; content pairs
- *   Accent on dark (4.77:1 over the composite) and AccentDeep on light (7.88:1,
- *   per PALETTE-LIGHT: pair muted-bg with accent-deep, never accent-base).
- * - Tertiary keeps the ENC-417 bridge mapping (`accentMuted`: AccentDeep dark /
- *   AccentBorderSubtle light) with `onTertiary` = TextPrimary, the F4 pin held
- *   by `EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight`.
- * - Borders: `outline` = BorderStrong, `outlineVariant` = BorderDefault (the
- *   PALETTE border-default value; today's `borderSubtle` spec-role value) —
- *   strong ≠ variant in both modes.
- * - Fixed roles pair each palette's own accent steps; where the Gospel defines
- *   no muted on-fixed step, the FixedVariant content reuses the pinned onFixed
- *   color instead of inventing a sub-AA tint.
+ * - `surface`/`background` preserve the historical spec mapping
+ *   (surfaceRaised/surfaceBase) in both modes so existing spec-driven rendering
+ *   is unchanged.
+ * - Primary containers use the Gospel alpha token AccentMutedBg (palette-only
+ *   container role); content pairs Accent on dark (4.77:1 over the composite)
+ *   and AccentDeep on light (7.88:1, per PALETTE-LIGHT: pair muted-bg with
+ *   accent-deep, never accent-base).
+ * - Tertiary is `spec.colors.accentMuted` (AccentDeep dark /
+ *   AccentBorderSubtle light) with `onTertiary` = `spec.colors.textPrimary` —
+ *   the F4 pin, now derived from the spec at this single site and held by
+ *   `EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight`.
+ * - Borders: `outline` = `spec.colors.borderStrong`, `outlineVariant` =
+ *   `spec.colors.borderSubtle` (the PALETTE border-default value) — strong ≠
+ *   variant in both modes.
+ * - Fixed roles: backgrounds stay palette accent steps. Content pairs are
+ *   re-paired so every onFixed/Fixed and onFixedVariant/FixedDim pair
+ *   (primary/secondary/tertiary, both modes) meets 4.5:1, pinned by
+ *   `EnclaveThemeSpecTest.tonalScheme_fixedPairs_meetWcag45BothModes`:
+ *   dark primaryFixedDim (AccentActive) pairs its Variant content with
+ *   textPrimary (4.60:1) instead of onAccent ink (3.62:1), while onPrimaryFixed
+ *   keeps onAccent on primaryFixed (5.66:1); light tertiaryFixedDim (Accent)
+ *   pairs its Variant content with onAccent (Surface1 white, 5.38:1) instead
+ *   of textPrimary (3.16:1), while onTertiaryFixed keeps textPrimary on
+ *   tertiaryFixed (4.98:1).
  * - Inverse roles swap polarity (TextPrimary surface with BgBase content on
  *   dark; TextPrimary ink surface with BgBase content on light); inversePrimary
  *   is the dark accent step readable on that inverse surface (7.56:1 dark /
  *   4.98:1 light, same pins as tertiary).
- * - `scrim` = BgScrim, `surfaceTint` = Accent (primary-tint elevation, dark and
- *   light per PALETTE-LIGHT), error containers stay neutral ramp steps with
- *   Danger content (5.48:1 dark / 4.83:1 light).
+ * - `scrim` = BgScrim, `surfaceTint` = `spec.colors.accent` (primary-tint
+ *   elevation, dark and light per PALETTE-LIGHT), error containers stay neutral
+ *   ramp steps with Danger content (5.48:1 dark / 4.83:1 light).
  */
 object TonalColorScheme {
-    fun resolve(dark: Boolean): ColorScheme = if (dark) darkScheme() else lightScheme()
+    fun resolve(spec: EnclaveThemeSpec): ColorScheme = if (spec.dark) darkScheme(spec.colors) else lightScheme(spec.colors)
 
-    private fun darkScheme(): ColorScheme =
+    private fun darkScheme(colors: EnclaveColors): ColorScheme =
         darkColorScheme(
-            primary = ShippopotamusPalette.Accent,
-            onPrimary = ShippopotamusPalette.BgBase,
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
             primaryContainer = ShippopotamusPalette.AccentMutedBg,
             onPrimaryContainer = ShippopotamusPalette.Accent,
             inversePrimary = ShippopotamusPalette.AccentDeep,
             secondary = ShippopotamusPalette.Surface3,
-            onSecondary = ShippopotamusPalette.TextPrimary,
+            onSecondary = colors.textPrimary,
             secondaryContainer = ShippopotamusPalette.Surface2,
-            onSecondaryContainer = ShippopotamusPalette.TextPrimary,
-            tertiary = ShippopotamusPalette.AccentDeep,
-            onTertiary = ShippopotamusPalette.TextPrimary,
+            onSecondaryContainer = colors.textPrimary,
+            tertiary = colors.accentMuted,
+            onTertiary = colors.textPrimary,
             tertiaryContainer = ShippopotamusPalette.AccentActive,
-            onTertiaryContainer = ShippopotamusPalette.TextPrimary,
-            background = ShippopotamusPalette.BgBase,
-            onBackground = ShippopotamusPalette.TextPrimary,
-            surface = ShippopotamusPalette.Surface1,
-            onSurface = ShippopotamusPalette.TextPrimary,
-            surfaceVariant = ShippopotamusPalette.BgSubtle,
-            onSurfaceVariant = ShippopotamusPalette.TextSecondary,
-            surfaceTint = ShippopotamusPalette.Accent,
+            onTertiaryContainer = colors.textPrimary,
+            background = colors.surfaceBase,
+            onBackground = colors.textPrimary,
+            surface = colors.surfaceRaised,
+            onSurface = colors.textPrimary,
+            surfaceVariant = colors.surfaceSunken,
+            onSurfaceVariant = colors.textMuted,
+            surfaceTint = colors.accent,
             inverseSurface = ShippopotamusPalette.TextPrimary,
             inverseOnSurface = ShippopotamusPalette.BgBase,
-            error = ShippopotamusPalette.Danger,
-            onError = ShippopotamusPalette.BgBase,
+            error = colors.error,
+            onError = colors.onError,
             errorContainer = ShippopotamusPalette.Surface2,
-            onErrorContainer = ShippopotamusPalette.Danger,
-            outline = ShippopotamusPalette.BorderStrong,
-            outlineVariant = ShippopotamusPalette.BorderDefault,
+            onErrorContainer = colors.error,
+            outline = colors.borderStrong,
+            outlineVariant = colors.borderSubtle,
             scrim = ShippopotamusPalette.BgScrim,
             surfaceBright = ShippopotamusPalette.Surface3,
-            surfaceDim = ShippopotamusPalette.BgBase,
+            surfaceDim = colors.surfaceBase,
             surfaceContainer = ShippopotamusPalette.Surface1,
             surfaceContainerHigh = ShippopotamusPalette.Surface2,
             surfaceContainerHighest = ShippopotamusPalette.Surface3,
@@ -82,51 +98,51 @@ object TonalColorScheme {
             surfaceContainerLowest = ShippopotamusPalette.BgBase,
             primaryFixed = ShippopotamusPalette.Accent,
             primaryFixedDim = ShippopotamusPalette.AccentActive,
-            onPrimaryFixed = ShippopotamusPalette.BgBase,
-            onPrimaryFixedVariant = ShippopotamusPalette.BgBase,
+            onPrimaryFixed = colors.onAccent,
+            onPrimaryFixedVariant = colors.textPrimary,
             secondaryFixed = ShippopotamusPalette.Surface2,
             secondaryFixedDim = ShippopotamusPalette.Surface1,
-            onSecondaryFixed = ShippopotamusPalette.TextPrimary,
-            onSecondaryFixedVariant = ShippopotamusPalette.TextPrimary,
+            onSecondaryFixed = colors.textPrimary,
+            onSecondaryFixedVariant = colors.textPrimary,
             tertiaryFixed = ShippopotamusPalette.AccentDeep,
             tertiaryFixedDim = ShippopotamusPalette.AccentBorderSubtle,
-            onTertiaryFixed = ShippopotamusPalette.TextPrimary,
-            onTertiaryFixedVariant = ShippopotamusPalette.TextPrimary,
+            onTertiaryFixed = colors.textPrimary,
+            onTertiaryFixedVariant = colors.textPrimary,
         )
 
-    private fun lightScheme(): ColorScheme =
+    private fun lightScheme(colors: EnclaveColors): ColorScheme =
         lightColorScheme(
-            primary = ShippopotamusPaletteLight.Accent,
-            onPrimary = ShippopotamusPaletteLight.Surface1,
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
             primaryContainer = ShippopotamusPaletteLight.AccentMutedBg,
             onPrimaryContainer = ShippopotamusPaletteLight.AccentDeep,
             inversePrimary = ShippopotamusPaletteLight.AccentBorderSubtle,
-            secondary = ShippopotamusPaletteLight.TextSecondary,
-            onSecondary = ShippopotamusPaletteLight.Surface1,
+            secondary = colors.textMuted,
+            onSecondary = colors.onAccent,
             secondaryContainer = ShippopotamusPaletteLight.BgSubtle,
-            onSecondaryContainer = ShippopotamusPaletteLight.TextPrimary,
-            tertiary = ShippopotamusPaletteLight.AccentBorderSubtle,
-            onTertiary = ShippopotamusPaletteLight.TextPrimary,
+            onSecondaryContainer = colors.textPrimary,
+            tertiary = colors.accentMuted,
+            onTertiary = colors.textPrimary,
             tertiaryContainer = ShippopotamusPaletteLight.Accent,
-            onTertiaryContainer = ShippopotamusPaletteLight.Surface1,
-            background = ShippopotamusPaletteLight.BgBase,
-            onBackground = ShippopotamusPaletteLight.TextPrimary,
-            surface = ShippopotamusPaletteLight.Surface1,
-            onSurface = ShippopotamusPaletteLight.TextPrimary,
-            surfaceVariant = ShippopotamusPaletteLight.BgSubtle,
-            onSurfaceVariant = ShippopotamusPaletteLight.TextSecondary,
-            surfaceTint = ShippopotamusPaletteLight.Accent,
+            onTertiaryContainer = colors.onAccent,
+            background = colors.surfaceBase,
+            onBackground = colors.textPrimary,
+            surface = colors.surfaceRaised,
+            onSurface = colors.textPrimary,
+            surfaceVariant = colors.surfaceSunken,
+            onSurfaceVariant = colors.textMuted,
+            surfaceTint = colors.accent,
             inverseSurface = ShippopotamusPaletteLight.TextPrimary,
             inverseOnSurface = ShippopotamusPaletteLight.BgBase,
-            error = ShippopotamusPaletteLight.Danger,
-            onError = ShippopotamusPaletteLight.Surface1,
+            error = colors.error,
+            onError = colors.onError,
             errorContainer = ShippopotamusPaletteLight.BgSubtle,
-            onErrorContainer = ShippopotamusPaletteLight.Danger,
-            outline = ShippopotamusPaletteLight.BorderStrong,
-            outlineVariant = ShippopotamusPaletteLight.BorderDefault,
+            onErrorContainer = colors.error,
+            outline = colors.borderStrong,
+            outlineVariant = colors.borderSubtle,
             scrim = ShippopotamusPaletteLight.BgScrim,
             surfaceBright = ShippopotamusPaletteLight.Surface1,
-            surfaceDim = ShippopotamusPaletteLight.BgSubtle,
+            surfaceDim = colors.surfaceSunken,
             surfaceContainer = ShippopotamusPaletteLight.Surface2,
             surfaceContainerHigh = ShippopotamusPaletteLight.BgSubtle,
             surfaceContainerHighest = ShippopotamusPaletteLight.BorderSubtle,
@@ -134,15 +150,15 @@ object TonalColorScheme {
             surfaceContainerLowest = ShippopotamusPaletteLight.Surface1,
             primaryFixed = ShippopotamusPaletteLight.Accent,
             primaryFixedDim = ShippopotamusPaletteLight.AccentHover,
-            onPrimaryFixed = ShippopotamusPaletteLight.Surface1,
-            onPrimaryFixedVariant = ShippopotamusPaletteLight.Surface1,
+            onPrimaryFixed = colors.onAccent,
+            onPrimaryFixedVariant = colors.onAccent,
             secondaryFixed = ShippopotamusPaletteLight.BgSubtle,
             secondaryFixedDim = ShippopotamusPaletteLight.BgBase,
-            onSecondaryFixed = ShippopotamusPaletteLight.TextPrimary,
-            onSecondaryFixedVariant = ShippopotamusPaletteLight.TextPrimary,
+            onSecondaryFixed = colors.textPrimary,
+            onSecondaryFixedVariant = colors.textPrimary,
             tertiaryFixed = ShippopotamusPaletteLight.AccentBorderSubtle,
             tertiaryFixedDim = ShippopotamusPaletteLight.Accent,
-            onTertiaryFixed = ShippopotamusPaletteLight.TextPrimary,
-            onTertiaryFixedVariant = ShippopotamusPaletteLight.TextPrimary,
+            onTertiaryFixed = colors.textPrimary,
+            onTertiaryFixedVariant = colors.onAccent,
         )
 }
