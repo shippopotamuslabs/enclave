@@ -24,7 +24,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.model.AlbumSelectionItem
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,7 +49,7 @@ fun MoveToAlbumBottomSheet(
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 item {
@@ -58,7 +57,7 @@ fun MoveToAlbumBottomSheet(
                         text = "Create New Album",
                         icon = Icons.Default.Add,
                         onClick = { isAddingNewAlbum = true },
-                        modifier = Modifier.padding(bottom = EnclaveNeoTokens.rowSpacing),
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
 
