@@ -36,6 +36,7 @@ object TonalSpec {
             typography = tonalTypography(),
             surfacePolicy = tonalSurfacePolicy(),
             screenHorizontalPadding = 20.dp,
+            iconTileSize = 40.dp,
         )
 
     private fun colors(dark: Boolean): EnclaveColors =

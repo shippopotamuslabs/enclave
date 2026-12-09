@@ -35,11 +35,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurfaceEdges
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
-private val PromptHeaderActionSize = EnclaveNeoTokens.iconTileSize
 private val PromptHeaderVerticalPadding = 10.dp
 
 @Composable
@@ -154,14 +152,14 @@ fun PromptHeaderDivider(
                 onClick = { clipboardManager.setText(AnnotatedString(prompt)) },
                 icon = Icons.Default.ContentCopy,
                 contentDescription = "Copy prompt",
-                size = PromptHeaderActionSize,
+                size = EnclaveThemeAccessor.iconTileSize,
             )
 
             EnclaveSecondaryIconButton(
                 onClick = { updateExpanded(!expanded) },
                 icon = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                 contentDescription = if (expanded) "Collapse" else "Expand",
-                size = PromptHeaderActionSize,
+                size = EnclaveThemeAccessor.iconTileSize,
                 iconTint = EnclaveThemeAccessor.colors.textPrimary,
             )
         }

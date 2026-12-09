@@ -44,6 +44,9 @@ object EnclaveThemeAccessor {
     val screenHorizontalPadding: Dp
         @Composable get() = LocalEnclaveTheme.current.screenHorizontalPadding
 
+    val iconTileSize: Dp
+        @Composable get() = LocalEnclaveTheme.current.iconTileSize
+
     val spec: EnclaveThemeSpec
         @Composable get() = LocalEnclaveTheme.current
 }

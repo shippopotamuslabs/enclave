@@ -39,6 +39,7 @@ object NeoBrutalistSpec {
             typography = neoTypography(),
             surfacePolicy = neoSurfacePolicy(),
             screenHorizontalPadding = 20.dp,
+            iconTileSize = 40.dp,
         )
     }
 
@@ -74,6 +75,7 @@ object NeoBrutalistSpec {
             typography = neoTypography(),
             surfacePolicy = neoSurfacePolicy(),
             screenHorizontalPadding = 20.dp,
+            iconTileSize = 40.dp,
         )
     }
 }
