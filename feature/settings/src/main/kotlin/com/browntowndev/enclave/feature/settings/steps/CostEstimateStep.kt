@@ -27,10 +27,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.settings.ProfileCostEstimateUi
-import com.browntowndev.enclave.feature.settings.bodyMedium
-import com.browntowndev.enclave.feature.settings.bodySmall
-import com.browntowndev.enclave.feature.settings.labelSmall
-import com.browntowndev.enclave.feature.settings.titleMedium
 
 @Composable
 internal fun CostEstimateStep(

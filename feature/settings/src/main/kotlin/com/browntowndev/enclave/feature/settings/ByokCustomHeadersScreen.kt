@@ -27,7 +27,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
@@ -71,7 +70,7 @@ fun ByokCustomHeadersScreen(
                     Modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = EnclaveNeoTokens.screenHorizontalPadding,
+                            horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
                             vertical = 12.dp,
                         ),
                 verticalAlignment = Alignment.CenterVertically,

@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
@@ -46,7 +45,7 @@ fun EnclaveAppBarChrome(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(
-                            horizontal = EnclaveNeoTokens.screenHorizontalPadding,
+                            horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
                             vertical = 8.dp,
                         ),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
