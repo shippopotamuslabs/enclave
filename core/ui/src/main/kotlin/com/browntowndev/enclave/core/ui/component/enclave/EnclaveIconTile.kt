@@ -11,8 +11,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 fun EnclaveIconTile(
@@ -27,7 +27,7 @@ fun EnclaveIconTile(
     Box(
         modifier =
             modifier
-                .size(EnclaveNeoTokens.iconTileSize)
+                .size(EnclaveThemeAccessor.iconTileSize)
                 .enclaveSurface(
                     backgroundColor = backgroundColor,
                     borderColor = borderColor,

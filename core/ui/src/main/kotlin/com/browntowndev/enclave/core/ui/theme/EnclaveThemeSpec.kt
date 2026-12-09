@@ -57,6 +57,12 @@ data class EnclaveShapes(
      * at the chat artifact-card thumbnail tile.
      */
     val thumbnailCorner: Shape,
+    /**
+     * Progress-indicator pill clip (ENC-420): 50% corner, identical in
+     * both families — the former literal `RoundedCornerShape(50)` at the
+     * download progress tracks.
+     */
+    val pillShape: Shape,
 )
 
 /** Locked §2 user-bubble shape (ENC-419): current values, both families. */
@@ -79,6 +85,9 @@ private val LockedInputBarShape: Shape =
 
 /** Artifact document-thumbnail corner (ENC-419): current value, both families. */
 private val LockedThumbnailCornerShape: Shape = RoundedCornerShape(6.dp)
+
+/** Progress pill clip (ENC-420): 50% corner, both families. */
+private val LockedPillShape: Shape = RoundedCornerShape(50)
 
 /**
  * Button press morph (ENC-137): resting corner, pressed corner, and press
@@ -270,6 +279,10 @@ data class EnclaveThemeSpec(
     // Single spec spacing role (ENC-418, UI_DESIGN_SPEC §1.4.1): 20.dp in
     // both families, identical to the former EnclaveNeoTokens value.
     val screenHorizontalPadding: Dp,
+    // Spec metric role (ENC-420, UI_DESIGN_SPEC §1.4.1): 40.dp icon tile /
+    // secondary icon button size in both families, identical to the former
+    // EnclaveNeoTokens value.
+    val iconTileSize: Dp,
 )
 
 /**
@@ -334,6 +347,7 @@ internal fun tonalShapes(): EnclaveShapes {
         userBubbleShape = LockedUserBubbleShape,
         inputBarShape = LockedInputBarShape,
         thumbnailCorner = LockedThumbnailCornerShape,
+        pillShape = LockedPillShape,
     )
 }
 
@@ -350,6 +364,7 @@ internal fun neoBrutalistShapes(): EnclaveShapes {
         userBubbleShape = LockedUserBubbleShape,
         inputBarShape = LockedInputBarShape,
         thumbnailCorner = LockedThumbnailCornerShape,
+        pillShape = LockedPillShape,
     )
 }
 
