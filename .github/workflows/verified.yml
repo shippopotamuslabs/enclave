@@ -1,20 +1,23 @@
 name: Verified
 
-# advance-verified (ENC-502, contracts/AGENTFLOW.md §5): when both the
-# CI workflow and CodeQL finish green for a push to main, move the
-# `verified` ref to that commit (fast-forward only, never forced)
+# advance-verified (ENC-502, contracts/AGENTFLOW.md §5): when the CI
+# `land-gate` check-run for a push to main concludes success, move
+# the `verified` ref to that commit (fast-forward only, never forced)
 # and move the landed tickets Merged -> Verified (or post the interim
 # "verified at <sha>" comment until the Verified state exists).
 #
-# Triggered by workflow_run completion of either workflow; whichever
-# finishes second re-checks both and advances. A still-pending or red
-# counterpart simply does not advance on this trigger. A CI run whose
-# failures are wholly attributed to quarantined tests (quarantine_gate)
-# does not block advancement (contracts/AGENTFLOW.md sections 5-7).
+# Triggered by CI workflow_run completion only (ENC-555, ENC-546
+# item 2): CodeQL no longer gates `verified` — it runs weekly on its
+# Friday schedule as a standalone signal, so its wall time no longer
+# sets the verified tail (audit: CodeQL push p90 108.8m, zero
+# findings in 30d). The gate re-checks the `land-gate` check-run for
+# the sha via the Checks API. A CI run whose failures are wholly
+# attributed to quarantined tests (quarantine_gate) does not block
+# advancement (contracts/AGENTFLOW.md sections 5-7).
 
 on:
   workflow_run:
-    workflows: ["CI", "CodeQL Analysis"]
+    workflows: ["CI"]
     types: [completed]
 
 permissions:
@@ -37,7 +40,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
-      - name: Require CI and CodeQL green (or CI failure wholly quarantined)
+      - name: Require CI land-gate green (or CI failure wholly quarantined)
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,19 +52,22 @@ jobs:
               --jq "[.workflow_runs[] | select(.head_branch==\"main\" and .event==\"push\")] | first | [(.id // 0), (.conclusion // \"missing\")] | @tsv"
           }
           read -r CI_RUN_ID CI_CONCLUSION <<< "$(run_info ci.yml | tr '\t' ' ')"
-          read -r _ CODEQL_CONCLUSION <<< "$(run_info codeql.yml | tr '\t' ' ')"
-          echo "ci run $CI_RUN_ID: $CI_CONCLUSION; codeql: $CODEQL_CONCLUSION"
+          # Gate on the CI land-gate check-run for this sha (latest
+          # completed github-actions check-run named land-gate), not
+          # on CodeQL (ENC-555): CodeQL is a weekly scheduled signal.
+          LAND_GATE_CONCLUSION=$(gh api "repos/${{ github.repository }}/commits/$SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name=="land-gate" and .app.slug=="github-actions" and .status=="completed")] | sort_by(.completed_at) | last | (.conclusion // "missing")')
+          echo "ci run $CI_RUN_ID: $CI_CONCLUSION; land-gate check-run: $LAND_GATE_CONCLUSION"
           advance=no
-          if [ "$CODEQL_CONCLUSION" = "success" ]; then
-            if [ "$CI_CONCLUSION" = "success" ]; then
-              advance=yes
-            elif [ "$CI_CONCLUSION" = "failure" ]; then
-              python3 .github/scripts/collect_failed_logs.py \
-                --run-id "$CI_RUN_ID" --out "$RUNNER_TEMP/failed.log"
-              verdict=$(python3 .github/scripts/quarantine_gate.py --log-file "$RUNNER_TEMP/failed.log" --verdict-only)
-              echo "quarantine attribution all_quarantined=$verdict"
-              if [ "$verdict" = "true" ]; then advance=yes; fi
-            fi
+          if [ "$LAND_GATE_CONCLUSION" = "success" ]; then
+            advance=yes
+          elif [ "$CI_CONCLUSION" = "failure" ]; then
+            # §7 carve-out: a wholly-quarantined CI failure does not block.
+            python3 .github/scripts/collect_failed_logs.py \
+              --run-id "$CI_RUN_ID" --out "$RUNNER_TEMP/failed.log"
+            verdict=$(python3 .github/scripts/quarantine_gate.py --log-file "$RUNNER_TEMP/failed.log" --verdict-only)
+            echo "quarantine attribution all_quarantined=$verdict"
+            if [ "$verdict" = "true" ]; then advance=yes; fi
           fi
           echo "advance=$advance" >> "$GITHUB_OUTPUT"
 

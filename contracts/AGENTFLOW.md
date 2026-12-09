@@ -12,7 +12,11 @@ AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508). Amended for
 ENC-532 at explicit user direction (2026-12-10, parent design
 CHOMP-84): the §8 Position B text and the §9 outcome row below
 supersede ENC-505/CHOMP-82 (Contract Waiver scoped to the ENC-532
-§8/§9 amendment).
+§8/§9 amendment). Amended for ENC-555 at explicit user direction
+(2026-12-10, ENC-546 item 2): the §5 `verified` gate no longer
+requires CodeQL; advancement gates on the CI `land-gate` check-run
+and CodeQL runs weekly on schedule (Contract Waiver scoped to the
+ENC-555 §5 amendment).
 
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
@@ -179,14 +183,18 @@ land at any hour.
 (ENC-502).
 
 - On push to `main`, after the full suite and screenshot tests pass
-  for a commit and CodeQL passes for the same sha, the
-  `advance-verified` automation moves `verified` to that commit.
-  CodeQL is a separate workflow, so advancement observes it across
-  workflows: it triggers on completion of either workflow, re-checks
-  via the API that both the CI and CodeQL runs for the sha concluded
-  success (or the §7 quarantine carve-out applies), and only then
-  moves the ref. Whichever finishes second
-  advances it.
+  for a commit, the `advance-verified` automation moves `verified`
+  to that commit. It triggers on completion of the CI workflow for
+  the push and gates on the CI `land-gate` check-run for the same
+  sha: only a `land-gate` conclusion of success advances the ref
+  (or the §7 quarantine carve-out applies — a failed CI run wholly
+  attributed to quarantined tests). CodeQL is **not** part of this
+  gate (ENC-555, ENC-546 item 2): it runs weekly on its Friday
+  schedule as a standalone signal, so its wall time no longer sets
+  the verified tail. A CodeQL failure on that schedule surfaces as
+  a failed scheduled run for triage; it does not move `verified`
+  backwards and does not block releases from the already-verified
+  ref.
 - Ruleset on `verified`: CI-app pushes only, no force-push, no
   deletion.
 - Semantics: `verified` at commit C means "the last completed
