@@ -58,6 +58,14 @@ fun EnclaveTheme(
     val isDarkTheme = darkTheme ?: isSystemInDarkTheme()
     val spec = EnclaveThemeSpecFactory.resolve(themeFamily, isDarkTheme)
 
+    // F4 (Chomp round 3): tertiary content color pinned explicitly at this
+    // bridge. The Tonal light pairing — accentMuted AccentBorderSubtle
+    // (#7A7CFF) against textPrimary (#1B1C22), about 4.98:1 — and the Tonal
+    // dark pairing are pinned by
+    // EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight.
+    // Value unchanged for every family; Neo specs keep their legacy fills.
+    val onTertiary = spec.colors.textPrimary
+
     val specScheme =
         if (spec.dark) {
             darkColorScheme(
@@ -68,7 +76,7 @@ fun EnclaveTheme(
                 secondary = spec.colors.textMuted,
                 onSecondary = spec.colors.textPrimary,
                 tertiary = spec.colors.accentMuted,
-                onTertiary = spec.colors.textPrimary,
+                onTertiary = onTertiary,
                 background = spec.colors.surfaceBase,
                 onBackground = spec.colors.textPrimary,
                 surface = spec.colors.surfaceRaised,
@@ -89,7 +97,9 @@ fun EnclaveTheme(
                 secondary = spec.colors.textMuted,
                 onSecondary = spec.colors.textPrimary,
                 tertiary = spec.colors.accentMuted,
-                onTertiary = spec.colors.textPrimary,
+                // Light-mode pin (F4): Tonal light pairs AccentBorderSubtle
+                // with this textPrimary onTertiary; see bridge note above.
+                onTertiary = onTertiary,
                 background = spec.colors.surfaceBase,
                 onBackground = spec.colors.textPrimary,
                 surface = spec.colors.surfaceRaised,

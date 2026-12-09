@@ -280,6 +280,8 @@ The full Compose Gospel — the 8dp grid, the shape system, the M3 typography sc
 
 **Pre-existing drift (noted, not introduced by ENC-87):** §1.1 documents background `#000000` / primary `#A855F7`, which no longer match `Color.kt` (zinc ramp, peach/purple accents). §1.1 is legacy documentation of record for the pre-spec theme; §8.2 is the canonical palette going forward.
 
+**Register note (2026-12-08, ENC-416 Contract Waiver):** Conflicts C1–C6 are **resolved for the Material (Tonal) family** under Sean's Contract Waiver of 2026-12-08 (ENC-416): the Gospel palette is live for that family via `ShippopotamusTokens` (ENC-417), so the gospel side of C1–C6 now governs the Material family in code. The Neo family continues its sanctioned legacy values and is unaffected by this resolution. Full register closure audit remains ENC-45 / v3.0; C7–C14 are unchanged by this note.
+
 ### 8.5 Where the gospel lives in code
 
 - Canonical token definitions: `:core:ui` theme package, `ShippopotamusTokens.kt` (`ShippopotamusPalette`, `ShippopotamusSpacing`, `ShippopotamusShapeScale`/`ShippopotamusShapes`, `ShippopotamusTypography`, `ShippopotamusComponentMetrics`) — exact gospel values, guarded by `ShippopotamusTokensTest`.
