@@ -16,6 +16,7 @@ import com.browntowndev.enclave.feature.history.HistoryRoute
 fun NavGraphBuilder.chatNavGraph(
     actions: ChatNavActions,
     historyActions: HistoryNavActions,
+    isSharedChatImportAllowed: Boolean = false,
 ) {
     composable(
         route = Routes.CHAT_WITH_ID,
@@ -87,6 +88,7 @@ fun NavGraphBuilder.chatNavGraph(
             shareId = backStackEntry.arguments?.getString("shareId"),
             decryptionKey = backStackEntry.arguments?.getString("key"),
             actions = actions,
+            isImportAllowed = isSharedChatImportAllowed,
         )
     }
 }
@@ -96,11 +98,12 @@ private fun SharedChatRoute(
     shareId: String?,
     decryptionKey: String?,
     actions: ChatNavActions,
+    isImportAllowed: Boolean = false,
 ) {
     val chatViewModel = hiltViewModel<ChatViewModel>()
 
-    LaunchedEffect(shareId, decryptionKey) {
-        if (shareId != null) {
+    LaunchedEffect(shareId, decryptionKey, isImportAllowed) {
+        if (shareId != null && isImportAllowed) {
             chatViewModel.onLoadSharedChat(shareId, decryptionKey)
         }
     }
@@ -111,6 +114,7 @@ private fun SharedChatRoute(
         onNavigateToStudio = actions.onNavigateToStudio,
         onShowSnackbar = actions.onShowSnackbar,
         onNavigateToImportedChat = { chatIdValue -> actions.onNavigateToImportedChat(ChatId(chatIdValue)) },
+        onSharedChatImportCancelled = actions.onNewChatFromShared,
         viewModel = chatViewModel,
     )
 }

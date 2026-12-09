@@ -562,11 +562,15 @@ class FakeShareChatUseCase :
     val getSharedChatCalls = mutableListOf<Pair<String, String?>>()
     var getSharedChatResult: Result<SharedChat?> = Result.success(null)
 
+    /** When set, fully controls getSharedChat (gates, per-share results). Takes precedence. */
+    var getSharedChatBehavior: (suspend (String, String?) -> Result<SharedChat?>)? = null
+
     override suspend fun getSharedChat(
         shareReference: String,
         decryptionKey: String?,
     ): Result<SharedChat?> {
         getSharedChatCalls += shareReference to decryptionKey
+        getSharedChatBehavior?.let { return it(shareReference, decryptionKey) }
         return getSharedChatResult
     }
 }
@@ -613,8 +617,16 @@ class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatRepository()
     val calls = mutableListOf<SharedChat>()
     var result: ChatId = ChatId("imported-chat")
 
+    /** When set, [invoke] suspends on this latch first, making races deterministic. */
+    var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** When set, [invoke] throws this after recording the call. */
+    var failure: Throwable? = null
+
     override suspend fun invoke(sharedChat: SharedChat): ChatId {
+        gate?.await()
         calls += sharedChat
+        failure?.let { throw it }
         return result
     }
 }

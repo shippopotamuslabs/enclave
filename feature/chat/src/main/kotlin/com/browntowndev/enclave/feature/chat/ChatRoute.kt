@@ -33,6 +33,7 @@ fun ChatRoute(
     onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
     navigationChatId: String? = null,
     onNavigateToImportedChat: (String) -> Unit = {},
+    onSharedChatImportCancelled: () -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -116,6 +117,36 @@ fun ChatRoute(
                 EnclaveTextButton(
                     text = stringResource(R.string.outbound_tool_confirm_block),
                     onClick = { viewModel.onDenyOutboundToolConfirmation(pending.requestId) },
+                )
+            },
+        )
+    }
+
+    (uiState.shareState as? ShareState.PendingImportConfirmation)?.let { pendingImport ->
+        fun cancelImport() {
+            viewModel.onCancelSharedChatImport()
+            onSharedChatImportCancelled()
+        }
+        AlertDialog(
+            onDismissRequest = { if (!pendingImport.isImporting) cancelImport() },
+            title = { Text(text = stringResource(R.string.shared_chat_import_confirm_title)) },
+            text = {
+                Text(
+                    text = stringResource(R.string.shared_chat_import_confirm_body, pendingImport.messageCount),
+                )
+            },
+            confirmButton = {
+                EnclaveTextButton(
+                    text = stringResource(R.string.shared_chat_import_confirm_action),
+                    onClick = { viewModel.onConfirmSharedChatImport() },
+                    enabled = !pendingImport.isImporting,
+                )
+            },
+            dismissButton = {
+                EnclaveTextButton(
+                    text = stringResource(R.string.shared_chat_import_cancel_action),
+                    onClick = { cancelImport() },
+                    enabled = !pendingImport.isImporting,
                 )
             },
         )

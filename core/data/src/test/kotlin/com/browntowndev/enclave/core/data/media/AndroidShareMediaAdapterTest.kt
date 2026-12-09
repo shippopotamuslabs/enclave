@@ -64,9 +64,10 @@ class AndroidShareMediaAdapterTest {
 
     @Test
     fun shareMedia_singleFileUri_startsChooserWithConvertedContentUri() {
+        val sourceBytes = byteArrayOf(1, 2, 3, 4)
         val sourceFile =
-            File(context.cacheDir, "share-single.png").apply {
-                writeBytes(byteArrayOf(1, 2, 3, 4))
+            File(context.filesDir, "share-single.png").apply {
+                writeBytes(sourceBytes)
             }
 
         adapter.shareMedia(listOf(sourceFile.toURI().toString()), "image/png")
@@ -82,14 +83,52 @@ class AndroidShareMediaAdapterTest {
         assertEquals("image/png", targetIntent?.type)
         assertTrue(targetIntent?.flags?.and(Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
 
+        val staged =
+            File(context.cacheDir, "share-staging/share_0_share-single.png")
+        assertTrue(staged.exists())
+        assertArrayEquals(sourceBytes, staged.readBytes())
+        assertArrayEquals(sourceBytes, sourceFile.readBytes())
         val expectedUri =
             FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
-                sourceFile,
+                staged,
             )
         val sharedUri = targetIntent?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         assertEquals(expectedUri, sharedUri)
+        assertTrue(sharedUri?.path?.startsWith("/share/") == true)
+    }
+
+    @Test
+    fun shareDocumentBytes_writesIntoShareStagingAndSharesStagedUri() {
+        val bytes = "document-body".toByteArray()
+        val stagingDir = File(context.cacheDir, "share-staging").apply { mkdirs() }
+        val sentinel = File(stagingDir, "stale.txt").apply { writeBytes(byteArrayOf(9)) }
+
+        adapter.shareDocumentBytes(
+            listOf(
+                com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput(
+                    suggestedFileName = "Report.pdf",
+                    mimeType = "application/pdf",
+                    bytes = bytes,
+                ),
+            ),
+        )
+
+        assertFalse(sentinel.exists())
+        val stagedFiles = stagingDir.listFiles()?.toList().orEmpty()
+        assertEquals(1, stagedFiles.size)
+        assertTrue(stagedFiles.single().name.startsWith("share_0_Report_"))
+        assertArrayEquals(bytes, stagedFiles.single().readBytes())
+
+        val chooser = shadowOf(context as Application).nextStartedActivity
+        val targetIntent = chooser?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        val sharedUri = targetIntent?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        assertEquals(
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", stagedFiles.single()),
+            sharedUri,
+        )
+        assertTrue(sharedUri?.path?.startsWith("/share/") == true)
     }
 
     @Test
@@ -129,7 +168,7 @@ class AndroidShareMediaAdapterTest {
         adapter.shareMedia(listOf(sourceFile.toURI().toString()), "image/png")
 
         assertFalse(sentinel.exists())
-        val staged = File(stagingDir, "share_studio_share_encrypted.png")
+        val staged = File(stagingDir, "share_0_studio_share_encrypted.png")
         assertTrue(staged.exists())
         assertArrayEquals(plaintext, staged.readBytes())
         assertArrayEquals(sourceBytesBefore, sourceFile.readBytes())
@@ -155,19 +194,155 @@ class AndroidShareMediaAdapterTest {
     private fun adapterStore(): EncryptedMediaFileStore = mediaStore
 
     @Test
-    fun shareCacheFileName_insertsTimestampBeforeExtension() {
+    fun shareMedia_missingFileSkipped_validSiblingStillShared() {
+        val sourceBytes = byteArrayOf(5, 6, 7)
+        val valid =
+            File(context.filesDir, "share-valid-sibling.png").apply { writeBytes(sourceBytes) }
+        val missing = File(context.filesDir, "share-missing.png")
+
+        adapter.shareMedia(listOf(missing.toURI().toString(), valid.toURI().toString()), "image/png")
+
+        val chooser = shadowOf(context as Application).nextStartedActivity
+        assertNotNull(chooser)
+        val targetIntent = chooser?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        assertEquals(Intent.ACTION_SEND, targetIntent?.action)
+        val staged = File(context.cacheDir, "share-staging/share_1_share-valid-sibling.png")
+        assertTrue(staged.exists())
+        assertArrayEquals(sourceBytes, staged.readBytes())
+    }
+
+    @Test
+    fun shareMedia_allFilesMissing_launchesNothing() {
+        val missing = File(context.filesDir, "share-all-missing.png")
+
+        adapter.shareMedia(listOf(missing.toURI().toString()), "image/png")
+
+        assertNull(shadowOf(context as Application).nextStartedActivity)
+    }
+
+    @Test
+    fun shareMedia_sameBasenameFiles_stageToDistinctUrisWithCorrectBytes() {
+        val firstBytes = byteArrayOf(1, 1, 1)
+        val secondBytes = byteArrayOf(2, 2, 2, 2)
+        val first =
+            File(context.filesDir, "batch-a/photo.png").apply {
+                parentFile?.mkdirs()
+                writeBytes(firstBytes)
+            }
+        val second =
+            File(context.filesDir, "batch-b/photo.png").apply {
+                parentFile?.mkdirs()
+                writeBytes(secondBytes)
+            }
+
+        adapter.shareMedia(listOf(first.toURI().toString(), second.toURI().toString()), "image/png")
+
+        val chooser = shadowOf(context as Application).nextStartedActivity
+        val targetIntent = chooser?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, targetIntent?.action)
+        val sharedUris = targetIntent?.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        assertEquals(2, sharedUris?.size)
+        assertFalse(sharedUris?.get(0) == sharedUris?.get(1))
+
+        val stagingDir = File(context.cacheDir, "share-staging")
+        val firstStaged = File(stagingDir, "share_0_photo.png")
+        val secondStaged = File(stagingDir, "share_1_photo.png")
+        assertArrayEquals(firstBytes, firstStaged.readBytes())
+        assertArrayEquals(secondBytes, secondStaged.readBytes())
         assertEquals(
-            "Quarterly_summary_1700000000000.pdf",
-            adapter.shareCacheFileName("Quarterly_summary.pdf", 1700000000000L),
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", firstStaged),
+            sharedUris?.get(0),
         )
         assertEquals(
-            "My_Doc_1.docx",
-            adapter.shareCacheFileName("My_Doc.docx", 1L),
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", secondStaged),
+            sharedUris?.get(1),
+        )
+    }
+
+    @Test
+    fun shareMedia_externalFilesDirLegacyFile_stagesAndShares() {
+        val externalDir = context.getExternalFilesDir(null)
+        assertNotNull(externalDir)
+        val sourceBytes = byteArrayOf(8, 8)
+        val source =
+            File(externalDir, "external-share.png").apply {
+                parentFile?.mkdirs()
+                writeBytes(sourceBytes)
+            }
+
+        adapter.shareMedia(listOf(source.toURI().toString()), "image/png")
+
+        val staged = File(context.cacheDir, "share-staging/share_0_external-share.png")
+        assertTrue(staged.exists())
+        assertArrayEquals(sourceBytes, staged.readBytes())
+        val chooser = shadowOf(context as Application).nextStartedActivity
+        assertNotNull(chooser)
+        val targetIntent = chooser?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        val sharedUri = targetIntent?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        assertEquals(
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", staged),
+            sharedUri,
+        )
+    }
+
+    @Test
+    fun shareDocumentBytes_sameSuggestedFileName_stagesDistinctFilesAndUrisWithCorrectBytes() {
+        val firstBytes = "first-report-body".toByteArray()
+        val secondBytes = "second-report-body-longer".toByteArray()
+
+        adapter.shareDocumentBytes(
+            listOf(
+                com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput(
+                    suggestedFileName = "Report.pdf",
+                    mimeType = "application/pdf",
+                    bytes = firstBytes,
+                ),
+                com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput(
+                    suggestedFileName = "Report.pdf",
+                    mimeType = "text/plain",
+                    bytes = secondBytes,
+                ),
+            ),
+        )
+
+        val stagingDir = File(context.cacheDir, "share-staging")
+        val stagedFiles = stagingDir.listFiles()?.toList().orEmpty()
+        assertEquals(2, stagedFiles.size)
+        val firstStaged = stagedFiles.single { it.name.startsWith("share_0_Report_") }
+        val secondStaged = stagedFiles.single { it.name.startsWith("share_1_Report_") }
+        assertArrayEquals(firstBytes, firstStaged.readBytes())
+        assertArrayEquals(secondBytes, secondStaged.readBytes())
+
+        val chooser = shadowOf(context as Application).nextStartedActivity
+        val targetIntent = chooser?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, targetIntent?.action)
+        val sharedUris = targetIntent?.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        assertEquals(2, sharedUris?.size)
+        assertFalse(sharedUris?.get(0) == sharedUris?.get(1))
+        assertEquals(
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", firstStaged),
+            sharedUris?.get(0),
+        )
+        assertEquals(
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", secondStaged),
+            sharedUris?.get(1),
+        )
+    }
+
+    @Test
+    fun shareCacheFileName_insertsTimestampBeforeExtension() {
+        assertEquals(
+            "share_0_Quarterly_summary_1700000000000.pdf",
+            adapter.shareCacheFileName("Quarterly_summary.pdf", 1700000000000L, 0),
+        )
+        assertEquals(
+            "share_1_My_Doc_1.docx",
+            adapter.shareCacheFileName("My_Doc.docx", 1L, 1),
         )
     }
 
     @Test
     fun shareCacheFileName_withoutExtension_appendsTimestamp() {
-        assertEquals("nodots_42", adapter.shareCacheFileName("nodots", 42L))
+        assertEquals("share_2_nodots_42", adapter.shareCacheFileName("nodots", 42L, 2))
     }
 }

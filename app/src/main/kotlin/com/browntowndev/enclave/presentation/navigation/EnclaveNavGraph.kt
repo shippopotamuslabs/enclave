@@ -19,6 +19,7 @@ fun EnclaveNavGraph(
     modelsResult: DownloadModelsResult?,
     errorMessage: String? = null,
     refreshDownloadPlan: DownloadPlanRefresher? = null,
+    isSharedChatImportAllowed: Boolean = false,
 ) {
     val chatActions =
         ChatNavActions(
@@ -140,6 +141,7 @@ fun EnclaveNavGraph(
         chatNavGraph(
             actions = chatActions,
             historyActions = historyActions,
+            isSharedChatImportAllowed = isSharedChatImportAllowed,
         )
         studioNavGraph(
             navController = navController,

@@ -29,9 +29,11 @@ class ImportSharedChatUseCaseTest {
     }
 
     @Test
-    fun `returns sourceChatId when local messages exist for that chat`() =
+    fun `creates new chat and leaves existing chat untouched when payload sourceChatId names a local chat`() =
         runTest {
             val sourceChatId = ChatId("original-chat")
+            val newChatId = ChatId("new-chat")
+            chatRepository.createChatResultOverride = newChatId
             val existingMessage =
                 Message(id = MessageId("m1"), chatId = sourceChatId, role = Role.USER, content = Content(text = "hi"))
             messageRepository.seed(listOf(existingMessage))
@@ -40,8 +42,10 @@ class ImportSharedChatUseCaseTest {
 
             val result = useCase(sharedChat)
 
-            assertEquals(sourceChatId, result)
-            assertTrue(chatRepository.chats().isEmpty())
+            assertEquals(newChatId, result)
+            assertEquals(1, chatRepository.chats().size)
+            assertEquals(listOf(existingMessage), messageRepository.messages().filter { it.chatId == sourceChatId })
+            assertEquals(newChatId, messageRepository.messages().single { it.id != existingMessage.id }.chatId)
         }
 
     @Test
@@ -136,16 +140,19 @@ class ImportSharedChatUseCaseTest {
         }
 
     @Test
-    fun `does not save messages when returning owners existing chat`() =
+    fun `saves imported messages only under the new chat when payload sourceChatId names a local chat`() =
         runTest {
             val sourceChatId = ChatId("original-chat")
+            val newChatId = ChatId("new-chat")
+            chatRepository.createChatResultOverride = newChatId
             val existingMessage =
                 Message(id = MessageId("m1"), chatId = sourceChatId, role = Role.USER, content = Content(text = "hi"))
             messageRepository.seed(listOf(existingMessage))
 
             useCase(sharedChat(sourceChatId = sourceChatId.value))
 
-            assertEquals(listOf(existingMessage), messageRepository.messages())
+            assertEquals(2, messageRepository.messages().size)
+            assertEquals(listOf(existingMessage), messageRepository.messages().filter { it.chatId == sourceChatId })
         }
 
     private fun sharedChat(sourceChatId: String? = null) =

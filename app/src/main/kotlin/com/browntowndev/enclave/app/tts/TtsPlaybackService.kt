@@ -4,6 +4,7 @@ package com.browntowndev.enclave.app.tts
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -14,10 +15,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.media.TtsPlaybackRegistryPort
 import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.UUID
 import javax.inject.Inject
 
 /**
@@ -52,36 +58,15 @@ class TtsPlaybackService : MediaSessionService() {
         logger.debug(TAG, "TtsPlaybackService created and player initialized")
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
+        if (isTrustedController(packageName, controllerInfo)) mediaSession else null
 
-    override fun onStartCommand(
-        intent: Intent?,
-        flags: Int,
-        startId: Int,
-    ): Int {
-        logger.debug(TAG, "TtsPlaybackService onStartCommand action=${intent?.action}")
-        when (intent?.action) {
-            ACTION_PLAY_REQUEST -> {
-                val requestId = intent.getStringExtra(EXTRA_REQUEST_ID)
-                if (requestId != null) {
-                    logger.debug(TAG, "Received play request for: $requestId")
-                    startPlayback(requestId)
-                } else {
-                    logger.error(TAG, "Missing request ID in play intent")
-                    stopSelf()
-                }
-            }
-            ACTION_PAUSE -> {
-                logger.debug(TAG, "Received pause request")
-                player?.pause()
-            }
-            ACTION_RESUME -> {
-                logger.debug(TAG, "Received resume request")
-                player?.play()
-            }
-        }
-        return super.onStartCommand(intent, flags, startId)
-    }
+    // No onStartCommand override: the superclass contract handles media-button
+    // events, and TtsMediaSessionCallback.onMediaButtonEvent swallows every
+    // event except genuine media-notification taps (see the callback for
+    // why). Legacy external play/pause/resume actions land here and are
+    // ignored, because playback control only arrives through the trusted
+    // MediaSession connection.
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         stopPlayback()
@@ -180,6 +165,13 @@ class TtsPlaybackService : MediaSessionService() {
         val session =
             MediaSession
                 .Builder(this, exoPlayer)
+                // Random per-instance id: the default media notification
+                // provider embeds it in its ACTION_MEDIA_BUTTON intent data
+                // (androidx://media3.session/<id>), and the callback uses it
+                // to tell genuine notification taps from foreign intents.
+                // Media3's default id is the empty string, which any app
+                // could forge, so it must never be relied on here.
+                .setId(UUID.randomUUID().toString())
                 .setCallback(TtsMediaSessionCallback())
                 .build()
         mediaSession = session
@@ -224,14 +216,51 @@ class TtsPlaybackService : MediaSessionService() {
         logger.debug(TAG, "TtsPlaybackService destroyed")
     }
 
-    private inner class TtsMediaSessionCallback : MediaSession.Callback {
+    /**
+     * Session callback.
+     *
+     * Media-button events are swallowed unless they come from this app's own
+     * media notification. Returning true (handled) stops MediaSessionImpl
+     * from applying the play/pause keycode to the player.
+     *
+     * Why the controller cannot be the discriminator: MediaSessionService
+     * passes the connected media-notification controller to this callback for
+     * every media-button intent while that controller is connected, and its
+     * synthesized fallback controller otherwise. A foreign app's explicit
+     * ACTION_MEDIA_BUTTON start at this service therefore arrives with the
+     * same notification ControllerInfo as a genuine notification tap, and the
+     * fallback's package name is copied from the intent component, so it can
+     * even name this package. Neither package, uid, nor the trusted flag
+     * separates the two cases.
+     *
+     * The intent data does. The default notification provider builds its
+     * transport buttons as ACTION_MEDIA_BUTTON PendingIntents whose data is
+     * `androidx://media3.session/<sessionId>` (PlaybackPendingIntentBuilder),
+     * and that data is visible here unchanged. This service sets a random
+     * UUID session id per instance (see [initializePlayer]), so only a
+     * genuine notification tap can present it; a foreign app cannot guess
+     * it, and media3 does not expose it to other apps.
+     *
+     * Tradeoff, stated plainly: headset and Bluetooth media buttons carry no
+     * such data, so they stay swallowed and stop controlling TTS playback.
+     * Notification transport buttons, in-app controls, and binder
+     * MediaController connections from this app or trusted system
+     * controllers (Android Auto) still work.
+     */
+    internal inner class TtsMediaSessionCallback : MediaSession.Callback {
+        override fun onMediaButtonEvent(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            mediaButtonIntent: Intent,
+        ): Boolean = !isNotificationMediaButtonIntent(session.id, mediaButtonIntent)
+
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult =
-            if (controller.packageName == packageName || controller.isTrusted) {
+            if (isTrustedController(packageName, controller)) {
                 MediaSession.ConnectionResult.accept(
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS,
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(COMMAND_PLAY_REQUEST).build(),
                     MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
                         .buildUpon()
                         .add(Player.COMMAND_STOP)
@@ -240,13 +269,65 @@ class TtsPlaybackService : MediaSessionService() {
             } else {
                 MediaSession.ConnectionResult.reject()
             }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (!isTrustedController(packageName, controller) || customCommand.customAction != COMMAND_PLAY_REQUEST.customAction) {
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED, Bundle.EMPTY))
+            }
+            val requestId = args.getString(EXTRA_REQUEST_ID)
+            if (requestId == null) {
+                logger.error(TAG, "Missing request ID in play session command")
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE, Bundle.EMPTY))
+            }
+            logger.debug(TAG, "Received play request for: $requestId")
+            startPlayback(requestId)
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle.EMPTY))
+        }
     }
 
     companion object {
         private const val TAG = "TtsPlaybackService"
-        internal const val ACTION_PLAY_REQUEST = "com.browntowndev.enclave.tts.PLAY"
-        internal const val ACTION_PAUSE = "com.browntowndev.enclave.tts.PAUSE"
-        internal const val ACTION_RESUME = "com.browntowndev.enclave.tts.RESUME"
+
+        /** Single trust predicate shared by [onGetSession] and the session callback. */
+        internal fun isTrustedController(
+            ownPackageName: String,
+            controllerInfo: MediaSession.ControllerInfo,
+        ): Boolean = controllerInfo.packageName == ownPackageName || controllerInfo.isTrusted
+
+        /**
+         * True only for the default media notification provider's buttons:
+         * media3 embeds the session id as the data of its ACTION_MEDIA_BUTTON
+         * PendingIntents (`androidx://media3.session/<id>`, see
+         * PlaybackPendingIntentBuilder.createMediaButtonIntentInternal and
+         * MediaSessionImpl.getSessionId). The id is a random UUID minted per
+         * service instance in [initializePlayer], so no other sender can
+         * present it. An empty id (media3's default) never matches.
+         */
+        internal fun isNotificationMediaButtonIntent(
+            sessionId: String,
+            intent: Intent,
+        ): Boolean {
+            if (sessionId.isEmpty()) return false
+            val data = intent.data ?: return false
+            if (data.scheme != SESSION_URI_SCHEME || data.authority != SESSION_URI_AUTHORITY) return false
+            return data.pathSegments.firstOrNull() == sessionId
+        }
+
+        private const val SESSION_URI_SCHEME = "androidx"
+        private const val SESSION_URI_AUTHORITY = "media3.session"
+
+        internal val COMMAND_PLAY_REQUEST = SessionCommand("com.browntowndev.enclave.tts.PLAY_REQUEST", Bundle.EMPTY)
         internal const val EXTRA_REQUEST_ID = "request_id"
+
+        // Legacy external intent actions, retained only so tests and logs can
+        // name the strings external callers used. The service ignores them.
+        internal const val LEGACY_ACTION_PLAY_REQUEST = "com.browntowndev.enclave.tts.PLAY"
+        internal const val LEGACY_ACTION_PAUSE = "com.browntowndev.enclave.tts.PAUSE"
+        internal const val LEGACY_ACTION_RESUME = "com.browntowndev.enclave.tts.RESUME"
     }
 }
