@@ -276,8 +276,9 @@ invisible either (ENC-498).
   landing commit (§9); the landed ticket's own status is
   unaffected. The filer lives in the reusable workflow (CHOMP-86)
   and dedups by fingerprint (landing SHA + file + check/rule,
-  searched in any state), so overlapping ranges and re-runs never
-  double-file. Known limitation: squash-merged commits are
+  searched in any state), so re-running the filer over the same
+  findings — including overlapping ranges that re-file the same
+  finding — never double-files. Known limitation: squash-merged commits are
   indistinguishable from direct landings by parent count, so they
   get reviewed — waste, not error.
 
