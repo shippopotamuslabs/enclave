@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * ENC-422: every markdown color reads `spec.colors` for all four
- * family-by-mode combos; mode wrappers delegate to the single entry point.
+ * family-by-mode combos via the single `markdownTheme` entry point.
  */
 class MarkdownThemeSpecTest {
     private val specs: List<EnclaveThemeSpec> =
@@ -69,15 +69,6 @@ class MarkdownThemeSpecTest {
                 assertEquals(colors.surfaceRaised, style.backgroundColor)
                 assertEquals(colors.textPrimary, style.titleColor)
             }
-        }
-    }
-
-    @Test
-    fun darkAndLightWrappers_delegateToMarkdownTheme() {
-        for (spec in specs) {
-            val expected = markdownTheme(spec)
-            assertEquals(expected, darkMarkdownTheme(spec))
-            assertEquals(expected, lightMarkdownTheme(spec))
         }
     }
 }

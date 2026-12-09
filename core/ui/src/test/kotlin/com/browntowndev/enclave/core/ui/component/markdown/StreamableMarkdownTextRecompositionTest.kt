@@ -8,8 +8,7 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.LlmBodyTextStyle
 import com.browntowndev.enclave.core.ui.theme.NeoBrutalistSpec
-import com.browntowndev.enclave.core.ui.theme.darkMarkdownTheme
-import com.browntowndev.enclave.core.ui.theme.lightMarkdownTheme
+import com.browntowndev.enclave.core.ui.theme.markdownTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -18,7 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Verifies that darkMarkdownTheme() is memoised inside StreamableMarkdownText so the
+ * Verifies that markdownTheme() is memoised inside StreamableMarkdownText so the
  * Markdown renderer does not receive a fresh MarkdownTheme object on every token-driven
  * recomposition.
  *
@@ -33,17 +32,17 @@ class StreamableMarkdownTextRecompositionTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun `darkMarkdownTheme applies custom body style when provided`() {
+    fun `markdownTheme applies custom body style when provided`() {
         val custom = LlmBodyTextStyle.copy(fontSize = 18.sp, lineHeight = 29.sp)
-        val theme = darkMarkdownTheme(spec = NeoBrutalistSpec.resolve(dark = true), bodyStyle = custom)
+        val theme = markdownTheme(spec = NeoBrutalistSpec.resolve(dark = true), bodyStyle = custom)
         assertEquals(18.sp, theme.bodyStyle.fontSize)
         assertEquals(29.sp, theme.bodyStyle.lineHeight)
     }
 
     @Test
-    fun `lightMarkdownTheme applies custom body style when provided`() {
+    fun `markdownTheme applies custom body style in light mode when provided`() {
         val custom = LlmBodyTextStyle.copy(fontSize = 18.sp, lineHeight = 29.sp)
-        val theme = lightMarkdownTheme(spec = NeoBrutalistSpec.resolve(dark = false), bodyStyle = custom)
+        val theme = markdownTheme(spec = NeoBrutalistSpec.resolve(dark = false), bodyStyle = custom)
         assertEquals(18.sp, theme.bodyStyle.fontSize)
         assertEquals(29.sp, theme.bodyStyle.lineHeight)
     }
@@ -54,7 +53,7 @@ class StreamableMarkdownTextRecompositionTest {
         val countingFactory =
             MarkdownThemeFactory {
                 factoryCallCount++
-                darkMarkdownTheme(spec = NeoBrutalistSpec.resolve(dark = true))
+                markdownTheme(spec = NeoBrutalistSpec.resolve(dark = true))
             }
         var isStreaming by mutableStateOf(false)
 
