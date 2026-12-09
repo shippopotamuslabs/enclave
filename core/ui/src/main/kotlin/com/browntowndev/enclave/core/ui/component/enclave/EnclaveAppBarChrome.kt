@@ -29,13 +29,14 @@ fun EnclaveAppBarChrome(
     hazeState: HazeState? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val glassEnabled = EnclaveThemeAccessor.glass.enabled && hazeState != null
+    val glass = EnclaveThemeAccessor.glass
+    val glassEnabled = glass.enabled && hazeState != null
     EnclaveSystemBarStyle(color = color)
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .then(if (glassEnabled) Modifier.enclaveGlassEffect(hazeState) else Modifier),
+                .then(if (glassEnabled) Modifier.enclaveGlassEffect(hazeState, glass.topBar) else Modifier),
         color = if (glassEnabled) Color.Transparent else color,
     ) {
         Column {
@@ -51,9 +52,11 @@ fun EnclaveAppBarChrome(
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 content = content,
             )
+            // Permanent glazed-bar hairline from the spec bundle (ENC-138):
+            // Tonal 1.dp borderSubtle@40%, Neo neo width/borderStrong.
             HorizontalDivider(
-                thickness = EnclaveNeoTokens.borderWidth,
-                color = enclaveBorderColor(),
+                thickness = glass.hairlineWidth,
+                color = glass.hairlineColor,
             )
         }
     }

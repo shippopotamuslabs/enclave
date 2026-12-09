@@ -21,6 +21,8 @@ data class EnclaveColors(
     val surfaceBase: Color,
     val surfaceRaised: Color,
     val surfaceSunken: Color,
+    /** Highest surface tier (Gospel surface-3): the sheet glass tint source. */
+    val surfaceHighest: Color,
     val borderStrong: Color,
     val borderSubtle: Color,
     val textPrimary: Color,
@@ -87,16 +89,30 @@ data class EnclaveElevations(
     val hardShadowColor: Color,
 )
 
+/** One blurred-glass role style (ENC-138, Glass Bars Gospel §8.7): values only. */
+@Immutable
+data class EnclaveGlassStyle(
+    val blurRadius: Dp,
+    val tint: Color,
+    val noiseFactor: Float,
+)
+
 /**
- * Translucent blur-over-content treatment for bars floating over scrolling media.
- * Disabled specs render those bars solid/opaque instead.
+ * Per-role translucent blur-over-content treatments for bars floating over
+ * scrolling media (ENC-138): top bar, bottom bar/dock, and sheet, plus the
+ * permanent glazed-bar hairline. Disabled specs (Neo) render those bars
+ * solid/opaque instead; the per-role styles then carry zeroed values.
+ * Haze styles are built from this bundle in exactly one place
+ * ([GlassStyleResolver]) — composables never build styles inline.
  */
 @Immutable
 data class EnclaveGlass(
     val enabled: Boolean,
-    val tint: Color,
-    val blurRadius: Dp,
-    val noiseFactor: Float,
+    val topBar: EnclaveGlassStyle,
+    val bottomBar: EnclaveGlassStyle,
+    val sheet: EnclaveGlassStyle,
+    val hairlineWidth: Dp,
+    val hairlineColor: Color,
 )
 
 /**
@@ -166,21 +182,59 @@ data class EnclaveThemeSpec(
     val surfacePolicy: EnclaveSurfacePolicy,
 )
 
-internal fun tonalGlass(dark: Boolean): EnclaveGlass =
+/**
+ * Tonal glass (ENC-138, Glass Bars Gospel): every tint derives from an
+ * [EnclaveColors] role at the gospel alpha, in both modes — the gospel
+ * hexes are the dark-mode values of these roles, and light mode reads the
+ * light roles at the same alphas. Role map: topBar ← `surfaceBase`
+ * (bg-base) @65%, bottomBar ← `surfaceRaised` (surface-1) @75%, sheet ←
+ * `surfaceHighest` (surface-3) @85%, hairline ← `borderSubtle`
+ * (border-default, gospel #2A2E39 dark) @40%. Sheet blur 28.dp is the
+ * gospel ≤28.dp cap: Haze 2.0.1 ships no Thick preset, so this heavy
+ * value is the recorded Thick-equivalent (see PR body).
+ */
+internal fun tonalGlass(colors: EnclaveColors): EnclaveGlass =
     EnclaveGlass(
         enabled = true,
-        tint = if (dark) Color.Black.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.55f),
-        blurRadius = 24.dp,
-        noiseFactor = 0.15f,
+        topBar =
+            EnclaveGlassStyle(
+                blurRadius = 24.dp,
+                tint = colors.surfaceBase.copy(alpha = 0.65f),
+                noiseFactor = 0.5f,
+            ),
+        bottomBar =
+            EnclaveGlassStyle(
+                blurRadius = 20.dp,
+                tint = colors.surfaceRaised.copy(alpha = 0.75f),
+                noiseFactor = 0.5f,
+            ),
+        sheet =
+            EnclaveGlassStyle(
+                blurRadius = 28.dp,
+                tint = colors.surfaceHighest.copy(alpha = 0.85f),
+                noiseFactor = 0.5f,
+            ),
+        hairlineWidth = 1.dp,
+        hairlineColor = colors.borderSubtle.copy(alpha = 0.40f),
     )
 
-internal fun opaqueGlass(): EnclaveGlass =
-    EnclaveGlass(
+/** Neo glass: disabled (opaque), zeroed styles, today's neo hairline. */
+internal fun opaqueGlass(colors: EnclaveColors): EnclaveGlass {
+    val zeroed =
+        EnclaveGlassStyle(
+            blurRadius = 0.dp,
+            tint = Color.Transparent,
+            noiseFactor = 0f,
+        )
+    return EnclaveGlass(
         enabled = false,
-        tint = Color.Transparent,
-        blurRadius = 0.dp,
-        noiseFactor = 0f,
+        topBar = zeroed,
+        bottomBar = zeroed,
+        sheet = zeroed,
+        hairlineWidth = EnclaveNeoTokens.borderWidth,
+        hairlineColor = colors.borderStrong,
     )
+}
 
 internal fun tonalShapes(): EnclaveShapes {
     val mediumCorner = ShippopotamusShapeScale.medium

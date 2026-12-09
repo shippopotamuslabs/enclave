@@ -13,12 +13,14 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveGlassStyle
 import com.browntowndev.enclave.core.ui.theme.EnclaveSurfacePolicy
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.GlassStyleResolver
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 
 @Composable
 fun enclaveBorderColor(): Color = EnclaveThemeAccessor.colors.borderStrong
@@ -27,21 +29,25 @@ fun enclaveBorderColor(): Color = EnclaveThemeAccessor.colors.borderStrong
 fun enclaveShadowColor(): Color = EnclaveThemeAccessor.elevations.hardShadowColor
 
 /**
- * Blur-over-content effect driven by the active spec's glass tokens.
- * No-op when the spec disables glass or no [hazeState] is supplied, so callers
- * render solid chrome under opaque specs without branching on theme family.
+ * Blur-over-source effect for one spec glass role [style] (ENC-138): the
+ * single spec-driven glass entry point. The Haze style is built only by
+ * [GlassStyleResolver]. No-op when the spec disables glass or no
+ * [hazeState] is supplied, so callers render solid chrome under opaque
+ * specs without branching on theme family.
  */
 @Composable
-fun Modifier.enclaveGlassEffect(hazeState: HazeState?): Modifier {
+fun Modifier.enclaveGlassEffect(
+    hazeState: HazeState?,
+    style: EnclaveGlassStyle,
+): Modifier {
     val glass = EnclaveThemeAccessor.glass
     if (!glass.enabled || hazeState == null) {
         return this
     }
-    return hazeEffect(state = hazeState) {
-        blurRadius = glass.blurRadius
-        tints = listOf(HazeTint(glass.tint))
-        noiseFactor = glass.noiseFactor
-    }
+    return hazeBlur(
+        input = HazeInput.Sources(hazeState),
+        style = GlassStyleResolver.resolve(style),
+    )
 }
 
 @Composable
