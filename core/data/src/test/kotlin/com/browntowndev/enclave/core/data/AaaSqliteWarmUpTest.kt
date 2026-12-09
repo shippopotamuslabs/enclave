@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * Cheap SQLite warm-up (ENC-253). The open stays inside the test (ENC-400).

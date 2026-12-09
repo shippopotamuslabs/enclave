@@ -23,11 +23,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowContentResolver
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 import java.io.File
 
 @ExtendWith(RobolectricExtension::class)
-@Config(manifest = Config.NONE, shadows = [AndroidFileAttachmentPortTest.FileExtensionMimeTypeShadow::class])
+@Config(manifest = Config.NONE, shadows = [FileExtensionMimeTypeShadow::class])
 @Tag("slow")
 class AndroidFileAttachmentPortTest {
     private lateinit var context: Context
@@ -213,33 +213,37 @@ class AndroidFileAttachmentPortTest {
             selectionArgs: Array<out String>?,
         ): Int = 0
     }
+}
 
-    /**
-     * Supplies, at the framework boundary, the answer the original MockK test
-     * stubbed: a MIME type for a file:// URI. Production asks the
-     * [ContentResolver] for the type and treats an unresolvable type as binary;
-     * a file:// URI has no provider to ask, so getType returns null (true of the
-     * stock Robolectric shadow and of the real framework alike) and the port's
-     * file-scheme handling — name from the path, text decoding — would never be
-     * exercised. This shadow resolves the type from the file extension via
-     * [MimeTypeMap] (the platform's extension-typing idiom) only when no
-     * provider answered, so the file-scheme test runs with the same text/plain
-     * typing the MockK stub specified, without mocking the resolver.
-     * Content-scheme URIs are untouched: the provider's answer always wins.
-     *
-     * Nested inside the test class on purpose: as a top-level class, JUnit
-     * discovery scans it as a test candidate and fails resolving its
-     * Android-typed supertype outside the Robolectric sandbox.
-     */
-    @Implements(ContentResolver::class)
-    class FileExtensionMimeTypeShadow : ShadowContentResolver() {
-        @Implementation
-        override fun getType(uri: Uri): String? {
-            val provided = super.getType(uri)
-            if (provided != null) return provided
-            if (uri.scheme == ContentResolver.SCHEME_CONTENT) return null
-            val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString()) ?: return null
-            return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-        }
+/**
+ * Supplies, at the framework boundary, the answer the original MockK test
+ * stubbed: a MIME type for a file:// URI. Production asks the
+ * [ContentResolver] for the type and treats an unresolvable type as binary;
+ * a file:// URI has no provider to ask, so getType returns null (true of the
+ * stock Robolectric shadow and of the real framework alike) and the port's
+ * file-scheme handling — name from the path, text decoding — would never be
+ * exercised. This shadow resolves the type from the file extension via
+ * [MimeTypeMap] (the platform's extension-typing idiom) only when no
+ * provider answered, so the file-scheme test runs with the same text/plain
+ * typing the MockK stub specified, without mocking the resolver.
+ * Content-scheme URIs are untouched: the provider's answer always wins.
+ *
+ * Top-level, and excluded from test discovery by the `:core:data`
+ * build file (ENC-456): Gradle's test-class detection selects every
+ * class in the test output, shadows included, and JUnit Jupiter
+ * discovery reflection outside the Robolectric sandbox fails linking
+ * this shadow's Android-typed supertype (`NoClassDefFoundError:
+ * android/content/IContentProvider`), failing the task even though
+ * every real test passes.
+ */
+@Implements(ContentResolver::class)
+class FileExtensionMimeTypeShadow : ShadowContentResolver() {
+    @Implementation
+    override fun getType(uri: Uri): String? {
+        val provided = super.getType(uri)
+        if (provided != null) return provided
+        if (uri.scheme == ContentResolver.SCHEME_CONTENT) return null
+        val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString()) ?: return null
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
     }
 }

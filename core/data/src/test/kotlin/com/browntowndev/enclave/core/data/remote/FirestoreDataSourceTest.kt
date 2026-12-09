@@ -60,7 +60,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.Date
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
@@ -1167,7 +1167,7 @@ class FirestoreDataSourceTest {
 
         // No default arguments anywhere in this constructor: Kotlin emits a
         // synthetic second constructor for defaulted parameters, and the
-        // JUnit 4 TestClass the Apter Robolectric extension builds for every
+        // JUnit 4 TestClass the Robolectric extension builds for every
         // nested class rejects classes with more than one constructor
         // ("Test class can only have one constructor"), which silently
         // killed this whole test class at discovery. Call sites pass the
