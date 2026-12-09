@@ -108,7 +108,7 @@ jobs:
           set -euo pipefail
           python3 .github/scripts/main_red.py bisect --repo . \
             --base "${BASE:-}" --head "$SHA" \
-            --log-file "$RUNNER_TEMP/failed.log" --out offender.json
+            --log-file "$RUNNER_TEMP/failed.log" --out "$RUNNER_TEMP/offender.json"
 
       - name: Revert offender (direct bot commit)
         id: revert
@@ -192,7 +192,7 @@ jobs:
           git push origin "main-red/revert-$SHORT"
           URL=$(gh pr create --repo "${{ github.repository }}" \
             --base main --head "main-red/revert-$SHORT" \
-            --title "revert(ci): revert landing $SHORT (ENC-504)" \
+            --title "fix(ci): revert landing $SHORT (ENC-504)" \
             --body "Main-red fallback: direct revert failed or conflicted. Offender: $OFFENDER_SHA ($OFFENDER_SUBJECT). Failed run: $RUN_URL")
           echo "pr_url=$URL" >> "$GITHUB_OUTPUT"
 
@@ -210,7 +210,7 @@ jobs:
             echo ""
             echo "## Bisect result"
             echo '```json'
-            cat offender.json
+            cat "$RUNNER_TEMP/offender.json"
             echo '```'
             if [ -f reland.json ]; then
               echo ""
@@ -238,4 +238,4 @@ jobs:
             --title "main-red: fix forward failed landing $OFFENDER_SHA" \
             --description-file "$RUNNER_TEMP/ticket.md" --parent ENC-497
           python3 .github/scripts/main_red.py reopen \
-            --offender offender.json --body-file "$RUNNER_TEMP/ticket.md"
+            --offender "$RUNNER_TEMP/offender.json" --body-file "$RUNNER_TEMP/ticket.md"
