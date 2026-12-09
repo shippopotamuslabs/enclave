@@ -309,24 +309,24 @@ class ModelFileScannerTest {
     }
 
     @Test
-    fun `scan accepts both safety classifiers when stored at disambiguated paths`() =
+    fun `scan accepts both utility assets when stored at disambiguated paths`() =
         kotlinx.coroutines.test.runTest {
             val imageAsset = createSafetyClassifierAsset(
                 localFileName = "image_safety_classifier_model_quantized.onnx",
                 sizeBytes = 4L,
             )
-            val promptAsset = createSafetyClassifierAsset(
-                localFileName = "nsfw_text_classifier_model_quantized.onnx",
+            val embeddingAsset = createSafetyClassifierAsset(
+                localFileName = "embedding_model_model_quantized.onnx",
                 sizeBytes = 8L,
-                utilityType = UtilityType.PROMPT_SAFETY_CLASSIFIER,
+                utilityType = UtilityType.ONNX_MODEL,
             )
             File(modelsDir, imageAsset.metadata.localFileName).writeBytes(ByteArray(4))
-            File(modelsDir, promptAsset.metadata.localFileName).writeBytes(ByteArray(8))
+            File(modelsDir, embeddingAsset.metadata.localFileName).writeBytes(ByteArray(8))
 
             val result =
                 scanner.scanAndCreateDirIfNotExist(
                     expectedModels = emptyMap(),
-                    utilityAssets = listOf(imageAsset, promptAsset),
+                    utilityAssets = listOf(imageAsset, embeddingAsset),
                 )
 
             assertTrue(result.missingModels.isEmpty())
@@ -341,19 +341,19 @@ class ModelFileScannerTest {
                 localFileName = "image_safety_classifier_model_quantized.onnx",
                 sizeBytes = 4L,
             )
-            val promptAsset = createSafetyClassifierAsset(
-                localFileName = "nsfw_text_classifier_model_quantized.onnx",
+            val embeddingAsset = createSafetyClassifierAsset(
+                localFileName = "embedding_model_model_quantized.onnx",
                 sizeBytes = 8L,
-                utilityType = UtilityType.PROMPT_SAFETY_CLASSIFIER,
+                utilityType = UtilityType.ONNX_MODEL,
             )
             File(modelsDir, "model_quantized.onnx").writeBytes(ByteArray(16))
             File(modelsDir, imageAsset.metadata.localFileName).writeBytes(ByteArray(4))
-            File(modelsDir, promptAsset.metadata.localFileName).writeBytes(ByteArray(8))
+            File(modelsDir, embeddingAsset.metadata.localFileName).writeBytes(ByteArray(8))
 
             val result =
                 scanner.scanAndCreateDirIfNotExist(
                     expectedModels = emptyMap(),
-                    utilityAssets = listOf(imageAsset, promptAsset),
+                    utilityAssets = listOf(imageAsset, embeddingAsset),
                 )
 
             assertFalse(File(modelsDir, "model_quantized.onnx").exists())
@@ -373,7 +373,7 @@ class ModelFileScannerTest {
                     huggingFaceModelName = "",
                     huggingFacePath =
                         when (utilityType) {
-                            UtilityType.PROMPT_SAFETY_CLASSIFIER -> "nsfw_text_classifier"
+                            UtilityType.ONNX_MODEL -> "embedding_model"
                             else -> "image_safety_classifier"
                         },
                     remoteFileName = "model_quantized.onnx",

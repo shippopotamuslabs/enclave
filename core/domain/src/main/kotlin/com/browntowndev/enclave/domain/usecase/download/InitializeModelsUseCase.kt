@@ -16,13 +16,9 @@ import com.browntowndev.enclave.domain.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.ModelConfigFetcherPort
-import com.browntowndev.enclave.domain.port.repository.TrustedDomainRepositoryPort
-import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.domain.usecase.modelconfig.SyncUtilityModelRegistryUseCase
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
@@ -40,12 +36,10 @@ open class InitializeModelsUseCase
         private val modelDownloadOrchestrator: ModelDownloadOrchestratorPort,
         private val checkModelsUseCase: CheckModelsUseCase,
         private val syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase,
-        private val trustedDomainRepository: TrustedDomainRepositoryPort,
         private val gpuCapabilityPort: GpuCapabilityPort,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
         private val resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase,
         private val qnnPackInstaller: QnnPackInstallerPort,
-        @param:ApplicationScope private val externalScope: CoroutineScope,
         private val logPort: LoggingPort,
     ) {
         /**
@@ -63,12 +57,6 @@ open class InitializeModelsUseCase
          */
         private suspend fun checkModelsResult(): DownloadModelsResult {
             val localImageGenerationSupported = gpuCapabilityPort.isLocalImageGenerationSupported()
-
-            externalScope.launch {
-                runCatching {
-                    trustedDomainRepository.syncTrustedDomains()
-                }
-            }
 
             val catalogResult = modelConfigFetcher.fetchParsedCatalog()
             val catalog =

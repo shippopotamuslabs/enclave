@@ -10,11 +10,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Byte-level BPE tokenizer for LiquidAI/LFM2.5-350M.
- *
- * Modelled on [com.browntowndev.enclave.feature.inference.moderation.HuggingFaceByteLevelBpeTokenizer]
- * but uses LFM2's pre-tokenizer regex and exposes a plain encode/decode API (no padding or
- * CLS/SEP tokens).
+ * Byte-level BPE tokenizer for LiquidAI/LFM2.5-350M using LFM2's pre-tokenizer regex and
+ * exposing a plain encode/decode API (no padding or CLS/SEP tokens).
  */
 internal class Lfm2BpeTokenizer(
     private val vocab: Map<String, Int>,

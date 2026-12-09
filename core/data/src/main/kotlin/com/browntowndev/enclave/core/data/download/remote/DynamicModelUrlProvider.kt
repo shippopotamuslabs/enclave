@@ -30,13 +30,6 @@ class DynamicModelUrlProvider internal constructor(
             .build()
             .toString()
 
-    override fun getTrustedDomainsUrl(): String =
-        R2_BUCKET_URL
-            .newBuilder()
-            .addPathSegment("trusted_domains.json")
-            .build()
-            .toString()
-
     override suspend fun getModelDownloadUrl(spec: DownloadFileSpec): String {
         val source = resolveSource(spec.source)
         return when (source) {

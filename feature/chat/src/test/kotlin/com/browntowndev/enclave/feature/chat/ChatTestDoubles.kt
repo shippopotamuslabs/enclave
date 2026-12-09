@@ -7,7 +7,6 @@ import com.browntowndev.enclave.core.testing.FakeAudioCapture
 import com.browntowndev.enclave.core.testing.FakeChatRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeDistributionConfiguration
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
@@ -21,7 +20,6 @@ import com.browntowndev.enclave.core.testing.FakeOnDeviceInferenceCancellationPo
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
-import com.browntowndev.enclave.core.testing.FakeTrustedDomainRepository
 import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeWhisperInference
@@ -42,9 +40,6 @@ import com.browntowndev.enclave.domain.port.cloud.CloudDocumentExtractorPort
 import com.browntowndev.enclave.domain.port.docgen.DocumentGeneratorPort
 import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
-import com.browntowndev.enclave.domain.port.inference.PromptModerationPort
-import com.browntowndev.enclave.domain.port.inference.PromptModerationScores
-import com.browntowndev.enclave.domain.usecase.inference.PromptModerationResult
 import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.domain.port.media.FileAttachmentMetadata
 import com.browntowndev.enclave.domain.port.media.FileAttachmentPort
@@ -88,8 +83,6 @@ import com.browntowndev.enclave.domain.usecase.chat.UserPromptResult
 import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.domain.usecase.inference.InferenceType
-import com.browntowndev.enclave.domain.usecase.inference.ModeratePromptUseCase
-import com.browntowndev.enclave.domain.usecase.inference.ShouldModeratePromptUseCase
 import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.domain.usecase.settings.GetLiveVoiceProvidersUseCase
 import com.browntowndev.enclave.domain.usecase.settings.GetSettingsUseCase
@@ -612,48 +605,6 @@ class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatRepository()
 
     override suspend fun invoke(sharedChat: SharedChat): ChatId {
         calls += sharedChat
-        return result
-    }
-}
-
-/** Recording [ModeratePromptUseCase] fake (ENC-28). */
-class FakeModeratePromptUseCase :
-    ModeratePromptUseCase(
-        object : PromptModerationPort {
-            override suspend fun classify(prompt: String): PromptModerationScores =
-                PromptModerationScores(scoresByLabel = mapOf("OK" to 1.0))
-        },
-        FakeLoggingPort(),
-    ) {
-    val calls = mutableListOf<String>()
-    var result: PromptModerationResult =
-        PromptModerationResult(
-            blocked = false,
-            scoresByLabel = emptyMap(),
-            canonicalScores = emptyMap(),
-            triggeredLabels = emptyList(),
-            combinedIllegalScore = 0.0,
-        )
-
-    override suspend fun invoke(text: String): PromptModerationResult {
-        calls += text
-        return result
-    }
-}
-
-/** Recording [ShouldModeratePromptUseCase] fake (ENC-28). */
-class FakeShouldModeratePromptUseCase :
-    ShouldModeratePromptUseCase(
-        FakeDistributionConfiguration(),
-        FakeActiveModelProvider(),
-        FakeTrustedDomainRepository(),
-        FakeLoggingPort(),
-    ) {
-    var result: Boolean = true
-    val calls = mutableListOf<ModelType>()
-
-    override suspend fun invoke(modelType: ModelType): Boolean {
-        calls += modelType
         return result
     }
 }
