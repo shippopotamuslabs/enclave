@@ -1,7 +1,7 @@
 # ARCHITECTURE_RULES.md
 **Enclave – Structural Architecture Contract v2.4**
 
-Non-negotiable architectural rules. Always enforce together with relevant companion contracts.
+Non-negotiable architectural rules. Always enforce together with relevant companion contracts. Telemetry emission, OTLP export, and the `otelProxy` arrangement additionally enforce `TELEMETRY_POLICY.md`.
 
 ---
 

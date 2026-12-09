@@ -22,6 +22,7 @@ Every task maps to one or more binding contracts in `/contracts/`. Read the rele
 | Colors, typography, cross-app component system | `contracts/gospel/PALETTE.md`, `contracts/gospel/PALETTE-LIGHT.md`, `contracts/gospel/COMPOSE-GOSPEL.md`, `contracts/gospel/BUTTON-SHAPE-GOSPEL.md`, `contracts/gospel/GLASS-BARS-GOSPEL.md`; Enclave families, locked chat/input specs, §8.4 register: `UI_DESIGN_SPEC.md` |
 | Adding or editing any user-facing copy: labels, setting descriptions, buttons, empty states, errors, notifications, onboarding, dialog text | `contracts/gospel/WUMBO-GOSPEL.md` |
 | JUnit 5, fakes vs mocks, Robolectric, Turbine, state-based assertions, coverage | `contracts/gospel/TESTING-GOSPEL.md`; Enclave fakes, worked examples, golden refs, gates: `UNIT_TESTING.md` |
+| Telemetry emission, OTLP export, otelProxy proxy, consent/redaction gates | `TELEMETRY_POLICY.md` |
 
 ### Desktop Application Contracts
 

@@ -11,6 +11,8 @@ the repo (ENC-482).
 Always enforce together with `ARCHITECTURE_RULES.md` and
 `INFERENCE_RULES.md`.
 
+> **v1.0 adoption (ENC-314, under Sean's explicit 2026-12-09 Contract Waiver for this adoption):** this contract, its routing row in `AGENTS.md` §1, and its back-reference in `ARCHITECTURE_RULES.md` are adopted under that waiver.
+
 ---
 
 ## 1. What is emitted
@@ -29,7 +31,7 @@ Operational events, and how each is exported:
 | `InferenceOutcome` | OTLP log record, body `INFERENCE_OUTCOME` | `provider`, `model.id`, `latency.ms`, `token.count`, `cost.usd`, `success`, `error.message` |
 | `ToolOutcome` | OTLP log record, body `TOOL_OUTCOME` | `tool.name`, `provider`, `model.id`, `latency.ms`, `success`, `error.message` |
 | `ExceptionRecord` | OTLP log record, body `EXCEPTION_RECORD`, at the record's severity | `exception.tag`, `exception.message`, `exception.type`, `exception.stacktrace` |
-| `ProviderMetric` | OTLP metrics signal, histogram `enclave.provider.metric` | `provider`, `metric.name`, `base.url` |
+| `ProviderMetric` | OTLP metrics signal, histogram `enclave.provider.metric` (`PROVIDER_METRIC_INSTRUMENT`) | `provider`, `metric.name`, `base.url` |
 
 Every log record also carries `enclave.event.id`, `enclave.event.type`,
 and (during the transition) the full scrubbed `enclave.event.payload`.
@@ -54,21 +56,24 @@ event is sent to both homes.
   out: nothing is persisted to the outbox (the repository drops events
   at `persist`), the upload scheduler is cancelled, Crashlytics
   collection is disabled, and pending uploads are not attempted.
-- **Redaction before persistence.** Error messages, exception tags,
-  messages, and stack traces pass through `TelemetryPiiScrubber` when
-  the outbox entity is encoded (mapper-level redactor). The scrubber
-  removes API keys and known token formats (including `glc_` Grafana
-  tokens), `Authorization`/bearer values, emails, card numbers, and
-  unix home/user paths.
+- **Redaction before persistence.** All four event kinds pass through
+  `TelemetryPiiScrubber` when the outbox entity is encoded
+  (mapper-level redactor, including `ProviderMetric` fields). The
+  scrubber removes API keys and known token formats (including `glc_`
+  Grafana tokens and bare JWTs), `Authorization`/bearer
+  values, emails, card numbers, and unix home/user paths.
 - **Redaction again at emit.** The OTel emitter scrubs every string
   attribute and the transition payload attribute before handing records
   to the SDK, so a raw outbox row cannot leak a secret even if it
   bypassed the mapper. Transport/emit failure logs are scrubbed the
   same way; ID tokens and payloads are never logged.
-- **Local retention.** The outbox is a local Room table capped at 50,000
-  rows with oldest-first eviction; uploaded rows are deleted by the
-  worker. Account deletion (`deleteUserAccount`) removes the user's
-  server-side rate-limit state.
+- **Export-time gate.** The SDK header supplier withholds the
+  `Authorization` header while opted out or not entitled, so records
+  the SDK buffered while opted in are not delivered in those states.
+- **Local retention.** The outbox is a local Room table capped at
+  50,000 rows (`MAX_ROWS`) with oldest-first eviction; uploaded rows
+  are deleted by the worker. Account deletion (`deleteUserAccount`)
+  removes the user's server-side rate-limit state.
 
 ## 3. Entitlement gate
 
@@ -97,7 +102,7 @@ TelemetryUploadWorker (Room outbox, batches of 100)
   -> POST {base}/v1/logs | /v1/metrics
        Authorization: Bearer <Firebase ID token>   (cached, refreshed per emit)
   -> otelProxy  (Gen 2 HTTPS function, functions/src/telemetry/otelProxy.ts)
-       verifyIdToken -> assertUserEntitled -> per-user rate limit (60/hour)
+       verifyIdToken -> assertUserEntitled -> per-user rate limit
        -> forward raw body + content type, unchanged
   -> Grafana Cloud OTLP endpoint
        Authorization: <built server-side from Secret Manager key>
@@ -107,11 +112,12 @@ Proxy rules (all covered by `otelProxy.test.ts`):
 
 - `POST` only (`405`); paths must end `/v1/logs|traces|metrics` (`404`);
   content type `application/x-protobuf` or `application/json` (`415`);
-  empty body `400`; body over 256 KiB `413` — structural rejections
+  empty body `400`; body over 256 KiB (`MAX_OTLP_PROXY_BODY_BYTES`)
+  `413` — structural rejections
   happen before auth and forward nothing.
 - Missing/invalid Bearer token `401`; not entitled `403`; rate limited
-  `429`; upstream failure generic `502` (no secret material in any
-  response or log line).
+  (`OTEL_PROXY_RATE_LIMIT`, 60/hour) `429`; upstream failure generic
+  `502` (no secret material in any response or log line).
 - Forwarding is near-passthrough: payload bytes and content type are
   preserved (protobuf and JSON both accepted, byte-exact); successful
   upstream responses pass through.
@@ -148,4 +154,8 @@ visible in Grafana (an actual data point, not just HTTP 200).
 
 A change that weakens any row needs its own ticket; a change that
 re-embeds a credential in the client is a contract violation, not a
-configuration choice.
+configuration choice. The numeric limits above are restatements: their
+canonical homes are the named constants (`MAX_OTLP_PROXY_BODY_BYTES`,
+`OTEL_PROXY_RATE_LIMIT`, `MAX_ROWS`, `PROVIDER_METRIC_INSTRUMENT`, and
+the emitter's attribute keys) — tuning a constant requires updating
+this document in the same change.
