@@ -45,7 +45,7 @@ val LlmBodyTextStyle: TextStyle =
  * spec via `TypographyResolver`. Neo scale values moved verbatim into
  * `neoTypography()` (`EnclaveThemeSpec.kt`); Tonal uses system sans with
  * the Gospel `ShippopotamusTypography` scale (`tonalTypography()`).
- * [LlmBodyTextStyle] stays because feature code (`feature/chat`
- * `AssistantResponseTypography`) reads it directly; its value (Source
- * Serif 4, 16sp/26sp) is identical to both specs' reading styles.
+ * [LlmBodyTextStyle] is the single reading-style definition: both spec
+ * bundles reference this value directly (Chomp round 1), and feature code
+ * (`feature/chat` `AssistantResponseTypography`) reads it as well.
  */

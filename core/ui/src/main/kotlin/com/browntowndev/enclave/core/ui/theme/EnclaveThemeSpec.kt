@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -72,13 +73,17 @@ data class EnclaveTextStyleSpec(
 )
 
 /**
- * The twelve M3 text roles both families define (ENC-38). Display roles are
- * Material-family only: Neo leaves them at the Material defaults (as the
- * former global `Typography` singleton did), and the Tonal bridge takes them
- * from Gospel `ShippopotamusTypography` (see `TypographyResolver`).
+ * All fifteen M3 text roles (ENC-38, Chomp round 1): both families carry the
+ * full scale in the spec bundle, and `TypographyResolver` reads every role
+ * from here — no role bypasses the spec. Tonal fills display roles from
+ * Gospel `ShippopotamusTypography`; Neo pins display roles to the former
+ * M3-default values the global `Typography` singleton left in place.
  */
 @Immutable
 data class EnclaveTypeScale(
+    val displayLarge: EnclaveTextStyleSpec,
+    val displayMedium: EnclaveTextStyleSpec,
+    val displaySmall: EnclaveTextStyleSpec,
     val headlineLarge: EnclaveTextStyleSpec,
     val headlineMedium: EnclaveTextStyleSpec,
     val headlineSmall: EnclaveTextStyleSpec,
@@ -94,16 +99,17 @@ data class EnclaveTypeScale(
 )
 
 /**
- * Typography bundle carried by the spec (ENC-38): UI + reading font
- * families, the long-form reading style built from the reading family, and
- * the family type scale. The complete M3 `Typography` is derived from this
- * bundle at the `Theme.kt` bridge (`TypographyResolver`), mirroring
- * `ColorSchemeResolver` for colors (ENC-37).
+ * Typography bundle carried by the spec (ENC-38): the UI font family, the
+ * long-form reading style, and the family type scale. The reading style is
+ * the single source for the reading family — consumers derive it via
+ * `readingTextStyle.fontFamily` (no separate family field). The complete
+ * M3 `Typography` is derived from this bundle at the `Theme.kt` bridge
+ * (`TypographyResolver`), mirroring `ColorSchemeResolver` for colors
+ * (ENC-37).
  */
 @Immutable
 data class EnclaveTypography(
     val uiFontFamily: FontFamily,
-    val readingFontFamily: FontFamily,
     val readingTextStyle: TextStyle,
     val scale: EnclaveTypeScale,
 )
@@ -155,16 +161,6 @@ internal fun neoBrutalistShapes(): EnclaveShapes =
         borderWidth = EnclaveNeoTokens.borderWidth,
     )
 
-/** Long-form reading style (16sp/26sp, Normal) on [readingFontFamily]; shared by both families. */
-private fun readingTextStyle(readingFontFamily: FontFamily): TextStyle =
-    TextStyle(
-        fontFamily = readingFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 26.sp,
-        letterSpacing = 0.sp,
-    )
-
 private fun typeStyleSpec(
     size: Int,
     lineHeight: Int,
@@ -189,16 +185,22 @@ private fun styleSpecFrom(style: TextStyle): EnclaveTextStyleSpec =
  * Neo typography (ENC-38): IBM Plex Sans UI + Source Serif 4 reading, with
  * the twelve scale roles carried verbatim from the former global
  * `Typography` singleton in `Type.kt` (which this replaces in the theme
- * path). Neo rendering must not change — pinned by
- * `EnclaveTypographySpecTest` and the Neo screenshot goldens.
+ * path) and display roles pinned to that singleton's M3 defaults (extracted
+ * from a baseline `Typography()` so the pinned values cannot drift from
+ * Material). The reading style is the canonical [LlmBodyTextStyle] from
+ * `Type.kt` — the single definition both specs reference. Neo rendering
+ * must not change — pinned by `EnclaveTypographySpecTest` and the Neo
+ * screenshot goldens.
  */
 internal fun neoTypography(): EnclaveTypography =
     EnclaveTypography(
         uiFontFamily = EnclaveUiFontFamily,
-        readingFontFamily = EnclaveReadingFontFamily,
-        readingTextStyle = readingTextStyle(EnclaveReadingFontFamily),
+        readingTextStyle = LlmBodyTextStyle,
         scale =
             EnclaveTypeScale(
+                displayLarge = styleSpecFrom(Typography().displayLarge),
+                displayMedium = styleSpecFrom(Typography().displayMedium),
+                displaySmall = styleSpecFrom(Typography().displaySmall),
                 headlineLarge = typeStyleSpec(28, 36, FontWeight.Bold),
                 headlineMedium = typeStyleSpec(24, 32, FontWeight.Bold),
                 headlineSmall = typeStyleSpec(22, 30, FontWeight.Bold),
@@ -216,18 +218,22 @@ internal fun neoTypography(): EnclaveTypography =
 
 /**
  * Tonal typography (ENC-38): system sans (`FontFamily.Default`) UI with the
- * bundled Source Serif 4 reading style. Scale sizes/weights are extracted
- * from Gospel `ShippopotamusTypography` so the gospel token object stays the
- * single source for the Material scale; deltas vs the former Neo `Type.kt`
- * values are recorded in the ENC-38 PR body.
+ * bundled Source Serif 4 reading style (the canonical [LlmBodyTextStyle]
+ * from `Type.kt`, shared with Neo). All fifteen scale roles — display
+ * included — are extracted from Gospel `ShippopotamusTypography` so the
+ * gospel token object stays the single source for the Material scale;
+ * deltas vs the former Neo `Type.kt` values are recorded in the ENC-38
+ * PR body.
  */
 internal fun tonalTypography(): EnclaveTypography =
     EnclaveTypography(
         uiFontFamily = FontFamily.Default,
-        readingFontFamily = EnclaveReadingFontFamily,
-        readingTextStyle = readingTextStyle(EnclaveReadingFontFamily),
+        readingTextStyle = LlmBodyTextStyle,
         scale =
             EnclaveTypeScale(
+                displayLarge = styleSpecFrom(ShippopotamusTypography.displayLarge),
+                displayMedium = styleSpecFrom(ShippopotamusTypography.displayMedium),
+                displaySmall = styleSpecFrom(ShippopotamusTypography.displaySmall),
                 headlineLarge = styleSpecFrom(ShippopotamusTypography.headlineLarge),
                 headlineMedium = styleSpecFrom(ShippopotamusTypography.headlineMedium),
                 headlineSmall = styleSpecFrom(ShippopotamusTypography.headlineSmall),

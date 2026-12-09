@@ -5,6 +5,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
 class EnclaveTypographySpecTest {
@@ -15,8 +16,8 @@ class EnclaveTypographySpecTest {
 
         assertEquals(EnclaveUiFontFamily, dark.typography.uiFontFamily)
         assertEquals(EnclaveUiFontFamily, light.typography.uiFontFamily)
-        assertEquals(EnclaveReadingFontFamily, dark.typography.readingFontFamily)
-        assertEquals(EnclaveReadingFontFamily, light.typography.readingFontFamily)
+        assertEquals(EnclaveReadingFontFamily, dark.typography.readingTextStyle.fontFamily)
+        assertEquals(EnclaveReadingFontFamily, light.typography.readingTextStyle.fontFamily)
     }
 
     @Test
@@ -26,8 +27,8 @@ class EnclaveTypographySpecTest {
 
         assertEquals(FontFamily.Default, dark.typography.uiFontFamily)
         assertEquals(FontFamily.Default, light.typography.uiFontFamily)
-        assertEquals(EnclaveReadingFontFamily, dark.typography.readingFontFamily)
-        assertEquals(EnclaveReadingFontFamily, light.typography.readingFontFamily)
+        assertEquals(EnclaveReadingFontFamily, dark.typography.readingTextStyle.fontFamily)
+        assertEquals(EnclaveReadingFontFamily, light.typography.readingTextStyle.fontFamily)
     }
 
     @Test
@@ -39,6 +40,7 @@ class EnclaveTypographySpecTest {
             assertEquals(16.sp, reading.fontSize)
             assertEquals(26.sp, reading.lineHeight)
             assertEquals(0.sp, reading.letterSpacing)
+            assertSame(LlmBodyTextStyle, reading)
             assertEquals(LlmBodyTextStyle.fontFamily, reading.fontFamily)
             assertEquals(LlmBodyTextStyle.fontSize, reading.fontSize)
             assertEquals(LlmBodyTextStyle.lineHeight, reading.lineHeight)
@@ -62,6 +64,21 @@ class EnclaveTypographySpecTest {
             assertEquals(0.sp, style.letterSpacing)
         }
 
+        // Display roles pinned to the former M3 defaults (baseline Typography()).
+        assertEquals(57.sp, typography.displayLarge.fontSize)
+        assertEquals(64.sp, typography.displayLarge.lineHeight)
+        assertEquals(FontWeight.Normal, typography.displayLarge.fontWeight)
+        assertEquals(45.sp, typography.displayMedium.fontSize)
+        assertEquals(52.sp, typography.displayMedium.lineHeight)
+        assertEquals(36.sp, typography.displaySmall.fontSize)
+        assertEquals(44.sp, typography.displaySmall.lineHeight)
+        val baseline = androidx.compose.material3.Typography()
+        assertEquals(baseline.displayLarge.fontSize, typography.displayLarge.fontSize)
+        assertEquals(baseline.displayLarge.lineHeight, typography.displayLarge.lineHeight)
+        assertEquals(baseline.displayLarge.fontWeight, typography.displayLarge.fontWeight)
+        assertEquals(baseline.displayLarge.letterSpacing, typography.displayLarge.letterSpacing)
+        assertEquals(baseline.displayMedium.fontSize, typography.displayMedium.fontSize)
+        assertEquals(baseline.displaySmall.fontSize, typography.displaySmall.fontSize)
         assertStyle(typography.headlineLarge, FontWeight.Bold, 28, 36)
         assertStyle(typography.headlineMedium, FontWeight.Bold, 24, 32)
         assertStyle(typography.headlineSmall, FontWeight.Bold, 22, 30)
@@ -95,6 +112,8 @@ class EnclaveTypographySpecTest {
         }
 
         assertStyle(typography.displayLarge, FontWeight.Normal, 57, 64, -0.25f)
+        assertStyle(typography.displayMedium, FontWeight.Normal, 45, 52)
+        assertStyle(typography.displaySmall, FontWeight.Normal, 36, 44)
         assertStyle(typography.headlineLarge, FontWeight.Normal, 32, 40)
         assertStyle(typography.headlineMedium, FontWeight.Normal, 28, 36)
         assertStyle(typography.headlineSmall, FontWeight.Normal, 24, 32)
@@ -123,7 +142,6 @@ class EnclaveTypographySpecTest {
             tonalDark.copy(
                 typography =
                     tonalDark.typography.copy(
-                        readingFontFamily = FontFamily.Monospace,
                         readingTextStyle = customReading,
                     ),
             )
@@ -132,7 +150,6 @@ class EnclaveTypographySpecTest {
             tonalLight.copy(
                 typography =
                     tonalLight.typography.copy(
-                        readingFontFamily = FontFamily.Monospace,
                         readingTextStyle = customReading,
                     ),
             )

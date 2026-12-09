@@ -89,62 +89,62 @@ fun EnclaveTheme(
     }
 }
 
-private fun darkHeadingStyles(
+/**
+ * Shared markdown heading builder (Chomp round 1): the six heading styles
+ * differ between dark and light only in [primary] (headings 1–4) and
+ * [secondary] (headings 5–6) colors; sizes come from the spec-derived
+ * [typography] resolved once by the caller.
+ */
+private fun headingStyles(
     spec: EnclaveThemeSpec,
     typography: Typography,
-) =
+    primary: Color,
+    secondary: Color,
+): List<TextStyle> =
     listOf(
         spec.typography.readingTextStyle.copy(
-            color = DarkOnBackground,
+            color = primary,
             fontWeight = FontWeight.ExtraBold,
             fontSize = typography.headlineLarge.fontSize,
             lineHeight = typography.headlineLarge.lineHeight,
             textDecoration = TextDecoration.None,
         ),
         spec.typography.readingTextStyle.copy(
-            color = DarkOnBackground,
+            color = primary,
             fontWeight = FontWeight.ExtraBold,
             fontSize = typography.headlineMedium.fontSize,
             lineHeight = typography.headlineMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
         spec.typography.readingTextStyle.copy(
-            color = DarkOnBackground,
+            color = primary,
             fontWeight = FontWeight.Bold,
             fontSize = typography.titleLarge.fontSize,
             lineHeight = typography.titleLarge.lineHeight,
             textDecoration = TextDecoration.None,
         ),
         spec.typography.readingTextStyle.copy(
-            color = DarkOnBackground,
+            color = primary,
             fontWeight = FontWeight.Bold,
             fontSize = typography.titleMedium.fontSize,
             lineHeight = typography.titleMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
         spec.typography.readingTextStyle.copy(
-            color = DarkOnSurfaceVariant,
+            color = secondary,
             fontWeight = FontWeight.Bold,
             fontSize = typography.titleMedium.fontSize,
             lineHeight = typography.titleMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
         spec.typography.readingTextStyle.copy(
-            color = DarkOnSurfaceVariant,
+            color = secondary,
             fontWeight = FontWeight.Bold,
             fontSize = typography.titleMedium.fontSize,
             lineHeight = typography.titleMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
     )
-
-/**
- * Legacy entry point kept for existing callers (ENC-38): delegates to the
- * spec-parameterized theme with the Neo dark spec, preserving the former
- * behavior exactly (Neo reading style and scale).
- */
-fun darkMarkdownTheme(bodyStyle: TextStyle = LlmBodyTextStyle.copy(color = DarkOnBackground)): MarkdownTheme =
-    darkMarkdownTheme(spec = NeoBrutalistSpec.resolve(dark = true), bodyStyle = bodyStyle)
 
 private fun darkAdmonitionStyles(): Map<String, AdmonitionStyle> =
     mapOf(
@@ -186,27 +186,24 @@ private fun darkAdmonitionStyles(): Map<String, AdmonitionStyle> =
     )
 
 /**
- * Dark markdown theme reading its typography from [spec] (ENC-38): heading
- * and body styles use the spec's reading style, scaled by the spec-derived
- * Material typography. Colors remain the dark markdown palette.
+ * The single dark markdown entry point (ENC-38, Chomp round 1): heading and
+ * body styles read typography from [spec]; a null [bodyStyle] falls back to
+ * the spec reading style tinted with the dark on-background color. The
+ * Material typography is resolved once and threaded through headings and
+ * code blocks. Colors remain the dark markdown palette.
  */
-fun darkMarkdownTheme(spec: EnclaveThemeSpec): MarkdownTheme =
-    darkMarkdownTheme(
-        spec = spec,
-        bodyStyle = spec.typography.readingTextStyle.copy(color = DarkOnBackground),
-    )
-
 fun darkMarkdownTheme(
     spec: EnclaveThemeSpec,
-    bodyStyle: TextStyle,
-): MarkdownTheme =
-    MarkdownTheme(
-        headingStyles = darkHeadingStyles(spec, TypographyResolver.resolve(spec)),
-        bodyStyle = bodyStyle,
+    bodyStyle: TextStyle? = null,
+): MarkdownTheme {
+    val typography = TypographyResolver.resolve(spec)
+    return MarkdownTheme(
+        headingStyles = headingStyles(spec, typography, DarkOnBackground, DarkOnSurfaceVariant),
+        bodyStyle = bodyStyle ?: spec.typography.readingTextStyle.copy(color = DarkOnBackground),
         inlineCodeStyle = SpanStyle(color = DarkOnBackground),
         inlineCodeBackground = DarkSurfaceVariant,
         codeBlockStyle =
-            TypographyResolver.resolve(spec).bodySmall.copy(
+            typography.bodySmall.copy(
                 fontFamily = FontFamily.Monospace,
                 color = DarkOnBackground,
             ),
@@ -228,63 +225,7 @@ fun darkMarkdownTheme(
         kbdBackground = DarkSurfaceVariant,
         codeBlockTitleBackground = Color(0xFF21262D),
     )
-
-private fun lightHeadingStyles(
-    spec: EnclaveThemeSpec,
-    typography: Typography,
-) =
-    listOf(
-        spec.typography.readingTextStyle.copy(
-            color = LightOnBackground,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = typography.headlineLarge.fontSize,
-            lineHeight = typography.headlineLarge.lineHeight,
-            textDecoration = TextDecoration.None,
-        ),
-        spec.typography.readingTextStyle.copy(
-            color = LightOnBackground,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = typography.headlineMedium.fontSize,
-            lineHeight = typography.headlineMedium.lineHeight,
-            textDecoration = TextDecoration.None,
-        ),
-        spec.typography.readingTextStyle.copy(
-            color = LightOnBackground,
-            fontWeight = FontWeight.Bold,
-            fontSize = typography.titleLarge.fontSize,
-            lineHeight = typography.titleLarge.lineHeight,
-            textDecoration = TextDecoration.None,
-        ),
-        spec.typography.readingTextStyle.copy(
-            color = LightOnBackground,
-            fontWeight = FontWeight.Bold,
-            fontSize = typography.titleMedium.fontSize,
-            lineHeight = typography.titleMedium.lineHeight,
-            textDecoration = TextDecoration.None,
-        ),
-        spec.typography.readingTextStyle.copy(
-            color = Color(0xFF475569), // Slate 600
-            fontWeight = FontWeight.Bold,
-            fontSize = typography.titleMedium.fontSize,
-            lineHeight = typography.titleMedium.lineHeight,
-            textDecoration = TextDecoration.None,
-        ),
-        spec.typography.readingTextStyle.copy(
-            color = Color(0xFF475569), // Slate 600
-            fontWeight = FontWeight.Bold,
-            fontSize = typography.titleMedium.fontSize,
-            lineHeight = typography.titleMedium.lineHeight,
-            textDecoration = TextDecoration.None,
-        ),
-    )
-
-/**
- * Legacy entry point kept for existing callers (ENC-38): delegates to the
- * spec-parameterized theme with the Neo light spec; see [darkMarkdownTheme]
- * with a body style.
- */
-fun lightMarkdownTheme(bodyStyle: TextStyle = LlmBodyTextStyle.copy(color = LightOnBackground)): MarkdownTheme =
-    lightMarkdownTheme(spec = NeoBrutalistSpec.resolve(dark = false), bodyStyle = bodyStyle)
+}
 
 private fun lightAdmonitionStyles(): Map<String, AdmonitionStyle> =
     mapOf(
@@ -326,26 +267,22 @@ private fun lightAdmonitionStyles(): Map<String, AdmonitionStyle> =
     )
 
 /**
- * Light markdown theme reading its typography from [spec] (ENC-38); see
- * [darkMarkdownTheme] with a spec.
+ * The single light markdown entry point (ENC-38, Chomp round 1): see
+ * [darkMarkdownTheme]; a null [bodyStyle] falls back to the spec reading
+ * style tinted with the light on-background color.
  */
-fun lightMarkdownTheme(spec: EnclaveThemeSpec): MarkdownTheme =
-    lightMarkdownTheme(
-        spec = spec,
-        bodyStyle = spec.typography.readingTextStyle.copy(color = LightOnBackground),
-    )
-
 fun lightMarkdownTheme(
     spec: EnclaveThemeSpec,
-    bodyStyle: TextStyle,
-): MarkdownTheme =
-    MarkdownTheme(
-        headingStyles = lightHeadingStyles(spec, TypographyResolver.resolve(spec)),
-        bodyStyle = bodyStyle,
+    bodyStyle: TextStyle? = null,
+): MarkdownTheme {
+    val typography = TypographyResolver.resolve(spec)
+    return MarkdownTheme(
+        headingStyles = headingStyles(spec, typography, LightOnBackground, Color(0xFF475569)),
+        bodyStyle = bodyStyle ?: spec.typography.readingTextStyle.copy(color = LightOnBackground),
         inlineCodeStyle = SpanStyle(color = LightOnBackground),
         inlineCodeBackground = LightSurface,
         codeBlockStyle =
-            TypographyResolver.resolve(spec).bodySmall.copy(
+            typography.bodySmall.copy(
                 fontFamily = FontFamily.Monospace,
                 color = LightOnBackground,
             ),
@@ -367,3 +304,4 @@ fun lightMarkdownTheme(
         kbdBackground = LightSurface,
         codeBlockTitleBackground = Color(0xFFE2E8F0),
     )
+}
