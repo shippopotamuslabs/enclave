@@ -13,9 +13,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,8 +30,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,7 +68,7 @@ fun SearchSkillBottomSheet(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             EnclaveSheetHeader(
                 title = "Search Skills",
@@ -85,7 +85,7 @@ fun SearchSkillBottomSheet(
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
             ) {
                 if (selectedTab == 0) {
                     WebSearchTabContent(
@@ -141,7 +141,7 @@ fun SearchSkillBottomSheet(
                         )
                         Text(
                             text = "Don't show again",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
@@ -149,12 +149,12 @@ fun SearchSkillBottomSheet(
             },
             confirmButton = {
                 EnclaveTextButton(text = "Switch", onClick = {
-                        if (dontShowAgain) {
-                            onUpdateShowSearchProviderSwitchAlert(false)
-                        }
-                        onSearchProviderChange(targetProvider)
-                        showSwitchConfirm = null
-                    },)
+                    if (dontShowAgain) {
+                        onUpdateShowSearchProviderSwitchAlert(false)
+                    }
+                    onSearchProviderChange(targetProvider)
+                    showSwitchConfirm = null
+                })
             },
             dismissButton = {
                 EnclaveTextButton(text = "Cancel", onClick = { showSwitchConfirm = null })
@@ -202,7 +202,7 @@ private fun WebSearchTabContent(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing)) {
+    Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
         EnclaveToggleRow(
             title = "Enable Web Search",
             icon = Icons.Default.Public,
@@ -286,7 +286,7 @@ private fun XSearchTabContent(
     onSave: (onSuccess: () -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing)) {
+    Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
         EnclaveToggleRow(
             title = "Enable X Search",
             icon = XIcon,

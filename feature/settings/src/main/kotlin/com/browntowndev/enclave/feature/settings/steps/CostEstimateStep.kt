@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,7 +25,12 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.settings.ProfileCostEstimateUi
+import com.browntowndev.enclave.feature.settings.bodyMedium
+import com.browntowndev.enclave.feature.settings.bodySmall
+import com.browntowndev.enclave.feature.settings.labelSmall
+import com.browntowndev.enclave.feature.settings.titleMedium
 
 @Composable
 internal fun CostEstimateStep(
@@ -54,8 +58,8 @@ internal fun CostEstimateStep(
                     EnclaveCircularProgressIndicator()
                     Text(
                         text = "Preparing corpus…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -108,15 +112,15 @@ internal fun CostEstimateStep(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = EnclaveThemeAccessor.colors.textMuted,
                         )
                         Text(
                             text =
                                 "Analysis runs 4 passes using your API key. " +
                                     "The full corpus stays on your device — only relevant text " +
                                     "excerpts are sent to your configured API provider.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                            color = EnclaveThemeAccessor.colors.textMuted,
                         )
                     }
                 }
@@ -159,23 +163,23 @@ private fun StatRow(
     ) {
         Text(
             text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = EnclaveThemeAccessor.spec.typography.labelSmall,
+            color = EnclaveThemeAccessor.colors.accent,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp,
         )
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = EnclaveThemeAccessor.spec.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = EnclaveThemeAccessor.colors.textPrimary,
             )
             if (valueNote != null) {
                 Text(
                     text = valueNote,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
         }

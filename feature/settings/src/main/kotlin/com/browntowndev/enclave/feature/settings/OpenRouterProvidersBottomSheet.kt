@@ -1,16 +1,25 @@
 @file:Suppress("MagicNumber", "CyclomaticComplexMethod")
+
 package com.browntowndev.enclave.feature.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -20,21 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
@@ -43,10 +43,12 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ProviderTier1
 import com.browntowndev.enclave.core.ui.theme.ProviderTier2
 import com.browntowndev.enclave.core.ui.theme.ProviderTier3
 import com.browntowndev.enclave.core.ui.theme.ProviderTierFast
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiModelPricingFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,7 +74,9 @@ fun OpenRouterProvidersBottomSheet(
     }
 }
 
-enum class ProviderSortOption(val displayName: String) {
+enum class ProviderSortOption(
+    val displayName: String,
+) {
     PRICE("Price"),
     LATENCY("Latency"),
     THROUGHPUT("Throughput"),
@@ -88,34 +92,35 @@ internal fun OpenRouterProvidersSheetContent(
 ) {
     var currentSortOption by remember { mutableStateOf(ProviderSortOption.PRICE) }
 
-    val sortedEndpoints = remember(openRouterEndpointsState.endpoints, currentSortOption) {
-        when (currentSortOption) {
-            ProviderSortOption.PRICE -> {
-                openRouterEndpointsState.endpoints.sortedWith(
-                    compareBy<OpenRouterModelEndpointUi> { it.promptPriceUsdPerMillion + it.completionPriceUsdPerMillion }
-                        .thenBy { it.providerName }
-                )
-            }
-            ProviderSortOption.LATENCY -> {
-                openRouterEndpointsState.endpoints.sortedWith(
-                    compareBy<OpenRouterModelEndpointUi> { it.latency30m ?: Double.MAX_VALUE }
-                        .thenBy { it.providerName }
-                )
-            }
-            ProviderSortOption.THROUGHPUT -> {
-                openRouterEndpointsState.endpoints.sortedWith(
-                    compareByDescending<OpenRouterModelEndpointUi> { it.throughput30m ?: -1.0 }
-                        .thenBy { it.providerName }
-                )
-            }
-            ProviderSortOption.UPTIME -> {
-                openRouterEndpointsState.endpoints.sortedWith(
-                    compareByDescending<OpenRouterModelEndpointUi> { it.uptime1d ?: -1.0 }
-                        .thenBy { it.providerName }
-                )
+    val sortedEndpoints =
+        remember(openRouterEndpointsState.endpoints, currentSortOption) {
+            when (currentSortOption) {
+                ProviderSortOption.PRICE -> {
+                    openRouterEndpointsState.endpoints.sortedWith(
+                        compareBy<OpenRouterModelEndpointUi> { it.promptPriceUsdPerMillion + it.completionPriceUsdPerMillion }
+                            .thenBy { it.providerName },
+                    )
+                }
+                ProviderSortOption.LATENCY -> {
+                    openRouterEndpointsState.endpoints.sortedWith(
+                        compareBy<OpenRouterModelEndpointUi> { it.latency30m ?: Double.MAX_VALUE }
+                            .thenBy { it.providerName },
+                    )
+                }
+                ProviderSortOption.THROUGHPUT -> {
+                    openRouterEndpointsState.endpoints.sortedWith(
+                        compareByDescending<OpenRouterModelEndpointUi> { it.throughput30m ?: -1.0 }
+                            .thenBy { it.providerName },
+                    )
+                }
+                ProviderSortOption.UPTIME -> {
+                    openRouterEndpointsState.endpoints.sortedWith(
+                        compareByDescending<OpenRouterModelEndpointUi> { it.uptime1d ?: -1.0 }
+                            .thenBy { it.providerName },
+                    )
+                }
             }
         }
-    }
 
     @Suppress("MagicNumber")
     Column(
@@ -133,58 +138,61 @@ internal fun OpenRouterProvidersSheetContent(
         // Sorting Option Header
         if (!openRouterEndpointsState.isLoading && !openRouterEndpointsState.hasError && openRouterEndpointsState.endpoints.isNotEmpty()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = "Sort by:",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = EnclaveThemeAccessor.spec.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 ) {
                     ProviderSortOption.entries.forEach { option ->
                         val isSelected = currentSortOption == option
-                        val chipBgColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        }
-                        val chipTextColor = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        val cardBorderColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            enclaveBorderColor()
-                        }
+                        val chipBgColor =
+                            if (isSelected) {
+                                EnclaveThemeAccessor.colors.accent
+                            } else {
+                                EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f)
+                            }
+                        val chipTextColor =
+                            if (isSelected) {
+                                EnclaveThemeAccessor.colors.onAccent
+                            } else {
+                                EnclaveThemeAccessor.colors.textMuted
+                            }
+                        val cardBorderColor =
+                            if (isSelected) {
+                                EnclaveThemeAccessor.colors.accent
+                            } else {
+                                enclaveBorderColor()
+                            }
                         Box(
-                            modifier = Modifier
-                                .background(
-                                    color = chipBgColor,
-                                    shape = RoundedCornerShape(6.dp)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = cardBorderColor,
-                                    shape = RoundedCornerShape(6.dp)
-                                )
-                                .clickable { currentSortOption = option }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                            modifier =
+                                Modifier
+                                    .background(
+                                        color = chipBgColor,
+                                        shape = RoundedCornerShape(6.dp),
+                                    ).border(
+                                        width = 1.dp,
+                                        color = cardBorderColor,
+                                        shape = RoundedCornerShape(6.dp),
+                                    ).clickable { currentSortOption = option }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 text = option.displayName,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = EnclaveThemeAccessor.spec.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = chipTextColor
+                                color = chipTextColor,
                             )
                         }
                     }
@@ -216,8 +224,8 @@ internal fun OpenRouterProvidersSheetContent(
                 ) {
                     Text(
                         text = "Failed to load providers. OpenRouter will use automatic routing.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.error,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -226,7 +234,7 @@ internal fun OpenRouterProvidersSheetContent(
             else -> {
                 LazyColumn(
                     modifier = Modifier.weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+                    verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
                 ) {
                     item(key = "automatic-routing") {
                         EnclaveSelectionCard(
@@ -258,8 +266,8 @@ internal fun OpenRouterProvidersSheetContent(
                         item(key = "empty-endpoints") {
                             Text(
                                 text = "No providers returned for this model.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                                color = EnclaveThemeAccessor.colors.textMuted,
                                 modifier = Modifier.padding(vertical = 16.dp),
                             )
                         }
@@ -275,7 +283,7 @@ fun MetricSignalStrengthIndicator(
     activeBars: Int,
     modifier: Modifier = Modifier,
     totalBars: Int = 5,
-    inactiveColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+    inactiveColor: Color = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.2f),
 ) {
     Row(
         modifier = modifier,
@@ -288,23 +296,25 @@ fun MetricSignalStrengthIndicator(
             val isFilled = i <= activeBars
 
             // Color-code active bars: 1=Red, 2=Orange, 3=Yellow, 4/5=Green
-            val barColor = if (isFilled) {
-                when (activeBars) {
-                    1 -> ProviderTier1
-                    2 -> ProviderTier2
-                    3 -> ProviderTier3
-                    else -> ProviderTierFast
+            val barColor =
+                if (isFilled) {
+                    when (activeBars) {
+                        1 -> ProviderTier1
+                        2 -> ProviderTier2
+                        3 -> ProviderTier3
+                        else -> ProviderTierFast
+                    }
+                } else {
+                    inactiveColor
                 }
-            } else {
-                inactiveColor
-            }
 
             Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(barHeight)
-                    .background(color = barColor)
-                    .border(width = 1.dp, color = enclaveBorderColor())
+                modifier =
+                    Modifier
+                        .width(4.dp)
+                        .height(barHeight)
+                        .background(color = barColor)
+                        .border(width = 1.dp, color = enclaveBorderColor()),
             )
         }
     }
@@ -317,26 +327,26 @@ fun MiniChip(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
-            .background(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(6.dp)
-            )
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier =
+            modifier
+                .background(
+                    color = EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(6.dp),
+                ).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
             painter = painterResource(id = iconRes),
             contentDescription = null,
             modifier = Modifier.size(12.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = EnclaveThemeAccessor.colors.textMuted,
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
+            style = EnclaveThemeAccessor.spec.typography.labelSmall,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
     }
 }
@@ -354,25 +364,25 @@ fun MetricRow(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
+            color = EnclaveThemeAccessor.colors.textMuted,
+            modifier = Modifier.weight(1f),
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             MetricSignalStrengthIndicator(
                 activeBars = activeBars,
-                modifier = Modifier.width(32.dp)
+                modifier = Modifier.width(32.dp),
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textPrimary,
                 textAlign = TextAlign.End,
-                modifier = Modifier.width(56.dp)
+                modifier = Modifier.width(56.dp),
             )
         }
     }
@@ -385,60 +395,61 @@ fun OpenRouterEndpointCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else enclaveBorderColor()
-    val backgroundColor = if (isSelected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val borderColor = if (isSelected) EnclaveThemeAccessor.colors.accent else enclaveBorderColor()
+    val backgroundColor =
+        if (isSelected) {
+            EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.35f)
+        } else {
+            EnclaveThemeAccessor.colors.surfaceRaised
+        }
 
     val uptime1d = endpoint.uptime1d
     val latency30m = endpoint.latency30m
     val throughput30m = endpoint.throughput30m
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .enclaveSurface(
-                backgroundColor = backgroundColor,
-                borderColor = borderColor,
-                withShadow = false,
-            )
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .enclaveSurface(
+                    backgroundColor = backgroundColor,
+                    borderColor = borderColor,
+                    withShadow = false,
+                ).clickable(onClick = onClick)
+                .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Title and Provider Slug Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
                 Text(
                     text = endpoint.providerName,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = EnclaveThemeAccessor.spec.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                 )
                 Text(
                     text = endpoint.providerSlug,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
             if (!endpoint.isOperational) {
                 Text(
                     text = "Offline",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.Red,
-                    modifier = Modifier
-                        .background(
-                            color = Color.Red.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(4.dp)
-                        )
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                    modifier =
+                        Modifier
+                            .background(
+                                color = Color.Red.copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(4.dp),
+                            ).padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
@@ -446,11 +457,11 @@ fun OpenRouterEndpointCard(
         // Chips Row (Context and Quantization)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             MiniChip(
                 iconRes = com.browntowndev.enclave.core.ui.R.drawable.ic_context,
-                text = "${endpoint.contextLength / 1_000}k context"
+                text = "${endpoint.contextLength / 1_000}k context",
             )
             if (endpoint.quantization.isNotBlank() &&
                 !endpoint.quantization.equals("unknown", ignoreCase = true) &&
@@ -458,7 +469,7 @@ fun OpenRouterEndpointCard(
             ) {
                 MiniChip(
                     iconRes = com.browntowndev.enclave.core.ui.R.drawable.ic_quantization,
-                    text = endpoint.quantization
+                    text = endpoint.quantization,
                 )
             }
         }
@@ -466,32 +477,32 @@ fun OpenRouterEndpointCard(
         // Pricing Row
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Input: ",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
                 Text(
                     text = ApiModelPricingFormat.displayUsdPerMillion(endpoint.promptPriceUsdPerMillion),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Output: ",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
                 Text(
                     text = ApiModelPricingFormat.displayUsdPerMillion(endpoint.completionPriceUsdPerMillion),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                 )
             }
         }
@@ -499,69 +510,75 @@ fun OpenRouterEndpointCard(
         // Performance Metrics Column
         Column(
             verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         ) {
             // Uptime Row
-            val uptimeBars = when {
-                !endpoint.isOperational -> 0
-                uptime1d == null -> 0
-                uptime1d >= 99.9 -> 5
-                uptime1d >= 99.0 -> 4
-                uptime1d >= 95.0 -> 3
-                uptime1d >= 90.0 -> 2
-                else -> 1
-            }
-            val uptimeValue = if (uptime1d != null) {
-                "%.1f%%".format(uptime1d)
-            } else {
-                "N/A"
-            }
+            val uptimeBars =
+                when {
+                    !endpoint.isOperational -> 0
+                    uptime1d == null -> 0
+                    uptime1d >= 99.9 -> 5
+                    uptime1d >= 99.0 -> 4
+                    uptime1d >= 95.0 -> 3
+                    uptime1d >= 90.0 -> 2
+                    else -> 1
+                }
+            val uptimeValue =
+                if (uptime1d != null) {
+                    "%.1f%%".format(uptime1d)
+                } else {
+                    "N/A"
+                }
             MetricRow(
                 label = "Uptime (1d)",
                 value = uptimeValue,
-                activeBars = uptimeBars
+                activeBars = uptimeBars,
             )
 
             // Latency Row
-            val latencyBars = when {
-                !endpoint.isOperational -> 0
-                latency30m == null -> 0
-                latency30m <= 0.3 -> 5
-                latency30m <= 0.6 -> 4
-                latency30m <= 1.2 -> 3
-                latency30m <= 2.5 -> 2
-                else -> 1
-            }
-            val latencyValue = if (latency30m != null) {
-                "%.2fs".format(latency30m)
-            } else {
-                "N/A"
-            }
+            val latencyBars =
+                when {
+                    !endpoint.isOperational -> 0
+                    latency30m == null -> 0
+                    latency30m <= 0.3 -> 5
+                    latency30m <= 0.6 -> 4
+                    latency30m <= 1.2 -> 3
+                    latency30m <= 2.5 -> 2
+                    else -> 1
+                }
+            val latencyValue =
+                if (latency30m != null) {
+                    "%.2fs".format(latency30m)
+                } else {
+                    "N/A"
+                }
             MetricRow(
                 label = "Latency (30m p50)",
                 value = latencyValue,
-                activeBars = latencyBars
+                activeBars = latencyBars,
             )
 
             // Throughput Row
-            val throughputBars = when {
-                !endpoint.isOperational -> 0
-                throughput30m == null -> 0
-                throughput30m >= 80.0 -> 5
-                throughput30m >= 45.0 -> 4
-                throughput30m >= 25.0 -> 3
-                throughput30m >= 10.0 -> 2
-                else -> 1
-            }
-            val throughputValue = if (throughput30m != null) {
-                "%.0f tps".format(throughput30m)
-            } else {
-                "N/A"
-            }
+            val throughputBars =
+                when {
+                    !endpoint.isOperational -> 0
+                    throughput30m == null -> 0
+                    throughput30m >= 80.0 -> 5
+                    throughput30m >= 45.0 -> 4
+                    throughput30m >= 25.0 -> 3
+                    throughput30m >= 10.0 -> 2
+                    else -> 1
+                }
+            val throughputValue =
+                if (throughput30m != null) {
+                    "%.0f tps".format(throughput30m)
+                } else {
+                    "N/A"
+                }
             MetricRow(
                 label = "Throughput (30m)",
                 value = throughputValue,
-                activeBars = throughputBars
+                activeBars = throughputBars,
             )
         }
     }

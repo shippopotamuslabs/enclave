@@ -14,9 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,9 +28,11 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDestructiveRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 private const val DELETING_ROW_ALPHA = 0.4f
 
@@ -144,7 +144,7 @@ fun DataControlsBottomSheet(
             )
 
             EnclaveSectionHeader(text = "Data")
-            Column(verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
                 dataRows.forEach { row ->
                     EnclaveDestructiveRow(
                         title = row.title,
@@ -170,8 +170,8 @@ fun DataControlsBottomSheet(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.error,
                 )
             }
             Spacer(modifier = Modifier.height(28.dp))
@@ -197,25 +197,32 @@ fun DataControlsBottomSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             EnclaveCircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.error,
+                                color = EnclaveThemeAccessor.colors.error,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = "Deleting...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                                color = EnclaveThemeAccessor.colors.textMuted,
                             )
                         }
                     }
                 }
             },
             confirmButton = {
-                EnclaveTextButton(text = "Delete", onClick = activeRow.onConfirm,
-                    enabled = !dc.isDeleting, color = MaterialTheme.colorScheme.error)
+                EnclaveTextButton(
+                    text = "Delete",
+                    onClick = activeRow.onConfirm,
+                    enabled = !dc.isDeleting,
+                    color = EnclaveThemeAccessor.colors.error,
+                )
             },
             dismissButton = {
-                EnclaveTextButton(text = "Cancel", onClick = onDismissConfirmation,
-                    enabled = !dc.isDeleting,)
+                EnclaveTextButton(
+                    text = "Cancel",
+                    onClick = onDismissConfirmation,
+                    enabled = !dc.isDeleting,
+                )
             },
         )
     }

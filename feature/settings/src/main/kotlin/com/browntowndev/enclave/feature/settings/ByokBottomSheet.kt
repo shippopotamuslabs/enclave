@@ -26,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -44,13 +43,14 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.launch
 
 private sealed interface ByokSheetView {
@@ -245,7 +245,7 @@ private fun ByokAssetListView(
 
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             items(apiModels, key = { it.credentialsId.value }) { asset ->
                 val dismissState =
@@ -262,7 +262,7 @@ private fun ByokAssetListView(
 
                 SwipeToDismissBox(
                     state = dismissState,
-                    modifier = Modifier.clip(EnclaveNeoTokens.shape),
+                    modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
                     enableDismissFromStartToEnd = false,
                     backgroundContent = {
                         Box(
@@ -369,7 +369,7 @@ private fun ByokConfigListView(
 
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             items(asset.configurations, key = { it.id.value }) { config ->
                 val isSwipeEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size)
@@ -387,7 +387,7 @@ private fun ByokConfigListView(
 
                 SwipeToDismissBox(
                     state = dismissState,
-                    modifier = Modifier.clip(EnclaveNeoTokens.shape),
+                    modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
                     enableDismissFromStartToEnd = false,
                     gesturesEnabled = isSwipeEnabled,
                     backgroundContent = {

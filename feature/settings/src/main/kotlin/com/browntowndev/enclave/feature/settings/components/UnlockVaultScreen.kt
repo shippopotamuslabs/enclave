@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.component.vault.VaultUnlockContent
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Full-screen wrapper around the shared [VaultUnlockContent] body. Owns the neo-brutalist
@@ -37,7 +37,7 @@ fun UnlockVaultScreen(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .background(EnclaveThemeAccessor.colors.surfaceBase),
     ) {
         VaultUnlockContent(
             authState = authState,

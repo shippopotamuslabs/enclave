@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +21,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -54,15 +54,15 @@ fun ReassignmentView(
                     "The following slot(s) are using this model as default: $typesList. " +
                         "Please select a replacement config first."
                 },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
             modifier = Modifier.padding(bottom = 16.dp),
         )
 
         if (reassignmentOptions.isNotEmpty()) {
             LazyColumn(
                 modifier = Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
             ) {
                 items(reassignmentOptions) { option ->
                     EnclaveSelectionCard(

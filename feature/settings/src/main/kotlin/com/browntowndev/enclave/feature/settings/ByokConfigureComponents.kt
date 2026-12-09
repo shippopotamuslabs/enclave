@@ -21,7 +21,6 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -45,8 +44,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorder
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 
 @Composable
@@ -108,7 +107,7 @@ fun OpenRouterRoutingSection(
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = "Select target provider",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = EnclaveThemeAccessor.colors.textMuted,
                     )
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -148,9 +147,9 @@ fun OpenRouterRoutingSection(
                 ExposedDropdownMenu(
                     expanded = sortExpanded,
                     onDismissRequest = { sortExpanded = false },
-                    modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveNeoTokens.shape),
-                    shape = EnclaveNeoTokens.shape,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
+                    shape = EnclaveThemeAccessor.shapes.panel,
+                    containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
                 ) {
                     OpenRouterProviderSortUi.entries.forEach { sort ->
                         DropdownMenuItem(
@@ -178,12 +177,13 @@ fun OpenRouterRoutingSection(
                 onCheckedChange = { allowed ->
                     onRoutingChange(
                         routing.copy(
-                            dataCollectionPolicy = if (allowed) {
-                                OpenRouterDataCollectionPolicyUi.ALLOW
-                            } else {
-                                OpenRouterDataCollectionPolicyUi.DENY
-                            }
-                        )
+                            dataCollectionPolicy =
+                                if (allowed) {
+                                    OpenRouterDataCollectionPolicyUi.ALLOW
+                                } else {
+                                    OpenRouterDataCollectionPolicyUi.DENY
+                                },
+                        ),
                     )
                 },
             )
@@ -284,22 +284,22 @@ fun CustomHeadersList(
                     Modifier
                         .fillMaxWidth()
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
                             borderColor = enclaveBorderColor(),
                         ).padding(12.dp),
             ) {
                 customHeaders.take(3).forEach { header ->
                     Text(
                         text = "${header.key}: ${header.value}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
                 if (customHeaders.size > 3) {
                     Text(
                         text = "... and ${customHeaders.size - 3} more",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
             }
@@ -317,20 +317,20 @@ fun CustomHeadersList(
                 modifier = Modifier.size(24.dp),
                 imageVector = Icons.Default.Settings,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = EnclaveThemeAccessor.colors.textMuted,
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "Configure",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
             Spacer(modifier = Modifier.weight(1f))
             Icon(
                 modifier = Modifier.size(24.dp),
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }
@@ -340,8 +340,8 @@ fun CustomHeadersList(
 fun ConfigurationHeader(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        style = EnclaveThemeAccessor.spec.typography.titleSmall,
+        color = EnclaveThemeAccessor.colors.accent,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 8.dp),
     )
@@ -366,14 +366,14 @@ fun TuningSlider(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(label, style = EnclaveThemeAccessor.spec.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Spacer(modifier = Modifier.width(4.dp))
                 PersistentTooltip(description = description)
             }
             Text(
                 text = "%.2f".format(value),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.accent,
                 modifier = Modifier.clickable(enabled = enabled) { showDialog = true },
             )
         }
@@ -385,12 +385,12 @@ fun TuningSlider(
             enabled = enabled,
             colors =
                 androidx.compose.material3.SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    disabledThumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    disabledActiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    disabledInactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
+                    thumbColor = EnclaveThemeAccessor.colors.accent,
+                    activeTrackColor = EnclaveThemeAccessor.colors.accent,
+                    inactiveTrackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                    disabledThumbColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f),
+                    disabledActiveTrackColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f),
+                    disabledInactiveTrackColor = EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.38f),
                 ),
         )
     }
@@ -398,15 +398,15 @@ fun TuningSlider(
     if (showDialog) {
         AlertDialog(
             onDismissRequest = { showDialog = false },
-            modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveNeoTokens.shape),
-            shape = EnclaveNeoTokens.shape,
-            containerColor = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
+            shape = EnclaveThemeAccessor.shapes.panel,
+            containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
             title = { Text("Edit $label") },
             text = {
                 Column {
                     Text(
                         text = "Enter a value between ${"%.2f".format(range.start)} and ${"%.2f".format(range.endInclusive)}",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                     EnclaveOutlinedTextField(
@@ -466,7 +466,7 @@ fun PreviewByokCustomHeadersList() {
                 Modifier
                     .padding(16.dp)
                     .enclaveSurface(
-                        backgroundColor = MaterialTheme.colorScheme.background,
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceBase,
                         borderColor = enclaveBorderColor(),
                     ),
         ) {

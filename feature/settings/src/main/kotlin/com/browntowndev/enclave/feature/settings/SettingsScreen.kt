@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.browntowndev.enclave.core.ui.component.enclave.GoogleSignInButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
@@ -59,12 +58,15 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSettingsSection
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveThemeChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
+import com.browntowndev.enclave.core.ui.component.enclave.GoogleSignInButton
 import com.browntowndev.enclave.core.ui.component.sheet.TosBottomSheet
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.component.vault.VaultReauthBottomSheet
 import com.browntowndev.enclave.core.ui.component.vault.VaultUserUiState
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -182,9 +184,9 @@ fun SettingsScreen(
             EnclaveAppBarChrome {
                 Text(
                     text = "Settings",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = EnclaveThemeAccessor.spec.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                     modifier = Modifier.weight(1f),
                 )
                 EnclaveIconButton(
@@ -202,7 +204,7 @@ fun SettingsScreen(
                     .padding(innerPadding)
                     .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding),
             contentPadding = WindowInsets.navigationBars.asPaddingValues(),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             item {
                 AccountSection(
@@ -604,20 +606,20 @@ fun AccountSection(
                             imageVector = Icons.Default.AccountCircle,
                             contentDescription = null,
                             modifier = Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = EnclaveThemeAccessor.colors.textMuted,
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = authState.user.displayName ?: "User",
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                             fontWeight = FontWeight.Bold,
                         )
                         authState.user.email?.let { email ->
                             Text(
                                 text = email,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                                color = EnclaveThemeAccessor.colors.textMuted,
                             )
                         }
                     }
@@ -631,15 +633,15 @@ fun AccountSection(
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(
                             text = "Syncing and indexing models...",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                            color = EnclaveThemeAccessor.colors.accent,
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                         LinearProgressIndicator(
                             progress = { reindexProgress },
                             modifier = Modifier.fillMaxWidth().height(4.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            color = EnclaveThemeAccessor.colors.accent,
+                            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                     }
@@ -740,12 +742,12 @@ private fun SubscriptionPanel(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Enclave subscription",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = statusText,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 )
             }
             if (actionText != null) {
@@ -857,7 +859,6 @@ fun PreviewThemePickerNeoDark() {
         ThemeFamilySelection(selectedFamily = ThemeFamilyUi.NeoBrutalist, onThemeFamilyChange = {})
     }
 }
-
 
 @Preview(showBackground = true, name = "Main Settings Screen")
 @Composable

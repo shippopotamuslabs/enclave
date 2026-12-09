@@ -29,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -48,10 +47,12 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 
 private const val MEMORY_TEXT_FIELD_MIN_LINES = 3
@@ -104,9 +105,9 @@ fun MemoriesBottomSheet(
                 text = { Text("This action cannot be undone.") },
                 confirmButton = {
                     EnclaveTextButton(text = "Delete", onClick = {
-                            onDeleteMemory(id)
-                            memoryIdToDelete = null
-                        }, color = MaterialTheme.colorScheme.error)
+                        onDeleteMemory(id)
+                        memoryIdToDelete = null
+                    }, color = EnclaveThemeAccessor.colors.error)
                 },
                 dismissButton = {
                     EnclaveTextButton(text = "Cancel", onClick = { memoryIdToDelete = null })
@@ -141,8 +142,8 @@ private fun MemoriesListView(
             ) {
                 Text(
                     text = "No memories yet.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
         } else {
@@ -152,7 +153,7 @@ private fun MemoriesListView(
                     MemoryCategory.entries.filter { it != MemoryCategory.PSYCH_PROFILE }
             LazyColumn(
                 modifier = Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
             ) {
                 orderedCategories.forEach { category ->
                     val categoryMemories = groupedMemories[category]
@@ -203,7 +204,7 @@ private fun MemoryItem(
 
     SwipeToDismissBox(
         state = dismissState,
-        modifier = Modifier.clip(EnclaveNeoTokens.shape),
+        modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
         enableDismissFromStartToEnd = false,
         backgroundContent = {
             Box(
@@ -227,7 +228,7 @@ private fun MemoryItem(
                 Modifier
                     .fillMaxWidth()
                     .enclaveSurface(
-                        backgroundColor = MaterialTheme.colorScheme.surface,
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                         borderColor = enclaveBorderColor(),
                         withShadow = false,
                     ).clickable(onClick = onEdit)
@@ -236,7 +237,7 @@ private fun MemoryItem(
         ) {
             Text(
                 text = memory.text,
-                style = MaterialTheme.typography.bodyMedium,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -245,7 +246,7 @@ private fun MemoryItem(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = "Edit memory",
                 modifier = Modifier.padding(start = 4.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }
@@ -263,7 +264,7 @@ private fun MemoryEditView(
 
     Column(
         modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-        verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
         EnclaveSheetHeader(
             title = if (draft.id.isEmpty()) "Add Memory" else "Edit Memory",
@@ -318,13 +319,16 @@ private fun MemoryEditView(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            EnclaveTextButton(text = "Cancel", onClick = onCancel,
+            EnclaveTextButton(
+                text = "Cancel",
+                onClick = onCancel,
                 modifier =
                     Modifier
                         .weight(1f)
-                        .height(52.dp),)
+                        .height(52.dp),
+            )
             EnclavePrimaryButton(
                 text = "Save",
                 onClick = onSave,

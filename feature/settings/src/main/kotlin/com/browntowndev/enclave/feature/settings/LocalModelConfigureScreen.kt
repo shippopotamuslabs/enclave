@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -39,8 +38,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -48,6 +47,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 
 /** Model format string constant for GGUF models handled by llama.cpp. */
@@ -120,7 +121,7 @@ fun LocalModelConfigureScreen(
             (!isGgufFormat || !config.thinkingEnabled || config.reasoningBudget.toIntOrNull() != null)
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             EnclaveBackScreenHeader(
@@ -152,7 +153,7 @@ fun LocalModelConfigureScreen(
                     .padding(padding)
                     .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
                     .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -367,12 +368,13 @@ fun LocalModelConfigureScreen(
                 title = "Thinking",
                 checked = config.thinkingEnabled,
                 onCheckedChange = { checked ->
-                    val updatedBudget = if (checked && (config.reasoningBudget.isBlank() || config.reasoningBudget == "0")) {
-                        val cw = config.contextWindow.toIntOrNull() ?: 4096
-                        LocalModelConfiguration.defaultReasoningBudget(cw).toString()
-                    } else {
-                        config.reasoningBudget
-                    }
+                    val updatedBudget =
+                        if (checked && (config.reasoningBudget.isBlank() || config.reasoningBudget == "0")) {
+                            val cw = config.contextWindow.toIntOrNull() ?: 4096
+                            LocalModelConfiguration.defaultReasoningBudget(cw).toString()
+                        } else {
+                            config.reasoningBudget
+                        }
                     onConfigChange(
                         config.copy(
                             thinkingEnabled = checked,

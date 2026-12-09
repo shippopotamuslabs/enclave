@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -29,8 +28,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,7 +54,7 @@ fun OssLicensesBottomSheet(
         )
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             items(
                 items = OssLicenses.entries,
@@ -78,7 +78,7 @@ private fun OssLicenseCard(
             modifier
                 .fillMaxWidth()
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = enclaveBorderColor(),
                     withShadow = false,
                 ).clickable { expanded = !expanded }
@@ -88,25 +88,25 @@ private fun OssLicenseCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.name,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = if (entry.version.startsWith("BOM")) entry.version else "v${entry.version}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = entry.licenseType,
-                style = MaterialTheme.typography.labelSmall,
+                style = EnclaveThemeAccessor.spec.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = EnclaveThemeAccessor.colors.accent,
                 modifier =
                     Modifier
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
                             borderColor = enclaveBorderColor(),
                             withShadow = false,
                         ).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -116,8 +116,8 @@ private fun OssLicenseCard(
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = entry.licenseText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }
