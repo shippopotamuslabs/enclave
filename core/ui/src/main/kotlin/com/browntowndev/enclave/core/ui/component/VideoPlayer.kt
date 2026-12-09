@@ -30,7 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +46,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
 import androidx.annotation.OptIn as AndroidXOptIn
 
@@ -72,8 +73,9 @@ fun VideoPlayer(
     var videoAspectRatio by remember { mutableStateOf(1f) }
 
     if (LocalInspectionMode.current) {
-        VideoPreviewPlaceholder(
+        MediaPreviewPlaceholder(
             contentDescription = contentDescription,
+            icon = Icons.Default.Movie,
             modifier = modifier,
         )
         return
@@ -129,7 +131,7 @@ fun VideoPlayer(
     Box(
         modifier =
             modifier
-                .background(Color.Black)
+                .background(EnclaveThemeAccessor.colors.mediaStage)
                 .then(
                     if (controlsEnabled) {
                         Modifier.clickable(
@@ -170,12 +172,12 @@ fun VideoPlayer(
                         modifier =
                             Modifier
                                 .size(64.dp)
-                                .background(Color.Black.copy(alpha = 0.52f), CircleShape),
+                                .background(EnclaveThemeAccessor.colors.mediaStage.copy(alpha = 0.52f), CircleShape),
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause video" else "Play video",
-                            tint = Color.White,
+                            tint = EnclaveThemeAccessor.colors.onMedia,
                             modifier = Modifier.size(38.dp),
                         )
                     }
@@ -194,7 +196,7 @@ fun VideoPlayer(
                     Icon(
                         imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                         contentDescription = if (isMuted) "Unmute video" else "Mute video",
-                        tint = Color.White,
+                        tint = EnclaveThemeAccessor.colors.onMedia,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -209,12 +211,13 @@ private fun DefaultVideoPlayerContent(
     player: Player,
     modifier: Modifier = Modifier,
 ) {
+    val shutterColor = EnclaveThemeAccessor.colors.mediaStage.toArgb()
     AndroidView(
         factory = { viewContext ->
             PlayerView(viewContext).apply {
                 useController = false
                 this.player = player
-                setShutterBackgroundColor(android.graphics.Color.BLACK)
+                setShutterBackgroundColor(shutterColor)
             }
         },
         update = { playerView ->
@@ -282,27 +285,6 @@ private class ExoVideoPlaybackHandle(
 
     override fun release() {
         player.release()
-    }
-}
-
-@Composable
-private fun VideoPreviewPlaceholder(
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier =
-            modifier
-                .background(Color.DarkGray)
-                .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Default.Movie,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(56.dp),
-        )
     }
 }
 
