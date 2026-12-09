@@ -28,6 +28,7 @@ object TonalSpec {
             elevations = EnclaveElevations(
                 cardShadowOffset = 0.dp,
                 buttonShadowOffset = 0.dp,
+                userBubbleShadowOffset = 6.dp,
                 useHardShadow = false,
                 hardShadowColor = Color.Transparent,
             ),

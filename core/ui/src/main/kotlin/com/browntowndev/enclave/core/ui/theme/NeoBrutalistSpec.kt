@@ -31,6 +31,7 @@ object NeoBrutalistSpec {
             elevations = EnclaveElevations(
                 cardShadowOffset = EnclaveNeoTokens.buttonShadowOffsetDark,
                 buttonShadowOffset = EnclaveNeoTokens.buttonShadowOffsetDark,
+                userBubbleShadowOffset = 6.dp,
                 useHardShadow = true,
                 hardShadowColor = DarkNeoShadow,
             ),
@@ -65,6 +66,7 @@ object NeoBrutalistSpec {
             elevations = EnclaveElevations(
                 cardShadowOffset = EnclaveNeoTokens.buttonShadowOffsetLight,
                 buttonShadowOffset = EnclaveNeoTokens.buttonShadowOffsetLight,
+                userBubbleShadowOffset = 6.dp,
                 useHardShadow = true,
                 hardShadowColor = LightNeoShadow,
             ),
