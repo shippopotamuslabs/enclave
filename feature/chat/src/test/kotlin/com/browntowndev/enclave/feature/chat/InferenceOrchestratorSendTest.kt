@@ -2,19 +2,14 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.usecase.chat.ChatTurnTiming
 import com.browntowndev.enclave.domain.usecase.chat.UserPromptResult
-import com.browntowndev.enclave.domain.usecase.inference.PromptModerationResult
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
 import kotlinx.coroutines.CompletableDeferred
@@ -24,7 +19,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -74,8 +68,6 @@ class InferenceOrchestratorSendTest {
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
                 pipelineExecutor = FakePipelineExecutorPort(),
-                moderatePromptUseCase = FakeModeratePromptUseCase(),
-                loggingPort = FakeLoggingPort(),
                 applicationScope = applicationScope,
             )
     }
@@ -102,9 +94,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             runCurrent()
@@ -133,9 +123,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             advanceTimeBy(649)
@@ -160,9 +148,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             runCurrent()
@@ -186,9 +172,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             advanceUntilIdle()
@@ -241,9 +225,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
@@ -259,81 +241,6 @@ class InferenceOrchestratorSendTest {
             assertEquals(orchestratorAssistantId, generation.assistantMessageId)
             assertEquals(ChatId("chat-1"), generation.chatId)
             assertEquals(ChatResponseMode.Fast, generation.responseMode)
-        }
-
-    @Test
-    @DisplayName("DOPG-O-04 — post-turn response moderation blocks NSFW output")
-    fun dopgO04_postTurnResponseModerationBlocksNsfw() =
-        runTest(testDispatcher) {
-            val moderatePromptUseCase =
-                FakeModeratePromptUseCase().apply {
-                    result =
-                        PromptModerationResult(
-                            blocked = true,
-                            scoresByLabel = mapOf("nsfw" to 0.95),
-                            canonicalScores = mapOf("nsfw" to 0.95),
-                            triggeredLabels = listOf("nsfw"),
-                            combinedIllegalScore = 0.95,
-                        )
-                }
-
-            val orchestratorWithModeration =
-                InferenceOrchestrator(
-                    chatUseCases = chatUseCases,
-                    settingsUseCases = settingsUseCases,
-                    cancelInferenceUseCase = FakeCancelInferenceUseCase(),
-                    activeChatTurnSnapshotPort = ActiveChatTurnStore(),
-                    chatRepository = FakeChatRepository(),
-                    errorHandler = errorHandler,
-                    savedStateHandle = SavedStateHandle(),
-                    pipelineExecutor = FakePipelineExecutorPort(),
-                    moderatePromptUseCase = moderatePromptUseCase,
-                    loggingPort = FakeLoggingPort(),
-                    applicationScope = applicationScope,
-                )
-
-            mockSubmitPrompt(chatUseCases)
-            val responseBlocked = CompletableDeferred<Unit>()
-            chatUseCases.generateChatResponseUseCase.flow =
-                flow {
-                    emit(
-                        AccumulatedMessages(
-                            messages =
-                                mapOf(
-                                    MessageId("asst-1") to
-                                        MessageSnapshot(
-                                            messageId = MessageId("asst-1"),
-                                            modelType = ModelType.FAST,
-                                            content = "Explicit NSFW response",
-                                            thinkingRaw = "",
-                                            thinkingDurationSeconds = 0L,
-                                            thinkingStartTime = 0L,
-                                            thinkingEndTime = 0L,
-                                            messageState = MessageState.COMPLETE,
-                                            isComplete = true,
-                                            transcriptSegments = emptyList(),
-                                        ),
-                                ),
-                        ),
-                    )
-                }
-
-            launch {
-                orchestratorWithModeration.sendMessage(
-                    scope = this,
-                    input = "Hi",
-                    responseMode = ChatResponseMode.Fast,
-                    selectedImageUris = emptyList(),
-                    fileAttachments = emptyList(),
-                    initialChatId = null,
-                    shouldModerateResponse = true,
-                    onInputCleared = {},
-                    onResponseBlocked = { responseBlocked.complete(Unit) },
-                )
-            }
-            advanceUntilIdle()
-
-            assertEquals(listOf("Explicit NSFW response"), moderatePromptUseCase.calls)
         }
 
     @Test
@@ -355,9 +262,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             advanceUntilIdle()
@@ -377,9 +282,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             advanceUntilIdle()
@@ -399,9 +302,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = ChatId("chat-existing-title"),
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             advanceUntilIdle()
@@ -438,9 +339,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             runCurrent()
@@ -453,9 +352,7 @@ class InferenceOrchestratorSendTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             gateStarted.complete(Unit)

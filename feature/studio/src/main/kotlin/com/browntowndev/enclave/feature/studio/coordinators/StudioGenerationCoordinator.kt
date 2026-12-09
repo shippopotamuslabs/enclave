@@ -335,17 +335,6 @@ class StudioGenerationCoordinator
             _isContinualGenerationActive.value = false
         }
 
-        /**
-         * Resets generation flags without polluting [_error] and emits a [ModerationEvent.Blocked]
-         * so the UI can show a dedicated moderation snackbar with a "GOT IT WRONG?" action.
-         */
-        fun rejectPromptAsModerated(prompt: String) {
-            _isGenerating.value = false
-            _isContinualGenerationActive.value = false
-            _generationProgressLabel.value = null
-            _moderationEvents.trySend(ModerationEvent.Blocked(prompt))
-        }
-
         fun resetGeneratingFlags() {
             _isGenerating.value = false
         }

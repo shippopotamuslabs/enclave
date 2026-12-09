@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -63,8 +62,6 @@ class InferenceOrchestratorNavigationDetachTest {
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
                 pipelineExecutor = FakePipelineExecutorPort(),
-                moderatePromptUseCase = FakeModeratePromptUseCase(),
-                loggingPort = FakeLoggingPort(),
                 applicationScope = applicationScope,
             )
 
@@ -101,9 +98,7 @@ class InferenceOrchestratorNavigationDetachTest {
                     selectedImageUris = emptyList(),
                     fileAttachments = emptyList(),
                     initialChatId = null,
-                    shouldModerateResponse = true,
                     onInputCleared = {},
-                    onResponseBlocked = {},
                 )
             }
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)

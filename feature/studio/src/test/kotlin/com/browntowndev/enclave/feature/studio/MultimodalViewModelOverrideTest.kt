@@ -151,8 +151,6 @@ class MultimodalViewModelOverrideTest {
             MultimodalViewModel(
                 observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
                 getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
-                moderatePromptUseCase = allowPromptModerationUseCase(),
-                shouldModeratePromptUseCase = allowShouldModeratePromptUseCase(),
                 submitModerationReportUseCase = submitModerationReportUseCase,
                 getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
                 generationCoordinator = generationCoordinator,

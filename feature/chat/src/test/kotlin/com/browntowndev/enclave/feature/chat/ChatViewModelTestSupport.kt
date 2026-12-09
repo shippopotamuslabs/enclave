@@ -8,8 +8,6 @@ import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.PromptModerationPort
-import com.browntowndev.enclave.domain.port.inference.PromptModerationScores
 import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.domain.port.repository.ChatRepository
@@ -21,10 +19,8 @@ import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.domain.usecase.chat.StageImageAttachmentUseCase
 import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.ModeratePromptUseCase
 import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.usecase.inference.ResolveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.domain.usecase.inference.ShouldModeratePromptUseCase
 import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.domain.usecase.share.ImportSharedChatUseCase
@@ -79,7 +75,6 @@ object ChatViewModelTestSupport {
         chatRepository: ChatRepository,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
-        shouldModeratePromptUseCase: ShouldModeratePromptUseCase = FakeShouldModeratePromptUseCase(),
         submitModerationReportUseCase: SubmitModerationReportUseCase = fakeSubmitModerationReportUseCase(),
         uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(),
@@ -103,7 +98,6 @@ object ChatViewModelTestSupport {
             chatRepository = chatRepository,
             exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
             stageImageAttachmentUseCase = stageImageAttachmentUseCase,
-            shouldModeratePromptUseCase = shouldModeratePromptUseCase,
             submitModerationReportUseCase = submitModerationReportUseCase,
             uiSelectionRepository = uiSelectionRepository,
             inferenceTelemetryRepositoryPort = inferenceTelemetryRepositoryPort,
@@ -128,7 +122,6 @@ object ChatViewModelTestSupport {
         chatRepository: ChatRepository,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
-        shouldModeratePromptUseCase: ShouldModeratePromptUseCase = FakeShouldModeratePromptUseCase(),
         submitModerationReportUseCase: SubmitModerationReportUseCase = fakeSubmitModerationReportUseCase(),
         uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(),
@@ -145,8 +138,6 @@ object ChatViewModelTestSupport {
                     errorHandler = errorHandler,
                     savedStateHandle = savedStateHandle,
                     pipelineExecutor = FakePipelineExecutorPort(),
-                    moderatePromptUseCase = ModeratePromptUseCase(AllowPromptModerationPort, NoOpLoggingPort),
-                    loggingPort = loggingPort,
                     applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
                 )
         val chatInputCoordinator =
@@ -221,7 +212,6 @@ object ChatViewModelTestSupport {
                     errorHandler = errorHandler,
                     loggingPort = loggingPort,
                     observeChatStudioMedia = com.browntowndev.enclave.domain.usecase.studio.ObserveChatStudioMediaUseCase(studioRepository),
-                    shouldModeratePromptUseCase = shouldModeratePromptUseCase,
                     submitModerationReportUseCase = submitModerationReportUseCase,
                     inferenceOrchestrator = inferenceOrchestrator,
                     chatInputCoordinator = chatInputCoordinator,
@@ -243,16 +233,5 @@ object ChatViewModelTestSupport {
                     resolveOutboundToolConfirmation = ResolveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
                 ),
         )
-    }
-
-    private object AllowPromptModerationPort : PromptModerationPort {
-        override suspend fun classify(prompt: String): PromptModerationScores = PromptModerationScores(scoresByLabel = mapOf("OK" to 1.0))
-    }
-
-    private object NoOpLoggingPort : LoggingPort {
-        override fun debug(tag: String, message: String) = Unit
-        override fun info(tag: String, message: String) = Unit
-        override fun warning(tag: String, message: String) = Unit
-        override fun error(tag: String, message: String, throwable: Throwable?) = Unit
     }
 }

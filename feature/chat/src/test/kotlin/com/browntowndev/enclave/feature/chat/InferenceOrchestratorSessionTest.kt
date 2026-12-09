@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -38,8 +37,6 @@ class InferenceOrchestratorSessionTest {
                 errorHandler = FakeViewModelErrorHandler(),
                 savedStateHandle = savedStateHandle,
                 pipelineExecutor = FakePipelineExecutorPort(),
-                moderatePromptUseCase = FakeModeratePromptUseCase(),
-                loggingPort = FakeLoggingPort(),
                 applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             )
     }

@@ -110,35 +110,6 @@ class StudioGenerationCoordinatorTest {
     }
 
     @Test
-    fun rejectPromptAsModerated_resetsFlagsAndEmitsEventWithoutError() =
-        runTest {
-            coordinator.startObservers(this)
-            coordinator.beginGenerationAttempt(
-                submittedPrompt = "test prompt",
-                mediaType = MediaCapability.IMAGE,
-                continualMode = true,
-                settings = ImageGenerationSettings(),
-            )
-            advanceUntilIdle()
-            assertTrue(coordinator.isGenerating.value)
-
-            coordinator.moderationEvents.test {
-                coordinator.rejectPromptAsModerated("test prompt")
-
-                val event = awaitItem()
-                assertTrue(event is ModerationEvent.Blocked)
-                assertEquals("test prompt", (event as ModerationEvent.Blocked).prompt)
-                cancelAndIgnoreRemainingEvents()
-            }
-
-            assertFalse(coordinator.isGenerating.value)
-            assertFalse(coordinator.isContinualGenerationActive.value)
-            assertNull(coordinator.error.value)
-
-            coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
-        }
-
-    @Test
     fun stopGeneration_resetsContinualGenerationActive() {
         coordinator.beginGenerationAttempt("prompt", MediaCapability.IMAGE, continualMode = true, settings = ImageGenerationSettings())
         coordinator.stopGeneration()
