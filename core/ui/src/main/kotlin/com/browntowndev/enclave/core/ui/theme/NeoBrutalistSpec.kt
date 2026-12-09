@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 /** Enclave neo-brutalist family: peach-on-charcoal dark, slate light, hard shadows. */
 object NeoBrutalistSpec {
@@ -36,6 +37,7 @@ object NeoBrutalistSpec {
             glass = opaqueGlass(colors),
             typography = neoTypography(),
             surfacePolicy = neoSurfacePolicy(),
+            screenHorizontalPadding = 20.dp,
         )
     }
 
@@ -69,6 +71,7 @@ object NeoBrutalistSpec {
             glass = opaqueGlass(colors),
             typography = neoTypography(),
             surfacePolicy = neoSurfacePolicy(),
+            screenHorizontalPadding = 20.dp,
         )
     }
 }

@@ -63,7 +63,6 @@ import com.browntowndev.enclave.core.ui.component.sheet.TosBottomSheet
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.component.vault.VaultReauthBottomSheet
 import com.browntowndev.enclave.core.ui.component.vault.VaultUserUiState
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -202,7 +201,7 @@ fun SettingsScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding),
+                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
             contentPadding = WindowInsets.navigationBars.asPaddingValues(),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {

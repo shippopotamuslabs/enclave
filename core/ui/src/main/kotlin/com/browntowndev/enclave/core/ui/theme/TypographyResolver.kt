@@ -41,7 +41,13 @@ object TypographyResolver {
         )
     }
 
-    private fun style(
+    /**
+     * The one shared style builder (ENC-418): builds a role's [TextStyle]
+     * from its scale spec with the family applied explicitly. [resolve]
+     * and the `EnclaveTypography` role properties both delegate here, so
+     * feature modules never mirror this logic.
+     */
+    fun style(
         spec: EnclaveTextStyleSpec,
         family: FontFamily,
     ): TextStyle =

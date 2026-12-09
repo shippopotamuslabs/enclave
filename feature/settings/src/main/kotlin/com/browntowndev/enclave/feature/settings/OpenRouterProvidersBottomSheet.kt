@@ -41,7 +41,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ProviderTier1
@@ -141,7 +140,7 @@ internal fun OpenRouterProvidersSheetContent(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding, vertical = 8.dp),
+                        .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -219,7 +218,7 @@ internal fun OpenRouterProvidersSheetContent(
                         Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding),
+                            .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
