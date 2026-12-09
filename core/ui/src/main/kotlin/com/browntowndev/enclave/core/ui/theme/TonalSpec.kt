@@ -39,6 +39,8 @@ object TonalSpec {
             EnclaveColors(
                 accent = ShippopotamusPalette.Accent,
                 onAccent = ShippopotamusPalette.BgBase,
+                // Dark accentMuted mapping: AccentDeep vs textPrimary 7.56:1,
+                // pinned by EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight.
                 accentMuted = ShippopotamusPalette.AccentDeep,
                 surfaceBase = ShippopotamusPalette.BgBase,
                 surfaceRaised = ShippopotamusPalette.Surface1,
@@ -54,6 +56,9 @@ object TonalSpec {
             EnclaveColors(
                 accent = ShippopotamusPaletteLight.Accent,
                 onAccent = ShippopotamusPaletteLight.Surface1,
+                // Light accentMuted mapping: AccentBorderSubtle (#7A7CFF) vs
+                // textPrimary 4.98:1 (dark 7.56:1), pinned by
+                // EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight.
                 accentMuted = ShippopotamusPaletteLight.AccentBorderSubtle,
                 surfaceBase = ShippopotamusPaletteLight.BgBase,
                 surfaceRaised = ShippopotamusPaletteLight.Surface1,

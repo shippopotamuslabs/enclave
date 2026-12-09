@@ -52,6 +52,13 @@ object ShippopotamusPalette {
     val AccentHover: Color = Color(0xFF8D8FFF)
     val AccentActive: Color = Color(0xFF5F62B9)
     val AccentBorderSubtle: Color = Color(0xFF4B4EBF)
+
+    /**
+     * Dark tertiary-token site: TonalSpec maps `accentMuted` to this token on dark.
+     * Pairing vs textPrimary (`#EDEEF0`) is 7.56:1, pinned by
+     * `EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight`
+     * (dark 7.56:1 / light 4.98:1); bridge pin in Theme.kt (`onTertiary`).
+     */
     val AccentDeep: Color = Color(0xFF3B3BAA)
 
     /** rgba(122,124,255,0.15) — tonal containers, selected segmented buttons. */
@@ -99,6 +106,14 @@ object ShippopotamusPaletteLight {
     val Accent: Color = Color(0xFF5457E8)
     val AccentHover: Color = Color(0xFF4849D6)
     val AccentActive: Color = Color(0xFF3739B8)
+
+    /**
+     * TonalSpec maps `accentMuted` to this token on light (AccentMuted to
+     * AccentBorderSubtle remap, F4). Pairing vs textPrimary (`#1B1C22`) is
+     * 4.98:1 light / 7.56:1 dark, pinned by
+     * `EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight`;
+     * bridge pin in Theme.kt (`onTertiary`).
+     */
     val AccentBorderSubtle: Color = Color(0xFF7A7CFF)
     val AccentDeep: Color = Color(0xFF2F31A0)
 
