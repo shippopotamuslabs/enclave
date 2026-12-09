@@ -1,12 +1,15 @@
 # Enclave CI — GitHub Actions.
 #
-# Gate model (Sean's CI philosophy, applied org-wide 2026-10-24 after the
-# Stratum port proved it):
+# Gate model (ENC-493, 2026-12-09):
 #   - pull_request pipelines are the fast, change-relevant test gate.
-#   - push pipelines on main build only (no re-testing).
-#   - the nightly schedule runs the full suite as the safety net.
-#   - assemble jobs never gate PRs: they run on main pushes, nightly, and
-#     on manual dispatch. PRs stay compile-verified by the unit-test legs;
+#   - push pipelines on main run the full suite (every test job below,
+#     unfiltered) plus the assemble jobs, validating the merged tree.
+#     The branch-protection "up to date" requirement is off: a PR merges
+#     as soon as its own pipeline is green, and cross-PR collisions are
+#     caught post-merge on main (fix forward).
+#   - the nightly schedule runs only the emulator tests.
+#   - assemble jobs never gate PRs: they run on main pushes and on
+#     manual dispatch. PRs stay compile-verified by the unit-test legs;
 #     a release-only break surfaces on main within minutes of merge.
 #
 # Enclave scope (AGENTS.md §3.6, ENC-3): NO Google Play, ever. No Play,
@@ -29,7 +32,7 @@
 # Trigger model:
 #   - PR targeting the default branch                  -> pull_request: [main]
 #   - push to default branch                           -> push: [main]
-#   - schedule                                         -> schedule: cron below
+#   - schedule (nightly)                             -> emulator tests only
 #   - manual jobs (assemble-release)                   -> workflow_dispatch
 name: CI
 
@@ -61,12 +64,15 @@ name: CI
         type: boolean
         default: false
 
-# Cancel superseded PR/push runs. Schedule runs are never cancelled
-# (ENC-15); the event is part of the group so a push can never
-# cancel a nightly run either.
+# Cancel superseded PR runs only. Main-push runs are never cancelled
+# (ENC-493): cancelling intermediate push runs would silently skip
+# validation of merged commits; instead one push run queues behind the
+# running one (a newer push replaces the queued one). Schedule runs
+# are never cancelled (ENC-15); the event is part of the group so a
+# push can never cancel a nightly run either.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -215,7 +221,7 @@ jobs:
   detekt:
     name: detekt
     runs-on: ubuntu-latest
-    if: (github.event_name == 'pull_request' || github.event_name == 'schedule' ) && (github.event.action != 'edited' || github.event.changes.base != null)
+    if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/create-github-app-token@v2
@@ -252,7 +258,7 @@ jobs:
   lint:
     name: lint
     runs-on: ubuntu-latest
-    if: (github.event_name == 'pull_request' || github.event_name == 'schedule' ) && (github.event.action != 'edited' || github.event.changes.base != null)
+    if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/create-github-app-token@v2
@@ -289,7 +295,7 @@ jobs:
   ktlint:
     name: ktlint
     runs-on: ubuntu-latest
-    if: (github.event_name == 'pull_request' || github.event_name == 'schedule' ) && (github.event.action != 'edited' || github.event.changes.base != null)
+    if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/create-github-app-token@v2
@@ -327,7 +333,7 @@ jobs:
     name: static-analysis
     runs-on: ubuntu-latest
     needs: [detekt, lint]
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'schedule') && (github.event.action != 'edited' || github.event.changes.base != null)
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - name: Verify detekt + lint passed
         run: |
@@ -342,8 +348,8 @@ jobs:
   # hides the others' results.
   # ENC-403: a pull request runs testFast* for every module and testSlow*
   # only for modules the PR touched (or for every module when test infra
-  # changed). The nightly schedule runs the unfiltered tasks, so every
-  # test still has a lane. :detekt-rules joins core-misc (JVM module; a
+  # changed). Pushes to main (ENC-493) run the unfiltered tasks, so every
+  # test still has a lane on the merged tree. :detekt-rules joins core-misc (JVM module; a
   # root invocation silently skipped it).
   unit-test-legs:
     name: unit-tests (${{ matrix.leg }})
@@ -351,7 +357,7 @@ jobs:
     needs: [changes]
     if: >-
       ${{ !cancelled() && (github.event.action != 'edited' || github.event.changes.base != null) && (
-        github.event_name == 'schedule' ||
+        github.event_name == 'push' ||
         (github.event_name == 'pull_request' && needs.changes.result == 'success')
       ) }}
     permissions:
@@ -458,7 +464,7 @@ jobs:
       - name: Unit tests (${{ matrix.leg }})
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          if [ "${{ github.event_name }}" = "push" ]; then
             TASKS="${{ matrix.tasks }}"
           else
             TASKS="${{ matrix.fast }}"
@@ -531,25 +537,25 @@ jobs:
     name: unit-tests
     runs-on: ubuntu-latest
     needs: [unit-test-legs]
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'schedule') && (github.event.action != 'edited' || github.event.changes.base != null)
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - name: Verify all unit-test legs passed
         run: |
           echo "unit-test legs: ${{ needs.unit-test-legs.result }}"
           test "${{ needs.unit-test-legs.result }}" = "success"
 
-  # screenshot-tests (stage test, ENC-19/ENC-23) — PR-only,
+  # screenshot-tests (stage test, ENC-19/ENC-23) — PR UI paths + every main push,
   # changes-gated on UI paths; only :core:ui carries screenshotTest
   # source sets, so unlike Stratum there is nothing to split: a single
-  # job runs the root validate task. Schedule runs
-  # it unconditionally (nightly safety net, per the gate model).
+  # job runs the root validate task. Pushes to main run
+  # it unconditionally (merged-tree validation, ENC-493).
   screenshot-tests:
     name: screenshot-tests
     runs-on: ubuntu-latest
     needs: [changes]
     if: >-
       ${{ !cancelled() && (
-        github.event_name == 'schedule' ||
+        github.event_name == 'push' ||
         (github.event_name == 'pull_request' && needs.changes.outputs.ui == 'true') ||
         (github.event_name == 'workflow_dispatch' && inputs.force_screenshot_tests)
       ) }}
@@ -641,7 +647,7 @@ jobs:
     needs: [changes]
     if: >-
       ${{ !cancelled() && (
-        github.event_name == 'schedule' ||
+        github.event_name == 'push' ||
         (github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true') ||
         (github.event_name == 'workflow_dispatch' && inputs.force_rust_checks)
       ) }}
@@ -705,7 +711,7 @@ jobs:
     needs: [changes]
     if: >-
       ${{ !cancelled() && (
-        github.event_name == 'schedule' ||
+        github.event_name == 'push' ||
         (github.event_name == 'pull_request' && needs.changes.outputs.agent_assemble == 'true') ||
         (github.event_name == 'workflow_dispatch' && inputs.force_agent_assemble)
       ) }}
@@ -758,7 +764,7 @@ jobs:
     needs: [changes]
     if: >-
       ${{ !cancelled() && (
-        github.event_name == 'schedule' ||
+        github.event_name == 'push' ||
         (github.event_name == 'pull_request' && needs.changes.outputs.functions == 'true')
       ) }}
     steps:
@@ -777,14 +783,14 @@ jobs:
 
   # ---------------------------------------------------------------------
   # Assemble jobs — never on PRs (gate-model retier, see header). They
-  # run on main pushes (post-merge confidence), nightly, and dispatch.
+  # run on main pushes and on dispatch.
   # ---------------------------------------------------------------------
 
   # assemble-debug (stage build) — debug APK artifact, 1 day.
   assemble-debug:
     name: assemble-debug
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/create-github-app-token@v2
@@ -830,7 +836,7 @@ jobs:
   assemble-release-gate:
     name: assemble-release-gate
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/create-github-app-token@v2

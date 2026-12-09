@@ -110,7 +110,7 @@ Prioritize on-device inference via LiteRT 2.x/agent_core. Optional "BYOK" cloud 
 Enclave will **never** be released on Google Play (liability and Play AI-policy exposure). It is a personal project and portfolio item only.
 
 - Do **not** add Play Console, Play App Signing for distribution, bundle-for-Play, Play service-account, or Firebase Test Lab robo/store lanes to CI or release docs. Signed release APKs are manual/local for personal sideload or portfolio demo only.
-- CI is scoped accordingly (ENC-3): fast PR gates plus scheduled nightly confidence — not store-grade release automation. See §4 and `contracts/ARCHITECTURE_RULES.md`.
+- CI is scoped accordingly (ENC-3): fast PR gates, full post-merge runs on main, scheduled nightly emulator tests — not store-grade release automation. See §4 and `contracts/ARCHITECTURE_RULES.md`.
 - Linear `Deployed` / `Partially Deployed` / `Released` states (§3.7) therefore mean manual sideload / personal-device distribution milestones on the **parent issue only**, never a Play rollout.
 
 ### 3.7 Linear Issue Tracking — Chunk-Based Trunk Workflow
@@ -162,7 +162,7 @@ Before merge or a large cross-module change, use the CI-aligned checks for the a
 - **Android**: `./gradlew ktlintCheck`, `./gradlew detekt`, `./gradlew assembleDebug`, and `./gradlew testDebugUnitTest`.
 - **Desktop**: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets`, and `cargo test --workspace`.
 
-CI target shape (ENC-3, personal/portfolio scope per §3.6): GitHub Actions workflows run only for PRs targeting the default branch, with independent jobs — combined static analysis, unit tests, debug + unsigned release (R8 gate) builds, changes-gated functions/Rust jobs, and changes-gated screenshot tests. Emulator/device and full re-verify jobs run on the scheduled nightly workflow only (non-blocking until green). No Play or Test Lab store lanes.
+CI target shape (ENC-3, personal/portfolio scope per §3.6): GitHub Actions workflows run for PRs targeting the default branch, with independent jobs — combined static analysis, unit tests, changes-gated functions/Rust jobs, and changes-gated screenshot tests. Pushes to main run the full suite unfiltered plus debug + unsigned release (R8 gate) builds (ENC-493: the branch-protection up-to-date requirement is off, so merged-tree validation happens post-merge on main and a red main is fixed forward). Emulator/device tests run on the scheduled nightly workflow only (non-blocking until green). No Play or Test Lab store lanes.
 
 ---
 
