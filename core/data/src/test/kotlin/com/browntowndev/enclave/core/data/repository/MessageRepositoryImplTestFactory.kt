@@ -1,8 +1,10 @@
 package com.browntowndev.enclave.core.data.repository
 
+import android.app.Application
 import android.content.Context
 import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
+import androidx.room.RoomDatabase
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.data.local.EmbeddingDao
@@ -41,13 +43,45 @@ import java.util.Date
  * caller's), so a caller that asserts on persistence or on read repairs
  * must pass the real collaborators explicitly.
  */
+/**
+ * Bundled-driver in-memory database (ENC-460): needs no Android Context, so
+ * DAO tests run as plain JUnit. Room 2.8.4's Android builder still
+ * null-checks Context and resolves AUTOMATIC journal mode via
+ * `getSystemService`; [hollowContext] satisfies the check without ever
+ * being dereferenced, and the journal mode is pinned instead.
+ */
 internal fun createInMemoryEnclaveDatabase(): EnclaveDatabase =
     Room
         .inMemoryDatabaseBuilder(
-            ApplicationProvider.getApplicationContext<Context>(),
+            hollowContext,
+            EnclaveDatabase::class.java,
+        ).setDriver(BundledSQLiteDriver())
+        .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+        .allowMainThreadQueries()
+        .build()
+
+/**
+ * Framework-driver in-memory database for Robolectric keepers excluded from
+ * the bundled driver (ENC-460): manual `withTransaction` paths and same-PK
+ * `@Upsert` fallback only work through the framework open helper.
+ * Callers own the instance and must close it.
+ */
+internal fun createFrameworkInMemoryEnclaveDatabase(context: Context): EnclaveDatabase =
+    Room
+        .inMemoryDatabaseBuilder(
+            context,
             EnclaveDatabase::class.java,
         ).allowMainThreadQueries()
         .build()
+
+/** Constructor-bypassing instance; only non-nullness is ever observed. */
+private val hollowContext: Context by lazy {
+    val unsafeClass = Class.forName("sun.misc.Unsafe")
+    val theUnsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
+    val unsafe = theUnsafe.get(null)
+    val allocateInstance = unsafeClass.getMethod("allocateInstance", Class::class.java)
+    allocateInstance.invoke(unsafe, Application::class.java) as Context
+}
 
 /** Shared scratch database backing the DAO-wise overload's default collaborators. */
 private val scratchDatabase: EnclaveDatabase by lazy { createInMemoryEnclaveDatabase() }

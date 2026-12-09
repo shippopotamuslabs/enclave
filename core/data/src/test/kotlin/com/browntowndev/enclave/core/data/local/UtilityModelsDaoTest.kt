@@ -1,21 +1,21 @@
 package com.browntowndev.enclave.core.data.local
 
+import android.database.SQLException
+import androidx.room.useWriterConnection
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
+@ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 class UtilityModelsDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var dao: UtilityModelsDao
@@ -47,7 +47,9 @@ class UtilityModelsDaoTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             dao.upsert(whisperEntity("aaaa-bbbb"))
 
-            assertThrows<android.database.sqlite.SQLiteConstraintException> {
+            // Bundled driver surfaces the unique failure as SQLException;
+            // Room's Android wrapper discards the message on plain JVM (ENC-460).
+            assertThrows<SQLException> {
                 insertUtilityRowRaw(
                     id = "cccc-dddd",
                     utilityType = UtilityType.WHISPER.apiValue,
@@ -68,11 +70,15 @@ class UtilityModelsDaoTest : InMemoryEnclaveDatabaseTest() {
 
             val row = dao.getById(UtilityModelId("util-1"))
             assertNull(row)
-            val allRows = database.openHelper.writableDatabase.query("SELECT * FROM utility_models WHERE id = 'util-1'")
-            allRows.moveToFirst()
-            assertEquals(1, allRows.getInt(allRows.getColumnIndexOrThrow("deleted")))
-            assertEquals(1, allRows.getInt(allRows.getColumnIndexOrThrow("pending_sync")))
-            allRows.close()
+            database.useWriterConnection { connection ->
+                connection.usePrepared(
+                    "SELECT deleted, pending_sync FROM utility_models WHERE id = 'util-1'",
+                ) { statement ->
+                    assertTrue(statement.step())
+                    assertEquals(1L, statement.getLong(0))
+                    assertEquals(1L, statement.getLong(1))
+                }
+            }
             assertNull(dao.getByUtilityType(UtilityType.WHISPER))
         }
 
@@ -82,7 +88,7 @@ class UtilityModelsDaoTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             dao.upsert(whisperEntity("aaaa-bbbb"))
 
-            assertThrows<android.database.sqlite.SQLiteConstraintException> {
+            assertThrows<SQLException> {
                 insertUtilityRowRaw(
                     id = "new-id",
                     utilityType = UtilityType.WHISPER.apiValue,
@@ -108,32 +114,34 @@ class UtilityModelsDaoTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(0, synced?.pendingSync)
         }
 
-    private fun insertUtilityRowRaw(
+    private suspend fun insertUtilityRowRaw(
         id: String,
         utilityType: String,
         sha256: String,
     ) {
-        database.openHelper.writableDatabase.execSQL(
-            """
-            INSERT INTO utility_models (
-                id, utility_type, model_file_format, huggingface_model_name,
-                remote_filename, local_filename, sha256, size_in_bytes,
-                updated_at, pending_sync, deleted
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """.trimIndent(),
-            arrayOf<Any>(
-                id,
-                utilityType,
-                ModelFileFormat.BIN.name,
-                "ggerganov/whisper.cpp",
-                "ggml-base.en.bin",
-                "ggml-base.en.bin",
-                sha256,
-                4L,
-                System.currentTimeMillis(),
-                0,
-                0,
-            ),
-        )
+        database.useWriterConnection { connection ->
+            connection.usePrepared(
+                """
+                INSERT INTO utility_models (
+                    id, utility_type, model_file_format, huggingface_model_name,
+                    remote_filename, local_filename, sha256, size_in_bytes,
+                    updated_at, pending_sync, deleted
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+            ) { statement ->
+                statement.bindText(1, id)
+                statement.bindText(2, utilityType)
+                statement.bindText(3, ModelFileFormat.BIN.name)
+                statement.bindText(4, "ggerganov/whisper.cpp")
+                statement.bindText(5, "ggml-base.en.bin")
+                statement.bindText(6, "ggml-base.en.bin")
+                statement.bindText(7, sha256)
+                statement.bindLong(8, 4L)
+                statement.bindLong(9, System.currentTimeMillis())
+                statement.bindLong(10, 0L)
+                statement.bindLong(11, 0L)
+                statement.step()
+            }
+        }
     }
 }

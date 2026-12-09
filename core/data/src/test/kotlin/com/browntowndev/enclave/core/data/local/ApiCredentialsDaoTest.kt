@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.data.local
 
-import android.database.sqlite.SQLiteConstraintException
+import android.database.SQLException
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.first
@@ -9,16 +9,14 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.UUID
 import kotlin.test.assertFailsWith
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
+@ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 class ApiCredentialsDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var dao: ApiCredentialsDao
@@ -165,10 +163,14 @@ class ApiCredentialsDaoTest : InMemoryEnclaveDatabaseTest() {
                 )
             dao.insert(entity1)
 
-            assertFailsWith<SQLiteConstraintException> {
+            // Bundled driver surfaces constraint failures as SQLException;
+            // Room's Android wrapper discards the code/message on plain JVM,
+            // so specificity comes from the rejected row staying absent.
+            assertFailsWith<SQLException> {
                 runBlocking {
                     dao.insert(entity2)
                 }
             }
+            assertNull(dao.getById(entity2.id))
         }
 }

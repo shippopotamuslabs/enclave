@@ -1,18 +1,15 @@
 package com.browntowndev.enclave.core.data.local
 
-import android.database.sqlite.SQLiteConstraintException
+import android.database.SQLException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
+@ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 class StudioMediaDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var dao: StudioMediaDao
@@ -27,7 +24,9 @@ class StudioMediaDaoTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `inserting media with invalid albumId throws constraint exception`() =
         runTest {
-            assertThrows<SQLiteConstraintException> {
+            // Bundled driver surfaces FK failures as SQLException; Room's
+            // Android wrapper discards the message on plain JVM (ENC-460).
+            assertThrows<SQLException> {
                 val media =
                     StudioMediaEntity(
                         id = "media-1",
@@ -38,12 +37,13 @@ class StudioMediaDaoTest : InMemoryEnclaveDatabaseTest() {
                     )
                 dao.insertMedia(media)
             }
+            assertNull(dao.getMediaById("media-1"))
         }
 
     @Test
     fun `inserting media with default albumId throws constraint exception`() =
         runTest {
-            assertThrows<SQLiteConstraintException> {
+            assertThrows<SQLException> {
                 val media =
                     StudioMediaEntity(
                         id = "media-1",
@@ -54,6 +54,7 @@ class StudioMediaDaoTest : InMemoryEnclaveDatabaseTest() {
                     )
                 dao.insertMedia(media)
             }
+            assertNull(dao.getMediaById("media-1"))
         }
 
     @Test
