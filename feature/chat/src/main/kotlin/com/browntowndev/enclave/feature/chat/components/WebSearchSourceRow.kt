@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.XIcon
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.WebSearchSourceUi
 import com.browntowndev.enclave.feature.chat.R
 import java.net.URI
@@ -43,7 +43,7 @@ fun WebSearchSourceRow(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner))
                 .clickable { onClick(source.url) }
                 .padding(vertical = 12.dp, horizontal = 4.dp),
     ) {
@@ -53,9 +53,9 @@ fun WebSearchSourceRow(
                 Modifier
                     .size(24.dp)
                     .enclaveSurface(
-                        backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
                         borderColor = enclaveBorderColor(),
-                        shape = RoundedCornerShape(4.dp),
+                        shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
                     ),
             contentAlignment = Alignment.Center,
         ) {
@@ -63,16 +63,16 @@ fun WebSearchSourceRow(
                     Icon(
                         imageVector = XIcon,
                         contentDescription = "X",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = EnclaveThemeAccessor.colors.textMuted,
                         modifier = Modifier.size(14.dp),
                     )
                 } else {
                     Text(
                         text = domain.take(1).uppercase(),
                         style =
-                            MaterialTheme.typography.labelSmall.copy(
+                            EnclaveThemeAccessor.spec.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = EnclaveThemeAccessor.colors.textMuted,
                             ),
                     )
                 }
@@ -84,21 +84,21 @@ fun WebSearchSourceRow(
             Text(
                 text = source.title,
                 style =
-                    MaterialTheme.typography.bodyMedium.copy(
+                    EnclaveThemeAccessor.spec.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
                     ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = EnclaveThemeAccessor.colors.textPrimary,
             )
             if (source.content.isNotBlank()) {
                 Text(
                     text = source.content,
                     style =
-                        MaterialTheme.typography.bodySmall.copy(
+                        EnclaveThemeAccessor.spec.typography.bodySmall.copy(
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            color = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.8f),
                         ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -108,9 +108,9 @@ fun WebSearchSourceRow(
             Text(
                 text = domain,
                 style =
-                    MaterialTheme.typography.labelSmall.copy(
+                    EnclaveThemeAccessor.spec.typography.labelSmall.copy(
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -121,7 +121,7 @@ fun WebSearchSourceRow(
             Icon(
                 painter = painterResource(R.drawable.pageview),
                 contentDescription = "Read",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = EnclaveThemeAccessor.colors.accent,
                 modifier = Modifier.size(18.dp),
             )
         }

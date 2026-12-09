@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,15 +23,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 internal fun ExpandableTruncatableMessageText(
     text: String,
-    color: Color = MaterialTheme.colorScheme.onSurface,
+    color: Color = EnclaveThemeAccessor.colors.textPrimary,
 ) {
     var isExpanded by remember(text) { mutableStateOf(false) }
     var isTruncatable by remember(text) { mutableStateOf(false) }
-    val bodyStyle = MaterialTheme.typography.bodyLarge
+    val bodyStyle = EnclaveThemeAccessor.spec.typography.bodyLarge
 
     Box(
         modifier =
@@ -81,7 +81,7 @@ internal fun ExpandableTruncatableMessageText(
                         .align(Alignment.TopEnd)
                         .zIndex(1f),
                 size = 40.dp,
-                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconTint = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }

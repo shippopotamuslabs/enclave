@@ -10,12 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
 import com.browntowndev.enclave.feature.chat.components.InputBar
@@ -109,7 +109,7 @@ fun ChatScreen(
     ProvideDetailBottomSheet {
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = EnclaveThemeAccessor.colors.surfaceBase,
                 topBar = {
                     ChatTopBar(
                         selectedMode = uiState.selectedMode,

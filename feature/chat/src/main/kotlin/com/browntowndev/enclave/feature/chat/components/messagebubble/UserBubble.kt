@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,6 +47,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.R
@@ -102,18 +102,18 @@ internal fun UserBubble(
                             bottom = EnclaveNeoTokens.userBubbleShadowOffset,
                         ).zIndex(1f)
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.surface,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                             borderColor = enclaveBorderColor(),
                             withShadow = true,
                             shadowColor = enclaveShadowColor(),
                             shadowOffset = EnclaveNeoTokens.userBubbleShadowOffset,
-                            shape = EnclaveNeoTokens.userBubbleShape,
+                            shape = EnclaveThemeAccessor.shapes.userBubbleShape,
                         ).clickable(
                             onClickLabel = if (showActions) "Hide message actions" else "Show message actions",
                         ) { showActions = !showActions },
             ) {
-                Column(modifier = Modifier.padding(EnclaveNeoTokens.userBubbleContentPadding)) {
-                    val bubbleContentColor = MaterialTheme.colorScheme.onSurface
+                Column(modifier = Modifier.padding(EnclaveThemeAccessor.screenHorizontalPadding)) {
+                    val bubbleContentColor = EnclaveThemeAccessor.colors.textPrimary
                     UserBubbleFileAttachments(attachments = message.content.fileAttachments)
 
                     SelectionContainer(modifier = Modifier.fillMaxWidth()) {
@@ -131,8 +131,8 @@ internal fun UserBubble(
 
             Text(
                 text = message.formattedTimestamp,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
                 textAlign = TextAlign.End,
                 modifier =
                     Modifier
@@ -177,7 +177,7 @@ private fun UserBubbleImagePreviews(
                     Modifier
                         .widthIn(max = 120.dp)
                         .heightIn(max = 120.dp)
-                        .clip(EnclaveNeoTokens.shape)
+                        .clip(EnclaveThemeAccessor.shapes.panel)
                         .clickable { onImageClick(imageUri) },
             )
         }
@@ -217,7 +217,7 @@ private fun UserBubbleMessageBody(
         if (!hasImages) {
             Text(
                 text = "",
-                style = MaterialTheme.typography.bodyLarge,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                 color = contentColor,
             )
         }
@@ -239,7 +239,7 @@ private fun UserBubbleMessageBody(
         ) {
             Text(
                 text = codeContent,
-                style = MaterialTheme.typography.bodyLarge,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                 color = contentColor,
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(end = 8.dp),
@@ -248,7 +248,7 @@ private fun UserBubbleMessageBody(
                 onClick = { onCopyCode(codeContent) },
                 icon = painterResource(R.drawable.content_copy),
                 contentDescription = "Copy code",
-                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconTint = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     } else {

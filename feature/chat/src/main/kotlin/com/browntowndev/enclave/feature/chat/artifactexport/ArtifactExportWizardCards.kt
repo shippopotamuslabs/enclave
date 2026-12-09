@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconTile
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 internal fun WizardSelectableCard(
@@ -36,15 +36,15 @@ internal fun WizardSelectableCard(
 ) {
     val borderColor =
         if (selected) {
-            MaterialTheme.colorScheme.primary
+            EnclaveThemeAccessor.colors.accent
         } else {
             enclaveBorderColor()
         }
     val containerColor =
         if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.35f)
         } else {
-            MaterialTheme.colorScheme.surface
+            EnclaveThemeAccessor.colors.surfaceRaised
         }
     Row(
         modifier =
@@ -66,14 +66,14 @@ internal fun WizardSelectableCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = EnclaveThemeAccessor.spec.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = EnclaveThemeAccessor.colors.textPrimary,
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -82,7 +82,7 @@ internal fun WizardSelectableCard(
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = EnclaveThemeAccessor.colors.accent,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -90,7 +90,7 @@ internal fun WizardSelectableCard(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                    tint = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.45f),
                     modifier = Modifier.size(22.dp),
                 )
             }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +18,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
 
 @Composable
@@ -41,7 +41,7 @@ internal fun BubbleActions(
                 icon = Icons.Default.Edit,
                 contentDescription = "Edit Message",
                 size = 32.dp,
-                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconTint = EnclaveThemeAccessor.colors.textMuted,
             )
 
             EnclaveSecondaryIconButton(
@@ -49,7 +49,7 @@ internal fun BubbleActions(
                 icon = painterResource(R.drawable.content_copy),
                 contentDescription = "Copy message",
                 size = 32.dp,
-                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconTint = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }

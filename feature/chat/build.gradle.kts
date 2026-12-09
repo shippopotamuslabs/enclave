@@ -89,6 +89,9 @@ dependencies {
     testImplementation(project(":core:testing"))
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(libs.turbine)
+    // Glass-pair screenshot goldens register a haze source (ENC-419);
+    // :core:ui keeps haze as implementation-only.
+    screenshotTestImplementation(libs.haze)
     testRuntimeOnly(libs.junit.vintage.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

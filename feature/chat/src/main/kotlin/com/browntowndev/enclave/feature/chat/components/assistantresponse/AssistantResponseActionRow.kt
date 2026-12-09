@@ -25,7 +25,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +44,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconBu
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import kotlinx.coroutines.launch
@@ -116,7 +116,7 @@ internal fun AssistantResponseActionRow(
                     icon = Icons.Default.Share,
                     contentDescription = "Share",
                     size = ActionIconButtonSize,
-                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    iconTint = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.7f),
                 )
 
                 EnclaveSecondaryIconButton(
@@ -130,7 +130,7 @@ internal fun AssistantResponseActionRow(
                     icon = Icons.Filled.ContentCopy,
                     contentDescription = "Copy response",
                     size = ActionIconButtonSize,
-                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    iconTint = EnclaveThemeAccessor.colors.textMuted,
                 )
 
                 if (hasTtsProviderAssigned) {
@@ -142,7 +142,7 @@ internal fun AssistantResponseActionRow(
                             ) {
                                 EnclaveCircularProgressIndicator(
                                     modifier = Modifier.size(ActionIconSize),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = EnclaveThemeAccessor.colors.textMuted,
                                 )
                             }
                         }
@@ -152,7 +152,7 @@ internal fun AssistantResponseActionRow(
                                 icon = Icons.Filled.Pause,
                                 contentDescription = "Pause audio",
                                 size = ActionIconButtonSize,
-                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                iconTint = EnclaveThemeAccessor.colors.textMuted,
                             )
                         }
                         isPausedTts -> {
@@ -161,7 +161,7 @@ internal fun AssistantResponseActionRow(
                                 icon = Icons.Filled.PlayArrow,
                                 contentDescription = "Resume audio",
                                 size = ActionIconButtonSize,
-                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                iconTint = EnclaveThemeAccessor.colors.textMuted,
                             )
                         }
                         else -> {
@@ -170,7 +170,7 @@ internal fun AssistantResponseActionRow(
                                 icon = Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = "Read aloud",
                                 size = ActionIconButtonSize,
-                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                iconTint = EnclaveThemeAccessor.colors.textMuted,
                             )
                         }
                     }
@@ -184,27 +184,27 @@ internal fun AssistantResponseActionRow(
                                 .padding(start = 4.dp)
                                 .enclaveSurface(
                                     backgroundColor =
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
                                     borderColor = enclaveBorderColor(),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
                                 ).clickable { onShowSources() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Link,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = EnclaveThemeAccessor.colors.textMuted,
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Sources",
                             style =
-                                MaterialTheme.typography.labelMedium.copy(
+                                EnclaveThemeAccessor.spec.typography.labelMedium.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
                                 ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = EnclaveThemeAccessor.colors.textMuted,
                         )
                     }
                 }
@@ -215,7 +215,7 @@ internal fun AssistantResponseActionRow(
                         icon = Icons.Default.MoreVert,
                         contentDescription = "More response actions",
                         size = ActionIconButtonSize,
-                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconTint = EnclaveThemeAccessor.colors.textMuted,
                     )
                     DropdownMenu(
                         expanded = overflowExpanded,
@@ -257,8 +257,8 @@ internal fun AssistantResponseActionRow(
         if (isComplete && message.formattedTimestamp.isNotBlank()) {
             Text(
                 text = message.formattedTimestamp,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }
