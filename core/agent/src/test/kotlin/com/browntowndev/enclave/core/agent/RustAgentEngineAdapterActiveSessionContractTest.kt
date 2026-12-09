@@ -68,9 +68,16 @@ class RustAgentEngineAdapterActiveSessionContractTest {
 
             turnEntered.await()
             // Session 2 is active; manual compact must find an active session even
-            // though session 1 already ran its finally block.
+            // though session 1 already ran its finally block. (If session 1's finally
+            // had cleared the active refs, this throws "No active Rust agent session".)
+            // The result must describe a real compaction of session 2's history:
+            // tokens are counted before and after, and compacting never grows it.
             val result = adapter.requestManualCompact(AgentManualCompactRequest())
-            assertTrue(result.tokensBefore >= 0)
+            assertTrue(result.tokensBefore > 0, "active session history should carry tokens")
+            assertTrue(
+                result.tokensAfter <= result.tokensBefore,
+                "compaction must not grow history: ${result.tokensAfter} > ${result.tokensBefore}",
+            )
 
             releaseTurn.complete(Unit)
             job.join()
@@ -116,8 +123,15 @@ class RustAgentEngineAdapterActiveSessionContractTest {
             release1.complete(Unit)
             job1.join()
 
+            // Throws "No active Rust agent session" if session 1's finally cleared
+            // session 2's refs; the counts must describe session 2's history and
+            // compaction must not grow it.
             val result = adapter.requestManualCompact(AgentManualCompactRequest())
-            assertTrue(result.tokensBefore >= 0)
+            assertTrue(result.tokensBefore > 0, "active session history should carry tokens")
+            assertTrue(
+                result.tokensAfter <= result.tokensBefore,
+                "compaction must not grow history: ${result.tokensAfter} > ${result.tokensBefore}",
+            )
 
             release2.complete(Unit)
             job2.join()
