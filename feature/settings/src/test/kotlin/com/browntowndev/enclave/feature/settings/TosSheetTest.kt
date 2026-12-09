@@ -124,6 +124,19 @@ class TosSheetTest {
         assertTrue(TOS_TEXT.contains("acceptable use", ignoreCase = true))
     }
 
+    // ENC-356 slice D: privacy section states the encrypted/plaintext split plainly.
+    @Test
+    fun `ENC-356 TOS privacy names encrypted content and plain metadata`() {
+        assertTrue(TOS_TEXT.contains("Plain metadata includes"))
+        assertTrue(TOS_TEXT.contains("timestamps"))
+        assertTrue(TOS_TEXT.contains("credential alias"))
+        assertTrue(TOS_TEXT.contains("keyed fingerprint"))
+        assertTrue(TOS_TEXT.contains("vault salt"))
+        assertFalse(TOS_TEXT.contains("only ciphertext is ever stored remotely"))
+        assertFalse(TOS_TEXT.contains("All user data"))
+        assertFalse(TOS_TEXT.contains("zero-knowledge architecture", ignoreCase = true))
+    }
+
     // M2: Mutation defense — SettingsHomeUiState isTosSheetOpen always defaults false
     @Test
     fun `M2 SettingsHomeUiState isTosSheetOpen always defaults to false`() {

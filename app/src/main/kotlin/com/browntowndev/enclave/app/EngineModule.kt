@@ -2,6 +2,8 @@ package com.browntowndev.enclave.app
 
 import android.content.Context
 import android.os.Debug
+import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.update.InstalledAppVersionPort
@@ -17,6 +19,7 @@ import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.profile.ProfileAnalysisInferencePort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.feature.inference.AndroidLlamaInferenceFiles
 import com.browntowndev.enclave.feature.inference.ConversationManager
 import com.browntowndev.enclave.feature.inference.ConversationManagerImpl
@@ -92,6 +95,7 @@ abstract class EngineModule {
             toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,
             modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
             outboundToolConfirmationPort: OutboundToolConfirmationPort,
+            cryptoManager: CryptoManagerPort,
         ): ConversationManager =
             ConversationManagerImpl(
                 externalFilesDir = { context.getExternalFilesDir(null) },
@@ -104,7 +108,14 @@ abstract class EngineModule {
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                 outboundToolConfirmationPort = outboundToolConfirmationPort,
                 modelIntegrityVerifier = modelIntegrityVerifier,
-                imageToPngBytes = { uri -> ImageDownscaler.downscaleToPngBytes(context, uri) },
+                imageToPngBytes = { uri ->
+                    // ENC-356 slice C: decrypt encrypted-at-rest chat images in
+                    // memory for the on-device LiteRT path; locked/corrupt fails closed.
+                    val mediaCipher = EncryptedMediaFileCipher(cryptoManager)
+                    ImageDownscaler.downscaleToPngBytes(context, uri) { stored ->
+                        (mediaCipher.decryptStored(stored) as? MediaFileReadResult.Ok)?.bytes
+                    }
+                },
                 nativeHeapAllocatedBytes = Debug::getNativeHeapAllocatedSize,
             )
     }

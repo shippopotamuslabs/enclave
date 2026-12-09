@@ -932,6 +932,14 @@ class ChatViewModel
             chatShareCoordinator.onLoadSharedChat(viewModelScope, shareId, decryptionKey)
         }
 
+        fun onConfirmSharedChatImport() {
+            chatShareCoordinator.onConfirmSharedChatImport(viewModelScope)
+        }
+
+        fun onCancelSharedChatImport() {
+            chatShareCoordinator.onCancelSharedChatImport()
+        }
+
         fun onMicClick() {
             speechInputCoordinator.onMicClick(viewModelScope, chatInputCoordinator.inputText.value)
         }

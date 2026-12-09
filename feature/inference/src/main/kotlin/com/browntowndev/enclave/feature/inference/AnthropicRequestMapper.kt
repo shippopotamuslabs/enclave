@@ -55,6 +55,7 @@ internal object AnthropicRequestMapper {
         appendOnly: ProviderAppendOnlyContext,
         wireSidecar: ResolvedSidecar?,
         toolInputProperties: (String) -> Map<String, JsonValue>,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): MessageCreateParams {
         val requestModelId = options.modelId ?: modelId
         val lastUserIndex = sessionMessages.lastNonToolResultUserIndex()
@@ -99,7 +100,7 @@ internal object AnthropicRequestMapper {
         }
 
         val liveSidecarInsertIndex = lastUserIndex.coerceAtLeast(0)
-        val wireMapper = AnthropicWireMessageMapper(toolInputProperties = toolInputProperties)
+        val wireMapper = AnthropicWireMessageMapper(toolInputProperties = toolInputProperties, decryptBytes = decryptBytes)
         val pendingToolCallIds = mutableSetOf<String>()
         sessionMessages.forEachIndexed { index, msg ->
             val attachCacheBreakpoint =

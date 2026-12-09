@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.domain.model.inference.ImagePayload
+import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import java.io.File
-import java.io.FileInputStream
 import java.net.URI
 import java.net.URLConnection
 import java.security.MessageDigest
@@ -14,9 +14,15 @@ internal data class ImagePayloadSummary(
 )
 
 internal object ImagePayloads {
-    fun fromUris(imageUris: List<String>): List<ImagePayload> = imageUris.map(::fromUri)
+    fun fromUris(
+        imageUris: List<String>,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+    ): List<ImagePayload> = imageUris.map { fromUri(it, decryptBytes) }
 
-    fun summarizeUris(imageUris: List<String>): List<ImagePayloadSummary> = imageUris.map(::summarizeUri)
+    fun summarizeUris(
+        imageUris: List<String>,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+    ): List<ImagePayloadSummary> = imageUris.map { summarizeUri(it, decryptBytes) }
 
     fun validate(payload: ImagePayload) {
         require(payload.bytes.isNotEmpty()) { "Image payload is empty for ${payload.filename}" }
@@ -72,41 +78,63 @@ internal object ImagePayloads {
             "image/gif",
         )
 
-    private fun fromUri(imageUri: String): ImagePayload {
+    private fun fromUri(
+        imageUri: String,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+    ): ImagePayload {
         val file = File(URI(imageUri))
         require(file.exists()) { "Image file does not exist: $imageUri" }
-        val bytes = file.readBytes()
-        val mimeType = detectMimeType(file)
+        val bytes = resolvePlaintext(file.readBytes(), decryptBytes, imageUri)
         return ImagePayload(
             bytes = bytes,
-            mimeType = mimeType,
-            byteCount = file.length(),
+            mimeType = detectMimeType(file, bytes),
+            byteCount = bytes.size.toLong(),
             sourceUri = imageUri,
             filename = file.name,
             sha256 = calculateSha256(bytes),
         )
     }
 
-    private fun summarizeUri(imageUri: String): ImagePayloadSummary {
+    private fun summarizeUri(
+        imageUri: String,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+    ): ImagePayloadSummary {
         val file = File(URI(imageUri))
         require(file.exists()) { "Image file does not exist: $imageUri" }
+        val bytes = resolvePlaintext(file.readBytes(), decryptBytes, imageUri)
         return ImagePayloadSummary(
             fileName = file.name,
-            mimeType = detectMimeType(file),
-            byteCount = file.length(),
+            mimeType = detectMimeType(file, bytes),
+            byteCount = bytes.size.toLong(),
         )
     }
 
-    private fun detectMimeType(file: File): String {
-        val header = ByteArray(32)
-        FileInputStream(file).use { input ->
-            val bytesRead = input.read(header)
-            detectMimeTypeFromHeader(header, bytesRead)?.let { return it }
+    /**
+     * ENC-356 slice C/F4: encrypted-at-rest bytes are decrypted in memory when a
+     * decryptor is supplied (mime/count/sha256 then describe the plaintext).
+     * Without a decryptor they are refused loudly; a decryptor returning null
+     * (vault locked or corrupt) fails closed. Plaintext passes through unchanged.
+     */
+    private fun resolvePlaintext(
+        stored: ByteArray,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+        imageUri: String,
+    ): ByteArray {
+        if (!EncryptedMediaFileFormat.isEncrypted(stored)) return stored
+        if (decryptBytes == null) {
+            throw IllegalStateException("Encrypted image refused without a decryptor: $imageUri")
         }
+        return decryptBytes(stored)
+            ?: throw IllegalStateException("Encrypted image could not be decrypted (vault locked or corrupt): $imageUri")
+    }
 
-        FileInputStream(file).use { input ->
-            URLConnection.guessContentTypeFromStream(input)?.let { return it }
-        }
+    private fun detectMimeType(
+        file: File,
+        bytes: ByteArray,
+    ): String {
+        val header = bytes.copyOf(minOf(bytes.size, 32))
+        detectMimeTypeFromHeader(header, header.size)?.let { return it }
+        URLConnection.guessContentTypeFromStream(java.io.ByteArrayInputStream(bytes))?.let { return it }
         return URLConnection.guessContentTypeFromName(file.name) ?: "image/jpeg"
     }
 

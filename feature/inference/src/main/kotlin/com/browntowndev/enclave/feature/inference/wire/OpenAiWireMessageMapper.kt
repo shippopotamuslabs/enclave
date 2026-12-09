@@ -33,6 +33,7 @@ internal class OpenAiWireMessageMapper(
     private val modelId: String,
     private val loggingPort: LoggingPort,
     private val assistantPolicy: OpenAiAssistantReplayPolicy,
+    private val decryptBytes: ((ByteArray) -> ByteArray?)? = null,
 ) : ProviderWireMessageMapper<ChatCompletionMessageParam> {
 
     /** Result of rendering an assistant row, carrying the kept tool-call ids for pending tracking. */
@@ -201,7 +202,7 @@ internal class OpenAiWireMessageMapper(
                         ChatCompletionContentPartText.builder().text(content).build(),
                     ),
                 )
-                ImagePayloads.fromUris(imageUris).forEach { payload ->
+                ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
                     ImagePayloads.validate(payload)
                     add(
                         ChatCompletionContentPart.ofImageUrl(

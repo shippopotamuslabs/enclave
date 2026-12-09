@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.port.auth.AuthState
 import com.browntowndev.enclave.domain.port.auth.UserProfile
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
@@ -527,7 +528,8 @@ class MainViewModelTest {
             assertEquals(0, vaultMetadataPort.getVerificationDataCallCount)
             assertEquals(1, cryptoManager.decryptCalls.size)
             assertTrue(cryptoManager.decryptCalls.single().first.contentEquals(ciphertextBytes))
-            assertNull(cryptoManager.decryptCalls.single().second)
+            // ENC-356 slice D: verification is attempted with the bound AAD context first.
+            assertTrue(cryptoManager.decryptCalls.single().second.contentEquals(VaultAadContexts.vaultVerification))
             assertEquals(listOf(false), startCloudSyncListeningUseCase.calls)
         }
 

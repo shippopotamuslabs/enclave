@@ -4,18 +4,22 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
+import com.browntowndev.enclave.core.data.security.DecryptFailedException
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
+import com.browntowndev.enclave.core.data.security.EncryptionLockedException
 import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import com.browntowndev.enclave.domain.port.media.MediaSaverPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.FileInputStream
 import javax.inject.Inject
 
 class AndroidMediaSaver
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
+        private val mediaStore: EncryptedMediaFileStore,
     ) : MediaSaverPort {
         override suspend fun saveToGallery(
             localUri: String,
@@ -56,10 +60,23 @@ class AndroidMediaSaver
                         resolver.insert(collectionUri, contentValues)
                             ?: throw IllegalStateException("Failed to create new MediaStore record")
 
-                    resolver.openOutputStream(outputUri)?.use { output ->
-                        FileInputStream(file).use { input ->
-                            input.copyTo(output)
+                    // ENC-356 slice C: decrypt in memory only; plaintext goes to
+                    // MediaStore (user-visible gallery), never back to a local path.
+                    // Locked/corrupt throw typed failures (runCatching -> Result.failure).
+                    val plaintextBytes =
+                        mediaStore.readDecrypted(file).let { result ->
+                            when (result) {
+                                is MediaFileReadResult.Ok -> result.bytes
+                                MediaFileReadResult.NotFound ->
+                                    throw IllegalStateException("Local file not found: $localUri")
+                                MediaFileReadResult.Locked ->
+                                    throw EncryptionLockedException("Encryption session locked")
+                                is MediaFileReadResult.Corrupt ->
+                                    throw DecryptFailedException("Failed to decrypt media file: ${result.message}", null)
+                            }
                         }
+                    resolver.openOutputStream(outputUri)?.use { output ->
+                        output.write(plaintextBytes)
                     } ?: throw IllegalStateException("Failed to open output stream to MediaStore")
 
                     outputUri.toString()

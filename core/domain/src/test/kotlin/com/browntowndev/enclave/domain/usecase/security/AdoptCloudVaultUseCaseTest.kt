@@ -103,6 +103,7 @@ class AdoptCloudVaultUseCaseTest {
         override fun deriveKek(
             password: String,
             salt: ByteArray,
+            iterations: Int,
         ): Result<ByteArray> = error("not used")
 
         override fun generateDek(size: Int): ByteArray = error("not used")

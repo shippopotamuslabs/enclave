@@ -78,6 +78,7 @@ class CreateVaultUseCaseTest {
         override fun deriveKek(
             password: String,
             salt: ByteArray,
+            iterations: Int,
         ): Result<ByteArray> {
             kekDerivedFor = password
             return deriveKekResult

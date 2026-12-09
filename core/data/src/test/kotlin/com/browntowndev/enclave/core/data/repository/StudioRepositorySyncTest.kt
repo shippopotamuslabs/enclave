@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.FakeCleanupDao
 import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.port.repository.TransactionProvider
 import kotlinx.coroutines.test.runTest
@@ -38,6 +40,12 @@ class StudioRepositorySyncTest {
 
     private lateinit var repository: StudioRepositoryImpl
 
+    private fun unlockedStore(): EncryptedMediaFileStore {
+        val cryptoManager = CryptoManagerImpl()
+        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
+        return EncryptedMediaFileStore(cryptoManager)
+    }
+
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
@@ -54,6 +62,7 @@ class StudioRepositorySyncTest {
                 healer = healer,
                 readRepairApplier = FakeEnclaveDatabase().realReadRepairApplier(),
                 activeGenerationPersistence = activeGenerationPersistence,
+                mediaStore = unlockedStore(),
                 context = context,
             )
     }
