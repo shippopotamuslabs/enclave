@@ -13,10 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -239,6 +242,150 @@ fun ToggleRowNeoDarkPreview() {
     }
 }
 
+@PreviewTest
+@Preview(name = "TextButton Tonal Light", showBackground = true)
+@Composable
+fun TextButtonTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        TextButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "TextButton Tonal Dark", showBackground = true)
+@Composable
+fun TextButtonTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        TextButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "TextButton Neo Light", showBackground = true)
+@Composable
+fun TextButtonNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        TextButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "TextButton Neo Dark", showBackground = true)
+@Composable
+fun TextButtonNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        TextButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "IconButton Tonal Light", showBackground = true)
+@Composable
+fun IconButtonTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        IconButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "IconButton Tonal Dark", showBackground = true)
+@Composable
+fun IconButtonTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        IconButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "IconButton Neo Light", showBackground = true)
+@Composable
+fun IconButtonNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        IconButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "IconButton Neo Dark", showBackground = true)
+@Composable
+fun IconButtonNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        IconButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressDeterminate Tonal Light", showBackground = true)
+@Composable
+fun ProgressDeterminateTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        ProgressDeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressDeterminate Tonal Dark", showBackground = true)
+@Composable
+fun ProgressDeterminateTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        ProgressDeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressDeterminate Neo Light", showBackground = true)
+@Composable
+fun ProgressDeterminateNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProgressDeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressDeterminate Neo Dark", showBackground = true)
+@Composable
+fun ProgressDeterminateNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProgressDeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressIndeterminate Tonal Light", showBackground = true)
+@Composable
+fun ProgressIndeterminateTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        ProgressIndeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressIndeterminate Tonal Dark", showBackground = true)
+@Composable
+fun ProgressIndeterminateTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        ProgressIndeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressIndeterminate Neo Light", showBackground = true)
+@Composable
+fun ProgressIndeterminateNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProgressIndeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressIndeterminate Neo Dark", showBackground = true)
+@Composable
+fun ProgressIndeterminateNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProgressIndeterminateSample()
+    }
+}
+
 @Composable
 private fun FilterChipSample() {
     Row(
@@ -292,6 +439,40 @@ private fun SecondaryIconButtonSample() {
         onClick = {},
         icon = Icons.Default.Search,
         contentDescription = "Search",
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun TextButtonSample() {
+    EnclaveTextButton(
+        text = "Cancel",
+        onClick = {},
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun IconButtonSample() {
+    EnclaveIconButton(
+        onClick = {},
+        icon = Icons.Default.Search,
+        contentDescription = "Search",
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun ProgressDeterminateSample() {
+    EnclaveCircularProgressIndicator(
+        progress = { 0.6f },
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun ProgressIndeterminateSample() {
+    EnclaveCircularProgressIndicator(
         modifier = Modifier.padding(16.dp),
     )
 }
