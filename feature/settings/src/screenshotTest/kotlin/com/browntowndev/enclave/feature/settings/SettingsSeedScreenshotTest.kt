@@ -12,7 +12,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Composable
 fun SettingsSeedTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        ThemeFamilySelection(selectedFamily = ThemeFamilyUi.Tonal, onThemeFamilyChange = {})
+        SettingsSeedContent(family = ThemeFamilyUi.Tonal)
     }
 }
 
@@ -21,7 +21,7 @@ fun SettingsSeedTonalLightPreview() {
 @Composable
 fun SettingsSeedTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ThemeFamilySelection(selectedFamily = ThemeFamilyUi.Tonal, onThemeFamilyChange = {})
+        SettingsSeedContent(family = ThemeFamilyUi.Tonal)
     }
 }
 
@@ -30,7 +30,7 @@ fun SettingsSeedTonalDarkPreview() {
 @Composable
 fun SettingsSeedNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ThemeFamilySelection(selectedFamily = ThemeFamilyUi.NeoBrutalist, onThemeFamilyChange = {})
+        SettingsSeedContent(family = ThemeFamilyUi.NeoBrutalist)
     }
 }
 
@@ -39,6 +39,11 @@ fun SettingsSeedNeoLightPreview() {
 @Composable
 fun SettingsSeedNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ThemeFamilySelection(selectedFamily = ThemeFamilyUi.NeoBrutalist, onThemeFamilyChange = {})
+        SettingsSeedContent(family = ThemeFamilyUi.NeoBrutalist)
     }
+}
+
+@Composable
+private fun SettingsSeedContent(family: ThemeFamilyUi) {
+    ThemeFamilySelection(selectedFamily = family, onThemeFamilyChange = {})
 }
