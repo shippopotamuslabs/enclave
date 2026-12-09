@@ -35,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -47,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -59,11 +57,13 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
-import com.browntowndev.enclave.core.ui.theme.SuccessGreen
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.core.ui.theme.SuccessGreen
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -282,12 +282,14 @@ private fun LocalModelAssetListView(
     onDownloadModelPack: (String) -> Unit,
     onRequestDeleteModelPack: (ModelPackUi) -> Unit,
 ) {
-    val displayedLocalModels = remember(localModels) {
-        localModels.filter { !it.isImageGenerationCapable }
-    }
-    val displayedAvailableToDownloadModels = remember(availableToDownloadModels) {
-        availableToDownloadModels.filter { !it.isImageGenerationCapable }
-    }
+    val displayedLocalModels =
+        remember(localModels) {
+            localModels.filter { !it.isImageGenerationCapable }
+        }
+    val displayedAvailableToDownloadModels =
+        remember(availableToDownloadModels) {
+            availableToDownloadModels.filter { !it.isImageGenerationCapable }
+        }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         EnclaveSheetHeader(
@@ -298,7 +300,7 @@ private fun LocalModelAssetListView(
 
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             modelPacksSection(
                 modelPacks = modelPacks,
@@ -330,7 +332,7 @@ private fun LocalModelAssetListView(
 
             if (displayedAvailableToDownloadModels.isNotEmpty()) {
                 item {
-                    Spacer(modifier = Modifier.height(EnclaveNeoTokens.sectionSpacing))
+                    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
                     EnclaveSectionHeader(text = "Removed")
                 }
                 items(displayedAvailableToDownloadModels, key = { "dl_${it.metadataId.value}" }) { asset ->
@@ -348,7 +350,7 @@ private fun LocalModelAssetListView(
                 item {
                     Text(
                         text = "No local models or packs yet.",
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                         modifier = Modifier.padding(bottom = 16.dp),
                     )
                 }
@@ -394,7 +396,7 @@ private fun LocalModelAssetCard(
                 Modifier
                     .fillMaxWidth()
                     .enclaveSurface(
-                        backgroundColor = MaterialTheme.colorScheme.surface,
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                         borderColor = enclaveBorderColor(),
                         withShadow = false,
                     ).clickable { onSelectAsset(asset) }
@@ -405,9 +407,9 @@ private fun LocalModelAssetCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = asset.friendlyName,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = EnclaveThemeAccessor.spec.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = EnclaveThemeAccessor.colors.textPrimary,
                     )
                     if (asset.isMultimodal) {
                         Spacer(modifier = Modifier.width(4.dp))
@@ -415,27 +417,27 @@ private fun LocalModelAssetCard(
                             imageVector = Icons.Default.Visibility,
                             contentDescription = "Vision capable",
                             modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = EnclaveThemeAccessor.colors.textMuted,
                         )
                     }
                 }
                 Text(
                     text = "${asset.providerName} • ${asset.format}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 Text(
                     text = "${(asset.sizeInBytes / (1024 * 1024 * 1024.0)).format(2)} GB",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 if (onRequestDeleteAsset != null) {
                     Text(
                         text = "${asset.configurations.size} Preset(s)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                        color = EnclaveThemeAccessor.colors.accent,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -488,7 +490,7 @@ private fun LocalModelAssetCard(
                             Icon(
                                 imageVector = Icons.Default.Error,
                                 contentDescription = "Download Failed: ${reDownloadProgress.error}",
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = EnclaveThemeAccessor.colors.error,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -520,7 +522,7 @@ private fun LocalModelAssetCard(
             )
         SwipeToDismissBox(
             state = dismissState,
-            modifier = Modifier.clip(EnclaveNeoTokens.shape),
+            modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
             enableDismissFromStartToEnd = false,
             backgroundContent = {
                 Box(
@@ -595,7 +597,7 @@ private fun LocalModelConfigListView(
 
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             items(asset.configurations, key = { it.id.value }) { config ->
                 val isSwipeEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size)
@@ -613,7 +615,7 @@ private fun LocalModelConfigListView(
 
                 SwipeToDismissBox(
                     state = dismissState,
-                    modifier = Modifier.clip(EnclaveNeoTokens.shape),
+                    modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
                     enableDismissFromStartToEnd = false,
                     gesturesEnabled = isSwipeEnabled,
                     backgroundContent = {
@@ -676,7 +678,7 @@ private fun ModelPackCard(
         )
     SwipeToDismissBox(
         state = dismissState,
-        modifier = Modifier.clip(EnclaveNeoTokens.shape),
+        modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
         enableDismissFromStartToEnd = false,
         backgroundContent = {
             Box(
@@ -700,7 +702,7 @@ private fun ModelPackCard(
                 Modifier
                     .fillMaxWidth()
                     .enclaveSurface(
-                        backgroundColor = MaterialTheme.colorScheme.surface,
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                         borderColor = enclaveBorderColor(),
                         withShadow = false,
                     ).padding(16.dp),
@@ -709,21 +711,21 @@ private fun ModelPackCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = pack.displayName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                 )
                 Text(
                     text = "Pack • ${pack.completenessLabel} files",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 pack.disabledReason?.takeIf { it.isNotBlank() }?.let { reason ->
                     Text(
                         text = reason,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.error,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -775,7 +777,7 @@ private fun ModelPackCard(
                             Icon(
                                 imageVector = Icons.Default.Error,
                                 contentDescription = "Download failed",
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = EnclaveThemeAccessor.colors.error,
                                 modifier = Modifier.size(20.dp),
                             )
                         }

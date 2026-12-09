@@ -36,8 +36,9 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import kotlinx.coroutines.launch
 
@@ -76,7 +77,7 @@ fun MediaProvidersBottomSheet(
         Column(modifier = Modifier.fillMaxWidth()) {
             LazyColumn(
                 modifier = Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
             ) {
                 items(uiState.mediaProvidersSheet.assets, key = { it.id.value }) { asset ->
                     val dismissState =
@@ -93,7 +94,7 @@ fun MediaProvidersBottomSheet(
 
                     SwipeToDismissBox(
                         state = dismissState,
-                        modifier = Modifier.clip(EnclaveNeoTokens.shape),
+                        modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
                         enableDismissFromStartToEnd = false,
                         backgroundContent = {
                             Box(
@@ -128,8 +129,8 @@ fun MediaProvidersBottomSheet(
                     item {
                         Text(
                             text = "No media providers configured.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                            color = EnclaveThemeAccessor.colors.textMuted,
                             modifier = Modifier.padding(vertical = 16.dp),
                         )
                     }

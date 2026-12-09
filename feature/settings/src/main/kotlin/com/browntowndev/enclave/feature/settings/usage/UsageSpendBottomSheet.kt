@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings.usage
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -13,9 +12,12 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryMetric
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryMetricRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetrySectionTitle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryStatsSheet
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.settings.UsagePeriodUi
 import com.browntowndev.enclave.feature.settings.UsageSpendSheetUiState
+import com.browntowndev.enclave.feature.settings.bodyMedium
+import com.browntowndev.enclave.feature.settings.labelLarge
 
 @Composable
 fun UsageSpendBottomSheet(
@@ -51,7 +53,7 @@ fun UsageSpendBottomSheet(
             },
             modifier =
                 Modifier
-                    .padding(bottom = EnclaveNeoTokens.rowSpacing)
+                    .padding(bottom = ShippopotamusSpacing.s4)
                     .testTag("usage_spend_period_control"),
         )
         Text(
@@ -60,14 +62,14 @@ fun UsageSpendBottomSheet(
                     UsagePeriodUi.LIFETIME -> "Lifetime"
                     UsagePeriodUi.CURRENT_MONTH -> "Current Month"
                 },
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.labelLarge,
+            color = EnclaveThemeAccessor.colors.textMuted,
             modifier = Modifier.testTag("usage_spend_period"),
         )
         EnclaveTelemetryMetricPanel(
             modifier =
                 Modifier
-                    .padding(top = EnclaveNeoTokens.rowSpacing)
+                    .padding(top = ShippopotamusSpacing.s4)
                     .testTag("usage_spend_total"),
         ) {
             EnclaveTelemetryMetricRow(
@@ -79,11 +81,11 @@ fun UsageSpendBottomSheet(
         state.emptyMessage?.let { message ->
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
                 modifier =
                     Modifier
-                        .padding(top = EnclaveNeoTokens.rowSpacing)
+                        .padding(top = ShippopotamusSpacing.s4)
                         .testTag("usage_spend_empty"),
             )
         }
@@ -104,7 +106,7 @@ fun UsageSpendBottomSheet(
             }
         }
         state.missingCostTurnsLabel?.let { label ->
-            EnclaveTelemetryMetricPanel(modifier = Modifier.padding(top = EnclaveNeoTokens.rowSpacing)) {
+            EnclaveTelemetryMetricPanel(modifier = Modifier.padding(top = ShippopotamusSpacing.s4)) {
                 EnclaveTelemetryMetricRow(
                     label = "Turns without cost",
                     value = label,
