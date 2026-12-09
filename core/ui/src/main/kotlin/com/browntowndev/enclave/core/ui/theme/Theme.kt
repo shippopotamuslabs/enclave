@@ -2,10 +2,8 @@ package com.browntowndev.enclave.core.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -58,60 +56,10 @@ fun EnclaveTheme(
     val isDarkTheme = darkTheme ?: isSystemInDarkTheme()
     val spec = EnclaveThemeSpecFactory.resolve(themeFamily, isDarkTheme)
 
-    // F4 (Chomp round 3): tertiary content color pinned explicitly at this
-    // bridge. The Tonal light pairing — accentMuted AccentBorderSubtle
-    // (#7A7CFF) against textPrimary (#1B1C22), about 4.98:1 — and the Tonal
-    // dark pairing are pinned by
-    // EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight.
-    // Value unchanged for every family; Neo specs keep their legacy fills.
-    val onTertiary = spec.colors.textPrimary
-
-    val specScheme =
-        if (spec.dark) {
-            darkColorScheme(
-                primary = spec.colors.accent,
-                onPrimary = spec.colors.onAccent,
-                primaryContainer = spec.colors.surfaceSunken,
-                onPrimaryContainer = spec.colors.accent,
-                secondary = spec.colors.textMuted,
-                onSecondary = spec.colors.textPrimary,
-                tertiary = spec.colors.accentMuted,
-                onTertiary = onTertiary,
-                background = spec.colors.surfaceBase,
-                onBackground = spec.colors.textPrimary,
-                surface = spec.colors.surfaceRaised,
-                onSurface = spec.colors.textPrimary,
-                surfaceVariant = spec.colors.surfaceSunken,
-                onSurfaceVariant = spec.colors.textMuted,
-                outline = spec.colors.borderSubtle,
-                outlineVariant = spec.colors.borderStrong,
-                error = spec.colors.error,
-                onError = spec.colors.onError,
-            )
-        } else {
-            lightColorScheme(
-                primary = spec.colors.accent,
-                onPrimary = spec.colors.onAccent,
-                primaryContainer = spec.colors.surfaceSunken,
-                onPrimaryContainer = spec.colors.accent,
-                secondary = spec.colors.textMuted,
-                onSecondary = spec.colors.textPrimary,
-                tertiary = spec.colors.accentMuted,
-                // Light-mode pin (F4): Tonal light pairs AccentBorderSubtle
-                // with this textPrimary onTertiary; see bridge note above.
-                onTertiary = onTertiary,
-                background = spec.colors.surfaceBase,
-                onBackground = spec.colors.textPrimary,
-                surface = spec.colors.surfaceRaised,
-                onSurface = spec.colors.textPrimary,
-                surfaceVariant = spec.colors.surfaceSunken,
-                onSurfaceVariant = spec.colors.textMuted,
-                outline = spec.colors.borderSubtle,
-                outlineVariant = spec.colors.borderStrong,
-                error = spec.colors.error,
-                onError = spec.colors.onError,
-            )
-        }
+    // ENC-37: non-dynamic scheme resolved from the spec by ColorSchemeResolver
+    // (Tonal delegates to TonalColorScheme; Neo mapping verbatim); the dynamic
+    // branch below still overrides it when dynamicColor is enabled.
+    val specScheme = ColorSchemeResolver.resolve(spec)
 
     val colorScheme =
         when {
