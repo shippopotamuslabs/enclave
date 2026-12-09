@@ -98,17 +98,6 @@ android {
         // Unit-test coverage is owned by the root build (ENC-402): off unless
         // -Pcoverage is set or a jacoco report task is requested.
     }
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("normal") {
-            dimension = "distribution"
-            buildConfigField("boolean", "IS_PLAY_STORE_FLAVOR", "false")
-        }
-        create("playStore") {
-            dimension = "distribution"
-            buildConfigField("boolean", "IS_PLAY_STORE_FLAVOR", "true")
-        }
-    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

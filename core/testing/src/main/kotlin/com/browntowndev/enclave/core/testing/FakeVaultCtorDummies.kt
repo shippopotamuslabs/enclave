@@ -35,7 +35,6 @@ import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPor
 import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.domain.port.media.AudioCapturePort
 import com.browntowndev.enclave.domain.port.inference.WhisperInferencePort
-import com.browntowndev.enclave.domain.port.config.DistributionConfigurationPort
 import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -228,10 +227,6 @@ class FakeUtilityModelRepository : UtilityModelRepositoryPort {
         softDeletedIds += id
     }
 }
-
-class FakeDistributionConfiguration(
-    override var isPlayStoreFlavor: Boolean = false,
-) : DistributionConfigurationPort
 
 class FakeAudioCapture : AudioCapturePort {
     override fun audioChunks(): Flow<FloatArray> = emptyFlow()

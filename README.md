@@ -49,7 +49,7 @@ Module map, by layer:
 
 | Layer | Modules | Notes |
 | --- | --- | --- |
-| App shell | `:app` | applicationId `com.browntowndev.enclave`, with two distribution flavors, `normal` and `playStore` |
+| App shell | `:app` | applicationId `com.browntowndev.enclave` |
 | Core | `:core:domain`, `:core:data`, `:core:ui`, `:core:testing`, `:core:agent`, `:core:docgen`, `:detekt-rules` | `:core:data` carries the Room database. `:detekt-rules` carries custom detekt rules |
 | Features | `:feature:chat`, `:feature:inference`, `:feature:chat-inference-service`, `:feature:studio`, `:feature:studio-generation-service`, `:feature:moa-pipeline-worker`, `:feature:download`, `:feature:history`, `:feature:settings`, `:feature:onboarding` | One module per feature area, including the three foreground-service modules |
 | Native | `:llama-android`, `:local-image-gen-android` | llama.cpp JNI bridge, and the QNN and MNN image generation engines |
@@ -117,10 +117,10 @@ The primary diffusion engine in `:local-image-gen-android` runs on Qualcomm QNN 
 4. Build the debug APK:
 
    ```
-   ./gradlew :app:assembleNormalDebug
+   ./gradlew :app:assembleDebug
    ```
 
-5. The APK lands at `app/build/outputs/apk/normal/debug/app-normal-debug.apk`. Install it with `adb install -r` and that path, or copy it to the phone and open it there. Android may ask you to allow installs from your file manager or from adb.
+5. The APK lands at `app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb install -r` and that path, or copy it to the phone and open it there. Android may ask you to allow installs from your file manager or from adb.
 
 Debug builds sign with the standard debug key, so they install anywhere. Release builds sign with a keystore that stays off this repo (`.keystore/` is gitignored, and the passwords sit in the author's `local.properties`), so the release variant stops at signing for anyone else. The sideload path is the debug build.
 
@@ -148,7 +148,7 @@ Run the unit tests with:
 ./gradlew test
 ```
 
-Per module, the task names follow the flavor and build type, for example `./gradlew :app:testNormalDebugUnitTest`.
+For example, `./gradlew :app:testDebugUnitTest` runs the app module unit tests.
 
 Instrumented tests exist in `:app`, and the app build file disables the `connected*AndroidTest` tasks, so device test runs take manual re-enabling.
 
