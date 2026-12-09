@@ -72,6 +72,9 @@ permissions:
   contents: read
 
 env:
+  # Rust toolchain pin: docgen_core is edition2024, so Cargo >= 1.85 is
+  # required (ENC-462); this matches the locally proven stable toolchain.
+  RUST_TOOLCHAIN: "1.99"
   # GRADLE_USER_HOME stays in-tree so the cache step below captures it.
   GRADLE_USER_HOME: ${{ github.workspace }}/.ci-gradle-home
   ANDROID_USER_HOME: ${{ github.workspace }}/../ci-home/android-home
@@ -624,9 +627,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # rust-agent-core (stage check, image rust:1.84-bookworm) —
+  # rust-agent-core (stage check) —
   # cargo test for third_party/agent_core plus the Kotlin<->Rust tool
   # catalog parity checks (ENC-16 gating preserved).
+  # Toolchain floor: docgen_core is edition2024, so Cargo >= 1.85 is
+  # required (ENC-462); see RUST_TOOLCHAIN in the workflow-level env.
   rust-agent-core:
     name: rust-agent-core
     runs-on: ubuntu-latest
@@ -652,10 +657,10 @@ jobs:
           whisper-android: "false"
           agent-core: "true"
           docgen-core: "true"
-      - name: Install Rust 1.84 (pinned toolchain)
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.84"
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Install parity-check tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq jq python3
       - name: agent_core unit tests
@@ -706,10 +711,10 @@ jobs:
           key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: |
             ${{ runner.os }}-gradle-deps-
-      - name: Install Rust 1.84 + Android target
+      - name: Install Rust toolchain + Android target
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.84"
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: "aarch64-linux-android"
       - name: Install NDK 27.0.11718014 (bindings script pin)
         run: |
