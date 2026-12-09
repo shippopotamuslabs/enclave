@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -19,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 private data class TosSection(
     val heading: String,
@@ -117,8 +117,8 @@ public fun TosBottomSheet(onDismiss: () -> Unit) {
                 )
                 Text(
                     text = "Last Updated: May 15, 2026",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
@@ -126,8 +126,8 @@ public fun TosBottomSheet(onDismiss: () -> Unit) {
                         "Please read these Terms of Service (\"Terms\") carefully before using Enclave (the \"App\"). " +
                             "By downloading, installing, or using the App, you agree to be bound by these Terms. " +
                             "If you do not agree, do not use the App.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -135,15 +135,15 @@ public fun TosBottomSheet(onDismiss: () -> Unit) {
             items(TOS_SECTIONS) { section ->
                 Text(
                     text = section.heading,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = EnclaveThemeAccessor.spec.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = EnclaveThemeAccessor.colors.accent,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = section.body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }

@@ -63,6 +63,20 @@ data class EnclaveShapes(
      * download progress tracks.
      */
     val pillShape: Shape,
+    /**
+     * Modal bottom-sheet shape (ENC-443, UI_DESIGN_SPEC §1.4.1): top
+     * corners rounded, bottom square. Tonal uses the spec
+     * [extraLargeCorner] top radius (Gospel sheet treatment, §1.4.5);
+     * Neo carries the former `EnclaveNeoTokens.bottomSheetShape` value
+     * (4.dp top, square bottom) moved verbatim.
+     */
+    val sheetShape: Shape,
+    /**
+     * Modal bottom-sheet drag-handle shape (ENC-443): Tonal is the pill
+     * clip; Neo is square hard geometry. The handle color is the spec's
+     * `textMuted` role at both call sites.
+     */
+    val sheetHandleShape: Shape,
 )
 
 /** Locked §2 user-bubble shape (ENC-419): current values, both families. */
@@ -348,6 +362,14 @@ internal fun tonalShapes(): EnclaveShapes {
         inputBarShape = LockedInputBarShape,
         thumbnailCorner = LockedThumbnailCornerShape,
         pillShape = LockedPillShape,
+        sheetShape =
+            RoundedCornerShape(
+                topStart = ShippopotamusShapeScale.extraLarge,
+                topEnd = ShippopotamusShapeScale.extraLarge,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            ),
+        sheetHandleShape = LockedPillShape,
     )
 }
 
@@ -365,6 +387,14 @@ internal fun neoBrutalistShapes(): EnclaveShapes {
         inputBarShape = LockedInputBarShape,
         thumbnailCorner = LockedThumbnailCornerShape,
         pillShape = LockedPillShape,
+        sheetShape =
+            RoundedCornerShape(
+                topStart = EnclaveNeoTokens.cornerRadius,
+                topEnd = EnclaveNeoTokens.cornerRadius,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            ),
+        sheetHandleShape = RoundedCornerShape(0.dp),
     )
 }
 

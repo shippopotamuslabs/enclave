@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -14,11 +13,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.sheet.JumpFreeModalBottomSheet
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
- * Settings-style modal bottom sheet with neo-brutalist shape and horizontal padding.
+ * Settings-style modal bottom sheet with family-shaped spec chrome
+ * (ENC-443): shape, container color, drag handle, and scrim all read from
+ * the spec.
+ *
+ * Scrim decision (ENC-443): [BottomSheetDefaults.ScrimColor] is passed
+ * explicitly rather than carried as a new `EnclaveColors` role. In
+ * Material 3 1.5.0 it resolves to `colorScheme.scrim` at 32% opacity
+ * (`ScrimTokens`), and the bridge `colorScheme` is itself derived from the
+ * spec (`ColorSchemeResolver` / `TonalColorScheme`, where the Tonal scrim
+ * slot is the Gospel `BgScrim` token and the Neo branches keep the M3
+ * baseline black the Neo sheets already rendered). Passing it explicitly
+ * keeps the sheet scrim bridge-fed — hence spec-fed for Tonal — with zero
+ * visual change in either family; a dedicated spec role would only restate
+ * the bridge slot.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,16 +38,19 @@ fun EnclaveModalBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     tonalElevation: Dp = Dp.Hairline,
-    dragHandle: @Composable (() -> Unit)? = { BottomSheetDefaults.DragHandle() },
+    dragHandle: @Composable (() -> Unit)? = { EnclaveSheetDragHandle() },
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val spec = EnclaveThemeAccessor.spec
     JumpFreeModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
-        shape = EnclaveNeoTokens.bottomSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = spec.shapes.sheetShape,
+        containerColor = spec.colors.surfaceRaised,
         tonalElevation = tonalElevation,
+        // Bridge-fed scrim: see the class-level decision note above.
+        scrimColor = BottomSheetDefaults.ScrimColor,
         dragHandle = dragHandle,
     ) {
         Column(
@@ -48,4 +62,25 @@ fun EnclaveModalBottomSheet(
             content = content,
         )
     }
+}
+
+/**
+ * Family-shaped drag handle (ENC-443): Material's 32.dp x 4.dp handle
+ * primitive fed by spec values — shape from the spec's `shapes` bundle
+ * (`sheetHandleShape`: Tonal pill, Neo square) and color from the spec's
+ * `textMuted` role. `textMuted` is the bridge `onSurfaceVariant` value in
+ * all four family/mode combos, so the handle color is unchanged from the
+ * former Material default; `borderStrong` was rejected for Neo dark,
+ * where it sits almost invisibly on `surfaceRaised`.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EnclaveSheetDragHandle() {
+    val spec = EnclaveThemeAccessor.spec
+    BottomSheetDefaults.DragHandle(
+        width = 32.dp,
+        height = 4.dp,
+        shape = spec.shapes.sheetHandleShape,
+        color = spec.colors.textMuted,
+    )
 }
