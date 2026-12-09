@@ -24,7 +24,6 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
-import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -202,31 +201,7 @@ class XaiImageGenerationAdapterTest {
             val requestSlot = slot<okhttp3.Request>()
             val call = mockk<okhttp3.Call>()
             every { okHttpClient.newCall(capture(requestSlot)) } returns call
-            every { call.execute() } returns
-                okhttp3.Response
-                    .Builder()
-                    .request(
-                        okhttp3.Request
-                            .Builder()
-                            .url("https://api.x.ai/v1/images/edits")
-                            .build(),
-                    ).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(
-                        okhttp3.ResponseBody.create(
-                            "application/json".toMediaType(),
-                            """
-                            {
-                                "data": [
-                                    {
-                                        "b64_json": "${Base64.getEncoder().encodeToString("fake-edited-image".toByteArray())}"
-                                    }
-                                ]
-                            }
-                            """.trimIndent(),
-                        ),
-                    ).build()
+            every { call.execute() } answers { successfulEditResponse() }
 
             val result =
                 adapter.generateImage(
@@ -275,7 +250,7 @@ class XaiImageGenerationAdapterTest {
                     )
 
                 assertTrue(result.isSuccess, "edit must succeed for prompt: $prompt")
-                val body = readRequestBody(requestSlot.captured)
+                val body = requestSlot.captured.bodyString()
                 val parsed = Json.parseToJsonElement(body).jsonObject
                 assertEquals(
                     setOf("model", "prompt", "n", "response_format", "image"),
@@ -313,17 +288,11 @@ class XaiImageGenerationAdapterTest {
                 )
 
             assertTrue(result.isSuccess)
-            val parsed = Json.parseToJsonElement(readRequestBody(requestSlot.captured)).jsonObject
+            val parsed = Json.parseToJsonElement(requestSlot.captured.bodyString()).jsonObject
             assertEquals(setOf("model", "prompt", "n", "response_format", "image"), parsed.keys)
             assertEquals(modelId, parsed["model"]?.jsonPrimitive?.contentOrNull)
             assertEquals("plain prompt", parsed["prompt"]?.jsonPrimitive?.contentOrNull)
         }
-
-    private fun readRequestBody(request: okhttp3.Request): String {
-        val buffer = Buffer()
-        request.body?.writeTo(buffer)
-        return buffer.readUtf8()
-    }
 
     private fun successfulEditResponse(): okhttp3.Response =
         okhttp3.Response

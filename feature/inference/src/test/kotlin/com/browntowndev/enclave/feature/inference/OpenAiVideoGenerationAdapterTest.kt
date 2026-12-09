@@ -16,7 +16,6 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -121,10 +120,4 @@ class OpenAiVideoGenerationAdapterTest {
             .message("OK")
             .body(body.toResponseBody(mediaType.toMediaType()))
             .build()
-
-    private fun Request.bodyString(): String {
-        val buffer = Buffer()
-        body?.writeTo(buffer)
-        return buffer.readUtf8()
-    }
 }
