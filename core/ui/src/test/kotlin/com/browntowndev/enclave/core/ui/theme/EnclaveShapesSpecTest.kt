@@ -84,32 +84,38 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
-    fun tonalButtonCorners_pillPressedAndScaleMatchTokensBothModes() {
+    fun tonalButtonPressMorph_pillPressedAndScaleMatchTokensBothModes() {
         // ENC-137: Tonal adopts the FULL PILL default per the ENC-416 goal
         // directive (UI_DESIGN_SPEC §8.6/§1.4.5); pressed morph lands at 12.dp.
         for (dark in listOf(true, false)) {
-            val shapes = TonalSpec.resolve(dark = dark).shapes
-            assertEquals(ShippopotamusButtonPillCorner, shapes.buttonCorner)
-            assertEquals(100.dp, shapes.buttonCorner)
-            assertEquals(ShippopotamusShapeScale.medium, shapes.pressedButtonCorner)
-            assertEquals(12.dp, shapes.pressedButtonCorner)
+            val morph = TonalSpec.resolve(dark = dark).shapes.buttonPressMorph
+            assertEquals(
+                EnclaveButtonPressMorph(
+                    restCorner = ShippopotamusButtonPillCorner,
+                    pressedCorner = ShippopotamusShapeScale.medium,
+                    pressScale = ShippopotamusButtonPressedScale,
+                ),
+                morph,
+            )
+            assertEquals(100.dp, morph.restCorner)
+            assertEquals(12.dp, morph.pressedCorner)
             assertEquals(
                 RoundedCornerShape(ShippopotamusShapeScale.medium),
-                RoundedCornerShape(shapes.pressedButtonCorner),
+                RoundedCornerShape(morph.pressedCorner),
             )
-            assertEquals(ShippopotamusButtonPressedScale, shapes.buttonPressScale, 0.001f)
-            assertEquals(0.96f, shapes.buttonPressScale, 0.001f)
+            assertEquals(0.96f, morph.pressScale, 0.001f)
         }
     }
 
     @Test
-    fun neoButtonCorners_equalCornerRadiusAndNoPressScaleBothModes() {
+    fun neoButtonPressMorph_equalCornerRadiusAndNoPressScaleBothModes() {
         // ENC-137: Neo geometry unchanged — no morph, no press scale.
         for (dark in listOf(true, false)) {
-            val shapes = NeoBrutalistSpec.resolve(dark = dark).shapes
-            assertEquals(EnclaveNeoTokens.cornerRadius, shapes.buttonCorner)
-            assertEquals(EnclaveNeoTokens.cornerRadius, shapes.pressedButtonCorner)
-            assertEquals(1.0f, shapes.buttonPressScale, 0.001f)
+            val morph = NeoBrutalistSpec.resolve(dark = dark).shapes.buttonPressMorph
+            assertEquals(EnclaveButtonPressMorph.noMorph(EnclaveNeoTokens.cornerRadius), morph)
+            assertEquals(EnclaveNeoTokens.cornerRadius, morph.restCorner)
+            assertEquals(EnclaveNeoTokens.cornerRadius, morph.pressedCorner)
+            assertEquals(1.0f, morph.pressScale, 0.001f)
         }
     }
 

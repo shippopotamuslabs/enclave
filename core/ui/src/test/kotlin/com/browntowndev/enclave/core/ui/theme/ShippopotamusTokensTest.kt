@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.ui.theme
 
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -137,24 +136,8 @@ class ShippopotamusTokensTest {
     }
 
     @Test
-    fun buttonShapes_matchButtonShapeGospel() {
-        // ENC-137: full pill default, square variants, 12.dp pressed shape.
-        assertEquals(CircleShape, ShippopotamusButtonShape)
-        assertEquals(
-            RoundedCornerShape(ShippopotamusShapeScale.medium),
-            ShippopotamusButtonShapeSquare,
-        )
-        assertEquals(RoundedCornerShape(12.dp), ShippopotamusButtonShapeSquare)
-        assertEquals(
-            RoundedCornerShape(ShippopotamusShapeScale.large),
-            ShippopotamusButtonShapeSquareLarge,
-        )
-        assertEquals(RoundedCornerShape(16.dp), ShippopotamusButtonShapeSquareLarge)
-        assertEquals(
-            RoundedCornerShape(ShippopotamusShapeScale.medium),
-            ShippopotamusPressedShape,
-        )
-        assertEquals(RoundedCornerShape(12.dp), ShippopotamusPressedShape)
+    fun buttonPressMorphTokens_matchButtonShapeGospel() {
+        // ENC-137 Chomp round-1: only the consumed Dp/Float tokens remain.
         assertEquals(100.dp, ShippopotamusButtonPillCorner)
         assertEquals(0.96f, ShippopotamusButtonPressedScale, 0.001f)
     }
