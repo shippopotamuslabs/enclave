@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
@@ -31,9 +30,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
-import com.browntowndev.enclave.core.ui.theme.EnclaveTextStyleSpec
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveTypography
 
 @Composable
 internal fun SettingsProviderCard(
@@ -213,48 +210,3 @@ internal fun SettingsAssignmentRowSkeleton(
         )
     }
 }
-
-/**
- * Spec typography roles for settings (ENC-418): each property builds the
- * role's [TextStyle] from the spec scale exactly as the bridge's
- * `TypographyResolver.style()` does — same family, weight, size, leading,
- * and letter spacing — so rendering is unchanged in both families while
- * reads go through `EnclaveThemeAccessor.spec.typography` instead of the
- * Material bridge. `:core:ui` exposes no public spec role → [TextStyle]
- * helper, so the mirror lives here rather than duplicating it per call site.
- */
-internal fun EnclaveTypography.textStyleOf(role: EnclaveTextStyleSpec): TextStyle =
-    TextStyle(
-        fontFamily = uiFontFamily,
-        fontWeight = role.fontWeight,
-        fontSize = role.fontSize,
-        lineHeight = role.lineHeight,
-        letterSpacing = role.letterSpacing,
-    )
-
-internal val EnclaveTypography.bodyLarge: TextStyle
-    get() = textStyleOf(scale.bodyLarge)
-
-internal val EnclaveTypography.bodyMedium: TextStyle
-    get() = textStyleOf(scale.bodyMedium)
-
-internal val EnclaveTypography.bodySmall: TextStyle
-    get() = textStyleOf(scale.bodySmall)
-
-internal val EnclaveTypography.titleLarge: TextStyle
-    get() = textStyleOf(scale.titleLarge)
-
-internal val EnclaveTypography.titleMedium: TextStyle
-    get() = textStyleOf(scale.titleMedium)
-
-internal val EnclaveTypography.titleSmall: TextStyle
-    get() = textStyleOf(scale.titleSmall)
-
-internal val EnclaveTypography.labelLarge: TextStyle
-    get() = textStyleOf(scale.labelLarge)
-
-internal val EnclaveTypography.labelMedium: TextStyle
-    get() = textStyleOf(scale.labelMedium)
-
-internal val EnclaveTypography.labelSmall: TextStyle
-    get() = textStyleOf(scale.labelSmall)

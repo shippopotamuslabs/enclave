@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.sheet.JumpFreeModalBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Settings-style modal bottom sheet with neo-brutalist shape and horizontal padding.
@@ -42,7 +43,7 @@ fun EnclaveModalBottomSheet(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
+                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
                     .padding(bottom = 24.dp),
             content = content,
         )

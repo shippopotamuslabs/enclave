@@ -16,8 +16,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.settings.UsagePeriodUi
 import com.browntowndev.enclave.feature.settings.UsageSpendSheetUiState
-import com.browntowndev.enclave.feature.settings.bodyMedium
-import com.browntowndev.enclave.feature.settings.labelLarge
 
 @Composable
 fun UsageSpendBottomSheet(

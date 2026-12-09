@@ -48,7 +48,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -106,7 +105,7 @@ fun TtsConfigureScreen(
                     Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
+                        .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
                         .padding(bottom = 20.dp),
             )
         },
@@ -116,7 +115,7 @@ fun TtsConfigureScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
+                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
                     .imePadding()
                     .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
