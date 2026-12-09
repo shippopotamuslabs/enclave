@@ -25,6 +25,17 @@ class EnclaveThemeSpecTest {
     }
 
     @Test
+    fun mediaStageAndOnMedia_areTrueBlackAndWhiteInBothFamiliesAndModes() {
+        for (family in EnclaveThemeId.entries) {
+            for (dark in listOf(true, false)) {
+                val spec = EnclaveThemeSpecFactory.resolve(family, dark = dark)
+                assertEquals(Color.Black, spec.colors.mediaStage)
+                assertEquals(Color.White, spec.colors.onMedia)
+            }
+        }
+    }
+
+    @Test
     fun neo_usesHardShadowAndNeoGeometry_tonalDoesNot() {
         val neo = NeoBrutalistSpec.resolve(dark = true)
         val tonal = TonalSpec.resolve(dark = true)

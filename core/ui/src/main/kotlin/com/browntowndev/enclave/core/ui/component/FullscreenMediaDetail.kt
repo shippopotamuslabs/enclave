@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,18 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,15 +35,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDisabledActionTooltip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconTile
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveMediaActionButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.rememberNeoDisabledClick
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 const val FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP =
@@ -82,65 +77,76 @@ internal fun partitionFullscreenMediaActions(
 }
 
 /**
- * Fullscreen media detail scaffold: black backdrop, transparent close bar, and paged content.
- * Use [FullscreenMediaPagerContent] inside [fullscreenMediaDetailContent] for the pager + overlays.
+ * Fullscreen media detail scaffold (ENC-427): the media stage is the spec's
+ * true-black `mediaStage` role (sanctioned media exception, UI_DESIGN_SPEC
+ * §1.4.1), and the close chrome is the canonical glazed app bar over the
+ * media under Tonal (`EnclaveTabScaffold` overlay seam + `EnclaveGlassHost`
+ * on the detail routes); without a glass host or under Neo the same bar
+ * renders solid in-flow. [content] receives zero padding — the scaffold
+ * owns the bar clearance in both modes, so callers apply no inset padding
+ * of their own. Use [FullscreenMediaPagerContent] inside for the pager +
+ * overlays.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullscreenMediaDetailScaffold(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     emptyContent: @Composable () -> Unit = {
+        val spec = EnclaveThemeAccessor.spec
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(text = "Asset not found", color = Color.White)
+            Text(
+                text = "Asset not found",
+                style = spec.typography.bodyLarge,
+                color = spec.colors.onMedia,
+            )
         }
     },
     hasContent: Boolean,
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
-    Scaffold(
+    val spec = EnclaveThemeAccessor.spec
+    EnclaveTabScaffold(
         modifier = modifier,
-        containerColor = Color.Black,
         topBar = { FullscreenMediaDetailTopBar(onClose = onClose) },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        if (hasContent) {
-            content(padding)
-        } else {
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                emptyContent()
+        overlayTopBar = true,
+        horizontalPadding = 0.dp,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(spec.colors.mediaStage),
+        ) {
+            if (hasContent) {
+                content(PaddingValues(0.dp))
+            } else {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    emptyContent()
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullscreenMediaDetailTopBar(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TopAppBar(
+    val spec = EnclaveThemeAccessor.spec
+    EnclaveAppBarChrome(
         modifier = modifier,
-        title = { },
-        navigationIcon = {
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.3f), CircleShape),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Close",
-                    tint = Color.White,
-                )
-            }
-        },
-        colors =
-            TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                navigationIconContentColor = Color.White,
-            ),
-    )
+        color = spec.colors.surfaceBase,
+    ) {
+        EnclaveSecondaryIconButton(
+            onClick = onClose,
+            icon = Icons.Default.Close,
+            contentDescription = "Close",
+            backgroundColor = spec.colors.surfaceRaised,
+            iconTint = spec.colors.textPrimary,
+        )
+    }
 }
 
 @Composable
@@ -174,6 +180,7 @@ fun FullscreenMediaActionsOverlay(
 ) {
     var showActionsSheet by remember { mutableStateOf(false) }
     val (primaryActions, sheetActions) = remember(actions) { partitionFullscreenMediaActions(actions) }
+    val spec = EnclaveThemeAccessor.spec
 
     Column(
         modifier =
@@ -181,16 +188,15 @@ fun FullscreenMediaActionsOverlay(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)),
+                        colors = listOf(Color.Transparent, spec.colors.mediaStage.copy(alpha = 0.7f)),
                     ),
                 ).padding(24.dp),
     ) {
         Text(
             text = prompt,
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color.White,
+            style = spec.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            color = spec.colors.onMedia,
             maxLines = 3,
-            fontWeight = FontWeight.Medium,
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -244,29 +250,50 @@ fun FullscreenMediaActionsSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val regularActions = actions.filter { !it.isDestructive }
-    val destructiveActions = actions.filter { it.isDestructive }
-
     EnclaveModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
     ) {
+        FullscreenMediaActionsSheetContent(
+            actions = actions,
+            onDismiss = onDismiss,
+            onAction = { action ->
+                onDismiss()
+                action.onClick()
+            },
+        )
+    }
+}
+
+/**
+ * Sheet body for [FullscreenMediaActionsSheet] (header + action rows), split
+ * out so screenshot tests can stage it in the shared sheet harness — a live
+ * modal sheet records blank in the preview harness (ENC-444 precedent).
+ */
+@Composable
+internal fun FullscreenMediaActionsSheetContent(
+    actions: List<FullscreenMediaAction>,
+    onDismiss: () -> Unit,
+    onAction: (FullscreenMediaAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val regularActions = actions.filter { !it.isDestructive }
+    val destructiveActions = actions.filter { it.isDestructive }
+
+    Column(modifier = modifier.fillMaxWidth()) {
         EnclaveSheetHeader(
             title = "Actions",
             onDismiss = onDismiss,
         )
-        Spacer(modifier = Modifier.height(EnclaveNeoTokens.rowSpacing))
+        Spacer(modifier = Modifier.height(4.dp))
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             regularActions.forEach { action ->
                 FullscreenMediaSheetActionRow(
                     action = action,
-                    onClick = {
-                        onDismiss()
-                        action.onClick()
-                    },
+                    onClick = { onAction(action) },
                 )
             }
             if (destructiveActions.isNotEmpty() && regularActions.isNotEmpty()) {
@@ -275,10 +302,7 @@ fun FullscreenMediaActionsSheet(
             destructiveActions.forEach { action ->
                 FullscreenMediaSheetActionRow(
                     action = action,
-                    onClick = {
-                        onDismiss()
-                        action.onClick()
-                    },
+                    onClick = { onAction(action) },
                 )
             }
         }
@@ -298,13 +322,14 @@ private fun FullscreenMediaSheetActionRow(
     ) {
         val handleClick = rememberNeoDisabledClick(enabled = action.enabled, onEnabledClick = onClick)
         val contentAlpha = if (action.enabled) 1f else 0.38f
+        val spec = EnclaveThemeAccessor.spec
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .alpha(contentAlpha)
                     .enclaveSurface(
-                        backgroundColor = MaterialTheme.colorScheme.surface,
+                        backgroundColor = spec.colors.surfaceRaised,
                         borderColor = enclaveBorderColor(),
                         withShadow = false,
                     ).clickable(enabled = action.enabled, onClick = handleClick)
@@ -322,15 +347,14 @@ private fun FullscreenMediaSheetActionRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = action.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = fullscreenMediaSheetLabelColor(isDestructive = action.isDestructive),
+                        style = spec.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (action.isDestructive) spec.colors.error else spec.colors.textPrimary,
                     )
                     if (!action.enabled && !action.disabledTooltip.isNullOrBlank()) {
                         Text(
                             text = action.disabledTooltip,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = spec.typography.bodySmall,
+                            color = spec.colors.textMuted,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
@@ -347,13 +371,14 @@ private fun FullscreenMediaSheetLeadingIcon(
     isDestructive: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val spec = EnclaveThemeAccessor.spec
     if (isDestructive) {
         Box(
             modifier =
                 modifier
                     .size(EnclaveThemeAccessor.iconTileSize)
                     .enclaveSurface(
-                        backgroundColor = MaterialTheme.colorScheme.errorContainer,
+                        backgroundColor = spec.colors.error,
                         borderColor = enclaveBorderColor(),
                         withShadow = false,
                     ),
@@ -362,7 +387,7 @@ private fun FullscreenMediaSheetLeadingIcon(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
+                tint = spec.colors.onError,
             )
         }
     } else {
@@ -374,15 +399,6 @@ private fun FullscreenMediaSheetLeadingIcon(
     }
 }
 
-@Composable
-private fun fullscreenMediaSheetLabelColor(isDestructive: Boolean): Color =
-    if (isDestructive) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullscreenMediaActionButton(
     action: FullscreenMediaAction,

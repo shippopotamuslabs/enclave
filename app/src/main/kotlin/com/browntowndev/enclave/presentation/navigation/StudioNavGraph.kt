@@ -76,10 +76,12 @@ fun NavGraphBuilder.studioNavGraph(
         popEnterTransition = { hierarchicalPopEnterTransition() },
         popExitTransition = { hierarchicalPopExitTransition() },
     ) { backStackEntry ->
-        GalleryDetailRoute(
-            backStackEntry = backStackEntry,
-            actions = actions,
-        )
+        EnclaveGlassHost {
+            GalleryDetailRoute(
+                backStackEntry = backStackEntry,
+                actions = actions,
+            )
+        }
     }
 
     composable(
@@ -90,12 +92,14 @@ fun NavGraphBuilder.studioNavGraph(
         popEnterTransition = { hierarchicalPopEnterTransition() },
         popExitTransition = { hierarchicalPopExitTransition() },
     ) { backStackEntry ->
-        StudioDetailRoute(
-            navController = navController,
-            backStackEntry = backStackEntry,
-            onNavigateBack = actions.onNavigateBack,
-            actions = actions,
-        )
+        EnclaveGlassHost {
+            StudioDetailRoute(
+                navController = navController,
+                backStackEntry = backStackEntry,
+                onNavigateBack = actions.onNavigateBack,
+                actions = actions,
+            )
+        }
     }
 }
 

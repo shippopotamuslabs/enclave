@@ -27,6 +27,18 @@ data class EnclaveColors(
     val textMuted: Color,
     val error: Color,
     val onError: Color,
+    /**
+     * Fullscreen media stage (ENC-427, UI_DESIGN_SPEC §1.4.1 sanctioned
+     * media exception): true black in both families and both modes — the
+     * letterbox the media itself sits on, never a canvas color.
+     */
+    val mediaStage: Color,
+    /**
+     * Content over the media stage (ENC-427): white in both families and
+     * both modes, for text/icons that sit directly on media or its scrim
+     * gradient regardless of the family canvas polarity.
+     */
+    val onMedia: Color,
 )
 
 @Immutable
