@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Material 3 tonal family: rounded geometry, thin borders, no hard shadow.
+ * Material palette per Contract Waiver (Sean, 2026-12-08, ENC-416; see ShippopotamusTokens header).
  *
  * Spec-role mapping lives here, not in the palettes: content on accent is
  * bg-base ink on dark / white surface on light, error fills use Danger, and

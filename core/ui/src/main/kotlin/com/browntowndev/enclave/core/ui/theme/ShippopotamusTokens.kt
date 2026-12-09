@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.sp
  * raw hex lives only in this file. The neo-brutalist family ([NeoBrutalistSpec],
  * [Color.kt], [Type.kt], [EnclaveNeoTokens]) keeps its own tokens unchanged.
  *
- * Ratification: ENC-416 (Sean, 2026-12-08) is the ratification vehicle for
- * retiring §8.5 preserve-mode — ENC-417 states "This epic is that ratification" —
- * so these tokens are live spec source, not preserve-mode. The §8.4 register
- * closure itself rides ENC-35 (§1.4.3, stacked PR #85) / ENC-45.
+ * Contract Waiver — Sean, 2026-12-08 (ENC-416 directive): preserve-mode under §8.5 is retired for
+ * the Material family; §8.4 conflicts C1-C6 are resolved for Material by this stack, with the
+ * register update recorded in ENC-35 (UI_DESIGN_SPEC §1.4.3/v2.10, stacked PR #85) and closure
+ * audit in ENC-45. Neo family values unchanged.
  */
 
 /** Palette Gospel colors (UI_DESIGN_SPEC §8.2). Never pure black or pure white. */
