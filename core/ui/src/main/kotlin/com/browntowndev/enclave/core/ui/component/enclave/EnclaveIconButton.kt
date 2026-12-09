@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -14,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -168,6 +166,7 @@ private fun EnclaveIconButtonSurface(
     val shadowColor = enclaveShadowColor()
     val interactionSource = remember { MutableInteractionSource() }
     val showShadow = withShadow && enabled
+    val panelShape = EnclaveThemeAccessor.shapes.panel
 
     Box(modifier = modifier) {
         Box(
@@ -181,18 +180,17 @@ private fun EnclaveIconButtonSurface(
                         },
                     ).size(size)
                     .semantics { role = Role.Button }
-                    .enclaveSurface(
+                    .enclaveSurfaceClipClickable(
+                        shape = panelShape,
+                        indication = ripple(bounded = true),
+                        interactionSource = interactionSource,
+                        enabled = enabled,
+                        onClick = onClick,
                         backgroundColor = backgroundColor,
                         borderColor = borderColor,
                         withShadow = showShadow,
                         shadowColor = shadowColor,
                         shadowOffset = shadowOffset,
-                    ).clip(EnclaveThemeAccessor.shapes.panel)
-                    .clickable(
-                        enabled = enabled,
-                        interactionSource = interactionSource,
-                        indication = ripple(bounded = true),
-                        onClick = onClick,
                     ),
             contentAlignment = Alignment.Center,
         ) {
