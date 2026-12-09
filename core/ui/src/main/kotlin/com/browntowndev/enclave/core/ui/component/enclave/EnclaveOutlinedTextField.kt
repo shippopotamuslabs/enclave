@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation.Companion.None
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 
 /**
  * Neo-brutalist outlined field: Material outlined label-on-border with a single neo border.
@@ -56,7 +55,7 @@ fun EnclaveOutlinedTextField(
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
-            shape = EnclaveNeoTokens.shape,
+            shape = MaterialTheme.shapes.extraSmall,
             textStyle = MaterialTheme.typography.bodyMedium,
             visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,12 +13,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Neo-brutalist filter/toggle chip (replaces Material [androidx.compose.material3.FilterChip]).
@@ -48,14 +50,18 @@ fun EnclaveFilterChip(
     Row(
         modifier =
             modifier
-                .enclaveSurface(
+                .enclaveSurfaceClipClickable(
+                    shape = EnclaveThemeAccessor.shapes.panel,
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    enabled = true,
+                    onClick = onClick,
                     backgroundColor = backgroundColor,
                     borderColor = borderColor,
                     withShadow = selected,
                     shadowColor = enclaveShadowColor(),
                     shadowOffset = enclaveButtonShadowOffset(),
-                ).clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                ).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {

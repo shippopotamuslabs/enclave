@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 @Composable
@@ -42,7 +41,7 @@ fun EnclaveSearchField(
                     withShadow = false,
                     outlined = true,
                 ),
-        shape = EnclaveNeoTokens.shape,
+        shape = MaterialTheme.shapes.extraSmall,
         singleLine = true,
         maxLines = 1,
         textStyle = MaterialTheme.typography.bodyMedium,
