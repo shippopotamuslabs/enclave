@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
 
 @Composable
@@ -56,7 +56,7 @@ internal fun ThoughtForHeader(
             Icon(
                 painter = painterResource(R.drawable.lightbulb),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = EnclaveThemeAccessor.colors.textMuted,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -65,18 +65,18 @@ internal fun ThoughtForHeader(
         Text(
             text = "Thought for $durationText",
             style =
-                MaterialTheme.typography.titleMedium.copy(
+                EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
                 ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
 
         Spacer(Modifier.width(6.dp))
         Icon(
             imageVector = Icons.Default.ChevronRight,
             contentDescription = if (isExpanded) "Collapse details" else "Expand details",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = EnclaveThemeAccessor.colors.textMuted,
             modifier =
                 Modifier
                     .size(24.dp)

@@ -31,7 +31,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ArtifactExportWizardStep
 import com.browntowndev.enclave.feature.chat.R
@@ -130,13 +130,13 @@ fun ArtifactExportWizardContent(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .clip(EnclaveNeoTokens.shape),
+                        .clip(EnclaveThemeAccessor.shapes.panel),
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.artifact_export_in_progress),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
 
@@ -148,13 +148,13 @@ fun ArtifactExportWizardContent(
                         .fillMaxWidth()
                         .enclaveSurface(
                             backgroundColor = MaterialTheme.colorScheme.errorContainer,
-                            borderColor = MaterialTheme.colorScheme.error,
+                            borderColor = EnclaveThemeAccessor.colors.error,
                             withShadow = false,
                         ).padding(12.dp),
             ) {
                 Text(
                     text = message,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }

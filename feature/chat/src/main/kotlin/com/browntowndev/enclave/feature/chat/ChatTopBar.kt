@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,9 +36,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveButtonShadowOffset
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import androidx.compose.ui.res.stringResource
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 fun ChatTopBar(
@@ -81,22 +80,22 @@ fun ChatTopBar(
                 ) {
                     Text(
                         text = selectedMode.getDisplayName(context),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = EnclaveThemeAccessor.spec.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = EnclaveThemeAccessor.colors.textPrimary,
                     )
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = "Change mode",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = EnclaveThemeAccessor.colors.textMuted,
                         modifier = Modifier.rotate(chevronRotation),
                     )
                 }
                 selectedModeModelName?.takeIf { it.isNotBlank() }?.let { modelName ->
                     Text(
                         text = modelName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
             }
@@ -108,12 +107,12 @@ fun ChatTopBar(
                     Modifier
                         .width(200.dp)
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.surface,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                             borderColor = enclaveBorderColor(),
                             withShadow = true,
                             shadowColor = enclaveShadowColor(),
                             shadowOffset = enclaveButtonShadowOffset(),
-                            shape = EnclaveNeoTokens.shape,
+                            shape = EnclaveThemeAccessor.shapes.panel,
                         ),
             ) {
                 ChatModeUi.entries.filter { it != ChatModeUi.OTHER }.forEach { mode ->
@@ -122,15 +121,15 @@ fun ChatTopBar(
                             Column {
                                 Text(
                                     mode.getDisplayName(context),
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = EnclaveThemeAccessor.colors.textPrimary,
                                 )
                                 modeModelNames[mode]?.takeIf { it.isNotBlank() }?.let { modelName ->
                                     Text(
                                         text = modelName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                                        color = EnclaveThemeAccessor.colors.textMuted,
                                     )
                                 }
                             }
@@ -143,7 +142,7 @@ fun ChatTopBar(
                             Icon(
                                 painter = painterResource(mode.iconRes),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = EnclaveThemeAccessor.colors.textMuted,
                             )
                         },
                     )
@@ -152,9 +151,9 @@ fun ChatTopBar(
                     text = {
                         Text(
                             text = stringResource(R.string.mode_other),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = EnclaveThemeAccessor.colors.textPrimary,
                         )
                     },
                     onClick = {
@@ -165,14 +164,14 @@ fun ChatTopBar(
                         Icon(
                             painter = painterResource(R.drawable.network_intelligence),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = EnclaveThemeAccessor.colors.textMuted,
                         )
                     },
                     trailingIcon = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = EnclaveThemeAccessor.colors.textMuted,
                         )
                     },
                 )

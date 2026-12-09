@@ -20,7 +20,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,8 +39,9 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.R
@@ -68,22 +68,22 @@ internal fun CompletedStepRow(
 
     val borderColor = enclaveBorderColor()
     val shadowColor = enclaveShadowColor()
-    val shadowOffset = EnclaveNeoTokens.buttonShadowOffsetDark
+    val shadowOffset = EnclaveThemeAccessor.elevations.buttonShadowOffset
 
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
                 .padding(
-                    top = EnclaveNeoTokens.rowSpacing,
-                    bottom = EnclaveNeoTokens.rowSpacing + shadowOffset,
+                    top = ShippopotamusSpacing.s4,
+                    bottom = ShippopotamusSpacing.s4 + shadowOffset,
                 ).enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = borderColor,
                     withShadow = true,
                     shadowColor = shadowColor,
                     shadowOffset = shadowOffset,
-                    shape = EnclaveNeoTokens.shape,
+                    shape = EnclaveThemeAccessor.shapes.panel,
                 ).clickable(onClick = onClick)
                 .padding(16.dp),
     ) {
@@ -98,19 +98,19 @@ internal fun CompletedStepRow(
                         .rotate(-8f)
                         .size(width = CouncilStepDocPreviewWidth, height = CouncilStepDocPreviewHeight)
                         .enclaveSurface(
-                            backgroundColor = MaterialTheme.colorScheme.background,
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceBase,
                             borderColor = borderColor,
                             withShadow = true,
                             shadowColor = shadowColor,
-                            shadowOffset = EnclaveNeoTokens.buttonShadowOffsetLight,
-                            shape = EnclaveNeoTokens.shape,
+                            shadowOffset = EnclaveThemeAccessor.elevations.buttonShadowOffset,
+                            shape = EnclaveThemeAccessor.shapes.panel,
                         ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.document),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = EnclaveThemeAccessor.colors.accent,
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -118,15 +118,15 @@ internal fun CompletedStepRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "$stepName Results",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = previewText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                     maxLines = 2,
                 )
             }
@@ -134,7 +134,7 @@ internal fun CompletedStepRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = EnclaveThemeAccessor.colors.textPrimary,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -151,7 +151,7 @@ private fun PreviewCompletedStepRow() {
             stepOutput = "Sample council step output for preview.",
             indicatorState = IndicatorState.Complete(thinkingData = null),
             onClick = {},
-            modifier = Modifier.padding(EnclaveNeoTokens.screenHorizontalPadding),
+            modifier = Modifier.padding(EnclaveThemeAccessor.screenHorizontalPadding),
         )
     }
 }
@@ -169,9 +169,9 @@ internal fun ArtifactCard(
                 .width(280.dp)
                 .height(110.dp)
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
                     borderColor = enclaveBorderColor(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
                 ).clickable(onClick = onClick)
                 .padding(12.dp),
     ) {
@@ -180,7 +180,7 @@ internal fun ArtifactCard(
                     Modifier
                         .size(width = 56.dp, height = 76.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surface),
+                        .background(EnclaveThemeAccessor.colors.surfaceRaised),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -190,27 +190,27 @@ internal fun ArtifactCard(
                     Icon(
                         painter = painterResource(R.drawable.document),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = EnclaveThemeAccessor.colors.accent,
                         modifier = Modifier.size(32.dp),
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Box(
                         modifier =
                             Modifier.enclaveSurface(
-                                backgroundColor = MaterialTheme.colorScheme.primary,
-                                borderColor = MaterialTheme.colorScheme.primary,
-                                shape = RoundedCornerShape(4.dp),
+                                backgroundColor = EnclaveThemeAccessor.colors.accent,
+                                borderColor = EnclaveThemeAccessor.colors.accent,
+                                shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
                             ),
                     ) {
                         Text(
                             text = card.badgeLabel,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                             style =
-                                MaterialTheme.typography.labelSmall.copy(
+                                EnclaveThemeAccessor.spec.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Black,
                                     fontSize = 10.sp,
                                 ),
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = EnclaveThemeAccessor.colors.onAccent,
                         )
                     }
                 }
@@ -224,19 +224,19 @@ internal fun ArtifactCard(
                 Text(
                     text = card.title,
                     style =
-                        MaterialTheme.typography.titleMedium.copy(
+                        EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.sp,
                         ),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = card.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                     maxLines = 1,
                 )
 
@@ -247,14 +247,14 @@ internal fun ArtifactCard(
                 ) {
                     Text(
                         text = card.ctaLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = EnclaveThemeAccessor.spec.typography.labelMedium,
+                        color = EnclaveThemeAccessor.colors.accent,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = EnclaveThemeAccessor.colors.accent,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -282,9 +282,9 @@ internal fun MediaCard(
                 .fillMaxWidth()
                 .height(110.dp)
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
                     borderColor = enclaveBorderColor(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
                 ).clickable { if (!loadError) onClick(uris, mediaTypes, prompts) }
                 .padding(12.dp),
     ) {
@@ -292,15 +292,15 @@ internal fun MediaCard(
                 modifier =
                     Modifier
                         .size(width = 80.dp, height = 80.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface),
+                        .clip(RoundedCornerShape(EnclaveThemeAccessor.shapes.mediumCorner))
+                        .background(EnclaveThemeAccessor.colors.surfaceRaised),
                 contentAlignment = Alignment.Center,
             ) {
                 if (loadError) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Deleted",
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = EnclaveThemeAccessor.colors.error,
                         modifier = Modifier.size(32.dp),
                     )
                 } else {
@@ -327,7 +327,7 @@ internal fun MediaCard(
                             Text(
                                 text = "+${count - 1}",
                                 style =
-                                    MaterialTheme.typography.titleMedium.copy(
+                                    EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold,
                                         color = androidx.compose.ui.graphics.Color.White,
                                     ),
@@ -357,19 +357,19 @@ internal fun MediaCard(
                 Text(
                     text = title,
                     style =
-                        MaterialTheme.typography.titleMedium.copy(
+                        EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.sp,
                         ),
-                    color = if (loadError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    color = if (loadError) EnclaveThemeAccessor.colors.error else EnclaveThemeAccessor.colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = if (loadError) "Deleted from storage" else "Available in Studio",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                     maxLines = 1,
                 )
 
@@ -381,14 +381,14 @@ internal fun MediaCard(
                     ) {
                         Text(
                             text = "Open in Studio",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = EnclaveThemeAccessor.spec.typography.labelMedium,
+                            color = EnclaveThemeAccessor.colors.accent,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = EnclaveThemeAccessor.colors.accent,
                             modifier = Modifier.size(16.dp),
                         )
                     }

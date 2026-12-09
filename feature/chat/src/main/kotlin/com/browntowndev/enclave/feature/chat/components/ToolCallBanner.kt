@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.XIcon
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
 import com.browntowndev.enclave.feature.chat.ToolCallBannerKind
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
@@ -100,11 +101,11 @@ internal fun ToolCallBannerContent(
             text = banner.label,
             modifier = Modifier.weight(1f, fill = false),
             style =
-                MaterialTheme.typography.bodyMedium.copy(
+                EnclaveThemeAccessor.spec.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.2.sp,
                 ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = EnclaveThemeAccessor.colors.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
