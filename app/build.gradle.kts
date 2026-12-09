@@ -1,5 +1,7 @@
+import com.android.build.gradle.internal.tasks.MergeNativeLibsTask
 import java.io.FileInputStream
 import java.util.Properties
+import org.gradle.api.GradleException
 
 plugins {
     alias(libs.plugins.android.application)
@@ -239,3 +241,58 @@ configurations.all {
 //
 // The check is done at packaging time - if libraries are missing, the build will fail.
 // We use lazy evaluation to avoid configuration cache issues.
+
+// =============================================================================
+// sqlite-vec Packaging Check (ENC-496)
+// ==============================================================================
+// SQLiteVecInstaller throws at database creation when libsqlite_vec.so is
+// absent from the installed APK, so a missing vendored library (core/data
+// jniLibs) is a launch crash on every clean install. Fail the build when
+// any app variant's merged native libs lack it. Mirrors :llama-android's
+// verifyLlamaJniPackaging.
+
+tasks.register("verifySqliteVecPackaging") {
+    group = "verification"
+    description =
+        "Ensures libsqlite_vec.so (vendored sqlite-vec, ENC-496) is merged into every app variant."
+
+    val mergedNativeLibsRoot =
+        layout.buildDirectory
+            .dir("intermediates/merged_native_libs")
+            .get()
+            .asFile
+
+    doLast {
+        val variantDirs =
+            mergedNativeLibsRoot.listFiles()?.filter { it.isDirectory } ?: emptyList<File>()
+        if (variantDirs.isEmpty()) {
+            throw GradleException(
+                "sqlite-vec packaging check found no variants under $mergedNativeLibsRoot",
+            )
+        }
+        val missing =
+            variantDirs
+                .filter { variantDir ->
+                    !variantDir.walkTopDown().any {
+                        it.isFile && it.name == "libsqlite_vec.so"
+                    }
+                }.map { it.name }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "App packaging is missing libsqlite_vec.so in variants: $missing. " +
+                    "It is vendored at core/data/src/main/jniLibs/arm64-v8a/libsqlite_vec.so " +
+                    "(ENC-496) and must be tracked in git (see the .gitignore allowlist).",
+            )
+        }
+        logger.lifecycle(
+            "Verified libsqlite_vec.so packaging in variants: " +
+                variantDirs.joinToString(", ") { it.name },
+        )
+    }
+}
+
+afterEvaluate {
+    tasks.withType<MergeNativeLibsTask>().configureEach {
+        finalizedBy("verifySqliteVecPackaging")
+    }
+}
