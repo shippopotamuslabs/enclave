@@ -16,6 +16,9 @@ import javax.inject.Inject
  * DataStore-backed [ThemePreferencesRepository] over the shared settings store (ENC-7).
  * When no explicit color mode is stored yet, the legacy `settings_theme` value
  * (AppTheme) is honoured as a migration fallback so existing users keep their mode.
+ * When no family is stored yet (fresh install), the family falls back to
+ * [ThemePreferences]' default (Tonal, ENC-430); a stored family always wins,
+ * so existing installs keep their persisted choice untouched.
  */
 class DataStoreThemePreferencesRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
@@ -24,7 +27,7 @@ class DataStoreThemePreferencesRepository @Inject constructor(
         dataStore.data.map { prefs ->
             ThemePreferences(
                 family = prefs[FAMILY_KEY]?.let { runCatching { ThemeFamily.valueOf(it) }.getOrNull() }
-                    ?: ThemeFamily.NeoBrutalist,
+                    ?: ThemePreferences().family,
                 colorMode = prefs[COLOR_MODE_KEY]?.let { runCatching { ColorMode.valueOf(it) }.getOrNull() }
                     ?: legacyColorMode(prefs[LEGACY_THEME_KEY]),
             )

@@ -20,7 +20,7 @@ import javax.inject.Inject
 data class ThemeUiState(
     val darkTheme: Boolean? = null,
     val dynamicColor: Boolean = false,
-    val themeFamily: EnclaveThemeId = EnclaveThemeId.NeoBrutalist,
+    val themeFamily: EnclaveThemeId = EnclaveThemeId.Tonal,
 )
 
 /**

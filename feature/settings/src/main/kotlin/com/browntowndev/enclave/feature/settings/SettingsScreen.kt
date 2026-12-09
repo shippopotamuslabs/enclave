@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -35,8 +35,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,7 +52,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSettingsSection
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveThemeChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
@@ -176,9 +176,14 @@ fun SettingsScreen(
     onCancelVaultReauth: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
-    Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    // Glass-host route (ENC-430, ENC-421/425 seam): with an EnclaveGlassHost
+    // above and the Tonal family, the content column is the haze source and
+    // this top bar glazes over the list scrolling beneath it; without a host
+    // or under Neo the bar renders solid in-flow (chrome.top = 0 there).
+    EnclaveTabScaffold(
+        snackbarHostState = snackbarHostState,
+        horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
+        overlayTopBar = true,
         topBar = {
             EnclaveAppBarChrome {
                 Text(
@@ -195,14 +200,15 @@ fun SettingsScreen(
                 )
             }
         },
-    ) { innerPadding ->
+    ) { chrome ->
+        val navigationBarsBottom =
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
-            contentPadding = WindowInsets.navigationBars.asPaddingValues(),
+                    .weight(1f)
+                    .fillMaxWidth(),
+            contentPadding = PaddingValues(top = chrome.top, bottom = navigationBarsBottom),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             item {
@@ -223,6 +229,7 @@ fun SettingsScreen(
                     selectedFamily = uiState.home.themeFamily,
                     onThemeFamilyChange = onThemeFamilyChange,
                 )
+                Spacer(modifier = Modifier.height(8.dp))
                 ThemeSelection(
                     selectedTheme = uiState.home.theme,
                     onThemeChange = onThemeChange,
@@ -762,23 +769,23 @@ fun ThemeFamilySelection(
     selectedFamily: ThemeFamilyUi,
     onThemeFamilyChange: (ThemeFamilyUi) -> Unit,
 ) {
-    Row(
+    // Stratum-style full-width segmented control (ENC-430): the family
+    // switch recomposes the whole tree from the persisted preference, so
+    // no restart is needed when the selection changes.
+    EnclaveSegmentedControl(
+        options = listOf("Shippopotamus Material", "Neo-Brutalist"),
+        selectedIndex =
+            when (selectedFamily) {
+                ThemeFamilyUi.Tonal -> 0
+                ThemeFamilyUi.NeoBrutalist -> 1
+            },
+        onOptionSelected = { index ->
+            onThemeFamilyChange(
+                if (index == 0) ThemeFamilyUi.Tonal else ThemeFamilyUi.NeoBrutalist,
+            )
+        },
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ThemeOption(
-            text = "Material",
-            selected = selectedFamily == ThemeFamilyUi.Tonal,
-            onClick = { onThemeFamilyChange(ThemeFamilyUi.Tonal) },
-            modifier = Modifier.weight(1f),
-        )
-        ThemeOption(
-            text = "Neo Brutalist",
-            selected = selectedFamily == ThemeFamilyUi.NeoBrutalist,
-            onClick = { onThemeFamilyChange(ThemeFamilyUi.NeoBrutalist) },
-            modifier = Modifier.weight(1f),
-        )
-    }
+    )
 }
 
 @Composable
@@ -786,42 +793,29 @@ fun ThemeSelection(
     selectedTheme: AppThemeUi,
     onThemeChange: (AppThemeUi) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemeOption(
-                text = "System",
-                selected = selectedTheme == AppThemeUi.SYSTEM,
-                onClick = { onThemeChange(AppThemeUi.SYSTEM) },
-                modifier = Modifier.weight(1f),
+    // Appearance per UI_DESIGN_SPEC SS1.4: System / Light / Dark only. A
+    // persisted legacy DYNAMIC value selects no segment (-1) until the
+    // user picks one of the three spec modes.
+    EnclaveSegmentedControl(
+        options = listOf("System", "Light", "Dark"),
+        selectedIndex =
+            when (selectedTheme) {
+                AppThemeUi.SYSTEM -> 0
+                AppThemeUi.LIGHT -> 1
+                AppThemeUi.DARK -> 2
+                AppThemeUi.DYNAMIC -> -1
+            },
+        onOptionSelected = { index ->
+            onThemeChange(
+                when (index) {
+                    0 -> AppThemeUi.SYSTEM
+                    1 -> AppThemeUi.LIGHT
+                    else -> AppThemeUi.DARK
+                },
             )
-            ThemeOption(
-                text = "Dynamic",
-                selected = selectedTheme == AppThemeUi.DYNAMIC,
-                onClick = { onThemeChange(AppThemeUi.DYNAMIC) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemeOption(
-                text = "Light",
-                selected = selectedTheme == AppThemeUi.LIGHT,
-                onClick = { onThemeChange(AppThemeUi.LIGHT) },
-                modifier = Modifier.weight(1f),
-            )
-            ThemeOption(
-                text = "Dark",
-                selected = selectedTheme == AppThemeUi.DARK,
-                onClick = { onThemeChange(AppThemeUi.DARK) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
