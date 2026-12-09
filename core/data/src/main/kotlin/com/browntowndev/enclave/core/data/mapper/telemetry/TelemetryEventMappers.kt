@@ -60,7 +60,7 @@ fun ProviderMetric.toEntity(): TelemetryEventEntity =
         eventType = EVENT_PROVIDER_METRIC,
         timestampMs = timestampMs,
         severity = severity.name,
-        payloadJson = encodeProviderMetric(this),
+        payloadJson = encodeProviderMetric(redactProviderMetric(this)),
     )
 
 fun TelemetryEventEntity.toDomain(): Any =
@@ -77,6 +77,13 @@ private fun redactInferenceOutcome(outcome: InferenceOutcome): InferenceOutcome 
 
 private fun redactToolOutcome(outcome: ToolOutcome): ToolOutcome =
     outcome.copy(errorMessage = TelemetryPayloadRedactor.redact(outcome.errorMessage))
+
+private fun redactProviderMetric(metric: ProviderMetric): ProviderMetric =
+    metric.copy(
+        provider = TelemetryPayloadRedactor.redact(metric.provider).orEmpty(),
+        metricName = TelemetryPayloadRedactor.redact(metric.metricName).orEmpty(),
+        baseUrl = TelemetryPayloadRedactor.redact(metric.baseUrl),
+    )
 
 private fun redactExceptionRecord(record: ExceptionRecord): ExceptionRecord =
     record.copy(

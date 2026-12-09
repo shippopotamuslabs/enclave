@@ -167,8 +167,12 @@ class OtelTelemetryEmitter(
             baseAttributes(entity).apply {
                 put(AttributeKey.stringKey("enclave.emit.error"), scrub(error.message))
             }
-        emitLog(entity, TelemetrySeverity.ERROR, logger, attributes.build())
+        emitLog(entity, recordedSeverity(entity), logger, attributes.build())
     }
+
+    private fun recordedSeverity(entity: TelemetryEventEntity): TelemetrySeverity =
+        runCatching { TelemetrySeverity.valueOf(entity.severity.uppercase()) }
+            .getOrDefault(TelemetrySeverity.ERROR)
 
     private fun emitLog(
         entity: TelemetryEventEntity,

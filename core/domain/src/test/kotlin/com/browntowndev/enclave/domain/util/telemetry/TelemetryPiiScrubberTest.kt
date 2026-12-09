@@ -77,6 +77,17 @@ class TelemetryPiiScrubberTest {
     }
 
     @Test
+    fun `scrub removes bare JWTs and scheme-less authorization values`() {
+        val jwt = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturepart123456"
+        val scrubbedBare = TelemetryPiiScrubber.scrub("token $jwt end").orEmpty()
+        assertFalse(scrubbedBare.contains(jwt))
+        assertTrue(scrubbedBare.contains(TelemetryPiiScrubber.REDACTED_SECRET))
+
+        val scrubbedHeader = TelemetryPiiScrubber.scrub("Authorization: $jwt").orEmpty()
+        assertFalse(scrubbedHeader.contains(jwt))
+    }
+
+    @Test
     fun `sanitizeThrowable scrubs secrets across causes, bounds length, and preserves stack trace`() {
         val rootCause = IllegalStateException("Auth failed for user@example.com with Key fal-secret-1234567890")
         val oversizedBody = "HTTP 500 x-api-key=sk-ant-secretValue123456789 " + "x".repeat(1_000)

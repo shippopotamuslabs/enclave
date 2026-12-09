@@ -4,7 +4,10 @@ import android.content.Context
 import com.browntowndev.enclave.core.data.FirebaseAvailability
 import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseIdTokenCache
 import com.browntowndev.enclave.core.data.remote.telemetry.otlpProxyBaseUrl
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.domain.port.repository.EntitlementPort
+import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.FirebaseApp
@@ -42,6 +45,8 @@ class OtelSdkInitializer
     constructor(
         @ApplicationContext private val context: Context,
         private val tokenCache: FirebaseIdTokenCache,
+        private val errorTrackingGate: AutomaticErrorTrackingGate,
+        private val entitlementPort: EntitlementPort,
         @InternalTelemetryLogging private val loggingPort: LoggingPort,
     ) {
         @OptIn(Incubating::class)
@@ -60,7 +65,16 @@ class OtelSdkInitializer
                     httpExport {
                         baseUrl = otlpProxyBaseUrl(projectId)
                         headerSupplier {
-                            tokenCache.authorizationHeader()?.let { mapOf("Authorization" to it) } ?: emptyMap()
+                            // Consent/entitlement gate at export time: records the SDK
+                            // buffered while opted in are not delivered while opted out
+                            // or not entitled (the proxy would reject them anyway).
+                            if (!errorTrackingGate.isAutomaticErrorTrackingEnabled() ||
+                                entitlementPort.entitlementState.value is EntitlementState.NotEntitled
+                            ) {
+                                emptyMap()
+                            } else {
+                                tokenCache.authorizationHeader()?.let { mapOf("Authorization" to it) } ?: emptyMap()
+                            }
                         }
                     }
                     diskBuffering {

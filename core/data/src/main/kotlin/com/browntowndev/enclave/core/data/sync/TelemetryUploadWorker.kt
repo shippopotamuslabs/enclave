@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.EntitlementPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -41,7 +42,7 @@ class TelemetryUploadWorker
             return try {
                 uploadPendingEvents()
             } catch (error: Exception) {
-                loggingPort.warning(TAG, "Telemetry upload worker failed: ${error.message}")
+                loggingPort.warning(TAG, "Telemetry upload worker failed: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}")
                 ListenableWorker.Result.retry()
             }
         }
@@ -61,7 +62,7 @@ class TelemetryUploadWorker
                 if (uploadResult.isFailure) {
                     loggingPort.warning(
                         TAG,
-                        "Telemetry upload failed: ${uploadResult.exceptionOrNull()?.message}",
+                        "Telemetry upload failed: ${TelemetryPiiScrubber.scrub(uploadResult.exceptionOrNull()?.message).orEmpty()}",
                     )
                     return ListenableWorker.Result.retry()
                 }

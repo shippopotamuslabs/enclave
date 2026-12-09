@@ -304,7 +304,8 @@ class OtelTelemetryEmitterTest {
             assertTrue(result.isSuccess)
             val log = capturedLogs.single()
             assertEquals("SOMETHING_ELSE", log.body)
-            assertEquals(Severity.ERROR, log.severity)
+            // Fallback preserves the entity's recorded severity.
+            assertEquals(Severity.INFO, log.severity)
             assertEquals("evt-unknown-1", stringAttr(log.attributes, "enclave.event.id"))
             assertTrue(stringAttr(log.attributes, "enclave.emit.error") != null)
         }

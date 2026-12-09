@@ -20,8 +20,11 @@ object TelemetryPiiScrubber {
         )
     private val authHeaderPattern =
         Regex(
-            """(?i)\b(?:Authorization|Proxy-Authorization)\s*[:=]\s*(?:Bearer|Basic|Key)\s+\S+""",
+            """(?i)\b(?:Authorization|Proxy-Authorization)\s*[:=]\s*(?:(?:Bearer|Basic|Key)\s+)?\S+""",
         )
+
+    private val jwtPattern =
+        Regex("""\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b""")
     private val bearerOrKeyTokenPattern =
         Regex(
             """(?<![A-Za-z0-9_])(?:Bearer\s+[A-Za-z0-9._~+/=-]{8,}|Key\s+[A-Za-z0-9._:/+-]{8,})""",
@@ -46,6 +49,7 @@ object TelemetryPiiScrubber {
             .replace(authHeaderPattern, REDACTED_SECRET)
             .replace(secretKeyValuePattern, REDACTED_SECRET)
             .replace(bearerOrKeyTokenPattern, REDACTED_SECRET)
+            .replace(jwtPattern, REDACTED_SECRET)
             .replace(knownTokenPrefixPattern, REDACTED_SECRET)
             .replace(emailPattern, REDACTED_EMAIL)
             .replace(creditCardPattern, REDACTED_CARD)
