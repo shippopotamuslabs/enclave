@@ -1,0 +1,100 @@
+name: Chomp Range Review
+
+# Position B for Tier 0/1 landings (ENC-532, CHOMP-85/CHOMP-86,
+# contracts/AGENTFLOW.md §8): post-merge range review over direct
+# landings on main. On push, the normal Chomp review (producers +
+# synthesis) runs over the pushed range, filtered inside the
+# reusable workflow to non-merge commits on the first-parent chain
+# (merge commits and the PR branches they brought in already
+# passed blocking Tier 2 review and are excluded; a merge-only
+# push succeeds with zero findings). Each finding is filed as one
+# Linear ticket in the Enclave team at severity-mapped priority
+# by the filer job inside the reusable workflow, deduped by
+# fingerprint, so re-runs and overlapping ranges never double-file.
+#
+# Push to main only: there is no weekly schedule. Every direct
+# landing range is reviewed when it lands; the verified-ref
+# fallback below only covers pushes whose before sha is the zero
+# sha (no pushed range to name).
+#
+# Supply-chain pinning matches chomp.yml: both pins at the v2.5.0
+# tag, secrets passed explicitly, never inherit-all-secrets. The
+# Enclave org-level secret is FORGE_APP_PRIVATE_KEY, mapped into
+# the reusable workflow's CHOMP_APP_PRIVATE_KEY name. LINEAR_API_KEY
+# is passed explicitly so the filer job can file tickets; absent,
+# the filer fails loudly rather than losing findings.
+#
+# The reusable workflow already serializes per repo (FIFO, never
+# cancels mid-run), so this caller adds no competing concurrency
+# group. Least privilege: contents: read only. There is no
+# issue-write permission — the reusable workflow posts nothing to GitHub.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  compute-range:
+    name: compute-range
+    runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.range.outputs.base }}
+      head: ${{ steps.range.outputs.head }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: range
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          if [ -n "${BEFORE:-}" ] && [ "${BEFORE}" != "$ZERO_SHA" ]; then
+            if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              echo "::error::push before (${BEFORE}) is not a reachable commit in this checkout; refusing to silently narrow the range-review range" >&2
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$BEFORE" "$HEAD_SHA"; then
+              echo "::error::push before (${BEFORE}) is not an ancestor of HEAD (${HEAD_SHA}); refusing diverged range-review range" >&2
+              exit 1
+            fi
+            BASE="$BEFORE"
+          else
+            VERIFIED="$(git ls-remote origin refs/heads/verified | awk '{print $1}')"
+            if [ -z "$VERIFIED" ]; then
+              echo "::error::verified ref missing; cannot compute the range-review range (refusing to silently narrow to HEAD~1)" >&2
+              exit 1
+            fi
+            git fetch origin "refs/heads/verified:refs/remotes/origin/verified"
+            if ! git merge-base --is-ancestor "$VERIFIED" "$HEAD_SHA"; then
+              echo "::error::verified (${VERIFIED}) is not an ancestor of HEAD (${HEAD_SHA}); refusing diverged range-review range" >&2
+              exit 1
+            fi
+            BASE="$VERIFIED"
+          fi
+          {
+            echo "base=$BASE"
+            echo "head=$HEAD_SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "range review range: $BASE..$HEAD_SHA"
+
+  chomp-range-review:
+    name: chomp-range-review
+    needs: [compute-range]
+    permissions:
+      contents: read
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-range-review.yml@v2.5.0
+    with:
+      chomp_ref: v2.5.0
+      base: ${{ needs.compute-range.outputs.base }}
+      head: ${{ needs.compute-range.outputs.head }}
+      linear_team: ENC
+    secrets:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
+      LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
