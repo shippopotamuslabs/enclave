@@ -1054,14 +1054,14 @@ class ModelConfigFetcherImplTest {
             val remoteAssets =
                 listOf(
                     RemoteModelAsset(
-                        displayName = "Image Safety Classifier",
-                        huggingFacePath = "image_safety_classifier",
+                        displayName = "Chat Title Model",
+                        huggingFacePath = "chat_title_generator",
                         fileName = "model_quantized.onnx",
-                        sha256 = "image-sha",
-                        sizeInBytes = 87_018_507L,
+                        sha256 = "title-sha",
+                        sizeInBytes = 183_442L,
                         modelFileFormat = ModelFileFormat.ONNX,
                         source = DownloadSource.CLOUDFLARE_R2,
-                        utilityType = UtilityType.IMAGE_SAFETY_CLASSIFIER,
+                        utilityType = UtilityType.TITLE_GENERATOR_ENCODER,
                         configurations = emptyList(),
                     ),
                     RemoteModelAsset(
@@ -1080,8 +1080,8 @@ class ModelConfigFetcherImplTest {
             val modelAssets = fetcher.toLocalModelAssets(remoteAssets)
 
             assertEquals(
-                "image_safety_classifier_model_quantized.onnx",
-                modelAssets.first { it.metadata.utilityType == UtilityType.IMAGE_SAFETY_CLASSIFIER }
+                "chat_title_generator_model_quantized.onnx",
+                modelAssets.first { it.metadata.utilityType == UtilityType.TITLE_GENERATOR_ENCODER }
                     .metadata.localFileName,
             )
             assertEquals(

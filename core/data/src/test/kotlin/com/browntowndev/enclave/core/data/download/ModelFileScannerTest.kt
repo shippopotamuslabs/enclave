@@ -311,22 +311,22 @@ class ModelFileScannerTest {
     @Test
     fun `scan accepts both utility assets when stored at disambiguated paths`() =
         kotlinx.coroutines.test.runTest {
-            val imageAsset = createSafetyClassifierAsset(
-                localFileName = "image_safety_classifier_model_quantized.onnx",
+            val titleAsset = createCollidingUtilityAsset(
+                localFileName = "chat_title_generator_model_quantized.onnx",
                 sizeBytes = 4L,
             )
-            val embeddingAsset = createSafetyClassifierAsset(
+            val embeddingAsset = createCollidingUtilityAsset(
                 localFileName = "embedding_model_model_quantized.onnx",
                 sizeBytes = 8L,
                 utilityType = UtilityType.ONNX_MODEL,
             )
-            File(modelsDir, imageAsset.metadata.localFileName).writeBytes(ByteArray(4))
+            File(modelsDir, titleAsset.metadata.localFileName).writeBytes(ByteArray(4))
             File(modelsDir, embeddingAsset.metadata.localFileName).writeBytes(ByteArray(8))
 
             val result =
                 scanner.scanAndCreateDirIfNotExist(
                     expectedModels = emptyMap(),
-                    utilityAssets = listOf(imageAsset, embeddingAsset),
+                    utilityAssets = listOf(titleAsset, embeddingAsset),
                 )
 
             assertTrue(result.missingModels.isEmpty())
@@ -337,23 +337,23 @@ class ModelFileScannerTest {
     @Test
     fun `scan removes orphaned legacy collision file before validating assets`() =
         kotlinx.coroutines.test.runTest {
-            val imageAsset = createSafetyClassifierAsset(
-                localFileName = "image_safety_classifier_model_quantized.onnx",
+            val titleAsset = createCollidingUtilityAsset(
+                localFileName = "chat_title_generator_model_quantized.onnx",
                 sizeBytes = 4L,
             )
-            val embeddingAsset = createSafetyClassifierAsset(
+            val embeddingAsset = createCollidingUtilityAsset(
                 localFileName = "embedding_model_model_quantized.onnx",
                 sizeBytes = 8L,
                 utilityType = UtilityType.ONNX_MODEL,
             )
             File(modelsDir, "model_quantized.onnx").writeBytes(ByteArray(16))
-            File(modelsDir, imageAsset.metadata.localFileName).writeBytes(ByteArray(4))
+            File(modelsDir, titleAsset.metadata.localFileName).writeBytes(ByteArray(4))
             File(modelsDir, embeddingAsset.metadata.localFileName).writeBytes(ByteArray(8))
 
             val result =
                 scanner.scanAndCreateDirIfNotExist(
                     expectedModels = emptyMap(),
-                    utilityAssets = listOf(imageAsset, embeddingAsset),
+                    utilityAssets = listOf(titleAsset, embeddingAsset),
                 )
 
             assertFalse(File(modelsDir, "model_quantized.onnx").exists())
@@ -361,20 +361,20 @@ class ModelFileScannerTest {
             assertTrue(result.allValid)
         }
 
-    private fun createSafetyClassifierAsset(
+    private fun createCollidingUtilityAsset(
         localFileName: String,
         sizeBytes: Long,
-        utilityType: UtilityType = UtilityType.IMAGE_SAFETY_CLASSIFIER,
+        utilityType: UtilityType = UtilityType.TITLE_GENERATOR_ENCODER,
     ): LocalModelAsset =
         LocalModelAsset(
             metadata =
                 LocalModelMetadata(
-                    id = LocalModelId("safety-$localFileName"),
+                    id = LocalModelId("utility-$localFileName"),
                     huggingFaceModelName = "",
                     huggingFacePath =
                         when (utilityType) {
                             UtilityType.ONNX_MODEL -> "embedding_model"
-                            else -> "image_safety_classifier"
+                            else -> "chat_title_generator"
                         },
                     remoteFileName = "model_quantized.onnx",
                     localFileName = localFileName,
