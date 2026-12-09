@@ -205,6 +205,9 @@ object FakeCloudDocumentExtractorPort : CloudDocumentExtractorPort {
 /** Dummy [ImageAttachmentStoragePort] (ENC-28). */
 object FakeImageAttachmentStoragePort : ImageAttachmentStoragePort {
     override suspend fun stageImage(sourceUri: String): String = sourceUri
+
+    override suspend fun readImageBytes(sourceUri: String): com.browntowndev.enclave.domain.model.media.MediaFileReadResult =
+        com.browntowndev.enclave.domain.model.media.MediaFileReadResult.NotFound
 }
 
 /** Fake [LiveVoiceSession] (ENC-28). */

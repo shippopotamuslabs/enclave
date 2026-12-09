@@ -33,6 +33,7 @@ object GoogleRequestMapper {
         prompt: String,
         history: List<ChatMessage>,
         options: GenerationOptions,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): Request {
         val contents =
             history
@@ -45,7 +46,7 @@ object GoogleRequestMapper {
                         Content
                             .builder()
                             .role("user")
-                            .parts(buildUserParts(prompt, options.imageUris))
+                            .parts(buildUserParts(prompt, options.imageUris, decryptBytes))
                             .build(),
                     )
                 }
@@ -89,6 +90,7 @@ object GoogleRequestMapper {
         wireSidecar: ResolvedSidecar?,
         activeCacheName: String?,
         deltaHistory: List<AgentLoopMessage>,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): Request {
         val lastUserIndex = GoogleAgentLoopContentMapper.lastNonToolResultUserIndex(sessionMessages)
         val imageUris = options.imageUris.take(3600)
@@ -119,6 +121,7 @@ object GoogleRequestMapper {
                 lastUserIndex = if (attachImages) lastUserIndex else -1,
                 imageUris = if (attachImages) imageUris else emptyList(),
                 sidecarMarkers = sidecarMarkersForIndex(index),
+                decryptBytes = decryptBytes,
             )
 
         val configBuilder = GenerateContentConfig.builder()
@@ -239,10 +242,11 @@ object GoogleRequestMapper {
     private fun buildUserParts(
         prompt: String,
         imageUris: List<String>,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): List<Part> =
         buildList {
             add(Part.fromText(prompt))
-            ImagePayloads.fromUris(imageUris).forEach { payload ->
+            ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
                 ImagePayloads.validate(payload)
                 add(Part.fromBytes(payload.bytes, payload.mimeType))
             }

@@ -6,9 +6,15 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
+import com.browntowndev.enclave.core.data.security.EncryptionLockedException
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -23,11 +29,29 @@ import java.io.File
 class AndroidShareMediaAdapterTest {
     private lateinit var context: Context
     private lateinit var adapter: AndroidShareMediaAdapter
+    private lateinit var mediaStore: EncryptedMediaFileStore
+
+    private fun unlockedStore(): EncryptedMediaFileStore {
+        val cryptoManager = CryptoManagerImpl()
+        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
+        return EncryptedMediaFileStore(cryptoManager)
+    }
+
+    private fun lockedStore(): EncryptedMediaFileStore = EncryptedMediaFileStore(CryptoManagerImpl().apply { clearKey() })
 
     @BeforeEach
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        adapter = AndroidShareMediaAdapter(context)
+        mediaStore = unlockedStore()
+        adapter = AndroidShareMediaAdapter(context, mediaStore)
+        // RobolectricExtension gives each method its own dataDir, but FileProvider
+        // caches its path strategy (roots resolved from the first caller's dirs) in
+        // a static map for the JVM. Clear it so each method re-resolves its roots.
+        runCatching {
+            val field = FileProvider::class.java.getDeclaredField("sCache")
+            field.isAccessible = true
+            (field.get(null) as MutableMap<*, *>).clear()
+        }
         shadowOf(context as Application).clearNextStartedActivities()
     }
 
@@ -89,6 +113,46 @@ class AndroidShareMediaAdapterTest {
         val sharedUris = targetIntent?.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
         assertEquals(listOf(firstUri, secondUri), sharedUris)
     }
+
+    @Test
+    fun shareMedia_encryptedFile_stagesDecryptedCopyInShareStagingAndPurgesPrevious() {
+        val store = adapterStore()
+        val plaintext = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47) + "share-me".toByteArray()
+        val sourceFile = File(context.filesDir, "studio_share_encrypted.png")
+        store.writeEncryptedOrThrow(sourceFile, plaintext)
+        val sourceBytesBefore = sourceFile.readBytes()
+
+        // Sentinel from a previous share must be purged by the next shareMedia call.
+        val stagingDir = File(context.cacheDir, "share-staging").apply { mkdirs() }
+        val sentinel = File(stagingDir, "share_stale.png").apply { writeBytes(byteArrayOf(9)) }
+
+        adapter.shareMedia(listOf(sourceFile.toURI().toString()), "image/png")
+
+        assertFalse(sentinel.exists())
+        val staged = File(stagingDir, "share_studio_share_encrypted.png")
+        assertTrue(staged.exists())
+        assertArrayEquals(plaintext, staged.readBytes())
+        assertArrayEquals(sourceBytesBefore, sourceFile.readBytes())
+
+        val chooser = shadowOf(context as Application).nextStartedActivity
+        val targetIntent = chooser?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        val expectedUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", staged)
+        assertEquals(expectedUri, targetIntent?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+    }
+
+    @Test
+    fun shareMedia_encryptedFileWhileLocked_throwsTypedAndSharesNothing() {
+        val lockedAdapter = AndroidShareMediaAdapter(context, lockedStore())
+        val sourceFile = File(context.filesDir, "studio_share_locked.png")
+        unlockedStore().writeEncryptedOrThrow(sourceFile, byteArrayOf(1, 2, 3, 4))
+
+        assertThrows(EncryptionLockedException::class.java) {
+            lockedAdapter.shareMedia(listOf(sourceFile.toURI().toString()), "image/png")
+        }
+        assertNull(shadowOf(context as Application).nextStartedActivity)
+    }
+
+    private fun adapterStore(): EncryptedMediaFileStore = mediaStore
 
     @Test
     fun shareCacheFileName_insertsTimestampBeforeExtension() {

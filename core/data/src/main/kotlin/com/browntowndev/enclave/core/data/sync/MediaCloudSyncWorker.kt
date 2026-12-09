@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.core.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.data.security.AadContext
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
@@ -28,6 +29,7 @@ class MediaCloudSyncWorker
         private val userIdProvider: () -> String?,
         private val syncTrigger: CloudSyncTrigger,
         private val localEncryption: LocalDataEncryptionService,
+        private val mediaStore: EncryptedMediaFileStore,
     ) : CoroutineWorker(context, params) {
         companion object {
             private const val TAG = "MediaCloudSyncWorker"
@@ -116,7 +118,11 @@ class MediaCloudSyncWorker
                                     studioMediaDao.markUploadFailed(media.id)
                                     continue
                                 }
-                                localFile.readBytes()
+                                // ENC-356 slice C: decrypt at-rest bytes in memory so the
+                                // cloud encryptBytes below runs exactly once on plaintext.
+                                // Locked/corrupt throw typed failures (caught -> failures, no upload).
+                                mediaStore.readDecryptedOrNull(localFile)
+                                    ?: throw IllegalStateException("Local file not found for media ${media.id}")
                             }
 
                         val encryptionResult = cryptoManager.encryptBytes(fileBytes)

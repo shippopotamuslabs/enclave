@@ -40,6 +40,7 @@ object OpenAiRequestMapper {
         prompt: String,
         history: List<ChatMessage>,
         options: GenerationOptions,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): ResponseCreateParams {
         val provider = options.apiProvider
         val optModelId = options.modelId
@@ -63,7 +64,7 @@ object OpenAiRequestMapper {
             messages.add(ResponsesInputMessageSupport.textInputItem(msg.role, sanitizedContent))
         }
 
-        messages.add(ResponseInputItem.ofMessage(buildResponseUserMessage(prompt, options.imageUris)))
+        messages.add(ResponseInputItem.ofMessage(buildResponseUserMessage(prompt, options.imageUris, decryptBytes)))
 
         return buildResponseParams(
             modelId = modelId,
@@ -169,6 +170,7 @@ object OpenAiRequestMapper {
     private fun buildResponseUserMessage(
         prompt: String,
         imageUris: List<String>,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): ResponseInputItem.Message {
         val builder =
             ResponseInputItem.Message
@@ -176,7 +178,7 @@ object OpenAiRequestMapper {
                 .role(ResponseInputItem.Message.Role.of("user"))
                 .addInputTextContent(prompt)
 
-        ImagePayloads.fromUris(imageUris).forEach { payload ->
+        ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
             ImagePayloads.validate(payload)
             builder.addContent(
                 ResponseInputImage

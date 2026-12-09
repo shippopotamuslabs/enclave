@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.LlamaSamplingConfig
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
@@ -429,11 +430,22 @@ class LlamaInferenceServiceImpl
                 // Downscale images and save them to temporary files for the JNI engine
                 val processedOptions =
                     if (imageUrisToProcess.isNotEmpty()) {
+                        val createdTempFiles = mutableListOf<File>()
                         val downscaledUris =
                             imageUrisToProcess.map { uri ->
                                 try {
-                                    "file://" + files.downscaleImage(uri)
+                                    val tempPath = files.downscaleImage(uri)
+                                    createdTempFiles += File(tempPath)
+                                    "file://$tempPath"
+                                } catch (e: EncryptedMediaUnavailableException) {
+                                    failClosedOnEncryptedImage(uri, e, createdTempFiles)
                                 } catch (e: Exception) {
+                                    // ENC-356 F2: never hand an encrypted-at-rest source to
+                                    // the native engine via the raw-path fallback. Legacy
+                                    // plaintext/content:// decode failures keep the fallback.
+                                    if (isEncryptedAtRest(uri)) {
+                                        failClosedOnEncryptedImage(uri, e, createdTempFiles)
+                                    }
                                     loggingPort.warning(TAG, "Failed to downscale image $uri", e)
                                     uri // fallback to original if it fails
                                 }
@@ -540,6 +552,29 @@ class LlamaInferenceServiceImpl
                     }
                 }
             }.flowOn(Dispatchers.Default)
+
+        private fun failClosedOnEncryptedImage(
+            uri: String,
+            cause: Exception,
+            createdTempFiles: List<File>,
+        ): Nothing {
+            loggingPort.error(TAG, "Refusing raw-path fallback for encrypted/locked image $uri", cause)
+            createdTempFiles.forEach { runCatching { it.delete() } }
+            throw IllegalStateException(
+                "Encrypted image unavailable (vault locked or corrupt); refusing raw-path fallback: $uri",
+                cause,
+            )
+        }
+
+        private fun isEncryptedAtRest(uri: String): Boolean {
+            val path = uri.removePrefix("file://")
+            if (path == uri) return false
+            val file = File(path)
+            if (!file.exists()) return false
+            val header = ByteArray(EncryptedMediaFileFormat.MAGIC.size)
+            val read = runCatching { file.inputStream().use { it.read(header) } }.getOrDefault(-1)
+            return read == header.size && EncryptedMediaFileFormat.isEncrypted(header)
+        }
 
         private suspend fun streamBufferedGeneration(
             events: Flow<GenerationEvent>,
