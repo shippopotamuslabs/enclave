@@ -140,6 +140,7 @@ jobs:
             push_code=$?
             if [ $push_code -ne 0 ]; then
               echo "::error::direct revert push failed (exit $push_code); PR fallback will run"
+              git reset --hard "$OFFENDER_SHA" --quiet || true
               exit $push_code
             fi
           fi
@@ -173,8 +174,12 @@ jobs:
           OFFENDER_MODE: ${{ steps.select.outputs.offender_mode }}
           OFFENDER_RANGE_BASE: ${{ steps.select.outputs.offender_range_base }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          # Start from the clean landing head: the direct step may
+          # have left a local revert commit on this checkout.
+          git checkout -f "$HEAD_SHA" --quiet
           SHORT=$(printf '%s' "$OFFENDER_SHA" | cut -c1-12)
           RANGE_ARG=()
           if [ "$OFFENDER_MODE" = "range" ]; then

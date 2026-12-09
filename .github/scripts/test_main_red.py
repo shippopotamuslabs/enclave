@@ -161,5 +161,33 @@ class AttributedTicketsTest(unittest.TestCase):
         self.assertEqual(mr.attributed_tickets(verdict, entries), ["ENC-999"])
 
 
+
+
+class DeriveTestCmdTest(unittest.TestCase):
+    def test_screenshot_job_derives_validate_task(self):
+        log = "===== job 1 screenshot-tests =====\nSome golden mismatch FAILED\n"
+        cmd, _classes = mr.derive_test_cmd(".", log)
+        self.assertEqual(cmd, "./gradlew validateDebugScreenshotTest")
+
+    def test_multi_class_same_module_derives_one_command(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            _init_repo(td)
+            pkg = os.path.join(td, "core", "ui", "src", "test", "kotlin", "com", "example")
+            os.makedirs(pkg)
+            for name in ("AlphaTest", "BetaTest"):
+                with open(os.path.join(pkg, name + ".kt"), "w") as fh:
+                    fh.write("package com.example\nclass " + name + " {}\n")
+            with open(os.path.join(td, "settings.gradle.kts"), "w") as fh:
+                fh.write('include(":core:ui")\n')
+            log = ("com.example.AlphaTest > a FAILED\n"
+                   "com.example.BetaTest > b FAILED\n")
+            cmd, classes = mr.derive_test_cmd(td, log)
+            self.assertIsNotNone(cmd)
+            self.assertIn(":core:ui:testFastDebugUnitTest", cmd)
+            self.assertIn('--tests "com.example.AlphaTest"', cmd)
+            self.assertIn('--tests "com.example.BetaTest"', cmd)
+
+
 if __name__ == "__main__":
     unittest.main()

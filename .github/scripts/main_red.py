@@ -151,21 +151,12 @@ def attributed_tickets(verdict_result, entries):
     return out
 
 
-def derive_test_cmd(repo, log_text):
-    """Derive a focused gradle test command from failed-log classes.
+def _failed_job_names(log_text):
+    return re.findall(r"^===== job \d+ (.+?) =====$", log_text, re.M)
 
-    Returns (cmd_or_None, classes). Single-class/single-module only;
-    anything else returns None so callers fall back to heuristic
-    selection rather than bisecting on a guessed command.
-    """
-    try:
-        import quarantine_gate as qg
-        classes = sorted(qg.parse_failed_classes(log_text))
-    except Exception:
-        return None, []
-    if len(classes) != 1:
-        return None, classes
-    cls = classes[0]
+
+def _module_for_class(repo, cls):
+    """(gradle_module, task_suffix) for a failed test class, or None."""
     simple = cls.rsplit(".", 1)[-1]
     target = None
     for dirpath, _dirs, files in os.walk(repo):
@@ -174,13 +165,11 @@ def derive_test_cmd(repo, log_text):
                 target = os.path.join(dirpath, f"{simple}.kt")
                 break
     if not target:
-        return None, classes
+        return None
     rel = os.path.relpath(target, repo)
-    marker = "/src/"
-    if marker not in "/" + rel:
-        return None, classes
-    module_dir = rel.split(marker)[0]
-    # module gradle path from settings includes (dir -> :a:b)
+    if "/src/" not in "/" + rel:
+        return None
+    module_dir = rel.split("/src/")[0]
     mod = None
     settings = os.path.join(repo, "settings.gradle.kts")
     if os.path.exists(settings):
@@ -190,10 +179,7 @@ def derive_test_cmd(repo, log_text):
                     mod = inc
                     break
     if mod is None:
-        parts = module_dir.split("/")
-        mod = ":" + ":".join(parts) if parts and parts[0] else None
-    if not mod:
-        return None, classes
+        mod = ":" + ":".join(module_dir.split("/"))
     build = os.path.join(repo, module_dir, "build.gradle.kts")
     suffix = "testFastDebugUnitTest"
     if os.path.exists(build):
@@ -205,7 +191,35 @@ def derive_test_cmd(repo, log_text):
             suffix = "testFast"
         elif "org.jetbrains.kotlin.jvm" in text:
             suffix = "test"
-    return f'./gradlew {mod}:{suffix} --tests "{cls}"', classes
+    return mod, suffix
+
+
+def derive_test_cmd(repo, log_text):
+    """Derive a focused gradle test command from failed-log classes.
+
+    Returns (cmd_or_None, classes). Screenshot jobs bisect on the
+    root validate task (golden mismatches have no single test
+    class). Otherwise all failed classes must resolve to one module.
+    """
+    jobs = _failed_job_names(log_text)
+    if any(n == "screenshot-tests" for n in jobs):
+        return "./gradlew validateDebugScreenshotTest", []
+    try:
+        import quarantine_gate as qg
+        classes = sorted(qg.parse_failed_classes(log_text))
+    except Exception:
+        return None, []
+    if not classes:
+        return None, classes
+    resolved = [_module_for_class(repo, c) for c in classes]
+    if any(r is None for r in resolved):
+        return None, classes
+    modules = {(m, s) for m, s in resolved}
+    if len(modules) != 1:
+        return None, classes
+    (mod, suffix), = modules
+    tests = " ".join(f'--tests "{c}"' for c in classes)
+    return f"./gradlew {mod}:{suffix} {tests}", classes
 
 
 def _run_test_at(repo, sha, test_cmd):
@@ -343,7 +357,15 @@ def cmd_revert(args):
         print(f"revert conflict for {target}; aborting", file=sys.stderr)
         return 4
     _git(args.repo, "add", "-A")
-    _git(args.repo, "commit", "-m", args.message)
+    cres = _git(args.repo, "commit", "-m", args.message, check=False)
+    if cres.returncode != 0:
+        _git(args.repo, "revert", "--abort", check=False)
+        _git(args.repo, "reset", "--hard", "HEAD", check=False)
+        if args.branch:
+            _git(args.repo, "checkout", "-f", start_head, "--quiet", check=False)
+            _git(args.repo, "branch", "-D", args.branch, check=False)
+        print(f"revert commit failed for {target}; aborting", file=sys.stderr)
+        return 4
     sha = _git(args.repo, "rev-parse", "HEAD").stdout.strip()
     print(f"revert_sha={sha}")
     gh_output = os.environ.get("GITHUB_OUTPUT")
