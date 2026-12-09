@@ -14,10 +14,11 @@ import androidx.compose.ui.unit.sp
  * Shippopotamus gospel tokens — the canonical cross-app UI system declared by Sean
  * (2026-10-19) and embedded in `contracts/UI_DESIGN_SPEC.md` §8 (ENC-87).
  *
- * These definitions are the source of truth for ALL new UI work. They deliberately do
- * NOT re-point the shipped dual-family specs ([TonalSpec], [NeoBrutalistSpec],
- * [Color.kt], [Type.kt], [EnclaveNeoTokens]): those remain preserve-mode under the
- * §8.4 conflict register until Sean ratifies migration sub-issues.
+ * These definitions are the live source consumed by the specs: [TonalSpec] (the
+ * Material family) points every [EnclaveColors] role at the dark palette
+ * ([ShippopotamusPalette]) or the light palette ([ShippopotamusPaletteLight]), and
+ * raw hex lives only in this file. The neo-brutalist family ([NeoBrutalistSpec],
+ * [Color.kt], [Type.kt], [EnclaveNeoTokens]) keeps its own tokens unchanged.
  */
 
 /** Palette Gospel colors (UI_DESIGN_SPEC §8.2). Never pure black or pure white. */
@@ -66,6 +67,67 @@ object ShippopotamusPalette {
 
     /** #1F222AF2 — translucent elevated overlay surface. */
     val SurfaceOverlay: Color = Color(0xF21F222A)
+
+    // Spec-role aliases the dark palette otherwise lacks (mapping needs):
+    // content on accent is bg-base ink, not white (5.7:1 vs 3.4:1 on accent).
+    val OnAccent: Color = BgBase
+    val AccentMuted: Color = AccentDeep
+    val Error: Color = Danger
+    val OnError: Color = BgBase
+}
+
+/** Palette Gospel light colors (PALETTE-LIGHT.md). Mirrors [ShippopotamusPalette] field-for-field. */
+object ShippopotamusPaletteLight {
+    // Background layers — elevation climbs toward white; shadow separates top layers.
+    val BgBase: Color = Color(0xFFF4F4F8)
+    val BgSubtle: Color = Color(0xFFECECF1)
+    val Surface1: Color = Color(0xFFFFFFFF)
+    val Surface2: Color = Color(0xFFEFEFF4)
+    val Surface3: Color = Color(0xFFFFFFFF)
+
+    // Borders / dividers — darker than the surface on light.
+    val BorderDefault: Color = Color(0xFFC6C7D1)
+    val BorderStrong: Color = Color(0xFF83858F)
+    val BorderSubtle: Color = Color(0xFFE2E2EA)
+
+    // Text layers.
+    val TextPrimary: Color = Color(0xFF1B1C22)
+    val TextHigh: Color = Color(0xFF2C2E3E)
+    val TextSecondary: Color = Color(0xFF494B5C)
+    val TextTertiary: Color = Color(0xFF63667A)
+    val TextFaint: Color = Color(0xFF83868F)
+
+    // Indigo accent family — re-derived at light-mode depth; states go darker.
+    val Accent: Color = Color(0xFF5457E8)
+    val AccentHover: Color = Color(0xFF4849D6)
+    val AccentActive: Color = Color(0xFF3739B8)
+    val AccentBorderSubtle: Color = Color(0xFF7A7CFF)
+    val AccentDeep: Color = Color(0xFF2F31A0)
+
+    /** rgba(84,87,232,0.12) — tonal containers; pair with accent-deep text. */
+    val AccentMutedBg: Color = Color(0x1F5457E8)
+
+    /** rgba(84,87,232,0.60). */
+    val FocusRing: Color = Color(0x995457E8)
+
+    // Semantic colors — deep enough to be text-grade on white.
+    val Success: Color = Color(0xFF2E7D43)
+    val Warning: Color = Color(0xFF9C6B10)
+    val Danger: Color = Color(0xFFC02E3A)
+    val Info: Color = Color(0xFF1F6FB4)
+
+    // Mobile extras.
+    /** rgba(13,14,17,0.45) — bottom-sheet scrim. */
+    val BgScrim: Color = Color(0x730D0E11)
+
+    /** #FFFFFFF2 — translucent elevated overlay surface. */
+    val SurfaceOverlay: Color = Color(0xF2FFFFFF)
+
+    // Spec-role aliases (mirror dark): white carries accent and error fills.
+    val OnAccent: Color = Color(0xFFFFFFFF)
+    val AccentMuted: Color = AccentDeep
+    val Error: Color = Danger
+    val OnError: Color = Surface1
 }
 
 /** Compose Gospel spacing (UI_DESIGN_SPEC §8.3). The ONLY spacing values for new work. */

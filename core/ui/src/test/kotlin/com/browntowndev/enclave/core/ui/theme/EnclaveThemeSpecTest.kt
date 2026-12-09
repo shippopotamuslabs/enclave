@@ -33,9 +33,42 @@ class EnclaveThemeSpecTest {
     }
 
     @Test
-    fun neoDark_keepsPeachAccent_tonalLightKeepsMaterialAccent() {
+    fun neoDark_keepsPeachAccent_tonalUsesGospelTokens() {
         assertEquals(PeachAccent, NeoBrutalistSpec.resolve(dark = true).colors.accent)
-        assertEquals(PurpleLightPrimary, TonalSpec.resolve(dark = false).colors.accent)
+        assertEquals(ShippopotamusPaletteLight.Accent, TonalSpec.resolve(dark = false).colors.accent)
+        assertEquals(ShippopotamusPalette.Accent, TonalSpec.resolve(dark = true).colors.accent)
+    }
+
+    @Test
+    fun tonalDark_allRolesPointAtGospelDarkTokens() {
+        val colors = TonalSpec.resolve(dark = true).colors
+        assertEquals(ShippopotamusPalette.OnAccent, colors.onAccent)
+        assertEquals(ShippopotamusPalette.AccentMuted, colors.accentMuted)
+        assertEquals(ShippopotamusPalette.BgBase, colors.surfaceBase)
+        assertEquals(ShippopotamusPalette.Surface1, colors.surfaceRaised)
+        assertEquals(ShippopotamusPalette.BgSubtle, colors.surfaceSunken)
+        assertEquals(ShippopotamusPalette.BorderStrong, colors.borderStrong)
+        assertEquals(ShippopotamusPalette.BorderDefault, colors.borderSubtle)
+        assertEquals(ShippopotamusPalette.TextPrimary, colors.textPrimary)
+        assertEquals(ShippopotamusPalette.TextSecondary, colors.textMuted)
+        assertEquals(ShippopotamusPalette.Error, colors.error)
+        assertEquals(ShippopotamusPalette.OnError, colors.onError)
+    }
+
+    @Test
+    fun tonalLight_allRolesPointAtGospelLightTokens() {
+        val colors = TonalSpec.resolve(dark = false).colors
+        assertEquals(ShippopotamusPaletteLight.OnAccent, colors.onAccent)
+        assertEquals(ShippopotamusPaletteLight.AccentMuted, colors.accentMuted)
+        assertEquals(ShippopotamusPaletteLight.BgBase, colors.surfaceBase)
+        assertEquals(ShippopotamusPaletteLight.Surface1, colors.surfaceRaised)
+        assertEquals(ShippopotamusPaletteLight.BgSubtle, colors.surfaceSunken)
+        assertEquals(ShippopotamusPaletteLight.BorderStrong, colors.borderStrong)
+        assertEquals(ShippopotamusPaletteLight.BorderDefault, colors.borderSubtle)
+        assertEquals(ShippopotamusPaletteLight.TextPrimary, colors.textPrimary)
+        assertEquals(ShippopotamusPaletteLight.TextSecondary, colors.textMuted)
+        assertEquals(ShippopotamusPaletteLight.Error, colors.error)
+        assertEquals(ShippopotamusPaletteLight.OnError, colors.onError)
     }
 
     @Test

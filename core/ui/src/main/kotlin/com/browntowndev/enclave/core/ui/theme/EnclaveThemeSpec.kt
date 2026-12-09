@@ -81,11 +81,11 @@ internal fun opaqueGlass(): EnclaveGlass =
 
 internal fun tonalShapes(): EnclaveShapes =
     EnclaveShapes(
-        panel = RoundedCornerShape(12.dp),
-        panelCorner = 12.dp,
-        button = RoundedCornerShape(12.dp),
-        chip = RoundedCornerShape(8.dp),
-        chipCorner = 8.dp,
+        panel = RoundedCornerShape(ShippopotamusShapeScale.medium),
+        panelCorner = ShippopotamusShapeScale.medium,
+        button = RoundedCornerShape(ShippopotamusShapeScale.medium),
+        chip = RoundedCornerShape(ShippopotamusShapeScale.small),
+        chipCorner = ShippopotamusShapeScale.small,
         borderWidth = 1.dp,
     )
 
