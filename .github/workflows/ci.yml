@@ -52,7 +52,7 @@ name: CI
         type: boolean
         default: false
       record_screenshots:
-        description: "Run screenshot-record (updateDebugScreenshotTest) and upload the new goldens as an artifact"
+        description: "Run screenshot-record (updateDebugScreenshotTest + :app:updateNormalDebugScreenshotTest) and upload the new goldens as an artifact"
         type: boolean
         default: false
       force_rust_checks:
@@ -553,9 +553,12 @@ jobs:
   # changes-gated on UI paths. Every UI module carries screenshotTest
   # source sets (:app, :core:ui, :feature:chat, :feature:download,
   # :feature:history, :feature:settings, :feature:studio,
-  # :feature:onboarding — ENC-447); the single root validate task
-  # covers all opted-in modules automatically. Pushes to main run
-  # it unconditionally (merged-tree validation, ENC-493).
+  # :feature:onboarding — ENC-447). The unflavored root validate task
+  # does NOT cover flavored :app (its goldens live only under the
+  # normalDebug flavor), so :app:validateNormalDebugScreenshotTest is
+  # invoked explicitly; the playStore screenshot task is never run
+  # in CI (no playStore goldens exist). Pushes to main run it
+  # unconditionally (merged-tree validation, ENC-493).
   screenshot-tests:
     name: screenshot-tests
     runs-on: ubuntu-latest
@@ -591,7 +594,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-deps-
       - name: Validate screenshot goldens
-        run: ./gradlew validateDebugScreenshotTest
+        run: ./gradlew validateDebugScreenshotTest :app:validateNormalDebugScreenshotTest
       - name: Upload screenshot results
         if: always()
         uses: actions/upload-artifact@v4
@@ -633,13 +636,13 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-deps-
       - name: Re-record screenshot goldens
-        run: ./gradlew updateDebugScreenshotTest
+        run: ./gradlew updateDebugScreenshotTest :app:updateNormalDebugScreenshotTest
       - name: Upload re-recorded goldens
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: screenshot-goldens
-          path: "**/src/screenshotTestDebug/reference/**"
+          path: "**/src/screenshotTest*/reference/**"
           if-no-files-found: ignore
           retention-days: 7
 
