@@ -53,7 +53,6 @@ class EnclaveThemeSpecTest {
         assertEquals(ShippopotamusPalette.BgBase, colors.surfaceBase)
         assertEquals(ShippopotamusPalette.Surface1, colors.surfaceRaised)
         assertEquals(ShippopotamusPalette.BgSubtle, colors.surfaceSunken)
-        assertEquals(ShippopotamusPalette.Surface3, colors.surfaceHighest)
         assertEquals(ShippopotamusPalette.BorderStrong, colors.borderStrong)
         assertEquals(ShippopotamusPalette.BorderDefault, colors.borderSubtle)
         assertEquals(ShippopotamusPalette.TextPrimary, colors.textPrimary)
@@ -72,7 +71,6 @@ class EnclaveThemeSpecTest {
         assertEquals(ShippopotamusPaletteLight.BgBase, colors.surfaceBase)
         assertEquals(ShippopotamusPaletteLight.Surface1, colors.surfaceRaised)
         assertEquals(ShippopotamusPaletteLight.BgSubtle, colors.surfaceSunken)
-        assertEquals(ShippopotamusPaletteLight.Surface3, colors.surfaceHighest)
         assertEquals(ShippopotamusPaletteLight.BorderStrong, colors.borderStrong)
         assertEquals(ShippopotamusPaletteLight.BorderDefault, colors.borderSubtle)
         assertEquals(ShippopotamusPaletteLight.TextPrimary, colors.textPrimary)
@@ -97,10 +95,6 @@ class EnclaveThemeSpecTest {
             assertEquals(20.dp, glass.bottomBar.blurRadius, "dark=$dark")
             assertEquals(colors.surfaceRaised.copy(alpha = 0.75f), glass.bottomBar.tint, "dark=$dark")
             assertEquals(0.5f, glass.bottomBar.noiseFactor, "dark=$dark")
-            // Sheet: Thick-equivalent heavy blur at the gospel 28.dp cap.
-            assertEquals(28.dp, glass.sheet.blurRadius, "dark=$dark")
-            assertEquals(colors.surfaceHighest.copy(alpha = 0.85f), glass.sheet.tint, "dark=$dark")
-            assertEquals(0.5f, glass.sheet.noiseFactor, "dark=$dark")
             assertEquals(1.dp, glass.hairlineWidth, "dark=$dark")
             assertEquals(colors.borderSubtle.copy(alpha = 0.40f), glass.hairlineColor, "dark=$dark")
         }
@@ -113,7 +107,7 @@ class EnclaveThemeSpecTest {
             val glass = spec.glass
 
             assertFalse(glass.enabled, "dark=$dark")
-            for (style in listOf(glass.topBar, glass.bottomBar, glass.sheet)) {
+            for (style in listOf(glass.topBar, glass.bottomBar)) {
                 assertEquals(0.dp, style.blurRadius, "dark=$dark")
                 assertEquals(0f, style.noiseFactor, "dark=$dark")
             }

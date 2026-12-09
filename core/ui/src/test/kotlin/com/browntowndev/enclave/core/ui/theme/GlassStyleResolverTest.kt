@@ -13,21 +13,18 @@ class GlassStyleResolverTest {
     fun resolver_stylesMatchBundleValues_perRole() {
         val spec = TonalSpec.resolve(dark = true)
 
-        assertEquals(expectedStyle(spec.glass.topBar), GlassStyleResolver.topBar(spec))
-        assertEquals(expectedStyle(spec.glass.bottomBar), GlassStyleResolver.bottomBar(spec))
-        assertEquals(expectedStyle(spec.glass.sheet), GlassStyleResolver.sheet(spec))
-        assertEquals(
-            expectedStyle(spec.glass.topBar),
-            GlassStyleResolver.resolve(spec.glass.topBar),
-        )
+        assertEquals(expectedStyle(spec.glass.topBar), GlassStyleResolver.resolve(spec.glass.topBar))
+        assertEquals(expectedStyle(spec.glass.bottomBar), GlassStyleResolver.resolve(spec.glass.bottomBar))
     }
 
     @Test
     fun resolver_rolesProduceDistinctStyles() {
         val spec = TonalSpec.resolve(dark = false)
 
-        assertNotEquals(GlassStyleResolver.topBar(spec), GlassStyleResolver.bottomBar(spec))
-        assertNotEquals(GlassStyleResolver.bottomBar(spec), GlassStyleResolver.sheet(spec))
+        assertNotEquals(
+            GlassStyleResolver.resolve(spec.glass.topBar),
+            GlassStyleResolver.resolve(spec.glass.bottomBar),
+        )
     }
 
     private fun expectedStyle(style: EnclaveGlassStyle): HazeBlurStyle =

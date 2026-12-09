@@ -21,8 +21,6 @@ data class EnclaveColors(
     val surfaceBase: Color,
     val surfaceRaised: Color,
     val surfaceSunken: Color,
-    /** Highest surface tier (Gospel surface-3): the sheet glass tint source. */
-    val surfaceHighest: Color,
     val borderStrong: Color,
     val borderSubtle: Color,
     val textPrimary: Color,
@@ -99,7 +97,7 @@ data class EnclaveGlassStyle(
 
 /**
  * Per-role translucent blur-over-content treatments for bars floating over
- * scrolling media (ENC-138): top bar, bottom bar/dock, and sheet, plus the
+ * scrolling media (ENC-138): top bar and bottom bar/dock, plus the
  * permanent glazed-bar hairline. Disabled specs (Neo) render those bars
  * solid/opaque instead; the per-role styles then carry zeroed values.
  * Haze styles are built from this bundle in exactly one place
@@ -110,7 +108,6 @@ data class EnclaveGlass(
     val enabled: Boolean,
     val topBar: EnclaveGlassStyle,
     val bottomBar: EnclaveGlassStyle,
-    val sheet: EnclaveGlassStyle,
     val hairlineWidth: Dp,
     val hairlineColor: Color,
 )
@@ -187,11 +184,8 @@ data class EnclaveThemeSpec(
  * [EnclaveColors] role at the gospel alpha, in both modes — the gospel
  * hexes are the dark-mode values of these roles, and light mode reads the
  * light roles at the same alphas. Role map: topBar ← `surfaceBase`
- * (bg-base) @65%, bottomBar ← `surfaceRaised` (surface-1) @75%, sheet ←
- * `surfaceHighest` (surface-3) @85%, hairline ← `borderSubtle`
- * (border-default, gospel #2A2E39 dark) @40%. Sheet blur 28.dp is the
- * gospel ≤28.dp cap: Haze 2.0.1 ships no Thick preset, so this heavy
- * value is the recorded Thick-equivalent (see PR body).
+ * (bg-base) @65%, bottomBar ← `surfaceRaised` (surface-1) @75%, hairline ←
+ * `borderSubtle` (border-default, gospel #2A2E39 dark) @40%.
  */
 internal fun tonalGlass(colors: EnclaveColors): EnclaveGlass =
     EnclaveGlass(
@@ -206,12 +200,6 @@ internal fun tonalGlass(colors: EnclaveColors): EnclaveGlass =
             EnclaveGlassStyle(
                 blurRadius = 20.dp,
                 tint = colors.surfaceRaised.copy(alpha = 0.75f),
-                noiseFactor = 0.5f,
-            ),
-        sheet =
-            EnclaveGlassStyle(
-                blurRadius = 28.dp,
-                tint = colors.surfaceHighest.copy(alpha = 0.85f),
                 noiseFactor = 0.5f,
             ),
         hairlineWidth = 1.dp,
@@ -230,7 +218,6 @@ internal fun opaqueGlass(colors: EnclaveColors): EnclaveGlass {
         enabled = false,
         topBar = zeroed,
         bottomBar = zeroed,
-        sheet = zeroed,
         hairlineWidth = EnclaveNeoTokens.borderWidth,
         hairlineColor = colors.borderStrong,
     )

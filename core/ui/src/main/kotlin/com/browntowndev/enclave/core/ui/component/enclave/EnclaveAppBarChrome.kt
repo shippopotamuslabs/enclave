@@ -36,7 +36,7 @@ fun EnclaveAppBarChrome(
         modifier =
             modifier
                 .fillMaxWidth()
-                .then(if (glassEnabled) Modifier.enclaveGlassEffect(hazeState, glass.topBar) else Modifier),
+                .enclaveGlassEffect(hazeState, glass.topBar),
         color = if (glassEnabled) Color.Transparent else color,
     ) {
         Column {
