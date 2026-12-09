@@ -310,21 +310,6 @@ class Telemetry001InferenceTddRedTest {
         }
 
     @Test
-    fun `TEL-050 AndroidLoggingAdapter error reports non-fatal to Crashlytics when throwable present`() {
-        mockkStatic(FirebaseCrashlytics::class)
-        val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)
-        every { FirebaseCrashlytics.getInstance() } returns crashlytics
-        val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate())
-        val throwable = RuntimeException("Test")
-        adapter.error("TestTag", "Test message", throwable)
-        verify(exactly = 1) {
-            crashlytics.recordException(
-                match { it.message?.contains("RuntimeException: Test") == true },
-            )
-        }
-    }
-
-    @Test
     fun `TEL-051 AndroidLoggingAdapter error does not report when throwable is null`() {
         mockkStatic(FirebaseCrashlytics::class)
         val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)

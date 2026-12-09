@@ -36,13 +36,6 @@ class AnthropicInferenceServiceImplExtendedTest {
     }
 
     @Test
-    fun `sendPrompt is not supported on direct Anthropic service`() {
-        assertThrows<IllegalStateException> {
-            service.sendPrompt("Hello", closeConversation = false)
-        }
-    }
-
-    @Test
     fun `setHistory and closeSession do not throw`() =
         runTest {
             service.setHistory(

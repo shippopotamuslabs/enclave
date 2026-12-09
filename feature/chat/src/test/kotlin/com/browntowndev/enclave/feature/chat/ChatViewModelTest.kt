@@ -428,7 +428,9 @@ class ChatViewModelTest {
             runCurrent()
 
             chatViewModel.onPlayTts("Hello")
+            runCurrent()
 
+            assertTrue(playbackController.playCalls.isEmpty())
             collectJob.cancel()
         }
 

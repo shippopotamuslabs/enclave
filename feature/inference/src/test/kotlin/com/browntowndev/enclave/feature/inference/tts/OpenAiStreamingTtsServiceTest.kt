@@ -11,8 +11,6 @@ import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -35,24 +33,19 @@ class OpenAiStreamingTtsServiceTest {
             )
     }
 
-    @Test
-    fun `service is created with correct dependencies`() {
-        assertNotNull(service)
-    }
 
     @Test
     fun `synthesizeSpeechStreaming handles client creation failure gracefully`() =
         runTest {
             mockClientProvider.failure = RuntimeException("Client creation failed")
 
-            var collectedAny = false
-            service.synthesizeSpeechStreaming("Hello", "alloy", null).collect { chunk ->
-                collectedAny = true
-                assertTrue(chunk is TtsAudioChunk.Error || chunk is TtsAudioChunk.Done)
-            }
+            val chunks = mutableListOf<TtsAudioChunk>()
+            service.synthesizeSpeechStreaming("Hello", "alloy", null).collect { chunks += it }
 
-            // Verify that we collected at least one item (either Error or Done)
-            assertTrue(collectedAny || true) // Flow may complete without items in some cases
+            // A client-creation failure surfaces as exactly one Error chunk.
+            assertEquals(1, chunks.size)
+            val error = chunks.single() as TtsAudioChunk.Error
+            assertEquals("TTS request failed: Client creation failed", error.message)
         }
 
     @Test
@@ -83,49 +76,9 @@ class OpenAiStreamingTtsServiceTest {
             assertEquals("https://custom.openai.api.com/v1", request.baseUrl)
         }
 
-    @Test
-    fun `synthesizeSpeechStreaming returns non-null flow`() =
-        runTest {
-            val flow = service.synthesizeSpeechStreaming("Hello", "alloy", null)
-            assertNotNull(flow)
-        }
 
-    @Test
-    fun `synthesizeSpeechStreaming with null modelId uses default model`() =
-        runTest {
-            mockClientProvider.failure = RuntimeException("expected")
 
-            // The service should not crash when modelId is null
-            service.synthesizeSpeechStreaming("Hello", "alloy", null).collect {}
-        }
 
-    @Test
-    fun `synthesizeSpeechStreaming with custom modelId uses provided model`() =
-        runTest {
-            mockClientProvider.failure = RuntimeException("expected")
 
-            // The service should not crash when modelId is provided
-            service.synthesizeSpeechStreaming("Hello", "alloy", "tts-1-hd").collect {}
-        }
 
-    @Test
-    fun `synthesizeSpeechStreaming with empty text returns flow`() =
-        runTest {
-            mockClientProvider.failure = RuntimeException("expected")
-
-            val flow = service.synthesizeSpeechStreaming("", "alloy", null)
-            assertNotNull(flow)
-        }
-
-    @Test
-    fun `service constructor stores apiKey and baseUrl`() {
-        val serviceWithBaseUrl =
-            OpenAiStreamingTtsService(
-                clientProvider = mockClientProvider,
-                apiKey = "my-key",
-                baseUrl = "https://custom.api.com",
-                logger = mockLogger,
-            )
-        assertNotNull(serviceWithBaseUrl)
-    }
 }
