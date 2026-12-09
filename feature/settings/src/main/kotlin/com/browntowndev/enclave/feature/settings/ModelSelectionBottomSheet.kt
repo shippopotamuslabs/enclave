@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -37,8 +36,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiModelPricingFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -164,7 +164,7 @@ fun ModelSelectionContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(EnclaveNeoTokens.sectionSpacing))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
 
         if (!isProviderFiltering) {
             Row(
@@ -215,8 +215,10 @@ fun ModelSelectionContent(
                     if (providerFilters.size > 1) {
                         Text(
                             text = "Clear All",
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = EnclaveThemeAccessor.colors.accent,
+                            style =
+                                EnclaveThemeAccessor.spec.typography.labelLarge
+                                    .copy(fontWeight = FontWeight.Bold),
                             modifier =
                                 Modifier
                                     .align(Alignment.CenterVertically)
@@ -235,7 +237,7 @@ fun ModelSelectionContent(
 
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             if (isProviderFiltering) {
                 items(filteredProviders, key = { it }) { provider ->

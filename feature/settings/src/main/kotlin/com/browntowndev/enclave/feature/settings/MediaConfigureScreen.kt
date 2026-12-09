@@ -19,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -43,6 +42,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -129,7 +130,7 @@ fun MediaConfigureScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             EnclaveBackScreenHeader(
@@ -159,7 +160,7 @@ fun MediaConfigureScreen(
                     .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
                     .imePadding()
                     .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             // Provider Selection
             ExposedDropdownMenuBox(
@@ -301,7 +302,7 @@ fun MediaConfigureScreen(
             if (draft.capability.requiresMediaTaskSelection()) {
                 Text(
                     text = "Supported Tasks",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -315,7 +316,7 @@ fun MediaConfigureScreen(
                     ) {
                         Text(
                             text = mediaTaskDisplayLabel(task),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                         )
                         Switch(
                             checked = isChecked,
@@ -341,13 +342,13 @@ fun MediaConfigureScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Use as Default",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = EnclaveThemeAccessor.spec.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = "Set this as the default model for ${draft.capability.displayName.lowercase()} generation.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))

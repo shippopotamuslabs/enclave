@@ -22,7 +22,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.inference.SystemPromptTemplates
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,7 +87,7 @@ fun SystemPromptEditSheetContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(EnclaveNeoTokens.sectionSpacing))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
 
         Column(
             modifier =
@@ -107,7 +107,7 @@ fun SystemPromptEditSheetContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(EnclaveNeoTokens.sectionSpacing))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
 
         EnclavePrimaryButton(
             text = "Done",

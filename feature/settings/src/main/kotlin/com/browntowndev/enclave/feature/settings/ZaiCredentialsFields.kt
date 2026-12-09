@@ -3,13 +3,13 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.inference.ZaiEndpoint
 
 /**
@@ -32,8 +32,8 @@ fun ZaiEndpointSelectionField(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = "Endpoint",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.labelLarge,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
         EnclaveSegmentedControl(
             options = ZaiEndpoint.entries.map { it.displayName },
