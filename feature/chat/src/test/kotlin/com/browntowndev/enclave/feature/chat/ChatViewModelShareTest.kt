@@ -146,7 +146,7 @@ class ChatViewModelShareTest {
         }
 
     @Test
-    fun `onLoadSharedChat should emit ImportedChat event with chatId`() =
+    fun `onLoadSharedChat should emit ImportedChat event only after confirmation`() =
         runTest {
             val sharedChat =
                 SharedChat(
@@ -169,9 +169,52 @@ class ChatViewModelShareTest {
                 viewModel.onLoadSharedChat("123")
                 runCurrent()
 
+                viewModel.uiState.test {
+                    var state = awaitItem()
+                    while (state.shareState !is ShareState.PendingImportConfirmation) {
+                        state = awaitItem()
+                    }
+                    assertEquals(
+                        ShareState.PendingImportConfirmation(messageCount = 1),
+                        state.shareState,
+                    )
+                    cancelAndIgnoreRemainingEvents()
+                }
+                assertEquals(emptyList<SharedChat>(), importSharedChatUseCase.calls)
+
+                viewModel.onConfirmSharedChatImport()
+                runCurrent()
+
                 val event = awaitItem()
                 assertEquals(ShareUiEvent.ImportedChat(expectedChatId), event)
             }
             assertEquals(listOf(sharedChat), importSharedChatUseCase.calls)
+        }
+
+    @Test
+    fun `onCancelSharedChatImport should persist nothing`() =
+        runTest {
+            val sharedChat =
+                SharedChat(
+                    id = "123",
+                    messages =
+                        listOf(
+                            com.browntowndev.enclave.domain.model.share
+                                .SharedMessage("user", "Hello", 0),
+                        ),
+                    createdAt = 0,
+                    expiresAt = 0,
+                    shareUrl = "",
+                )
+            shareChatUseCase.getSharedChatResult = Result.success(sharedChat)
+
+            viewModel.onLoadSharedChat("123")
+            runCurrent()
+            viewModel.onCancelSharedChatImport()
+            viewModel.onConfirmSharedChatImport()
+            runCurrent()
+
+            assertEquals(ShareState.Idle, viewModel.uiState.value.shareState)
+            assertEquals(emptyList<SharedChat>(), importSharedChatUseCase.calls)
         }
 }

@@ -305,13 +305,6 @@ class FirestoreShareRepository
                     null
                 }
 
-            return payload ?: com.browntowndev.enclave.domain.model.share.SharedChat(
-                id = doc.getString("id") ?: "",
-                messages = emptyList(),
-                media = emptyList(),
-                createdAt = doc.getLong("createdAt") ?: 0L,
-                expiresAt = doc.getLong("expiresAt") ?: 0L,
-                shareUrl = doc.getString("shareUrl") ?: "",
-            )
+            return payload
         }
     }

@@ -38,7 +38,10 @@ class AndroidShareMediaAdapter
             }
 
             prepareShareStagingDir()
-            val sharedUris = uris.map(::toShareUri)
+            val sharedUris = uris.mapIndexedNotNull { index, rawUri -> toShareUri(rawUri, index) }
+            if (sharedUris.isEmpty()) {
+                return
+            }
             val shareIntent =
                 when (sharedUris.size) {
                     1 ->
@@ -68,12 +71,13 @@ class AndroidShareMediaAdapter
             if (items.isEmpty()) {
                 return
             }
+            prepareShareStagingDir()
             val resolver = context.contentResolver
             val uris = ArrayList<Uri>(items.size)
             val batchTimestampMs = System.currentTimeMillis()
-            for (item in items) {
-                val cacheName = shareCacheFileName(item.suggestedFileName, batchTimestampMs)
-                val f = File(context.cacheDir, cacheName)
+            items.forEachIndexed { index, item ->
+                val cacheName = shareCacheFileName(item.suggestedFileName, batchTimestampMs, index)
+                val f = File(shareStagingDir(), cacheName)
                 f.writeBytes(item.bytes)
                 uris.add(FileProvider.getUriForFile(context, fileProviderAuthority, f))
             }
@@ -113,46 +117,72 @@ class AndroidShareMediaAdapter
             )
         }
 
-        private fun toShareUri(rawUri: String): Uri {
+        private fun toShareUri(
+            rawUri: String,
+            index: Int,
+        ): Uri? {
             val parsedUri = Uri.parse(rawUri)
             return when (parsedUri.scheme) {
                 ContentResolver.SCHEME_CONTENT -> parsedUri
-                ContentResolver.SCHEME_FILE ->
-                    fileProviderUri(
-                        shareableFile(
-                            File(
-                                requireNotNull(parsedUri.path) {
-                                    "File URI must contain a path: $rawUri"
-                                },
-                            ),
-                        ),
-                    )
-                null -> fileProviderUri(shareableFile(File(rawUri)))
+                ContentResolver.SCHEME_FILE -> {
+                    val file =
+                        File(
+                            requireNotNull(parsedUri.path) {
+                                "File URI must contain a path: $rawUri"
+                            },
+                        )
+                    // Skip missing files instead of crashing in getUriForFile.
+                    if (!file.exists()) null else fileProviderUri(shareableFile(file, index))
+                }
+                null -> {
+                    val file = File(rawUri)
+                    if (!file.exists()) null else fileProviderUri(shareableFile(file, index))
+                }
                 else -> parsedUri
             }
         }
 
         private fun fileProviderUri(filePath: File): Uri = FileProvider.getUriForFile(context, fileProviderAuthority, filePath)
 
-        private fun shareableFile(file: File): File {
+        private fun shareableFile(
+            file: File,
+            index: Int,
+        ): File {
             if (!file.exists()) return file
             val stored = file.readBytes()
             if (!mediaStore.isEncrypted(stored)) {
                 requireUnlockedForLegacyShare()
-                return file
+                return stagedStreamingCopy(file, index)
             }
             return when (val read = mediaStore.decryptStoredBytes(stored)) {
                 is MediaFileReadResult.Ok -> {
-                    val temp = File(shareStagingDir(), "share_${file.name}")
+                    val temp = stagedFileFor(file, index)
                     temp.writeBytes(read.bytes)
                     temp
                 }
                 MediaFileReadResult.Locked -> throw EncryptionLockedException("Encryption session locked")
                 is MediaFileReadResult.Corrupt ->
                     throw DecryptFailedException("Failed to decrypt media file: ${read.message}", null)
-                MediaFileReadResult.NotFound -> file
+                MediaFileReadResult.NotFound -> stagedStreamingCopy(file, index)
             }
         }
+
+        private fun stagedStreamingCopy(
+            file: File,
+            index: Int,
+        ): File {
+            val staged = stagedFileFor(file, index)
+            file.inputStream().use { input ->
+                staged.outputStream().use { output -> input.copyTo(output) }
+            }
+            return staged
+        }
+
+        /** Index-scoped staged name so same-basename batch entries never overwrite each other. */
+        private fun stagedFileFor(
+            file: File,
+            index: Int,
+        ): File = File(shareStagingDir(), "share_${index}_${file.name}")
 
         private fun requireUnlockedForLegacyShare() {
             if (!mediaStore.isUnlocked()) throw EncryptionLockedException("Encryption session locked")
@@ -168,19 +198,24 @@ class AndroidShareMediaAdapter
         private val fileProviderAuthority: String
             get() = "${context.packageName}.fileprovider"
 
-        /** Cache filename for shared documents: `[stem]_[epochMs].[ext]`. */
+        /**
+         * Cache filename for shared documents: `share_{index}_[stem]_[epochMs].[ext]`.
+         * The index scope (same convention as [stagedFileFor]) keeps two batch
+         * entries with the same suggested name from mapping to one staged file.
+         */
         internal fun shareCacheFileName(
             suggestedFileName: String,
             timestampMs: Long,
+            index: Int,
         ): String {
             val safe = suggestedFileName.replace('/', '_')
             val lastDot = safe.lastIndexOf('.')
             return if (lastDot > 0) {
                 val base = safe.substring(0, lastDot)
                 val ext = safe.substring(lastDot)
-                "${base}_${timestampMs}$ext"
+                "share_${index}_${base}_${timestampMs}$ext"
             } else {
-                "${safe}_$timestampMs"
+                "share_${index}_${safe}_$timestampMs"
             }
         }
     }
