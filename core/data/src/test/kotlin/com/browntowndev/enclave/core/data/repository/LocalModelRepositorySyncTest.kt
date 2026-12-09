@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.data.repository
 
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.data.local.LocalModelEntity
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
@@ -16,13 +14,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class LocalModelRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class LocalModelRepositorySyncTest {
+    private lateinit var database: FakeEnclaveDatabase
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private lateinit var configsDao: LocalModelConfigurationsDao
     private val transactionProvider = FakeTransactionProvider()
@@ -31,8 +26,7 @@ class LocalModelRepositorySyncTest : InMemoryEnclaveDatabaseTest() {
 
     @BeforeEach
     fun setup() {
-        database =
-            currentInMemoryEnclaveDatabase()
+        database = FakeEnclaveDatabase()
         syncTrigger = RecordingCloudSyncTrigger()
         configsDao = database.localModelConfigurationsDao()
         repository =

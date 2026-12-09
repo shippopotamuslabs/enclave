@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.data.repository
 
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -17,13 +15,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
-class LocalModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class LocalModelRepositoryImplTest {
+    private lateinit var database: FakeEnclaveDatabase
     private lateinit var repository: LocalModelRepositoryImpl
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private lateinit var readRepairApplier: SensitiveRoomReadRepairApplier
@@ -36,8 +31,7 @@ class LocalModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
-        database =
-            currentInMemoryEnclaveDatabase()
+        database = FakeEnclaveDatabase()
         readRepairApplier = database.realReadRepairApplier()
 
         repository =
