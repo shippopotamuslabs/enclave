@@ -159,162 +159,111 @@ private fun headingStyles(
         ),
     )
 
-private fun darkAdmonitionStyles(): Map<String, AdmonitionStyle> =
+private fun admonitionStyles(colors: EnclaveColors): Map<String, AdmonitionStyle> =
     mapOf(
-        "tip" to
+        "TIP" to
             AdmonitionStyle(
-                borderColor = PeachAccent,
-                backgroundColor = DarkSurface,
-                iconText = "\u2728",
-                titleColor = DarkOnBackground,
+                borderColor = colors.accent,
+                backgroundColor = colors.surfaceRaised,
+                iconText = "✨",
+                titleColor = colors.textPrimary,
             ),
-        "warning" to
+        "WARNING" to
             AdmonitionStyle(
-                borderColor = PeachVariant,
-                backgroundColor = DarkSurface,
-                iconText = "\u26A0\uFE0F",
-                titleColor = DarkOnBackground,
+                borderColor = colors.accentMuted,
+                backgroundColor = colors.surfaceRaised,
+                iconText = "⚠️",
+                titleColor = colors.textPrimary,
             ),
-        "danger" to
+        "DANGER" to
             AdmonitionStyle(
-                borderColor = ErrorRed,
-                backgroundColor = DarkSurface,
-                iconText = "\u274C",
-                titleColor = DarkOnBackground,
+                borderColor = colors.error,
+                backgroundColor = colors.surfaceRaised,
+                iconText = "❌",
+                titleColor = colors.textPrimary,
             ),
-        "info" to
+        "INFO" to
             AdmonitionStyle(
-                borderColor = Color(0xFF3182CE),
-                backgroundColor = DarkSurface,
-                iconText = "\u2139\uFE0F",
-                titleColor = DarkOnBackground,
+                borderColor = colors.borderStrong,
+                backgroundColor = colors.surfaceRaised,
+                iconText = "ℹ️",
+                titleColor = colors.textPrimary,
             ),
-        "note" to
+        "NOTE" to
             AdmonitionStyle(
-                borderColor = Color(0xFF805AD5),
-                backgroundColor = DarkSurface,
-                iconText = "\uD83D\uDCDD",
-                titleColor = DarkOnBackground,
+                borderColor = colors.textMuted,
+                backgroundColor = colors.surfaceRaised,
+                iconText = "📝",
+                titleColor = colors.textPrimary,
             ),
     )
 
 /**
- * The single dark markdown entry point (ENC-38, Chomp round 1): heading and
- * body styles read typography from [spec]; a null [bodyStyle] falls back to
- * the spec reading style tinted with the dark on-background color. The
- * Material typography is resolved once and threaded through headings and
- * code blocks. Colors remain the dark markdown palette.
+ * The single markdown entry point (ENC-422): typography comes from [spec]
+ * (ENC-38) and every color reads `spec.colors`, so both families render
+ * on-palette in light and dark with no mode branching. A null [bodyStyle]
+ * falls back to the spec reading style tinted with `textPrimary`.
+ *
+ * Slot to role: headings 1-4/body/inline+code text/math text ->
+ * `textPrimary`; headings 5-6/blockquote text -> `textMuted`; links and
+ * task-checked -> `accent`; inset surfaces (inline code, code block, math,
+ * kbd, table header) -> `surfaceSunken`; borders/divider/task-unchecked ->
+ * `borderSubtle`; code title strip and admonition background ->
+ * `surfaceRaised` (separates the title strip from the sunken code body).
+ * Highlight is `accentMuted` at 35% over the page surface: opaque
+ * `accentMuted` behind `textPrimary` text is only about 3.0-3.5:1 under
+ * Neo, while the translucent wash stays above 8:1 in all four
+ * family-by-mode combos. Admonition borders: tip `accent`, warning
+ * `accentMuted`, danger `error` (identical to the former Neo constants);
+ * info `borderStrong` and note `textMuted` replace the former hex
+ * literals, which had no spec counterpart. Keys are uppercase: the
+ * renderer uppercases the parsed type before its map lookup, so the
+ * former lowercase keys never matched and admonitions were dropped.
  */
+fun markdownTheme(
+    spec: EnclaveThemeSpec,
+    bodyStyle: TextStyle? = null,
+): MarkdownTheme {
+    val colors = spec.colors
+    val typography = TypographyResolver.resolve(spec)
+    return MarkdownTheme(
+        headingStyles = headingStyles(spec, typography, colors.textPrimary, colors.textMuted),
+        bodyStyle = bodyStyle ?: spec.typography.readingTextStyle.copy(color = colors.textPrimary),
+        inlineCodeStyle = SpanStyle(color = colors.textPrimary),
+        inlineCodeBackground = colors.surfaceSunken,
+        codeBlockStyle =
+            typography.bodySmall.copy(
+                fontFamily = FontFamily.Monospace,
+                color = colors.textPrimary,
+            ),
+        codeBlockBackground = colors.surfaceSunken,
+        blockSpacing = 18.dp,
+        blockQuoteBorderColor = colors.borderSubtle,
+        blockQuoteTextColor = colors.textMuted,
+        dividerColor = colors.borderSubtle,
+        linkColor = colors.accent,
+        listBulletColor = colors.textPrimary,
+        tableBorderColor = colors.borderSubtle,
+        tableHeaderBackground = colors.surfaceSunken,
+        highlightColor = colors.accentMuted.copy(alpha = 0.35f),
+        taskCheckedColor = colors.accent,
+        taskUncheckedColor = colors.borderSubtle,
+        mathBlockBackground = colors.surfaceSunken,
+        mathColor = colors.textPrimary,
+        admonitionStyles = admonitionStyles(colors),
+        kbdBackground = colors.surfaceSunken,
+        codeBlockTitleBackground = colors.surfaceRaised,
+    )
+}
+
+/** Dark-mode delegating wrapper kept for existing callers/tests (ENC-422). */
 fun darkMarkdownTheme(
     spec: EnclaveThemeSpec,
     bodyStyle: TextStyle? = null,
-): MarkdownTheme {
-    val typography = TypographyResolver.resolve(spec)
-    return MarkdownTheme(
-        headingStyles = headingStyles(spec, typography, DarkOnBackground, DarkOnSurfaceVariant),
-        bodyStyle = bodyStyle ?: spec.typography.readingTextStyle.copy(color = DarkOnBackground),
-        inlineCodeStyle = SpanStyle(color = DarkOnBackground),
-        inlineCodeBackground = DarkSurfaceVariant,
-        codeBlockStyle =
-            typography.bodySmall.copy(
-                fontFamily = FontFamily.Monospace,
-                color = DarkOnBackground,
-            ),
-        codeBlockBackground = DarkSurface,
-        blockSpacing = 18.dp,
-        blockQuoteBorderColor = DarkOutline,
-        blockQuoteTextColor = DarkOnSurfaceVariant,
-        dividerColor = DarkOutline,
-        linkColor = PeachAccent,
-        listBulletColor = DarkOnBackground,
-        tableBorderColor = DarkOutline,
-        tableHeaderBackground = DarkSurface,
-        highlightColor = Color(0xFF5C4B00),
-        taskCheckedColor = Color(0xFF3FB950),
-        taskUncheckedColor = DarkOutline,
-        mathBlockBackground = DarkSurface,
-        mathColor = DarkOnBackground,
-        admonitionStyles = darkAdmonitionStyles(),
-        kbdBackground = DarkSurfaceVariant,
-        codeBlockTitleBackground = Color(0xFF21262D),
-    )
-}
+): MarkdownTheme = markdownTheme(spec, bodyStyle)
 
-private fun lightAdmonitionStyles(): Map<String, AdmonitionStyle> =
-    mapOf(
-        "tip" to
-            AdmonitionStyle(
-                borderColor = PurpleLightPrimary,
-                backgroundColor = LightSurface,
-                iconText = "\u2728",
-                titleColor = LightOnBackground,
-            ),
-        "warning" to
-            AdmonitionStyle(
-                borderColor = GoldVariant,
-                backgroundColor = LightSurface,
-                iconText = "\u26A0\uFE0F",
-                titleColor = LightOnBackground,
-            ),
-        "danger" to
-            AdmonitionStyle(
-                borderColor = ErrorRed,
-                backgroundColor = LightSurface,
-                iconText = "\u274C",
-                titleColor = LightOnBackground,
-            ),
-        "info" to
-            AdmonitionStyle(
-                borderColor = Color(0xFF3182CE),
-                backgroundColor = LightSurface,
-                iconText = "\u2139\uFE0F",
-                titleColor = LightOnBackground,
-            ),
-        "note" to
-            AdmonitionStyle(
-                borderColor = Color(0xFF805AD5),
-                backgroundColor = LightSurface,
-                iconText = "\uD83D\uDCDD",
-                titleColor = LightOnBackground,
-            ),
-    )
-
-/**
- * The single light markdown entry point (ENC-38, Chomp round 1): see
- * [darkMarkdownTheme]; a null [bodyStyle] falls back to the spec reading
- * style tinted with the light on-background color.
- */
+/** Light-mode delegating wrapper kept for existing callers/tests (ENC-422). */
 fun lightMarkdownTheme(
     spec: EnclaveThemeSpec,
     bodyStyle: TextStyle? = null,
-): MarkdownTheme {
-    val typography = TypographyResolver.resolve(spec)
-    return MarkdownTheme(
-        headingStyles = headingStyles(spec, typography, LightOnBackground, Color(0xFF475569)),
-        bodyStyle = bodyStyle ?: spec.typography.readingTextStyle.copy(color = LightOnBackground),
-        inlineCodeStyle = SpanStyle(color = LightOnBackground),
-        inlineCodeBackground = LightSurface,
-        codeBlockStyle =
-            typography.bodySmall.copy(
-                fontFamily = FontFamily.Monospace,
-                color = LightOnBackground,
-            ),
-        codeBlockBackground = LightSurface,
-        blockSpacing = 18.dp,
-        blockQuoteBorderColor = LightOutline,
-        blockQuoteTextColor = Color(0xFF475569),
-        dividerColor = LightOutline,
-        linkColor = PurpleLightPrimary,
-        listBulletColor = LightOnBackground,
-        tableBorderColor = LightOutline,
-        tableHeaderBackground = LightSurface,
-        highlightColor = Color(0xFFFEF08A), // Light yellow highlight
-        taskCheckedColor = Color(0xFF16A34A),
-        taskUncheckedColor = LightOutline,
-        mathBlockBackground = LightSurface,
-        mathColor = LightOnBackground,
-        admonitionStyles = lightAdmonitionStyles(),
-        kbdBackground = LightSurface,
-        codeBlockTitleBackground = Color(0xFFE2E8F0),
-    )
-}
+): MarkdownTheme = markdownTheme(spec, bodyStyle)
