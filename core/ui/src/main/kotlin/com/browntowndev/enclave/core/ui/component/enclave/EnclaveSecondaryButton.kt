@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -22,18 +24,27 @@ fun EnclaveSecondaryButton(
     enabled: Boolean = true,
 ) {
     val borderColor = enclaveBorderColor()
+    val press = rememberEnclaveButtonPressState()
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .enclaveSurface(
+                .graphicsLayer {
+                    scaleX = press.scale
+                    scaleY = press.scale
+                }.enclaveSurface(
                     backgroundColor = MaterialTheme.colorScheme.surface,
                     borderColor = borderColor,
                     withShadow = enabled,
                     shadowColor = enclaveShadowColor(),
                     shadowOffset = enclaveButtonShadowOffset(),
-                ).clickable(enabled = enabled, onClick = onClick)
+                    shape = RoundedCornerShape(press.corner),
+                ).clickable(
+                    interactionSource = press.interactionSource,
+                    enabled = enabled,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

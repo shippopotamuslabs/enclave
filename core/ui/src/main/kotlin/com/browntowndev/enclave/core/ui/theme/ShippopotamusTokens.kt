@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.ui.theme
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -165,6 +166,28 @@ object ShippopotamusShapeScale {
     val large: Dp = 16.dp
     val extraLarge: Dp = 28.dp
 }
+
+/**
+ * Button Shape Gospel tokens (UI_DESIGN_SPEC §8.6, ENC-137): the FULL PILL is
+ * the default button shape; the square variants ship for dense/tool contexts.
+ * Both variants morph on press to [ShippopotamusPressedShape] (12.dp) with a
+ * [ShippopotamusButtonPressedScale] scale. Corners derive from
+ * [ShippopotamusShapeScale] — no parallel literals.
+ */
+val ShippopotamusButtonShape = CircleShape
+
+val ShippopotamusButtonShapeSquare = RoundedCornerShape(ShippopotamusShapeScale.medium)
+
+val ShippopotamusButtonShapeSquareLarge = RoundedCornerShape(ShippopotamusShapeScale.large)
+
+val ShippopotamusPressedShape = RoundedCornerShape(ShippopotamusShapeScale.medium)
+
+/** Resting pill corner for the press morph (gospel snippet: 100.dp clamps to full pill). */
+val ShippopotamusButtonPillCorner: Dp = 100.dp
+
+/** Press-morph scale (gospel snippet: 0.96f). */
+@Suppress("MayBeConst") // token naming mirrors the gospel snippet; const would need SCREAMING_CASE
+val ShippopotamusButtonPressedScale: Float = 0.96f
 
 /** Material 3 [Shapes] built from [ShippopotamusShapeScale]; `full` is [RoundedCornerShape] 50%. */
 val ShippopotamusShapes: Shapes =

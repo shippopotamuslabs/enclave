@@ -37,6 +37,12 @@ data class EnclaveShapes(
     val mediumCorner: Dp,
     val largeCorner: Dp,
     val extraLargeCorner: Dp,
+    /** Resting button corner (ENC-137, Button Shape Gospel §8.6): Tonal pill, Neo cornerRadius. */
+    val buttonCorner: Dp,
+    /** Pressed button corner (ENC-137): Tonal 12.dp, Neo cornerRadius (no morph). */
+    val pressedButtonCorner: Dp,
+    /** Button press-morph scale (ENC-137): Tonal 0.96f, Neo 1.0f (no press scale). */
+    val buttonPressScale: Float,
 )
 
 /**
@@ -166,6 +172,9 @@ internal fun tonalShapes(): EnclaveShapes {
         mediumCorner = mediumCorner,
         largeCorner = ShippopotamusShapeScale.large,
         extraLargeCorner = ShippopotamusShapeScale.extraLarge,
+        buttonCorner = ShippopotamusButtonPillCorner,
+        pressedButtonCorner = mediumCorner,
+        buttonPressScale = ShippopotamusButtonPressedScale,
     )
 }
 
@@ -178,6 +187,9 @@ internal fun neoBrutalistShapes(): EnclaveShapes {
         mediumCorner = mediumCorner,
         largeCorner = EnclaveNeoTokens.cornerRadius,
         extraLargeCorner = EnclaveNeoTokens.cornerRadius,
+        buttonCorner = mediumCorner,
+        pressedButtonCorner = mediumCorner,
+        buttonPressScale = 1.0f,
     )
 }
 
