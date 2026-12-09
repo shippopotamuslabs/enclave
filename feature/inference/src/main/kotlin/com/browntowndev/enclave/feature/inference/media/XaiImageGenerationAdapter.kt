@@ -13,6 +13,14 @@ import com.openai.models.images.ImageGenerateParams
 import com.openai.models.images.ImageModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -107,18 +115,16 @@ open class XaiImageGenerationAdapter
             val dataUri = "data:image/png;base64,$base64Image"
 
             val jsonBody =
-                """
-                {
-                    "model": "$modelId",
-                    "prompt": "${prompt.replace("\"", "\\\"").replace("\n", "\\n")}",
-                    "n": $generationCount,
-                    "response_format": "b64_json",
-                    "image": {
-                        "url": "$dataUri",
-                        "type": "image_url"
+                buildJsonObject {
+                    put("model", modelId)
+                    put("prompt", prompt)
+                    put("n", generationCount)
+                    put("response_format", "b64_json")
+                    putJsonObject("image") {
+                        put("url", dataUri)
+                        put("type", "image_url")
                     }
-                }
-                """.trimIndent()
+                }.toString()
 
             val request =
                 okhttp3.Request
@@ -140,17 +146,18 @@ open class XaiImageGenerationAdapter
             }
 
             val responseBodyString = response.body.string()
-            // Use regex or simple parsing to extract b64_json
-            // Ideally we would use a JSON library, but since we're writing a raw client, we can parse it manually or use kotlinx.serialization
-            // To be safe and avoid adding serialization imports that might not be available, we can parse with a regex for b64_json
-            val b64Regex = """"b64_json"\s*:\s*"([^"]+)"""".toRegex()
-            val matches = b64Regex.findAll(responseBodyString)
-
-            val images =
-                matches
-                    .map { matchResult ->
-                        Base64.getDecoder().decode(matchResult.groupValues[1])
-                    }.toList()
+            val b64Values =
+                runCatching {
+                    Json
+                        .parseToJsonElement(responseBodyString)
+                        .jsonObject["data"]
+                        ?.jsonArray
+                        ?.mapNotNull { element ->
+                            element.jsonObject["b64_json"]?.jsonPrimitive?.contentOrNull
+                        }
+                }.getOrNull()
+                    .orEmpty()
+            val images = b64Values.map { Base64.getDecoder().decode(it) }
 
             if (images.isEmpty()) {
                 throw IllegalStateException("No image data in response: $responseBodyString")
