@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
@@ -88,7 +89,7 @@ fun MediaProvidersBottomSheet(
                 message = "Delete ${asset.displayName}? This media provider will be removed.",
                 confirmLabel = "Delete",
                 onConfirm = {
-                    onDeleteMediaProviderAsset(asset.id)
+                    onDeleteMediaProviderAsset(MediaProviderId(asset.id))
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },
@@ -124,7 +125,7 @@ internal fun MediaProvidersSheetContent(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(assets, key = { it.id.value }) { asset ->
+            items(assets, key = { it.id }) { asset ->
                 val dismissState =
                     rememberSwipeToDismissBoxState(
                         confirmValueChange = { value ->
@@ -161,7 +162,7 @@ internal fun MediaProvidersSheetContent(
                     SettingsProviderCard(
                         title = asset.displayName,
                         subtitle =
-                            "${asset.provider.displayName} • ${asset.capability.displayName} • ${asset.modelName}",
+                            "${asset.provider.displayName} • ${asset.capability.toDomain().displayName} • ${asset.modelName}",
                         onClick = { onSelectAsset(asset) },
                     )
                 }

@@ -1,7 +1,4 @@
 package com.browntowndev.enclave.feature.settings
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
@@ -9,12 +6,13 @@ import com.browntowndev.enclave.application.usecase.settings.EmptySettingsLiveVo
 import com.browntowndev.enclave.application.usecase.settings.SaveApiPresetUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveApiProviderDraftUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 internal object UnwiredSettingsApiProviderUseCases : SettingsApiProviderUseCases {
     private fun <T> unwired(name: String): T = error("SettingsApiProviderUseCases.$name is not wired")
@@ -36,9 +34,9 @@ internal object UnwiredSettingsApiProviderUseCases : SettingsApiProviderUseCases
 }
 
 internal object NoOpViewModelErrorHandler : ViewModelErrorHandler {
-    private val events = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val events = Channel<String>(Channel.BUFFERED)
 
-    override val errorEvents: SharedFlow<String> = events.asSharedFlow()
+    override val errorEvents: Flow<String> = events.receiveAsFlow()
 
     override fun handleError(
         tag: String,

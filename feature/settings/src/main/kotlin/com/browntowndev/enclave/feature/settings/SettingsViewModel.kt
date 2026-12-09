@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -493,7 +494,10 @@ internal class SettingsViewModel
             apiProvidersDelegate.onSaveApiModelConfig(viewModelScope, TAG, _apiState, onSuccess)
 
         fun onSelectReusableApiCredential(credentialAlias: String?) {
-            val provider = _apiState.value.assetDraft?.provider ?: return
+            val provider =
+                _apiState.value.assetDraft
+                    ?.provider
+                    ?.toDomain() ?: return
             val reusableCredential = findReusableCredential(provider, credentialAlias)
             _currentApiKey.value = ""
             _apiState.value =
@@ -506,8 +510,12 @@ internal class SettingsViewModel
 
         fun onSelectReusableLiveVoiceApiCredential(credentialAlias: String?) {
             val provider =
-                _liveVoiceState.value.assetDraft?.provider
-                    ?: _liveVoiceState.value.selectedAsset?.provider
+                _liveVoiceState.value.assetDraft
+                    ?.provider
+                    ?.toDomain()
+                    ?: _liveVoiceState.value.selectedAsset
+                        ?.provider
+                        ?.toDomain()
                     ?: return
             val reusableCredential = findReusableCredential(provider, credentialAlias)
             _currentApiKey.value = ""
@@ -526,8 +534,12 @@ internal class SettingsViewModel
 
         fun onSelectReusableTtsApiCredential(credentialAlias: String?) {
             val provider =
-                _ttsState.value.assetDraft?.provider
-                    ?: _ttsState.value.selectedAsset?.provider
+                _ttsState.value.assetDraft
+                    ?.provider
+                    ?.toDomain()
+                    ?: _ttsState.value.selectedAsset
+                        ?.provider
+                        ?.toDomain()
                     ?: return
             val reusableCredential = findReusableCredential(provider, credentialAlias)
             _currentApiKey.value = ""
@@ -551,9 +563,9 @@ internal class SettingsViewModel
             val draft = _mediaState.value.assetDraft ?: return
             val reusableCredential =
                 findReusableCredential(
-                    provider = draft.provider,
+                    provider = draft.provider.toDomain(),
                     credentialAlias = credentialAlias,
-                    excludeMediaProviderId = draft.id.takeIf { it.value.isNotEmpty() },
+                    excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) },
                 )
             _currentApiKey.value = ""
             _mediaState.value =

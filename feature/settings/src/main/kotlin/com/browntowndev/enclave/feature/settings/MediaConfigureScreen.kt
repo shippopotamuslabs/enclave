@@ -33,6 +33,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -42,7 +46,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.config.MediaTask
+import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.collect
 
@@ -105,7 +109,7 @@ fun MediaConfigureScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val draft = uiState.mediaProviderEditor.assetDraft ?: MediaProviderAssetUi()
-    val isKeySaved = uiState.mediaProviderEditor.selectedReusableCredential != null || draft.id.value.isNotEmpty()
+    val isKeySaved = uiState.mediaProviderEditor.selectedReusableCredential != null || draft.id.isNotEmpty()
     var providerDropdownExpanded by remember { mutableStateOf(false) }
     var capabilityDropdownExpanded by remember { mutableStateOf(false) }
 
@@ -113,8 +117,8 @@ fun MediaConfigureScreen(
         isMediaProviderSaveEnabled(
             displayName = draft.displayName,
             modelName = draft.modelName,
-            capability = draft.capability,
-            tasks = draft.tasks,
+            capability = draft.capability.toDomain(),
+            tasks = draft.tasks.map { it.toDomain() }.toSet(),
             apiKeyPresent = apiKey.isNotBlank() || isKeySaved,
         )
     val discoveredTasksForModel =
@@ -122,7 +126,7 @@ fun MediaConfigureScreen(
             .find { it.modelId == draft.modelName }
             ?.tasks
             .orEmpty()
-    val locksTaskToggles = draft.provider.locksMediaTaskToggles(discoveredTasksForModel)
+    val locksTaskToggles = draft.provider.toDomain().locksMediaTaskToggles(discoveredTasksForModel)
 
     // Glass-host detail route (ENC-435, ENC-431/432/433/434 seam): with an
     // EnclaveGlassHost above and the Tonal family, the content column is
@@ -193,7 +197,7 @@ fun MediaConfigureScreen(
                             onClick = {
                                 onMediaAssetFieldChange(
                                     draft.copy(
-                                        provider = provider,
+                                        provider = provider.toAssignmentUi(),
                                         baseUrl = if (provider.showsMediaBaseUrlOverride()) draft.baseUrl else null,
                                     ),
                                 )
@@ -211,7 +215,7 @@ fun MediaConfigureScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 EnclaveOutlinedTextField(
-                    value = draft.capability.displayName,
+                    value = draft.capability.toDomain().displayName,
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("Capability") },
@@ -230,7 +234,7 @@ fun MediaConfigureScreen(
                         DropdownMenuItem(
                             text = { Text(capability.displayName) },
                             onClick = {
-                                onMediaAssetFieldChange(draft.copy(capability = capability))
+                                onMediaAssetFieldChange(draft.copy(capability = capability.toAssignmentUi()))
                                 capabilityDropdownExpanded = false
                             },
                         )
@@ -240,13 +244,13 @@ fun MediaConfigureScreen(
 
             val reusableCredentials =
                 reusableCredentialsForProvider(
-                    provider = draft.provider,
+                    provider = draft.provider.toDomain(),
                     apiAssets = uiState.apiProvidersSheet.assets,
                     mediaAssets = uiState.mediaProvidersSheet.assets,
                     ttsAssets = uiState.ttsProvidersSheet.assets,
-                    excludeMediaProviderId = draft.id.takeIf { it.value.isNotEmpty() },
+                    excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) },
                 )
-            val canUseStoredCredential = draft.id.value.isEmpty() && reusableCredentials.isNotEmpty()
+            val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 
             ApiKeyWithReuseSection(
                 reusableCredentials = reusableCredentials,
@@ -280,7 +284,7 @@ fun MediaConfigureScreen(
                     onMediaAssetFieldChange(
                         draft.copy(
                             modelName = updatedConfig.modelId,
-                            tasks = tasks,
+                            tasks = tasks.map { it.toAssignmentUi() }.toSet(),
                         ),
                     )
                 },
@@ -294,7 +298,7 @@ fun MediaConfigureScreen(
                     ),
             )
 
-            if (draft.provider.showsMediaBaseUrlOverride()) {
+            if (draft.provider.toDomain().showsMediaBaseUrlOverride()) {
                 EnclaveOutlinedTextField(
                     value = draft.baseUrl ?: "",
                     onValueChange = { onMediaAssetFieldChange(draft.copy(baseUrl = it)) },
@@ -303,7 +307,7 @@ fun MediaConfigureScreen(
                 )
             }
 
-            if (draft.capability.requiresMediaTaskSelection()) {
+            if (draft.capability.toDomain().requiresMediaTaskSelection()) {
                 Text(
                     text = "Supported Tasks",
                     style = EnclaveThemeAccessor.spec.typography.titleMedium,
@@ -311,7 +315,7 @@ fun MediaConfigureScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                val relevantTasks = MediaTask.entries.filter { it.kind == draft.capability }
+                val relevantTasks = MediaTaskUi.entries.filter { it.toDomain().kind == draft.capability.toDomain() }
                 relevantTasks.forEach { task ->
                     val isChecked = task in draft.tasks
                     Row(
@@ -320,7 +324,7 @@ fun MediaConfigureScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = mediaTaskDisplayLabel(task),
+                            text = mediaTaskDisplayLabel(task.toDomain()),
                             style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                             color = EnclaveThemeAccessor.colors.textPrimary,
                         )
@@ -353,7 +357,7 @@ fun MediaConfigureScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Set this as the default model for ${draft.capability.displayName.lowercase()} generation.",
+                        text = "Set this as the default model for ${draft.capability.toDomain().displayName.lowercase()} generation.",
                         style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                         color = EnclaveThemeAccessor.colors.textMuted,
                     )
@@ -381,8 +385,8 @@ fun MediaConfigureScreenPreview() {
                         MediaProviderEditorUiState(
                             assetDraft =
                                 MediaProviderAssetUi(
-                                    provider = ApiProvider.OPENAI,
-                                    capability = MediaCapability.IMAGE,
+                                    provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI,
+                                    capability = MediaCapabilityUi.IMAGE,
                                 ),
                         ),
                 ),

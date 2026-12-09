@@ -12,7 +12,10 @@ import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendS
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -140,17 +143,17 @@ class SettingsViewModelTest {
                 com.browntowndev.enclave.domain.model.config.ApiModelAsset(
                     credentials =
                         com.browntowndev.enclave.domain.model.config.ApiCredentials(
-                            id = uiAsset.credentialsId,
+                            id = ApiCredentialsId(uiAsset.credentialsId),
                             displayName = uiAsset.displayName,
-                            provider = uiAsset.provider,
+                            provider = uiAsset.provider.toDomain(),
                             baseUrl = uiAsset.baseUrl,
                             credentialAlias = uiAsset.credentialAlias,
                         ),
                     configurations =
                         uiAsset.configurations.map { config ->
                             com.browntowndev.enclave.domain.model.config.ApiModelConfiguration(
-                                id = config.id,
-                                apiCredentialsId = config.credentialsId,
+                                id = ApiModelConfigurationId(config.id),
+                                apiCredentialsId = ApiCredentialsId(config.credentialsId),
                                 modelId = config.modelId,
                                 isMultimodal = config.isMultimodal,
                                 displayName = config.displayName,
@@ -426,7 +429,7 @@ class SettingsViewModelTest {
             viewModel.onTtsAssetFieldChange(
                 TtsProviderAssetUi(
                     displayName = "Google TTS",
-                    provider = ApiProvider.GOOGLE,
+                    provider = ApiProvider.GOOGLE.toAssignmentUi(),
                     voiceName = "Puck",
                 ),
             )
@@ -459,7 +462,7 @@ class SettingsViewModelTest {
             viewModel.onTtsAssetFieldChange(
                 TtsProviderAssetUi(
                     displayName = "Google TTS",
-                    provider = ApiProvider.GOOGLE,
+                    provider = ApiProvider.GOOGLE.toAssignmentUi(),
                     voiceName = "Puck",
                     useAsDefault = true,
                 ),
@@ -484,7 +487,7 @@ class SettingsViewModelTest {
                     .TtsProviderId("existing-tts-id")
             val existingAsset =
                 TtsProviderAssetUi(
-                    id = ttsId,
+                    id = ttsId.value,
                     displayName = "Existing TTS",
                     useAsDefault = false,
                 )
@@ -513,7 +516,7 @@ class SettingsViewModelTest {
                     .TtsProviderId("existing-tts-id")
             val existingAsset =
                 TtsProviderAssetUi(
-                    id = ttsId,
+                    id = ttsId.value,
                     displayName = "Existing TTS",
                     useAsDefault = true,
                 )
@@ -646,7 +649,7 @@ class SettingsViewModelTest {
             viewModel.onSaveLocalModelConfig(onSuccess = { successCalls++ })
             advanceUntilIdle()
 
-            assertEquals(listOf(asset.metadataId), saveLocalModelPresetCalls)
+            assertEquals(listOf(LocalModelId(asset.metadataId)), saveLocalModelPresetCalls)
             assertEquals(1, successCalls)
         }
 
@@ -733,7 +736,7 @@ class SettingsViewModelTest {
             viewModel.onSaveLocalModelConfig(onSuccess = { successCalls++ })
             advanceUntilIdle()
 
-            assertEquals(listOf(asset.metadataId), saveLocalModelPresetCalls)
+            assertEquals(listOf(LocalModelId(asset.metadataId)), saveLocalModelPresetCalls)
             assertEquals(1, successCalls)
         }
 
@@ -742,18 +745,16 @@ class SettingsViewModelTest {
         runTest {
             val draft =
                 MockSettingsData.apiModels.first().copy(
-                    credentialsId =
-                        com.browntowndev.enclave.domain.model.config
-                            .ApiCredentialsId("api-1"),
+                    credentialsId = "api-1",
                     displayName = "OpenAI",
                 )
             val persistedAsset =
                 com.browntowndev.enclave.domain.model.config.ApiModelAsset(
                     credentials =
                         com.browntowndev.enclave.domain.model.config.ApiCredentials(
-                            id = draft.credentialsId,
+                            id = ApiCredentialsId(draft.credentialsId),
                             displayName = draft.displayName,
-                            provider = draft.provider,
+                            provider = draft.provider.toDomain(),
                             baseUrl = draft.baseUrl,
                             credentialAlias = "alias-1",
                         ),
@@ -775,7 +776,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, saveApiProviderDraftCalls.size)
-            assertEquals(draft.credentialsId, saveApiProviderDraftCalls.single().id)
+            assertEquals(ApiCredentialsId(draft.credentialsId), saveApiProviderDraftCalls.single().id)
             assertEquals("new-key", saveApiProviderDraftCalls.single().apiKey)
             assertEquals(
                 "OpenAI",
@@ -893,8 +894,8 @@ class SettingsViewModelTest {
             viewModel.onMediaAssetFieldChange(
                 MediaProviderAssetUi(
                     displayName = "xAI Images",
-                    provider = ApiProvider.XAI,
-                    capability = MediaCapability.IMAGE,
+                    provider = ApiProvider.XAI.toAssignmentUi(),
+                    capability = MediaCapability.IMAGE.toAssignmentUi(),
                     credentialAlias = "xai-alias",
                 ),
             )
@@ -943,13 +944,13 @@ class SettingsViewModelTest {
             viewModel.onSelectApiModelAsset(asset)
             advanceUntilIdle()
 
-            val changedAsset = asset.copy(provider = ApiProvider.ANTHROPIC)
+            val changedAsset = asset.copy(provider = ApiProvider.ANTHROPIC.toAssignmentUi())
             viewModel.onApiModelAssetFieldChange(changedAsset)
             advanceUntilIdle()
 
             assertEquals(0, viewModel.uiState.value.apiProviderEditor.discovery.models.size)
             assertEquals(
-                ApiProvider.ANTHROPIC,
+                ApiProvider.ANTHROPIC.toAssignmentUi(),
                 viewModel.uiState.value.apiProviderEditor.assetDraft
                     ?.provider,
             )
@@ -987,7 +988,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                asset.credentials.id,
+                asset.credentials.id.value,
                 viewModel.uiState.value.apiProvidersSheet.selectedAsset
                     ?.credentialsId,
             )
@@ -999,8 +1000,8 @@ class SettingsViewModelTest {
             val mediaAsset =
                 MediaProviderAssetUi(
                     displayName = "DALL-E 3",
-                    provider = ApiProvider.OPENAI,
-                    capability = MediaCapability.IMAGE,
+                    provider = ApiProvider.OPENAI.toAssignmentUi(),
+                    capability = MediaCapability.IMAGE.toAssignmentUi(),
                     credentialAlias = "media-alias",
                 )
 
@@ -1125,7 +1126,7 @@ class SettingsViewModelTest {
                 )
             assertTrue(
                 assignmentOptions.none { asset ->
-                    asset.configurations.any { it.id.value == ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID }
+                    asset.configurations.any { it.id == ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID }
                 },
             )
             assertEquals(
@@ -1214,7 +1215,7 @@ class SettingsViewModelTest {
                 )
             assertTrue(
                 assignmentOptions.none { asset ->
-                    asset.configurations.any { it.id.value == "sdxl-local-config" }
+                    asset.configurations.any { it.id == "sdxl-local-config" }
                 },
             )
             // The pack row must still surface with the exact Gen2 disabled reason and be ineligible.

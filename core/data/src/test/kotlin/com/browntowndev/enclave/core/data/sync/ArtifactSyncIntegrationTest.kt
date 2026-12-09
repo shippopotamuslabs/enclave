@@ -11,6 +11,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.usecase.sync.SyncMessageFilesToCloudUseCase
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.MediaProviderEntity
@@ -42,7 +44,6 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
@@ -423,13 +424,15 @@ class ArtifactSyncIntegrationTest {
             MessageFileCloudSyncWorker(
                 appContext,
                 workerParameters,
-                database.messageFileDao(),
-                storage,
+                SyncMessageFilesToCloudUseCase(
+                    MessageFileCloudSyncAdapter(database.messageFileDao(), FakeLocalDataEncryptionService()),
+                    FirebaseCloudStorageAdapter(storage, loggingPort),
+                    cryptoManager,
+                    userIdProvider,
+                ),
                 loggingPort,
-                cryptoManager,
                 userIdProvider,
                 syncTrigger,
-                FakeLocalDataEncryptionService(),
             )
     }
 }

@@ -1,22 +1,22 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.port.media.SpeechState
-import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatMessageProjector
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ChatUiState
-import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.IndicatorState
+import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ResponseHapticPhase
 import com.browntowndev.enclave.feature.chat.ShareState
@@ -24,8 +24,10 @@ import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
+import com.browntowndev.enclave.feature.chat.toChatSpeechStateUi
 import javax.inject.Inject
 
+/** Pure presentation reducer (ENC-525 classification): maps session/input flows to UiState with no port access. */
 class ChatUiStateReducer
     @Inject
     constructor(
@@ -162,7 +164,7 @@ class ChatUiStateReducer
                 ChatUiState(
                     messages = chatMessages,
                     inputText = params.inputText,
-                    speechState = params.speechState,
+                    speechState = params.speechState.toChatSpeechStateUi(),
                     selectedImageUris = params.selectedImageUris,
                     selectedFileName = params.selectedFileName,
                     isPhotoAttachmentEnabled = params.attachmentPolicy.isEnabled,

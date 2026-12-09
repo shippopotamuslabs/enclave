@@ -18,7 +18,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
@@ -59,7 +61,22 @@ fun VisionSettingsBottomSheet(
                     onDismiss = onDismiss,
                     onBack = { isDrilledDown = false },
                     onSelect = { localId, apiId, ttsId, mediaId, liveVoiceId ->
-                        onSetDefaultModel(ModelType.VISION, localId, apiId, ttsId, mediaId, liveVoiceId)
+                        onSetDefaultModel(
+                            ModelType.VISION,
+                            localId?.let {
+                                LocalModelConfigurationId(it)
+                            },
+                            apiId?.let {
+                                ApiModelConfigurationId(it)
+                            },
+                            ttsId?.let {
+                                TtsProviderId(
+                                    it,
+                                )
+                            },
+                            mediaId?.let { MediaProviderId(it) },
+                            liveVoiceId?.let { LiveVoiceProviderId(it) },
+                        )
                         isDrilledDown = false
                     },
                 )

@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
@@ -37,7 +36,6 @@ fun ChatRoute(
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val pendingOutboundConfirmation by viewModel.pendingOutboundToolConfirmation.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val shareChooserTitle = stringResource(R.string.chat_share_chooser_title)
@@ -77,10 +75,9 @@ fun ChatRoute(
         }
     }
 
-
     val exportSheet = uiState.artifactExportSheet
 
-    pendingOutboundConfirmation?.let { pending ->
+    uiState.pendingOutboundToolConfirmation?.let { pending ->
         AlertDialog(
             onDismissRequest = { viewModel.onDenyOutboundToolConfirmation(pending.requestId) },
             title = { Text(text = stringResource(R.string.outbound_tool_confirm_title)) },

@@ -163,7 +163,9 @@ object ChatViewModelTestSupport {
             )
         val artifactExportCoordinator =
             ArtifactExportCoordinator(
-                chatRepository = chatRepository,
+                chatUseCases = chatUseCases,
+                updateArtifactExportPreferenceUseCase =
+                    com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase(chatRepository),
                 exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                 loggingPort = loggingPort,
             )
@@ -197,13 +199,18 @@ object ChatViewModelTestSupport {
             chatInputCoordinator = chatInputCoordinator,
             viewModel =
                 ChatViewModel(
-                    settingsUseCases = settingsUseCases,
                     chatUseCases = chatUseCases,
+                    chatSessionInteractor =
+                        com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor(
+                            chatUseCases = chatUseCases,
+                            settingsUseCases = settingsUseCases,
+                            observeActiveChatTurnSnapshot =
+                                com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
+                            getModelDisplayNameUseCase = modelDisplayNamesUseCase,
+                        ),
                     savedStateHandle = savedStateHandle,
                     inferenceLockManager = inferenceLockManager,
-                    modelDisplayNamesUseCase = modelDisplayNamesUseCase,
                     clearActiveChatTurnSnapshot = com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
-                    observeActiveChatTurnSnapshot = com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
                     markWebSearchSourcesExtracted = com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase(activeChatTurnSnapshotPort),
                     errorHandler = errorHandler,
                     loggingPort = loggingPort,

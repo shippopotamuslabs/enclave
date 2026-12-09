@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
@@ -8,11 +9,8 @@ import com.browntowndev.enclave.domain.model.media.StudioTemplate
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VisualGenerationSettings
 import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
-import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
@@ -20,7 +18,6 @@ class StudioPromptCoordinator
     @Inject
     constructor(
         private val generationCoordinator: StudioGenerationCoordinator,
-        private val studioRepository: StudioPort,
     ) {
         /**
          * Set once an active generation is restored so that [restoreLastMediaType] does not
@@ -132,10 +129,6 @@ class StudioPromptCoordinator
             albumSelectionCoordinator.clearSessionSavedAssets()
             generationCoordinator.resetGeneratingFlags()
             generationCoordinator.clearLocalError()
-            scope.launch {
-                studioRepository.clearActiveGeneration()
-                studioRepository.clearGenerationError()
-                studioRepository.clearEphemeralCache()
-            }
+            generationCoordinator.clearGenerationState(scope)
         }
     }
