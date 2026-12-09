@@ -37,7 +37,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurfaceEdges
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import dev.chrisbanes.haze.HazeState
+import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
 private val PromptHeaderActionSize = EnclaveNeoTokens.iconTileSize
 private val PromptHeaderVerticalPadding = 10.dp
@@ -50,7 +50,6 @@ fun PromptHeaderDivider(
     omitTopBorder: Boolean = false,
     showSectionDivider: Boolean = false,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
 ) {
     var localIsExpanded by rememberSaveable { mutableStateOf(false) }
     val expanded = isExpanded ?: localIsExpanded
@@ -58,7 +57,8 @@ fun PromptHeaderDivider(
     val clipboardManager = LocalClipboardManager.current
     val borderColor = enclaveBorderColor()
     val glass = EnclaveThemeAccessor.glass
-    val glassEnabled = glass.enabled && hazeState != null
+    val hazeState = rememberGlassHazeState()
+    val glassEnabled = hazeState != null
     val headerBackground =
         when {
             glassEnabled -> Color.Transparent
@@ -71,7 +71,7 @@ fun PromptHeaderDivider(
             modifier
                 .zIndex(1f)
                 .fillMaxWidth()
-                .enclaveGlassEffect(hazeState, glass.topBar)
+                .enclaveGlassEffect(glass.topBar)
                 .then(
                     when {
                         omitTopBorder -> {

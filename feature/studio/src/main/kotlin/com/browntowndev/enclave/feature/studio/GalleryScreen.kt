@@ -98,12 +98,12 @@ import com.browntowndev.enclave.core.ui.component.shimmerEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.PurpleLightPrimary
+import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import com.browntowndev.enclave.core.ui.util.loadVideoFrame
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -146,7 +146,7 @@ fun GalleryScreen(
     onMoveMedia: (Set<String>, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hazeState = rememberHazeState()
+    val hazeState = rememberGlassHazeState()
     var isAddAlbumDialogOpen by rememberSaveable { mutableStateOf(false) }
     var isRenameAlbumDialogOpen by rememberSaveable { mutableStateOf(false) }
     var selectedAlbumId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -245,7 +245,6 @@ fun GalleryScreen(
                         showDeleteDialog = true
                     }
                 },
-                hazeState = hazeState,
             )
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -410,9 +409,8 @@ private fun GalleryTopBar(
     onMoveClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
 ) {
-    EnclaveAppBarChrome(modifier = modifier, hazeState = hazeState) {
+    EnclaveAppBarChrome(modifier = modifier) {
         if (selectedItemCount > 0) {
             EnclaveIconButton(
                 onClick = onClearSelectionClick,
@@ -489,7 +487,7 @@ private fun AlbumGrid(
     videoThumbnails: Map<String, Bitmap?>,
     onAlbumClick: (String) -> Unit,
     onAlbumSelectionToggled: (String) -> Unit,
-    hazeState: HazeState,
+    hazeState: HazeState?,
     topPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -532,7 +530,7 @@ private fun AlbumCard(
     videoThumbnails: Map<String, Bitmap?>,
     onClick: () -> Unit,
     onSelectionToggled: () -> Unit,
-    hazeState: HazeState,
+    hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
     val padding by animateDpAsState(
@@ -549,7 +547,7 @@ private fun AlbumCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .hazeSource(state = hazeState)
+                .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
                 .padding(padding)
                 .combinedClickable(
                     onClick = onClick,
@@ -700,7 +698,7 @@ private fun AlbumItemGrid(
     onMediaItemMeasured: (String, Float) -> Unit,
     onMediaItemClick: (String) -> Unit,
     onMediaItemSelectionToggled: (String) -> Unit,
-    hazeState: HazeState,
+    hazeState: HazeState?,
     topPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -743,7 +741,7 @@ private fun AlbumMediaItem(
     onMediaItemMeasured: (String, Float) -> Unit,
     onClick: () -> Unit,
     onSelectionToggled: () -> Unit,
-    hazeState: HazeState,
+    hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
     val padding by animateDpAsState(
@@ -761,7 +759,7 @@ private fun AlbumMediaItem(
             modifier
                 .fillMaxWidth()
                 .aspectRatio(item.aspectRatio ?: 1.0f)
-                .hazeSource(state = hazeState)
+                .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
                 .combinedClickable(
                     onClick = {
                         if (selectionModeActive) {

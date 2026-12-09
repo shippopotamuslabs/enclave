@@ -56,10 +56,12 @@ fun NavGraphBuilder.studioNavGraph(
         popEnterTransition = { hierarchicalPopEnterTransition() },
         popExitTransition = { hierarchicalPopExitTransition() },
     ) {
-        GalleryRoute(
-            onNavigateBack = actions.onNavigateBack,
-            onNavigateToDetail = actions.onNavigateToGalleryDetail,
-        )
+        EnclaveGlassHost {
+            GalleryRoute(
+                onNavigateBack = actions.onNavigateBack,
+                onNavigateToDetail = actions.onNavigateToGalleryDetail,
+            )
+        }
     }
 
     composable(

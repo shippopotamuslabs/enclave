@@ -18,8 +18,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveSurfacePolicy
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.GlassStyleResolver
+import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
 
 @Composable
@@ -31,19 +31,14 @@ fun enclaveShadowColor(): Color = EnclaveThemeAccessor.elevations.hardShadowColo
 /**
  * Blur-over-source effect for one spec glass role [style] (ENC-138): the
  * single spec-driven glass entry point. The Haze style is built only by
- * [GlassStyleResolver]. No-op when the spec disables glass or no
- * [hazeState] is supplied, so callers render solid chrome under opaque
- * specs without branching on theme family.
+ * [GlassStyleResolver]. The glass gate is read internally via
+ * [rememberGlassHazeState] (ENC-421 Chomp F3); no-op when glass does not
+ * apply, so callers render solid chrome under opaque specs without
+ * branching on theme family.
  */
 @Composable
-fun Modifier.enclaveGlassEffect(
-    hazeState: HazeState?,
-    style: EnclaveGlassStyle,
-): Modifier {
-    val glass = EnclaveThemeAccessor.glass
-    if (!glass.enabled || hazeState == null) {
-        return this
-    }
+fun Modifier.enclaveGlassEffect(style: EnclaveGlassStyle): Modifier {
+    val hazeState = rememberGlassHazeState() ?: return this
     return hazeBlur(
         input = HazeInput.Sources(hazeState),
         style = GlassStyleResolver.resolve(style),

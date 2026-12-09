@@ -88,9 +88,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.media.isActiveVoiceInput
-import dev.chrisbanes.haze.HazeState
 
 /**
  * A universal container for input bars (Chat, Studio, etc.).
@@ -111,11 +111,11 @@ fun UniversalInputBar(
     trailingAction: @Composable (RowScope.() -> Unit)? = null,
     isExpanded: Boolean = false,
     maxHeightCollapsed: androidx.compose.ui.unit.Dp = 200.dp,
-    hazeState: HazeState? = null,
 ) {
     val focusManager = LocalFocusManager.current
     val borderColor = enclaveBorderColor()
     val glass = EnclaveThemeAccessor.glass
+    val hazeState = rememberGlassHazeState()
 
     // Surface matches the bar face so the dock reads full-bleed edge-to-edge.
     Surface(
@@ -128,8 +128,8 @@ fun UniversalInputBar(
                     .fillMaxWidth()
                     .clip(shape)
                     .then(
-                        if (glass.enabled && hazeState != null) {
-                            Modifier.enclaveGlassEffect(hazeState, glass.bottomBar)
+                        if (hazeState != null) {
+                            Modifier.enclaveGlassEffect(glass.bottomBar)
                         } else {
                             Modifier.enclaveSurface(
                                 backgroundColor = backgroundColor,
