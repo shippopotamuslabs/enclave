@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -36,6 +37,9 @@ object EnclaveThemeAccessor {
     val glass: EnclaveGlass
         @Composable get() = LocalEnclaveTheme.current.glass
 
+    val typography: EnclaveTypography
+        @Composable get() = LocalEnclaveTheme.current.typography
+
     val spec: EnclaveThemeSpec
         @Composable get() = LocalEnclaveTheme.current
 }
@@ -61,6 +65,12 @@ fun EnclaveTheme(
     // branch below still overrides it when dynamicColor is enabled.
     val specScheme = ColorSchemeResolver.resolve(spec)
 
+    // ENC-38: typography resolved from the spec bundle by TypographyResolver
+    // (Neo: former Type.kt singleton values verbatim on IBM Plex Sans;
+    // Tonal: Gospel scale on system sans). The global Typography singleton
+    // no longer participates in the theme path.
+    val specTypography = TypographyResolver.resolve(spec)
+
     val colorScheme =
         when {
             dynamicColor -> {
@@ -73,57 +83,68 @@ fun EnclaveTheme(
     CompositionLocalProvider(LocalEnclaveTheme provides spec) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography,
+            typography = specTypography,
             content = content,
         )
     }
 }
 
-private fun darkHeadingStyles() =
+private fun darkHeadingStyles(
+    spec: EnclaveThemeSpec,
+    typography: Typography,
+) =
     listOf(
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = DarkOnBackground,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = Typography.headlineLarge.fontSize,
-            lineHeight = Typography.headlineLarge.lineHeight,
+            fontSize = typography.headlineLarge.fontSize,
+            lineHeight = typography.headlineLarge.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = DarkOnBackground,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = Typography.headlineMedium.fontSize,
-            lineHeight = Typography.headlineMedium.lineHeight,
+            fontSize = typography.headlineMedium.fontSize,
+            lineHeight = typography.headlineMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = DarkOnBackground,
             fontWeight = FontWeight.Bold,
-            fontSize = Typography.titleLarge.fontSize,
-            lineHeight = Typography.titleLarge.lineHeight,
+            fontSize = typography.titleLarge.fontSize,
+            lineHeight = typography.titleLarge.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = DarkOnBackground,
             fontWeight = FontWeight.Bold,
-            fontSize = Typography.titleMedium.fontSize,
-            lineHeight = Typography.titleMedium.lineHeight,
+            fontSize = typography.titleMedium.fontSize,
+            lineHeight = typography.titleMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = DarkOnSurfaceVariant,
             fontWeight = FontWeight.Bold,
-            fontSize = Typography.titleMedium.fontSize,
-            lineHeight = Typography.titleMedium.lineHeight,
+            fontSize = typography.titleMedium.fontSize,
+            lineHeight = typography.titleMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = DarkOnSurfaceVariant,
             fontWeight = FontWeight.Bold,
-            fontSize = Typography.titleMedium.fontSize,
-            lineHeight = Typography.titleMedium.lineHeight,
+            fontSize = typography.titleMedium.fontSize,
+            lineHeight = typography.titleMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
     )
+
+/**
+ * Legacy entry point kept for existing callers (ENC-38): delegates to the
+ * spec-parameterized theme with the Neo dark spec, preserving the former
+ * behavior exactly (Neo reading style and scale).
+ */
+fun darkMarkdownTheme(bodyStyle: TextStyle = LlmBodyTextStyle.copy(color = DarkOnBackground)): MarkdownTheme =
+    darkMarkdownTheme(spec = NeoBrutalistSpec.resolve(dark = true), bodyStyle = bodyStyle)
 
 private fun darkAdmonitionStyles(): Map<String, AdmonitionStyle> =
     mapOf(
@@ -164,14 +185,28 @@ private fun darkAdmonitionStyles(): Map<String, AdmonitionStyle> =
             ),
     )
 
-fun darkMarkdownTheme(bodyStyle: TextStyle = LlmBodyTextStyle.copy(color = DarkOnBackground)): MarkdownTheme =
+/**
+ * Dark markdown theme reading its typography from [spec] (ENC-38): heading
+ * and body styles use the spec's reading style, scaled by the spec-derived
+ * Material typography. Colors remain the dark markdown palette.
+ */
+fun darkMarkdownTheme(spec: EnclaveThemeSpec): MarkdownTheme =
+    darkMarkdownTheme(
+        spec = spec,
+        bodyStyle = spec.typography.readingTextStyle.copy(color = DarkOnBackground),
+    )
+
+fun darkMarkdownTheme(
+    spec: EnclaveThemeSpec,
+    bodyStyle: TextStyle,
+): MarkdownTheme =
     MarkdownTheme(
-        headingStyles = darkHeadingStyles(),
+        headingStyles = darkHeadingStyles(spec, TypographyResolver.resolve(spec)),
         bodyStyle = bodyStyle,
         inlineCodeStyle = SpanStyle(color = DarkOnBackground),
         inlineCodeBackground = DarkSurfaceVariant,
         codeBlockStyle =
-            Typography.bodySmall.copy(
+            TypographyResolver.resolve(spec).bodySmall.copy(
                 fontFamily = FontFamily.Monospace,
                 color = DarkOnBackground,
             ),
@@ -194,51 +229,62 @@ fun darkMarkdownTheme(bodyStyle: TextStyle = LlmBodyTextStyle.copy(color = DarkO
         codeBlockTitleBackground = Color(0xFF21262D),
     )
 
-private fun lightHeadingStyles() =
+private fun lightHeadingStyles(
+    spec: EnclaveThemeSpec,
+    typography: Typography,
+) =
     listOf(
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = LightOnBackground,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = Typography.headlineLarge.fontSize,
-            lineHeight = Typography.headlineLarge.lineHeight,
+            fontSize = typography.headlineLarge.fontSize,
+            lineHeight = typography.headlineLarge.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = LightOnBackground,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = Typography.headlineMedium.fontSize,
-            lineHeight = Typography.headlineMedium.lineHeight,
+            fontSize = typography.headlineMedium.fontSize,
+            lineHeight = typography.headlineMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = LightOnBackground,
             fontWeight = FontWeight.Bold,
-            fontSize = Typography.titleLarge.fontSize,
-            lineHeight = Typography.titleLarge.lineHeight,
+            fontSize = typography.titleLarge.fontSize,
+            lineHeight = typography.titleLarge.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = LightOnBackground,
             fontWeight = FontWeight.Bold,
-            fontSize = Typography.titleMedium.fontSize,
-            lineHeight = Typography.titleMedium.lineHeight,
+            fontSize = typography.titleMedium.fontSize,
+            lineHeight = typography.titleMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = Color(0xFF475569), // Slate 600
             fontWeight = FontWeight.Bold,
-            fontSize = Typography.titleMedium.fontSize,
-            lineHeight = Typography.titleMedium.lineHeight,
+            fontSize = typography.titleMedium.fontSize,
+            lineHeight = typography.titleMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
-        LlmBodyTextStyle.copy(
+        spec.typography.readingTextStyle.copy(
             color = Color(0xFF475569), // Slate 600
             fontWeight = FontWeight.Bold,
-            fontSize = Typography.titleMedium.fontSize,
-            lineHeight = Typography.titleMedium.lineHeight,
+            fontSize = typography.titleMedium.fontSize,
+            lineHeight = typography.titleMedium.lineHeight,
             textDecoration = TextDecoration.None,
         ),
     )
+
+/**
+ * Legacy entry point kept for existing callers (ENC-38): delegates to the
+ * spec-parameterized theme with the Neo light spec; see [darkMarkdownTheme]
+ * with a body style.
+ */
+fun lightMarkdownTheme(bodyStyle: TextStyle = LlmBodyTextStyle.copy(color = LightOnBackground)): MarkdownTheme =
+    lightMarkdownTheme(spec = NeoBrutalistSpec.resolve(dark = false), bodyStyle = bodyStyle)
 
 private fun lightAdmonitionStyles(): Map<String, AdmonitionStyle> =
     mapOf(
@@ -279,14 +325,27 @@ private fun lightAdmonitionStyles(): Map<String, AdmonitionStyle> =
             ),
     )
 
-fun lightMarkdownTheme(bodyStyle: TextStyle = LlmBodyTextStyle.copy(color = LightOnBackground)): MarkdownTheme =
+/**
+ * Light markdown theme reading its typography from [spec] (ENC-38); see
+ * [darkMarkdownTheme] with a spec.
+ */
+fun lightMarkdownTheme(spec: EnclaveThemeSpec): MarkdownTheme =
+    lightMarkdownTheme(
+        spec = spec,
+        bodyStyle = spec.typography.readingTextStyle.copy(color = LightOnBackground),
+    )
+
+fun lightMarkdownTheme(
+    spec: EnclaveThemeSpec,
+    bodyStyle: TextStyle,
+): MarkdownTheme =
     MarkdownTheme(
-        headingStyles = lightHeadingStyles(),
+        headingStyles = lightHeadingStyles(spec, TypographyResolver.resolve(spec)),
         bodyStyle = bodyStyle,
         inlineCodeStyle = SpanStyle(color = LightOnBackground),
         inlineCodeBackground = LightSurface,
         codeBlockStyle =
-            Typography.bodySmall.copy(
+            TypographyResolver.resolve(spec).bodySmall.copy(
                 fontFamily = FontFamily.Monospace,
                 color = LightOnBackground,
             ),

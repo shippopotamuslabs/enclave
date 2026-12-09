@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.ui.theme
 
-import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -40,102 +39,13 @@ val LlmBodyTextStyle: TextStyle =
         letterSpacing = 0.sp,
     )
 
-val Typography: Typography =
-    Typography(
-        headlineLarge =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 28.sp,
-                lineHeight = 36.sp,
-                letterSpacing = 0.sp,
-            ),
-        headlineMedium =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 24.sp,
-                lineHeight = 32.sp,
-                letterSpacing = 0.sp,
-            ),
-        headlineSmall =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                lineHeight = 30.sp,
-                letterSpacing = 0.sp,
-            ),
-        titleLarge =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                lineHeight = 28.sp,
-                letterSpacing = 0.sp,
-            ),
-        titleMedium =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-                letterSpacing = 0.sp,
-            ),
-        titleSmall =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.sp,
-            ),
-        bodyLarge =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-                letterSpacing = 0.sp,
-            ),
-        bodyMedium =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.sp,
-            ),
-        bodySmall =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.sp,
-            ),
-        labelLarge =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.sp,
-            ),
-        labelMedium =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.sp,
-            ),
-        labelSmall =
-            TextStyle(
-                fontFamily = EnclaveUiFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.sp,
-            ),
-    )
+/**
+ * The former global `Typography` singleton that lived here was removed in
+ * ENC-38: `EnclaveTheme` now derives Material typography from the active
+ * spec via `TypographyResolver`. Neo scale values moved verbatim into
+ * `neoTypography()` (`EnclaveThemeSpec.kt`); Tonal uses system sans with
+ * the Gospel `ShippopotamusTypography` scale (`tonalTypography()`).
+ * [LlmBodyTextStyle] stays because feature code (`feature/chat`
+ * `AssistantResponseTypography`) reads it directly; its value (Source
+ * Serif 4, 16sp/26sp) is identical to both specs' reading styles.
+ */

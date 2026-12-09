@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.graphics.luminance
 import com.browntowndev.enclave.core.ui.theme.LlmBodyTextStyle
+import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.darkMarkdownTheme
 import com.browntowndev.enclave.core.ui.theme.lightMarkdownTheme
 import com.hrm.markdown.parser.MarkdownParser
@@ -65,7 +66,10 @@ fun StreamableMarkdownText(
 ) {
     if (markdown.isEmpty()) return // Prevents spinner from showing when text is empty
 
-    val resolvedBodyStyle = bodyStyle ?: LlmBodyTextStyle
+    // ENC-38: reading style comes from the active spec (both families carry
+    // Source Serif 4, so the value matches the former LlmBodyTextStyle).
+    val spec = LocalEnclaveTheme.current
+    val resolvedBodyStyle = bodyStyle ?: spec.typography.readingTextStyle
 
     // In preview mode, use SimpleMarkdownText to avoid library initialization issues
     if (isPreview) {
@@ -80,14 +84,14 @@ fun StreamableMarkdownText(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val contentColor = MaterialTheme.colorScheme.onBackground
     val theme =
-        remember(bodyStyle, contentColor, isDark, themeFactory) {
+        remember(bodyStyle, contentColor, isDark, themeFactory, spec) {
             if (themeFactory != null) {
                 themeFactory.create()
             } else {
                 if (isDark) {
-                    darkMarkdownTheme(bodyStyle = resolvedBodyStyle.copy(color = contentColor))
+                    darkMarkdownTheme(spec = spec, bodyStyle = resolvedBodyStyle.copy(color = contentColor))
                 } else {
-                    lightMarkdownTheme(bodyStyle = resolvedBodyStyle.copy(color = contentColor))
+                    lightMarkdownTheme(spec = spec, bodyStyle = resolvedBodyStyle.copy(color = contentColor))
                 }
             }
         }
