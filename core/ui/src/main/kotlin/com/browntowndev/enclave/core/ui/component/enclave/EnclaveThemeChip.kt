@@ -1,18 +1,20 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 fun EnclaveThemeChip(
@@ -40,14 +42,18 @@ fun EnclaveThemeChip(
         modifier =
             modifier
                 .defaultMinSize(minHeight = 52.dp)
-                .enclaveSurface(
+                .enclaveSurfaceClipClickable(
+                    shape = EnclaveThemeAccessor.shapes.panel,
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    enabled = true,
+                    onClick = onClick,
                     backgroundColor = backgroundColor,
                     borderColor = if (selected) MaterialTheme.colorScheme.primary else borderColor,
                     withShadow = !selected,
                     shadowColor = shadowColor,
                     shadowOffset = enclaveButtonShadowOffset(),
-                ).clickable(onClick = onClick)
-                .padding(vertical = 12.dp),
+                ).padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
