@@ -37,13 +37,31 @@ data class EnclaveShapes(
     val mediumCorner: Dp,
     val largeCorner: Dp,
     val extraLargeCorner: Dp,
-    /** Resting button corner (ENC-137, Button Shape Gospel §8.6): Tonal pill, Neo cornerRadius. */
-    val buttonCorner: Dp,
-    /** Pressed button corner (ENC-137): Tonal 12.dp, Neo cornerRadius (no morph). */
-    val pressedButtonCorner: Dp,
-    /** Button press-morph scale (ENC-137): Tonal 0.96f, Neo 1.0f (no press scale). */
-    val buttonPressScale: Float,
+    /** Button press morph (ENC-137, Button Shape Gospel §8.6) as one coherent spec value. */
+    val buttonPressMorph: EnclaveButtonPressMorph,
 )
+
+/**
+ * Button press morph (ENC-137): resting corner, pressed corner, and press
+ * scale travel together. Tonal: pill (100.dp) morphing to 12.dp at 0.96
+ * scale. Neo: [noMorph] — equal corners and 1.0f scale, so no morph renders.
+ */
+@Immutable
+data class EnclaveButtonPressMorph(
+    val restCorner: Dp,
+    val pressedCorner: Dp,
+    val pressScale: Float,
+) {
+    companion object {
+        /** No-morph press: rest and pressed corners equal, scale 1.0f (Neo). */
+        fun noMorph(corner: Dp): EnclaveButtonPressMorph =
+            EnclaveButtonPressMorph(
+                restCorner = corner,
+                pressedCorner = corner,
+                pressScale = 1.0f,
+            )
+    }
+}
 
 /**
  * Surface border policy carried by the spec (ENC-39, UI_DESIGN_SPEC §1.4.4):
@@ -172,9 +190,12 @@ internal fun tonalShapes(): EnclaveShapes {
         mediumCorner = mediumCorner,
         largeCorner = ShippopotamusShapeScale.large,
         extraLargeCorner = ShippopotamusShapeScale.extraLarge,
-        buttonCorner = ShippopotamusButtonPillCorner,
-        pressedButtonCorner = mediumCorner,
-        buttonPressScale = ShippopotamusButtonPressedScale,
+        buttonPressMorph =
+            EnclaveButtonPressMorph(
+                restCorner = ShippopotamusButtonPillCorner,
+                pressedCorner = mediumCorner,
+                pressScale = ShippopotamusButtonPressedScale,
+            ),
     )
 }
 
@@ -187,9 +208,7 @@ internal fun neoBrutalistShapes(): EnclaveShapes {
         mediumCorner = mediumCorner,
         largeCorner = EnclaveNeoTokens.cornerRadius,
         extraLargeCorner = EnclaveNeoTokens.cornerRadius,
-        buttonCorner = mediumCorner,
-        pressedButtonCorner = mediumCorner,
-        buttonPressScale = 1.0f,
+        buttonPressMorph = EnclaveButtonPressMorph.noMorph(mediumCorner),
     )
 }
 
