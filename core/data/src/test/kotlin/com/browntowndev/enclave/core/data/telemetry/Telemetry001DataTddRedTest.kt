@@ -21,7 +21,7 @@ import com.browntowndev.enclave.core.data.mapper.telemetry.toDomain
 import com.browntowndev.enclave.core.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClientImpl
-import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpTransport
+import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtelEmitter
 import com.browntowndev.enclave.core.data.repository.CompositeToolExecutor
 import com.browntowndev.enclave.core.data.repository.ExaSearchRepository
 import com.browntowndev.enclave.core.data.repository.ExtractToolExecutorImpl
@@ -440,8 +440,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-029 TelemetryOtlpClient uploadBatch succeeds`() =
         runTest {
-            val transport = TelemetryOtlpTransport { Result.success(Unit) }
-            val client = TelemetryOtlpClientImpl(transport)
+            var emitted: List<TelemetryEventEntity>? = null
+            val emitter = TelemetryOtelEmitter { events ->
+                emitted = events
+                Result.success(Unit)
+            }
+            val client = TelemetryOtlpClientImpl(emitter)
             val events =
                 (1..5).map { i ->
                     TelemetryEventEntity(
@@ -454,19 +458,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 }
             val result = client.uploadBatch(events)
             assertTrue(result.isSuccess)
-            val requestBody = client.buildOtlpRequestBodyForTest(events)
-            events.forEach { event ->
-                assertTrue(requestBody.contains(event.id))
-                assertTrue(requestBody.contains("enclave.event.payload"))
-            }
-            assertTrue(requestBody.contains("resourceLogs"))
+            assertEquals(events, emitted)
         }
 
     @Test
     fun `TEL-030 TelemetryOtlpClient uploadBatch handles network failure`() =
         runTest {
-            val transport = TelemetryOtlpTransport { Result.failure(IOException("network unavailable")) }
-            val client = TelemetryOtlpClientImpl(transport)
+            val emitter = TelemetryOtelEmitter { Result.failure(IOException("network unavailable")) }
+            val client = TelemetryOtlpClientImpl(emitter)
             val events =
                 (1..3).map { i ->
                     TelemetryEventEntity(
@@ -942,8 +941,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-063 Telemetry upload uses eventId for server-side dedupe`() =
         runTest {
-            val transport = TelemetryOtlpTransport { Result.success(Unit) }
-            val client = TelemetryOtlpClientImpl(transport)
+            var emitted: List<TelemetryEventEntity>? = null
+            val emitter = TelemetryOtelEmitter { events ->
+                emitted = events
+                Result.success(Unit)
+            }
+            val client = TelemetryOtlpClientImpl(emitter)
             val events =
                 listOf(
                     TelemetryEventEntity(
@@ -954,10 +957,9 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         payloadJson = """{"eventId":"dedupe-evt-1"}""",
                     ),
                 )
-            val requestBody = client.buildOtlpRequestBodyForTest(events)
-            assertTrue(requestBody.contains("resourceLogs"))
-            assertTrue(requestBody.contains("dedupe-evt-1"))
-            assertTrue(requestBody.contains("enclave.event.id"))
+            val result = client.uploadBatch(events)
+            assertTrue(result.isSuccess)
+            assertEquals(listOf("dedupe-evt-1"), emitted?.map { it.id })
         }
 
     private fun telemetryEventRepository(): TelemetryEventRepositoryImpl =

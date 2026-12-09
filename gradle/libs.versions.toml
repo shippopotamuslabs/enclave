@@ -58,6 +58,10 @@ jtokkit = "1.1.0"
 media3 = "1.10.1"
 commonmark = "0.28.0"
 uniffi-kotlin = "1.0.10"
+# Official OpenTelemetry Android SDK (ENC-313): BOM aligns the Java SDK
+# artifacts; the agent artifact carries its own release version.
+opentelemetryAndroidBom = "1.9.0-alpha"
+opentelemetryAndroidAgent = "1.9.0"
 javax-inject = "1"
 
 [libraries]
@@ -151,6 +155,9 @@ anthropic-java = { group = "com.anthropic", name = "anthropic-java", version.ref
 google-genai = { group = "com.google.genai", name = "google-genai", version.ref = "googleGenai" }
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+opentelemetry-android-bom = { group = "io.opentelemetry.android", name = "opentelemetry-android-bom", version.ref = "opentelemetryAndroidBom" }
+opentelemetry-android-agent = { group = "io.opentelemetry.android", name = "android-agent", version.ref = "opentelemetryAndroidAgent" }
+opentelemetry-api = { group = "io.opentelemetry", name = "opentelemetry-api" }
 telephoto-zoomable-image-coil3 = { group = "me.saket.telephoto", name = "zoomable-image-coil3", version.ref = "telephoto" }
 commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
 commonmark-ext-tables = { group = "org.commonmark", name = "commonmark-ext-gfm-tables", version.ref = "commonmark" }

@@ -87,6 +87,11 @@ dependencies {
     implementation(libs.commonmark)
     implementation(libs.commonmark.ext.tables)
 
+    // OpenTelemetry API (ENC-313): emitting surface only; the SDK/exporters
+    // are initialized by the app module via the official Android agent.
+    implementation(platform(libs.opentelemetry.android.bom))
+    implementation(libs.opentelemetry.api)
+
     // Auth & Credentials
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)

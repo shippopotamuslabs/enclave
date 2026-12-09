@@ -8,13 +8,8 @@ import javax.inject.Singleton
 class TelemetryOtlpClientImpl
     @Inject
     constructor(
-        private val transport: TelemetryOtlpTransport,
+        private val emitter: TelemetryOtelEmitter,
     ) : TelemetryOtlpClient {
-        override suspend fun uploadBatch(events: List<TelemetryEventEntity>): Result<Unit> {
-            val payload = buildOtlpRequestBodyForTest(events)
-            return transport.send(payload)
-        }
-
-        fun buildOtlpRequestBodyForTest(events: List<TelemetryEventEntity>): String =
-            TelemetryOtlpJsonEncoder.buildExportLogsRequest(events)
+        override suspend fun uploadBatch(events: List<TelemetryEventEntity>): Result<Unit> =
+            emitter.emitBatch(events)
     }

@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,7 +59,7 @@ class TelemetryEventRepositoryImpl
                 }
                 telemetryUploadScheduler?.triggerImmediateUpload()
             }.onFailure { error ->
-                loggingPort.warning(TAG, "Failed to persist telemetry event: ${error.message}")
+                loggingPort.warning(TAG, "Failed to persist telemetry event: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}")
             }
         }
     }

@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
 import com.browntowndev.enclave.app.telemetry.AutomaticErrorTrackingCoordinator
+import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.docgen.RustDocGenSchemaProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -51,6 +52,9 @@ class EnclaveApplication :
     lateinit var toolEnvelopeParserFacadeInstaller: ToolEnvelopeParserFacadeInstaller
 
     @Inject
+    lateinit var otelSdkInitializer: OtelSdkInitializer
+
+    @Inject
     lateinit var telemetryUploadScheduler: TelemetryUploadScheduler
 
     @Inject
@@ -61,6 +65,7 @@ class EnclaveApplication :
     override fun onCreate() {
         super.onCreate()
 
+        otelSdkInitializer.initialize()
         telemetryUploadScheduler.schedule()
 
         toolEnvelopeParserFacadeInstaller.install()
