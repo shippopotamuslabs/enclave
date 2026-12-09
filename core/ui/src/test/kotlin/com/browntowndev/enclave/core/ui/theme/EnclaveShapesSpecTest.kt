@@ -141,11 +141,15 @@ class EnclaveShapesSpecTest {
         val expectedThumbnailCorner = RoundedCornerShape(6.dp)
         assertEquals(EnclaveNeoTokens.userBubbleShape, expectedUserBubble)
         assertEquals(EnclaveNeoTokens.inputBarShape, expectedInputBar)
+        // ENC-420: pill clip and icon-tile metric, locked in both families.
+        val expectedPillShape = RoundedCornerShape(50)
         for (dark in listOf(true, false)) {
             for (spec in listOf(TonalSpec.resolve(dark = dark), NeoBrutalistSpec.resolve(dark = dark))) {
                 assertEquals(expectedUserBubble, spec.shapes.userBubbleShape)
                 assertEquals(expectedInputBar, spec.shapes.inputBarShape)
                 assertEquals(expectedThumbnailCorner, spec.shapes.thumbnailCorner)
+                assertEquals(expectedPillShape, spec.shapes.pillShape)
+                assertEquals(40.dp, spec.iconTileSize)
             }
         }
     }

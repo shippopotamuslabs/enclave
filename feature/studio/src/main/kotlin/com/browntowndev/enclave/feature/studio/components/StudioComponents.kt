@@ -1143,7 +1143,7 @@ fun AspectRatioSelector(
                             ).border(
                                 width = if (isSelected) 2.dp else 0.dp,
                                 color = if (isSelected) EnclaveThemeAccessor.colors.accent else Color.Transparent,
-                                shape = RoundedCornerShape(6.dp),
+                                shape = EnclaveThemeAccessor.shapes.thumbnailCorner,
                             ),
                 )
                 Text(

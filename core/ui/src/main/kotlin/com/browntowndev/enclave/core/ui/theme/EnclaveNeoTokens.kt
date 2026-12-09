@@ -82,8 +82,6 @@ object EnclaveNeoTokens {
     /** Vertical gap between standalone settings rows in a section. */
     val rowSpacing: Dp = 4.dp
 
-    val iconTileSize: Dp = 40.dp
-
     /** Square album cover thumbnail in selection sheets and list rows. */
     val albumThumbnailSize: Dp = 72.dp
 

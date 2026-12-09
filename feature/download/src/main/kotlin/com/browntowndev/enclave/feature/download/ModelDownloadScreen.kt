@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
@@ -349,7 +348,7 @@ internal fun DownloadHeader(
                     Modifier
                         .fillMaxWidth()
                         .height(12.dp)
-                        .clip(RoundedCornerShape(50)),
+                        .clip(EnclaveThemeAccessor.shapes.pillShape),
                 trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
             )
         } else {
@@ -365,7 +364,7 @@ internal fun DownloadHeader(
                     Modifier
                         .fillMaxWidth()
                         .height(12.dp)
-                        .clip(RoundedCornerShape(50)),
+                        .clip(EnclaveThemeAccessor.shapes.pillShape),
                 trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
                 strokeCap = StrokeCap.Butt,
             )
@@ -586,7 +585,7 @@ private fun FileProgressPostProcessingSection(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(50)),
+                    .clip(EnclaveThemeAccessor.shapes.pillShape),
             trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
             strokeCap = StrokeCap.Butt,
         )
@@ -635,7 +634,7 @@ private fun FileProgressDownloadSection(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(50)),
+                    .clip(EnclaveThemeAccessor.shapes.pillShape),
             trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
             strokeCap = StrokeCap.Butt,
         )

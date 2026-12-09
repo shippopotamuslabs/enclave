@@ -51,6 +51,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.rememberNeoDisabledClick
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 const val FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP =
     "Your video model only supports text-to-video. Set an image-to-video model in Settings to animate."
@@ -350,7 +351,7 @@ private fun FullscreenMediaSheetLeadingIcon(
         Box(
             modifier =
                 modifier
-                    .size(EnclaveNeoTokens.iconTileSize)
+                    .size(EnclaveThemeAccessor.iconTileSize)
                     .enclaveSurface(
                         backgroundColor = MaterialTheme.colorScheme.errorContainer,
                         borderColor = enclaveBorderColor(),
