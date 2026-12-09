@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.data.remote.firestore
 
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.data.local.UtilityModelEntity
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
@@ -13,21 +11,17 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
-class FirestoreSyncPendingSyncLookupTest : InMemoryEnclaveDatabaseTest() {
+class FirestoreSyncPendingSyncLookupTest {
     private lateinit var database: EnclaveDatabase
     private lateinit var lookup: FirestoreSyncPendingSyncLookup
 
     @BeforeEach
     fun setup() {
-        database =
-            currentInMemoryEnclaveDatabase()
+        // Fully-qualified: the same-package legacy FakeEnclaveDatabase returns a
+        // fresh recording DAO per getter, so seeded rows would not be visible.
+        database = com.browntowndev.enclave.core.data.FakeEnclaveDatabase()
         lookup = FirestoreSyncPendingSyncLookup(database)
     }
 

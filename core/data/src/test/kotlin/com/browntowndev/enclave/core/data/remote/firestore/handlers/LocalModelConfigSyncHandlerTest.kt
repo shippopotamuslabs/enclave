@@ -4,9 +4,8 @@
 
 package com.browntowndev.enclave.core.data.remote.firestore.handlers
 
-import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.data.FakeLocalModelConfigurationsDao
+import com.browntowndev.enclave.core.data.FakeLocalModelsDao
 import com.browntowndev.enclave.core.data.local.LocalModelConfigurationEntity
 import com.browntowndev.enclave.core.data.local.LocalModelEntity
 import com.browntowndev.enclave.core.data.remote.firestore.FirestoreSyncContext
@@ -24,24 +23,18 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
-class LocalModelConfigSyncHandlerTest : InMemoryEnclaveDatabaseTest() {
-    private lateinit var database: EnclaveDatabase
+class LocalModelConfigSyncHandlerTest {
+    private val localModelsDao = FakeLocalModelsDao()
+    private val localModelConfigurationsDao = FakeLocalModelConfigurationsDao()
     private lateinit var handler: LocalModelConfigSyncHandler
     private lateinit var firestore: FirebaseFirestore
 
     @BeforeEach
     fun setup() {
-        database =
-            currentInMemoryEnclaveDatabase()
         firestore = mockk(relaxed = true)
-        handler = LocalModelConfigSyncHandler(createContext(database, firestore))
+        handler = LocalModelConfigSyncHandler(createContext(firestore))
     }
 
     @Test
@@ -51,7 +44,7 @@ class LocalModelConfigSyncHandlerTest : InMemoryEnclaveDatabaseTest() {
             val cloudModelId = LocalModelId("cloud-model-doc-id")
             val configId = LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440002")
 
-            database.localModelsDao().upsert(
+            localModelsDao.upsert(
                 LocalModelEntity(
                     id = localModelId,
                     modelFileFormat = ModelFileFormat.LITERTLM,
@@ -80,20 +73,17 @@ class LocalModelConfigSyncHandlerTest : InMemoryEnclaveDatabaseTest() {
 
             handler.upsertLocal(remoteConfig, mockk(relaxed = true), overwrite = true)
 
-            val stored = database.localModelConfigurationsDao().getById(configId)
+            val stored = localModelConfigurationsDao.getById(configId)
             assertEquals(localModelId, stored?.localModelId)
         }
 
-    private fun createContext(
-        database: EnclaveDatabase,
-        firestore: FirebaseFirestore,
-    ): FirestoreSyncContext =
+    private fun createContext(firestore: FirebaseFirestore): FirestoreSyncContext =
         testSyncContext(
             firestore = firestore,
             daos =
                 testFirestoreSyncDaos(
-                    localModelsDao = database.localModelsDao(),
-                    localModelConfigurationsDao = database.localModelConfigurationsDao(),
+                    localModelsDao = localModelsDao,
+                    localModelConfigurationsDao = localModelConfigurationsDao,
                 ),
         )
 }
