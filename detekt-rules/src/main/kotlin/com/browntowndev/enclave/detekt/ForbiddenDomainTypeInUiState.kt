@@ -36,9 +36,10 @@ class ForbiddenDomainTypeInUiState(config: Config) : Rule(config) {
         fileIsPresentationState =
             (EnclavePathFilters.isFeatureModule(path) &&
                 (path.endsWith(UI_STATE_FILE_SUFFIX) || path.endsWith(VIEW_STATE_FILE_SUFFIX))) ||
-                // ENC-231: :core:ui model classes are presentation state too
-                // (AssignmentSelectionModels remains tracked separately).
-                path.contains("/core/ui/model/")
+                // ENC-231/ENC-524: :core:ui model classes are presentation state too,
+                // including the assignment-selection component models (mirrors + String IDs).
+                path.contains("/core/ui/model/") ||
+                path.contains("/core/ui/component/assignment/")
         super.visitKtFile(file)
     }
 
