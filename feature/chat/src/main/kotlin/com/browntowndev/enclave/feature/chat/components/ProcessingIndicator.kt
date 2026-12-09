@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.ShimmerText
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 
 /**
@@ -57,7 +57,7 @@ fun ProcessingIndicator(
 
 @Composable
 private fun ProcessingIndicatorLabel() {
-    val grayColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val grayColor = EnclaveThemeAccessor.colors.textMuted
     val highlightColor = grayColor.copy(alpha = 0.3f)
 
     ShimmerText(
@@ -65,7 +65,7 @@ private fun ProcessingIndicatorLabel() {
         baseColor = grayColor,
         highlightColor = highlightColor,
         style =
-            MaterialTheme.typography.titleMedium.copy(
+            EnclaveThemeAccessor.spec.typography.titleMedium.copy(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
             ),

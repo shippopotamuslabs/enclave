@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,8 +19,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -61,9 +60,12 @@ fun DynamicThinkingAnimation(modifier: Modifier = Modifier) {
     val c7 by cellAlpha(activeCell, 7)
     val c8 by cellAlpha(activeCell, 8)
 
-    val activeFill = MaterialTheme.colorScheme.primary
-    val idleFill = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
-    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val activeFill = EnclaveThemeAccessor.colors.accent
+    val idleFill = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.22f)
+    val borderColor = EnclaveThemeAccessor.colors.borderStrong
+    // Hoisted out of the Canvas draw block (accessor reads are composable).
+    val cellCorner = EnclaveThemeAccessor.shapes.extraSmallCorner
+    val frameStroke = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth
 
     Box(
         contentAlignment = Alignment.Center,
@@ -73,8 +75,8 @@ fun DynamicThinkingAnimation(modifier: Modifier = Modifier) {
             val cellAlphas = floatArrayOf(c0, c1, c2, c3, c4, c5, c6, c7, c8)
             val gap = size.minDimension * MATRIX_CELL_GAP_FRACTION
             val cellSize = (size.minDimension - gap * 2f) / 3f
-            val cornerPx = EnclaveNeoTokens.cornerRadius.toPx().coerceAtMost(cellSize / 4f)
-            val strokePx = (EnclaveNeoTokens.borderWidth / 2).toPx()
+            val cornerPx = cellCorner.toPx().coerceAtMost(cellSize / 4f)
+            val strokePx = (frameStroke / 2).toPx()
 
             // Outer frame — matches neo panels
             drawRoundRect(

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ShareState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,7 +36,7 @@ fun ShareBottomSheet(
             ) {
                 Text(
                     text = "Share Conversation",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = EnclaveThemeAccessor.spec.typography.titleLarge,
                     modifier = Modifier.padding(16.dp),
                 )
 
@@ -67,8 +68,8 @@ fun ShareBottomSheet(
                     if (shareState is ShareState.Error) {
                         Text(
                             text = shareState.message,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
+                            color = EnclaveThemeAccessor.colors.error,
+                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                             modifier = Modifier.padding(16.dp),
                         )
                     }
@@ -96,16 +97,16 @@ private fun ShareOptionRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = EnclaveThemeAccessor.colors.accent,
             modifier = Modifier.size(24.dp),
         )
         Spacer(modifier = Modifier.width(16.dp))
         Column {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(text = title, style = EnclaveThemeAccessor.spec.typography.bodyLarge)
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }
