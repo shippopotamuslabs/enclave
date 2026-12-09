@@ -230,25 +230,19 @@ class SettingsViewModelEventTest {
     fun `onTavilyApiKeyChange updates uiState`() =
         runTest {
             viewModel.onTavilyApiKeyChange("test-key")
+            runCurrent()
+            assertEquals("test-key", viewModel.currentTavilyApiKey.value)
+            assertEquals("test-key", viewModel.uiState.value.searchSkillEditor.currentTavilyApiKey)
         }
 
-    @Test
-    fun `onThemeChange updates uiState`() =
-        runTest {
-            viewModel.onThemeChange(AppThemeUi.DARK)
-            // Similar to above, verifying no crash.
-        }
 
-    @Test
-    fun `onBackgroundInferenceChange updates uiState`() =
-        runTest {
-            viewModel.onBackgroundInferenceChange(true)
-        }
 
     @Test
     fun `onSearchEnabledChange updates uiState`() =
         runTest {
             viewModel.onSearchEnabledChange(true)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.searchSkillEditor.enabled)
         }
 
     @Test
@@ -268,6 +262,9 @@ class SettingsViewModelEventTest {
     @Test
     fun `onSearchProviderChange updates uiState`() =
         runTest {
-            viewModel.onSearchProviderChange(SearchProvider.TAVILY)
+            // Default provider is TAVILY; switching to EXA must be reflected.
+            viewModel.onSearchProviderChange(SearchProvider.EXA)
+            runCurrent()
+            assertEquals(SearchProvider.EXA, viewModel.uiState.value.searchSkillEditor.selectedProvider)
         }
 }

@@ -13,7 +13,9 @@ import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelUseCas
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -78,13 +80,29 @@ class ModelReDownloadViewModelTest {
 
             val running = snapshot(DownloadWorkLifecycle.RUNNING, unassignedFileProgress = "unassigned|50|100")
             val succeeded = snapshot(DownloadWorkLifecycle.SUCCEEDED, isTerminalSuccess = true)
-            workFlow = flowOf(running, succeeded)
+            // Gate the flow between emissions: back-to-back StateFlow writes
+            // conflate, so the intermediate state is only observable while the
+            // flow is parked. Terminal states are also transient (Complete is
+            // removed after a delay), so each stage is asserted in its window.
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            workFlow =
+                kotlinx.coroutines.flow.flow {
+                    emit(running)
+                    gate.await()
+                    emit(succeeded)
+                }
 
             viewModel.reDownloadModel(modelId.value)
-            advanceUntilIdle()
+            runCurrent()
+            assertEquals(ReDownloadProgressUi.Downloading(0.5f), viewModel.reDownloadStates.value[modelId.value])
 
-            val finalState = viewModel.reDownloadStates.value[modelId.value]
-            assertTrue(finalState is ReDownloadProgressUi.Complete || finalState == null)
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(ReDownloadProgressUi.Complete, viewModel.reDownloadStates.value[modelId.value])
+
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals(null, viewModel.reDownloadStates.value[modelId.value])
         }
 
     @Test
@@ -94,13 +112,15 @@ class ModelReDownloadViewModelTest {
             reDownloadModelUseCase.result = Result.failure(Exception("Fetch failed"))
 
             viewModel.reDownloadModel(modelId.value)
-            advanceUntilIdle()
+            runCurrent()
 
-            val finalState = viewModel.reDownloadStates.value[modelId.value]
-            assertTrue(finalState is ReDownloadProgressUi.Failed || finalState == null)
-            if (finalState is ReDownloadProgressUi.Failed) {
-                assertEquals("Fetch failed", finalState.error)
-            }
+            // Failed is shown for FAILURE_DELAY_MS and then removed; assert it
+            // inside its window, then assert the removal after the delay.
+            assertEquals(ReDownloadProgressUi.Failed("Fetch failed"), viewModel.reDownloadStates.value[modelId.value])
+
+            advanceTimeBy(3_000)
+            runCurrent()
+            assertEquals(null, viewModel.reDownloadStates.value[modelId.value])
         }
 
     @Test
@@ -120,13 +140,27 @@ class ModelReDownloadViewModelTest {
             val downloaderSucceeded =
                 snapshot(DownloadWorkLifecycle.SUCCEEDED, isIntermediateDownloadSuccess = true)
             val finalizerSucceeded = snapshot(DownloadWorkLifecycle.SUCCEEDED, isTerminalSuccess = true)
-            workFlow = flowOf(downloaderSucceeded, finalizerSucceeded)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            workFlow =
+                kotlinx.coroutines.flow.flow {
+                    emit(downloaderSucceeded)
+                    gate.await()
+                    emit(finalizerSucceeded)
+                }
 
             viewModel.reDownloadModel(modelId.value)
-            advanceUntilIdle()
+            runCurrent()
 
-            val finalState = viewModel.reDownloadStates.value[modelId.value]
-            assertTrue(finalState is ReDownloadProgressUi.Complete || finalState == null)
+            // The intermediate success must surface Finalizing and keep the
+            // observation alive — the behaviour this test is named for.
+            assertTrue(
+                viewModel.reDownloadStates.value[modelId.value] is ReDownloadProgressUi.Finalizing,
+                "expected Finalizing but was ${viewModel.reDownloadStates.value[modelId.value]}",
+            )
+
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(ReDownloadProgressUi.Complete, viewModel.reDownloadStates.value[modelId.value])
         }
 
     @Test
@@ -149,12 +183,26 @@ class ModelReDownloadViewModelTest {
                     aggregateProgress = 1f,
                 )
             val finalizerSucceeded = snapshot(DownloadWorkLifecycle.SUCCEEDED, isTerminalSuccess = true)
-            workFlow = flowOf(downloaderSucceeded, finalizerSucceeded)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            workFlow =
+                kotlinx.coroutines.flow.flow {
+                    emit(downloaderSucceeded)
+                    gate.await()
+                    emit(finalizerSucceeded)
+                }
 
             viewModel.reDownloadPack("sdxl-t2i")
-            advanceUntilIdle()
+            runCurrent()
 
-            val finalState = viewModel.packReDownloadStates.value["sdxl-t2i"]
-            assertTrue(finalState is ReDownloadProgressUi.Complete || finalState == null)
+            // The pack waits in Finalizing after the downloader succeeds; only
+            // the finalizer's terminal snapshot completes it.
+            assertTrue(
+                viewModel.packReDownloadStates.value["sdxl-t2i"] is ReDownloadProgressUi.Finalizing,
+                "expected Finalizing but was ${viewModel.packReDownloadStates.value["sdxl-t2i"]}",
+            )
+
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(ReDownloadProgressUi.Complete, viewModel.packReDownloadStates.value["sdxl-t2i"])
         }
 }

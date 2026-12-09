@@ -114,6 +114,12 @@ class DownloadViewModelActionsTest {
             viewModel.pauseDownloads()
 
             assertEquals(1, orchestrator.pauseCount)
+
+            // The reset of the downloadsStarted guard is observable: starting
+            // again after a pause must reach the orchestrator a second time.
+            viewModel.startDownloads()
+            advanceUntilIdle()
+            assertEquals(2, orchestrator.startCalls.size)
         }
 
     @Test
@@ -146,12 +152,21 @@ class DownloadViewModelActionsTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
+            viewModel.startDownloads()
+            advanceUntilIdle()
+
             viewModel.retryFailed()
             advanceUntilIdle()
 
             assertEquals(1, refreshDownloadPlan.refreshCount)
             assertEquals(1, orchestrator.pauseCount)
             assertEquals(1, orchestrator.retryCount)
+
+            // retryFailed resets the downloadsStarted guard (its name's claim):
+            // a later start must reach the orchestrator again.
+            viewModel.startDownloads()
+            advanceUntilIdle()
+            assertEquals(2, orchestrator.startCalls.size)
         }
 
     @Test
@@ -195,6 +210,8 @@ class DownloadViewModelActionsTest {
             advanceUntilIdle()
 
             assertEquals(listOf("Initialization failed"), orchestrator.setErrorCalls)
+            assertEquals(1, errorHandler.recordedErrors.size)
+            assertEquals("Initialization failed", errorHandler.recordedErrors.single().userMessage)
         }
 
     @Test
@@ -287,32 +304,23 @@ class DownloadViewModelActionsTest {
         }
 
     @Test
-    fun `pauseDownloads allows restart after pause`() =
+    fun `pending download check runs when app is foregrounded`() =
         runTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            viewModel.startDownloads()
+            // Scheduled while backgrounded: the check is deferred, nothing starts.
+            viewModel.schedulePendingDownloadCheck()
             advanceUntilIdle()
+            assertTrue(orchestrator.startCalls.isEmpty())
 
-            viewModel.pauseDownloads()
-            advanceUntilIdle()
-
-            // After pause, startDownloads should work again since downloadsStarted is reset
-            viewModel.startDownloads()
-            advanceUntilIdle()
-
-            assertEquals(listOf(testModelsResult to true, testModelsResult to true), orchestrator.startCalls)
-        }
-
-    @Test
-    fun `onAppForegrounded and onAppBackgrounded do not crash`() =
-        runTest {
-            val viewModel = createViewModel(autoStartDownloads = false)
-            advanceUntilIdle()
-
-            viewModel.onAppForegrounded()
             viewModel.onAppBackgrounded()
+            advanceUntilIdle()
+            assertTrue(orchestrator.startCalls.isEmpty())
+
+            // Foregrounding consumes the pending check and starts downloads.
             viewModel.onAppForegrounded()
+            advanceUntilIdle()
+            assertEquals(listOf(testModelsResult to true), orchestrator.startCalls)
         }
 }

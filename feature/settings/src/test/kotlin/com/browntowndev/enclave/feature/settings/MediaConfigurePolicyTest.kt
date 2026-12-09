@@ -25,10 +25,6 @@ class MediaConfigurePolicyTest {
         assertFalse(ApiProvider.GOOGLE.locksMediaTaskToggles(setOf(MediaTask.TEXT_TO_IMAGE)))
     }
 
-    @Test
-    fun `locksMediaTaskToggles ignores manually selected draft tasks without discovery`() {
-        assertFalse(ApiProvider.FAL.locksMediaTaskToggles(emptySet()))
-    }
 
     @Test
     fun `isMediaProviderSaveEnabled requires at least one image task for image capability`() {

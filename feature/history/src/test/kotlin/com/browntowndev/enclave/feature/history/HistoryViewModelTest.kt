@@ -26,10 +26,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -450,7 +448,7 @@ class HistoryViewModelTest {
             // Early January would cross into the previous year, so there the
             // fixture swings 60 days forward instead and stays in-year.
             val currentYear = Calendar.getInstance().get(Calendar.YEAR)
-            val olderDate =
+            val olderCalendar =
                 Calendar
                     .getInstance()
                     .apply {
@@ -462,8 +460,14 @@ class HistoryViewModelTest {
                         if (get(Calendar.YEAR) != currentYear) {
                             add(Calendar.DAY_OF_YEAR, 60)
                         }
-                    }.time
-            val expected = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(olderDate)
+                    }
+            val olderDate = olderCalendar.time
+            // Build the expectation from the fixture's own calendar fields rather
+            // than re-running production's format pattern: a production pattern
+            // change (year added, 24-hour clock, reordered fields) must fail here.
+            val expected =
+                "${java.text.DateFormatSymbols().shortMonths[olderCalendar.get(Calendar.MONTH)]} " +
+                    "${olderCalendar.get(Calendar.DAY_OF_MONTH)}, 2:00 PM"
             val testChat = createTestChat(ChatId("1"), "Test", olderDate, pinned = false)
             fakeChatRepository.seedChats(emptyList())
 
