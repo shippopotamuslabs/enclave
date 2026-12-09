@@ -55,6 +55,46 @@ class ShippopotamusTokensTest {
     }
 
     @Test
+    fun paletteLight_backgroundsBordersAndTextMatchGospel() {
+        assertEquals(Color(0xFFF4F4F8), ShippopotamusPaletteLight.BgBase)
+        assertEquals(Color(0xFFECECF1), ShippopotamusPaletteLight.BgSubtle)
+        assertEquals(Color(0xFFFFFFFF), ShippopotamusPaletteLight.Surface1)
+        assertEquals(Color(0xFFEFEFF4), ShippopotamusPaletteLight.Surface2)
+        assertEquals(Color(0xFFFFFFFF), ShippopotamusPaletteLight.Surface3)
+        assertEquals(Color(0xFFC6C7D1), ShippopotamusPaletteLight.BorderDefault)
+        assertEquals(Color(0xFF83858F), ShippopotamusPaletteLight.BorderStrong)
+        assertEquals(Color(0xFFE2E2EA), ShippopotamusPaletteLight.BorderSubtle)
+        assertEquals(Color(0xFF1B1C22), ShippopotamusPaletteLight.TextPrimary)
+        assertEquals(Color(0xFF2C2E3E), ShippopotamusPaletteLight.TextHigh)
+        assertEquals(Color(0xFF494B5C), ShippopotamusPaletteLight.TextSecondary)
+        assertEquals(Color(0xFF63667A), ShippopotamusPaletteLight.TextTertiary)
+        assertEquals(Color(0xFF83868F), ShippopotamusPaletteLight.TextFaint)
+    }
+
+    @Test
+    fun paletteLight_accentFamilyAndSemanticsMatchGospel() {
+        assertEquals(Color(0xFF5457E8), ShippopotamusPaletteLight.Accent)
+        assertEquals(Color(0xFF4849D6), ShippopotamusPaletteLight.AccentHover)
+        assertEquals(Color(0xFF3739B8), ShippopotamusPaletteLight.AccentActive)
+        assertEquals(Color(0xFF7A7CFF), ShippopotamusPaletteLight.AccentBorderSubtle)
+        assertEquals(Color(0xFF2F31A0), ShippopotamusPaletteLight.AccentDeep)
+        assertEquals(Color(0xFF2E7D43), ShippopotamusPaletteLight.Success)
+        assertEquals(Color(0xFF9C6B10), ShippopotamusPaletteLight.Warning)
+        assertEquals(Color(0xFFC02E3A), ShippopotamusPaletteLight.Danger)
+        assertEquals(Color(0xFF1F6FB4), ShippopotamusPaletteLight.Info)
+    }
+
+    @Test
+    fun paletteLight_alphaTokensCarryGospelAlphas() {
+        assertEquals(0.12f, ShippopotamusPaletteLight.AccentMutedBg.alpha, 0.01f)
+        assertEquals(0.60f, ShippopotamusPaletteLight.FocusRing.alpha, 0.01f)
+        assertEquals(0.45f, ShippopotamusPaletteLight.BgScrim.alpha, 0.01f)
+        assertEquals(ShippopotamusPaletteLight.Accent, ShippopotamusPaletteLight.AccentMutedBg.copy(alpha = 1f))
+        assertEquals(Color(0xFF0D0E11), ShippopotamusPaletteLight.BgScrim.copy(alpha = 1f))
+        assertEquals(ShippopotamusPaletteLight.Surface1, ShippopotamusPaletteLight.SurfaceOverlay.copy(alpha = 1f))
+    }
+
+    @Test
     fun palette_neverPureBlackOrPureWhite() {
         val opaqueTokens =
             listOf(

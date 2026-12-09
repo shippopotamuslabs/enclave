@@ -263,12 +263,12 @@ The full Compose Gospel — the 8dp grid, the shape system, the M3 typography sc
 
 | # | Area | Enclave today | Gospel (§8) |
 |---|------|---------------|-------------|
-| C1 | Primary accent | Dark: peach `#F4A361` (both families; §1.3 accent lock). Light: purple `#7E22CE`. (§1.1 also documents a stale `#A855F7`.) | Indigo family, accent-base `#7A7CFF` (hover `#8D8FFF`, active `#5F62B9`, deep `#3B3BAA`) |
-| C2 | Dark surfaces | Zinc ramp: bg `#18181B`, surface `#27272A`, surfaceVariant `#3F3F46` (`Color.kt`) | `#0D0E11` / `#181A20` / `#1F222A` / `#272A33` five-step lightness ramp |
-| C3 | Text ramp | Two steps: `#E4E4E7` primary, `#A1A1AA` muted | Five steps: `#EDEEF0` / `#C5C7DD` / `#A1A5B0` / `#858994` / `#6E7280` |
-| C4 | Borders | Dark outline `#52525B`; Neo border `#35353B` | `#2A2E39` default / `#343A48` strong / `#20222E` subtle |
-| C5 | Pure black / white | Neo hard shadow is `#000000`; light theme bg `#FFFFFF`; `OnErrorWhite`; tonal glass tints use black/white | Banned — warm off-black/off-white only (§8.2 rationale 1 & 4) |
-| C6 | Light themes + Dynamic Color | Color modes System/Light/Dark (§1.4) and a Dynamic Color mandate (Strict Boundaries) | §8 palette is dark-only and fixed; a fixed canonical palette conflicts with Dynamic Color |
+| C1 | Primary accent | Dark: peach `#F4A361` (both families; §1.3 accent lock). Light: purple `#7E22CE`. (§1.1 also documents a stale `#A855F7`.) | Indigo family, accent-base `#7A7CFF` (hover `#8D8FFF`, active `#5F62B9`, deep `#3B3BAA`) — **Resolved for the Material family** under Sean's Contract Waiver 2026-12-08 (ENC-417, ENC-416): Gospel live via `ShippopotamusTokens`; Neo standing unchanged |
+| C2 | Dark surfaces | Zinc ramp: bg `#18181B`, surface `#27272A`, surfaceVariant `#3F3F46` (`Color.kt`) | `#0D0E11` / `#181A20` / `#1F222A` / `#272A33` five-step lightness ramp — **Resolved for the Material family** under Sean's Contract Waiver 2026-12-08 (ENC-417, ENC-416): Gospel live via `ShippopotamusTokens`; Neo standing unchanged |
+| C3 | Text ramp | Two steps: `#E4E4E7` primary, `#A1A1AA` muted | Five steps: `#EDEEF0` / `#C5C7DD` / `#A1A5B0` / `#858994` / `#6E7280` — **Resolved for the Material family** under Sean's Contract Waiver 2026-12-08 (ENC-417, ENC-416): Gospel live via `ShippopotamusTokens`; Neo standing unchanged |
+| C4 | Borders | Dark outline `#52525B`; Neo border `#35353B` | `#2A2E39` default / `#343A48` strong / `#20222E` subtle — **Resolved for the Material family** under Sean's Contract Waiver 2026-12-08 (ENC-417, ENC-416): Gospel live via `ShippopotamusTokens`; Neo standing unchanged |
+| C5 | Pure black / white | Neo hard shadow is `#000000`; light theme bg `#FFFFFF`; `OnErrorWhite`; tonal glass tints use black/white | Banned — warm off-black/off-white only (§8.2 rationale 1 & 4) — **Resolved for the Material family** under Sean's Contract Waiver 2026-12-08 (ENC-417, ENC-416): Gospel live via `ShippopotamusTokens`; Neo standing unchanged |
+| C6 | Light themes + Dynamic Color | Color modes System/Light/Dark (§1.4) and a Dynamic Color mandate (Strict Boundaries) | §8 palette is dark-only and fixed; a fixed canonical palette conflicts with Dynamic Color — **Resolved for the Material family** under Sean's Contract Waiver 2026-12-08 (ENC-417, ENC-416): Gospel live via `ShippopotamusTokens`; Neo standing unchanged |
 | C7 | Hard shadows & Neo geometry | Neo family: 4dp corners, 2dp borders, hard offset shadows (§1.3, `NeoBrutalistSpec`, `EnclaveNeoTokens`) | No drop shadows in dark; tonal elevation only; shape scale 4/8/12/16/28; 1dp borders (tonal) |
 | C8 | Typography | `Type.kt`: Bold headlines (28/24/22), titleLarge Bold 20/28, labelLarge Bold; bodyLarge lineHeight 24sp matches but `LlmBodyTextStyle` uses 26sp; IBM Plex Sans + Source Serif 4 | M3 scale with 400 headlines, SemiBold titleLarge 22/28, Medium labels; Shipopotamus Sans / Roboto Flex; bodySmall +0.15 letter spacing |
 | C9 | Spacing system | No Spacing object; `EnclaveNeoTokens` carries ad-hoc values (20dp bubble padding, 6dp shadow, 3dp tail) | Spacing object only (s4–s64); rhythm 8/16/24/32/48/64; "never 5, 7, 10, 15" |
@@ -279,6 +279,8 @@ The full Compose Gospel — the 8dp grid, the shape system, the M3 typography sc
 | C14 | Semantic colors | `ErrorRed #DC2626` (high vibrancy), `SuccessGreen #4CAF50`, provider tiers `#EF4444/#F97316/#EAB308/#22C55E`, §1 shield-red `Color.Red` exception | Desaturated ≤60%: success `#7DBE8C`, warning `#D9B07A`, danger `#E07A7A`, info `#7BB5D6` |
 
 **Pre-existing drift (noted, not introduced by ENC-87):** §1.1 documents background `#000000` / primary `#A855F7`, which no longer match `Color.kt` (zinc ramp, peach/purple accents). §1.1 is legacy documentation of record for the pre-spec theme; §8.2 is the canonical palette going forward.
+
+**Register note (2026-12-08, ENC-416 Contract Waiver):** Conflicts C1–C6 are **resolved for the Material (Tonal) family** under Sean's Contract Waiver of 2026-12-08 (ENC-416): the Gospel palette is live for that family via `ShippopotamusTokens` (ENC-417), so the gospel side of C1–C6 now governs the Material family in code. The Neo family continues its sanctioned legacy values and is unaffected by this resolution. Full register closure audit remains ENC-45 / v3.0; C7–C14 are unchanged by this note.
 
 ### 8.5 Where the gospel lives in code
 
