@@ -21,6 +21,7 @@ import com.browntowndev.enclave.feature.studio.GalleryRoute
 import com.browntowndev.enclave.feature.studio.GalleryViewModel
 import com.browntowndev.enclave.feature.studio.MultimodalViewModel
 import com.browntowndev.enclave.feature.studio.StudioDetailScreen
+import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.feature.studio.StudioScreen
 import kotlinx.serialization.json.Json
 
@@ -208,13 +209,15 @@ private fun StudioRoute(
         }
     }
 
-    StudioScreen(
-        viewModel = studioViewModel,
-        onNavigateToHistory = actions.onNavigateToHistory,
-        onNavigateToGallery = actions.onNavigateToGallery,
-        onMediaClick = actions.onNavigateToStudioDetail,
-        onShowSnackbar = actions.onShowSnackbar,
-    )
+    EnclaveGlassHost {
+        StudioScreen(
+            viewModel = studioViewModel,
+            onNavigateToHistory = actions.onNavigateToHistory,
+            onNavigateToGallery = actions.onNavigateToGallery,
+            onMediaClick = actions.onNavigateToStudioDetail,
+            onShowSnackbar = actions.onShowSnackbar,
+        )
+    }
 }
 
 @Composable
