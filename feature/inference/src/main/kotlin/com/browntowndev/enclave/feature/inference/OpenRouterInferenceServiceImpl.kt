@@ -22,6 +22,7 @@ open class OpenRouterInferenceServiceImpl(
     toolStreamGatePort: ToolStreamGatePort,
     telemetrySupport: InferenceTelemetrySupport? = null,
     telemetryEventPort: TelemetryEventPort? = null,
+    decryptBytes: ((ByteArray) -> ByteArray?)? = null,
 ) : BaseOpenAiSdkInferenceService(
         client = client,
         modelId = modelId,
@@ -33,6 +34,7 @@ open class OpenRouterInferenceServiceImpl(
         toolStreamGatePort = toolStreamGatePort,
         telemetrySupport = telemetrySupport,
         telemetryEventPort = telemetryEventPort,
+        decryptBytes = decryptBytes,
     ) {
     override val tag: String = "OpenRouterInferenceService"
 

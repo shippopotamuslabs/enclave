@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.data.media
 
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -18,7 +20,9 @@ class AndroidMediaSaverTest {
 
     @BeforeEach
     fun setUp() {
-        saver = AndroidMediaSaver(ApplicationProvider.getApplicationContext())
+        val cryptoManager = CryptoManagerImpl()
+        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
+        saver = AndroidMediaSaver(ApplicationProvider.getApplicationContext(), EncryptedMediaFileStore(cryptoManager))
     }
 
     @Test

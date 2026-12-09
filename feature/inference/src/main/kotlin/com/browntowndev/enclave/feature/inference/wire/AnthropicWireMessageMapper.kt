@@ -29,6 +29,7 @@ import com.browntowndev.enclave.feature.inference.ImagePayloads
  */
 internal class AnthropicWireMessageMapper(
     private val toolInputProperties: (String) -> Map<String, JsonValue>,
+    private val decryptBytes: ((ByteArray) -> ByteArray?)? = null,
 ) : ProviderWireMessageMapper<MessageParam> {
     private val cacheControl get() = AnthropicPromptCacheSupport.ephemeralCacheControl()
 
@@ -143,7 +144,7 @@ internal class AnthropicWireMessageMapper(
         cacheBreakpoint: Boolean,
     ): MessageParam {
         val contentBlocks = mutableListOf<ContentBlockParam>()
-        ImagePayloads.fromUris(imageUris).forEach { payload ->
+        ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
             val mediaType =
                 when (payload.mimeType) {
                     "image/png" -> Base64ImageSource.MediaType.IMAGE_PNG

@@ -12,6 +12,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
@@ -254,6 +255,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 userIdProvider,
                 syncTrigger,
                 localEncryption,
+                EncryptedMediaFileStore(cryptoManager),
             )
     }
 }

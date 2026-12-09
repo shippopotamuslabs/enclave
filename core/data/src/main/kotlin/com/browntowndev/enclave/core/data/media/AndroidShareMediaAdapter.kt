@@ -7,6 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
+import com.browntowndev.enclave.core.data.security.DecryptFailedException
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
+import com.browntowndev.enclave.core.data.security.EncryptionLockedException
+import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput
 import com.browntowndev.enclave.domain.port.media.ShareMediaPort
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,7 +23,12 @@ class AndroidShareMediaAdapter
     @Inject
     constructor(
         @param:ApplicationContext private val context: Context,
+        private val mediaStore: EncryptedMediaFileStore,
     ) : ShareMediaPort {
+        private companion object {
+            const val SHARE_STAGING_DIR_NAME = "share-staging"
+        }
+
         override fun shareMedia(
             uris: List<String>,
             mimeType: String,
@@ -28,6 +37,7 @@ class AndroidShareMediaAdapter
                 return
             }
 
+            prepareShareStagingDir()
             val sharedUris = uris.map(::toShareUri)
             val shareIntent =
                 when (sharedUris.size) {
@@ -109,18 +119,51 @@ class AndroidShareMediaAdapter
                 ContentResolver.SCHEME_CONTENT -> parsedUri
                 ContentResolver.SCHEME_FILE ->
                     fileProviderUri(
-                        File(
-                            requireNotNull(parsedUri.path) {
-                                "File URI must contain a path: $rawUri"
-                            },
+                        shareableFile(
+                            File(
+                                requireNotNull(parsedUri.path) {
+                                    "File URI must contain a path: $rawUri"
+                                },
+                            ),
                         ),
                     )
-                null -> fileProviderUri(File(rawUri))
+                null -> fileProviderUri(shareableFile(File(rawUri)))
                 else -> parsedUri
             }
         }
 
         private fun fileProviderUri(filePath: File): Uri = FileProvider.getUriForFile(context, fileProviderAuthority, filePath)
+
+        private fun shareableFile(file: File): File {
+            if (!file.exists()) return file
+            val stored = file.readBytes()
+            if (!mediaStore.isEncrypted(stored)) {
+                requireUnlockedForLegacyShare()
+                return file
+            }
+            return when (val read = mediaStore.decryptStoredBytes(stored)) {
+                is MediaFileReadResult.Ok -> {
+                    val temp = File(shareStagingDir(), "share_${file.name}")
+                    temp.writeBytes(read.bytes)
+                    temp
+                }
+                MediaFileReadResult.Locked -> throw EncryptionLockedException("Encryption session locked")
+                is MediaFileReadResult.Corrupt ->
+                    throw DecryptFailedException("Failed to decrypt media file: ${read.message}", null)
+                MediaFileReadResult.NotFound -> file
+            }
+        }
+
+        private fun requireUnlockedForLegacyShare() {
+            if (!mediaStore.isUnlocked()) throw EncryptionLockedException("Encryption session locked")
+        }
+
+        private fun shareStagingDir(): File = File(context.cacheDir, SHARE_STAGING_DIR_NAME).apply { mkdirs() }
+
+        private fun prepareShareStagingDir() {
+            val dir = shareStagingDir()
+            dir.listFiles()?.forEach { it.deleteRecursively() }
+        }
 
         private val fileProviderAuthority: String
             get() = "${context.packageName}.fileprovider"

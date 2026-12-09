@@ -32,6 +32,7 @@ internal object AgentLoopOpenAiResponseMapper {
         loggingPort: LoggingPort,
         tag: String,
         modelId: String,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): MappedResponseSessionBody {
         val sessionIndexToMappedIndex = IntArray(sessionMessages.size) { -1 }
         val pendingToolCallIds = mutableSetOf<String>()
@@ -48,6 +49,7 @@ internal object AgentLoopOpenAiResponseMapper {
                     loggingPort = loggingPort,
                     tag = tag,
                     modelId = modelId,
+                    decryptBytes = decryptBytes,
                 )
             if (mapped.isNotEmpty()) {
                 sessionIndexToMappedIndex[index] = segments.size
@@ -74,6 +76,7 @@ internal object AgentLoopOpenAiResponseMapper {
         loggingPort: LoggingPort,
         tag: String,
         modelId: String,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): List<MappedResponseWireSegment> {
         val metadata = metadataJson.toMetadataJsonObject()
         if (EngineInternalMessageMapper.isEngineInternalMessage(metadataJson)) {
@@ -114,6 +117,7 @@ internal object AgentLoopOpenAiResponseMapper {
                                 buildUserResponseInput(
                                     content = content,
                                     imageUris = imageUris,
+                                    decryptBytes = decryptBytes,
                                 ),
                             ),
                     ),
@@ -231,6 +235,7 @@ internal object AgentLoopOpenAiResponseMapper {
     private fun buildUserResponseInput(
         content: String,
         imageUris: List<String>,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): ResponseInputItem {
         if (imageUris.isEmpty()) {
             return ResponsesInputMessageSupport.textInputItem(
@@ -245,7 +250,7 @@ internal object AgentLoopOpenAiResponseMapper {
                 .role(ResponseInputItem.Message.Role.of("user"))
                 .addInputTextContent(ImagePayloads.stripBase64DataUris(content))
 
-        ImagePayloads.fromUris(imageUris).forEach { payload ->
+        ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
             ImagePayloads.validate(payload)
             builder.addContent(
                 ResponseInputImage
