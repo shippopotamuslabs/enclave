@@ -39,6 +39,8 @@ jobs:
   main-red:
     name: main-red
     runs-on: ubuntu-latest
+    # 120: bisect + reland re-runs the failed test_cmd per candidate commit.
+    timeout-minutes: 120
     # Guard: completed-and-failed main pushes only (see header).
     # `cancelled` conclusions from superseded push runs skip this job.
     if: >-
