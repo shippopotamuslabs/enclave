@@ -1,9 +1,12 @@
 package com.browntowndev.enclave.core.ui.theme
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.pow
@@ -102,6 +105,149 @@ class EnclaveThemeSpecTest {
 
         assertTrue(darkRatio >= 4.5, "Tonal dark accentMuted vs textPrimary was $darkRatio:1")
         assertTrue(lightRatio >= 4.5, "Tonal light accentMuted vs textPrimary was $lightRatio:1")
+    }
+
+    @Test
+    fun tonalScheme_dark_allDerivedRolesPointAtGospelDarkTokens() {
+        val scheme = TonalColorScheme.resolve(dark = true)
+        assertEquals(ShippopotamusPalette.Accent, scheme.primary)
+        assertEquals(ShippopotamusPalette.AccentMutedBg, scheme.primaryContainer)
+        assertEquals(ShippopotamusPalette.Accent, scheme.onPrimaryContainer)
+        assertEquals(ShippopotamusPalette.AccentDeep, scheme.tertiary)
+        assertEquals(ShippopotamusPalette.TextPrimary, scheme.onTertiary)
+        assertEquals(ShippopotamusPalette.AccentActive, scheme.tertiaryContainer)
+        assertEquals(ShippopotamusPalette.Surface2, scheme.errorContainer)
+        assertEquals(ShippopotamusPalette.Danger, scheme.onErrorContainer)
+        assertEquals(ShippopotamusPalette.BgBase, scheme.surfaceContainerLowest)
+        assertEquals(ShippopotamusPalette.BgSubtle, scheme.surfaceContainerLow)
+        assertEquals(ShippopotamusPalette.Surface1, scheme.surfaceContainer)
+        assertEquals(ShippopotamusPalette.Surface2, scheme.surfaceContainerHigh)
+        assertEquals(ShippopotamusPalette.Surface3, scheme.surfaceContainerHighest)
+        assertEquals(ShippopotamusPalette.Surface3, scheme.surfaceBright)
+        assertEquals(ShippopotamusPalette.BgBase, scheme.surfaceDim)
+        assertEquals(ShippopotamusPalette.TextPrimary, scheme.inverseSurface)
+        assertEquals(ShippopotamusPalette.BgBase, scheme.inverseOnSurface)
+        assertEquals(ShippopotamusPalette.AccentDeep, scheme.inversePrimary)
+        assertEquals(ShippopotamusPalette.BgScrim, scheme.scrim)
+        assertEquals(ShippopotamusPalette.Accent, scheme.surfaceTint)
+        assertEquals(ShippopotamusPalette.Accent, scheme.primaryFixed)
+        assertEquals(ShippopotamusPalette.AccentActive, scheme.primaryFixedDim)
+        assertEquals(ShippopotamusPalette.AccentDeep, scheme.tertiaryFixed)
+        assertEquals(ShippopotamusPalette.AccentBorderSubtle, scheme.tertiaryFixedDim)
+    }
+
+    @Test
+    fun tonalScheme_light_allDerivedRolesPointAtGospelLightTokens() {
+        val scheme = TonalColorScheme.resolve(dark = false)
+        assertEquals(ShippopotamusPaletteLight.Accent, scheme.primary)
+        assertEquals(ShippopotamusPaletteLight.AccentMutedBg, scheme.primaryContainer)
+        assertEquals(ShippopotamusPaletteLight.AccentDeep, scheme.onPrimaryContainer)
+        assertEquals(ShippopotamusPaletteLight.AccentBorderSubtle, scheme.tertiary)
+        assertEquals(ShippopotamusPaletteLight.TextPrimary, scheme.onTertiary)
+        assertEquals(ShippopotamusPaletteLight.Accent, scheme.tertiaryContainer)
+        assertEquals(ShippopotamusPaletteLight.BgSubtle, scheme.errorContainer)
+        assertEquals(ShippopotamusPaletteLight.Danger, scheme.onErrorContainer)
+        assertEquals(ShippopotamusPaletteLight.Surface1, scheme.surfaceContainerLowest)
+        assertEquals(ShippopotamusPaletteLight.BgBase, scheme.surfaceContainerLow)
+        assertEquals(ShippopotamusPaletteLight.Surface2, scheme.surfaceContainer)
+        assertEquals(ShippopotamusPaletteLight.BgSubtle, scheme.surfaceContainerHigh)
+        assertEquals(ShippopotamusPaletteLight.BorderSubtle, scheme.surfaceContainerHighest)
+        assertEquals(ShippopotamusPaletteLight.Surface1, scheme.surfaceBright)
+        assertEquals(ShippopotamusPaletteLight.BgSubtle, scheme.surfaceDim)
+        assertEquals(ShippopotamusPaletteLight.TextPrimary, scheme.inverseSurface)
+        assertEquals(ShippopotamusPaletteLight.BgBase, scheme.inverseOnSurface)
+        assertEquals(ShippopotamusPaletteLight.AccentBorderSubtle, scheme.inversePrimary)
+        assertEquals(ShippopotamusPaletteLight.BgScrim, scheme.scrim)
+        assertEquals(ShippopotamusPaletteLight.Accent, scheme.surfaceTint)
+        assertEquals(ShippopotamusPaletteLight.Accent, scheme.primaryFixed)
+        assertEquals(ShippopotamusPaletteLight.AccentHover, scheme.primaryFixedDim)
+        assertEquals(ShippopotamusPaletteLight.AccentBorderSubtle, scheme.tertiaryFixed)
+        assertEquals(ShippopotamusPaletteLight.Accent, scheme.tertiaryFixedDim)
+    }
+
+    @Test
+    fun tonalScheme_borderHierarchy_outlineStrongDiffersFromOutlineVariantBothModes() {
+        val dark = TonalColorScheme.resolve(dark = true)
+        val light = TonalColorScheme.resolve(dark = false)
+
+        assertEquals(ShippopotamusPalette.BorderStrong, dark.outline)
+        assertEquals(ShippopotamusPalette.BorderDefault, dark.outlineVariant)
+        assertNotEquals(dark.outline, dark.outlineVariant)
+        assertEquals(ShippopotamusPaletteLight.BorderStrong, light.outline)
+        assertEquals(ShippopotamusPaletteLight.BorderDefault, light.outlineVariant)
+        assertNotEquals(light.outline, light.outlineVariant)
+    }
+
+    @Test
+    fun tonalScheme_mutedText_separatedFromPrimaryTextBothModes() {
+        val dark = TonalColorScheme.resolve(dark = true)
+        val light = TonalColorScheme.resolve(dark = false)
+
+        assertNotEquals(dark.onSurfaceVariant, dark.onSurface)
+        assertNotEquals(light.onSurfaceVariant, light.onSurface)
+        assertEquals(ShippopotamusPalette.TextSecondary, dark.onSurfaceVariant)
+        assertEquals(ShippopotamusPaletteLight.TextSecondary, light.onSurfaceVariant)
+    }
+
+    @Test
+    fun tonalScheme_lightMutedText_meetsWcag45AgainstSurfaceAndSurfaceVariant() {
+        val light = TonalColorScheme.resolve(dark = false)
+
+        val onSurfaceRatio = wcagContrastRatio(light.onSurfaceVariant, light.surface)
+        val onVariantRatio = wcagContrastRatio(light.onSurfaceVariant, light.surfaceVariant)
+        assertTrue(onSurfaceRatio >= 4.5, "Tonal light onSurfaceVariant vs surface was $onSurfaceRatio:1")
+        assertTrue(onVariantRatio >= 4.5, "Tonal light onSurfaceVariant vs surfaceVariant was $onVariantRatio:1")
+    }
+
+    @Test
+    fun tonalScheme_surfaceTiers_followGospelRampOrderingBothModes() {
+        val dark = TonalColorScheme.resolve(dark = true)
+        val darkLuminances =
+            listOf(
+                dark.surfaceContainerLowest,
+                dark.surfaceContainerLow,
+                dark.surfaceContainer,
+                dark.surfaceContainerHigh,
+                dark.surfaceContainerHighest,
+            ).map { wcagRelativeLuminance(it) }
+        // Dark Gospel ramp climbs: each container tier is lighter than the last.
+        assertTrue(darkLuminances.zipWithNext().all { (lower, higher) -> higher > lower }, "dark tiers $darkLuminances")
+        assertTrue(wcagRelativeLuminance(dark.surfaceContainerLowest) < wcagRelativeLuminance(dark.surface))
+        assertTrue(wcagRelativeLuminance(dark.surface) < wcagRelativeLuminance(dark.surfaceContainerHighest))
+
+        val light = TonalColorScheme.resolve(dark = false)
+        val lightLuminances =
+            listOf(
+                light.surfaceContainerLowest,
+                light.surfaceContainerLow,
+                light.surfaceContainer,
+                light.surfaceContainerHigh,
+                light.surfaceContainerHighest,
+            ).map { wcagRelativeLuminance(it) }
+        // Light Gospel elevation inverts: raised is brighter, so containers
+        // descend from white; surface ties Lowest (Surface1==Surface3 white).
+        assertTrue(lightLuminances.zipWithNext().all { (higher, lower) -> lower < higher }, "light tiers $lightLuminances")
+        assertEquals(wcagRelativeLuminance(light.surfaceContainerLowest), wcagRelativeLuminance(light.surface))
+        assertTrue(wcagRelativeLuminance(light.surface) > wcagRelativeLuminance(light.surfaceContainerHighest))
+    }
+
+    @Test
+    fun tonalScheme_noBaselineLeakage_derivedRolesDifferFromFrameworkDefaults() {
+        val dark = TonalColorScheme.resolve(dark = true)
+        val darkDefault = darkColorScheme()
+        assertNotEquals(darkDefault.scrim, dark.scrim)
+        assertNotEquals(darkDefault.surfaceContainerHighest, dark.surfaceContainerHighest)
+        assertNotEquals(darkDefault.outline, dark.outline)
+        assertNotEquals(darkDefault.primaryContainer, dark.primaryContainer)
+        assertNotEquals(darkDefault.surfaceTint, dark.surfaceTint)
+
+        val light = TonalColorScheme.resolve(dark = false)
+        val lightDefault = lightColorScheme()
+        assertNotEquals(lightDefault.scrim, light.scrim)
+        assertNotEquals(lightDefault.surfaceContainerHighest, light.surfaceContainerHighest)
+        assertNotEquals(lightDefault.outline, light.outline)
+        assertNotEquals(lightDefault.primaryContainer, light.primaryContainer)
+        assertNotEquals(lightDefault.surfaceTint, light.surfaceTint)
     }
 
     private fun wcagContrastRatio(

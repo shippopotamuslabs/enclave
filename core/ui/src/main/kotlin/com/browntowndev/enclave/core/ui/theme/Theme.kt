@@ -66,8 +66,13 @@ fun EnclaveTheme(
     // Value unchanged for every family; Neo specs keep their legacy fills.
     val onTertiary = spec.colors.textPrimary
 
+    // ENC-37: Tonal non-dynamic resolves the complete Gospel-derived scheme
+    // directly (TonalColorScheme); the dynamic branch below still overrides
+    // it when dynamicColor is enabled. Neo keeps the spec-based mapping.
     val specScheme =
-        if (spec.dark) {
+        if (themeFamily == EnclaveThemeId.Tonal) {
+            TonalColorScheme.resolve(dark = spec.dark)
+        } else if (spec.dark) {
             darkColorScheme(
                 primary = spec.colors.accent,
                 onPrimary = spec.colors.onAccent,
