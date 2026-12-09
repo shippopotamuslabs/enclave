@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveSurfacePolicy
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import dev.chrisbanes.haze.HazeState
@@ -75,6 +76,46 @@ fun Modifier.enclaveBorder(
     shape: Shape = EnclaveNeoTokens.shape,
 ): Modifier = border(width, color, shape)
 
+private data class ResolvedBorder(
+    val width: Dp,
+    val color: Color,
+)
+
+/**
+ * Single border-policy resolution site for [enclaveSurface] and
+ * [enclaveSurfaceEdges] (ENC-39 Chomp round 1): returns null when nothing
+ * should be drawn (Tonal default), else the resolved (width, color).
+ * Explicit [borderColor] and explicit [explicitBorderWidth] win; the
+ * 0.dp-default sentinel picks `borderSubtle`, otherwise `borderStrong`.
+ */
+@Composable
+private fun resolveSurfaceBorder(
+    policy: EnclaveSurfacePolicy,
+    outlined: Boolean,
+    borderColor: Color?,
+    explicitBorderWidth: Dp? = null,
+): ResolvedBorder? {
+    val isBorderlessDefault = policy.defaultBorderWidth == 0.dp
+    if (!outlined && isBorderlessDefault) {
+        return null
+    }
+    val width =
+        explicitBorderWidth
+            ?: if (outlined) {
+                policy.outlinedBorderWidth
+            } else {
+                policy.defaultBorderWidth
+            }
+    val color =
+        borderColor
+            ?: if (isBorderlessDefault) {
+                EnclaveThemeAccessor.colors.borderSubtle
+            } else {
+                EnclaveThemeAccessor.colors.borderStrong
+            }
+    return ResolvedBorder(width = width, color = color)
+}
+
 /**
  * Spec-policy surface (ENC-39, UI_DESIGN_SPEC §1.4.4): a border is drawn iff
  * the spec's [com.browntowndev.enclave.core.ui.theme.EnclaveSurfacePolicy]
@@ -82,6 +123,7 @@ fun Modifier.enclaveBorder(
  * [outlined] is true (Tonal outlined: policy width in `borderSubtle` unless
  * the caller passes an explicit [borderColor]). A null [borderColor] falls
  * back to `borderStrong` under Neo and `borderSubtle` under Tonal.
+ * Resolution lives in [resolveSurfaceBorder]; this keeps only rendering.
  */
 @Composable
 fun Modifier.enclaveSurface(
@@ -102,26 +144,16 @@ fun Modifier.enclaveSurface(
             this
         }
     val filled = shadowed.background(backgroundColor, shape)
-    val drawBorder = outlined || policy.defaultBorderWidth > 0.dp
-    if (!drawBorder) {
-        return filled
-    }
-    val resolvedWidth = if (outlined) policy.outlinedBorderWidth else policy.defaultBorderWidth
-    val resolvedColor =
-        borderColor
-            ?: if (policy.defaultBorderWidth == 0.dp) {
-                EnclaveThemeAccessor.colors.borderSubtle
-            } else {
-                enclaveBorderColor()
-            }
-    return filled.enclaveBorder(width = resolvedWidth, color = resolvedColor, shape = shape)
+    val border = resolveSurfaceBorder(policy = policy, outlined = outlined, borderColor = borderColor)
+        ?: return filled
+    return filled.enclaveBorder(width = border.width, color = border.color, shape = shape)
 }
 
 /**
  * Filled surface with selective edges drawn (e.g. omit top border when flush under an app bar).
- * Same ENC-39 border policy as [enclaveSurface]: under Tonal nothing is drawn
- * unless [outlined] is true; under Neo edges draw exactly as before. A null
- * [borderWidth] resolves from the policy (Neo: `shapes.borderWidth`).
+ * Same ENC-39 border policy as [enclaveSurface] via [resolveSurfaceBorder]:
+ * under Tonal nothing is drawn unless [outlined] is true; under Neo edges
+ * draw exactly as before. A null [borderWidth] resolves from the policy.
  */
 @Composable
 fun Modifier.enclaveSurfaceEdges(
@@ -136,25 +168,19 @@ fun Modifier.enclaveSurfaceEdges(
     outlined: Boolean = false,
 ): Modifier {
     val policy = EnclaveThemeAccessor.surfacePolicy
-    val drawBorder = outlined || policy.defaultBorderWidth > 0.dp
-    val resolvedWidth =
-        borderWidth
-            ?: if (outlined) {
-                policy.outlinedBorderWidth
-            } else {
-                policy.defaultBorderWidth
-            }
-    val resolvedColor =
-        borderColor
-            ?: if (policy.defaultBorderWidth == 0.dp) {
-                EnclaveThemeAccessor.colors.borderSubtle
-            } else {
-                enclaveBorderColor()
-            }
+    val border =
+        resolveSurfaceBorder(
+            policy = policy,
+            outlined = outlined,
+            borderColor = borderColor,
+            explicitBorderWidth = borderWidth,
+        )
     val filled = background(backgroundColor, shape)
-    if (!drawBorder) {
+    if (border == null) {
         return filled
     }
+    val resolvedWidth = border.width
+    val resolvedColor = border.color
     return filled.drawBehind {
         val stroke = resolvedWidth.toPx()
         val half = stroke / 2f

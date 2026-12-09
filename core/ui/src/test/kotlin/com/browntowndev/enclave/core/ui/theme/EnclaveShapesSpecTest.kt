@@ -31,24 +31,17 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
-    fun panelButtonChipConsistentWithScaleBothFamiliesBothModes() {
+    fun panelConsistentWithMediumCornerBothFamiliesBothModes() {
         for (dark in listOf(true, false)) {
             val tonal = TonalSpec.resolve(dark = dark).shapes
-            assertEquals(tonal.mediumCorner, tonal.panelCorner)
+            assertEquals(ShippopotamusShapeScale.medium, tonal.mediumCorner)
             assertEquals(RoundedCornerShape(tonal.mediumCorner), tonal.panel)
-            assertEquals(RoundedCornerShape(tonal.mediumCorner), tonal.button)
-            assertEquals(tonal.smallCorner, tonal.chipCorner)
-            assertEquals(RoundedCornerShape(tonal.smallCorner), tonal.chip)
+            assertEquals(RoundedCornerShape(ShippopotamusShapeScale.medium), tonal.panel)
 
             val neo = NeoBrutalistSpec.resolve(dark = dark).shapes
-            assertEquals(neo.mediumCorner, neo.panelCorner)
+            assertEquals(EnclaveNeoTokens.cornerRadius, neo.mediumCorner)
             assertEquals(RoundedCornerShape(neo.mediumCorner), neo.panel)
-            assertEquals(RoundedCornerShape(neo.mediumCorner), neo.button)
-            assertEquals(neo.smallCorner, neo.chipCorner)
-            assertEquals(RoundedCornerShape(neo.smallCorner), neo.chip)
-            assertEquals(EnclaveNeoTokens.cornerRadius, neo.panelCorner)
-            assertEquals(EnclaveNeoTokens.cornerRadius, neo.chipCorner)
-            assertEquals(EnclaveNeoTokens.borderWidth, neo.borderWidth)
+            assertEquals(RoundedCornerShape(EnclaveNeoTokens.cornerRadius), neo.panel)
         }
     }
 
@@ -104,12 +97,11 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
-    fun neoSurfacePolicy_defaultAndOutlinedEqualSpecBorderWidth() {
+    fun neoSurfacePolicy_defaultAndOutlinedEqualNeoBorderWidth() {
         for (dark in listOf(true, false)) {
             val spec = NeoBrutalistSpec.resolve(dark = dark)
-            assertEquals(spec.shapes.borderWidth, spec.surfacePolicy.defaultBorderWidth)
-            assertEquals(spec.shapes.borderWidth, spec.surfacePolicy.outlinedBorderWidth)
             assertEquals(EnclaveNeoTokens.borderWidth, spec.surfacePolicy.defaultBorderWidth)
+            assertEquals(EnclaveNeoTokens.borderWidth, spec.surfacePolicy.outlinedBorderWidth)
         }
     }
 }

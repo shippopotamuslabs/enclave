@@ -29,12 +29,13 @@ class EnclaveThemeSpecTest {
         val tonal = TonalSpec.resolve(dark = true)
 
         assertTrue(neo.elevations.useHardShadow)
-        assertEquals(EnclaveNeoTokens.cornerRadius, neo.shapes.panelCorner)
-        assertEquals(EnclaveNeoTokens.borderWidth, neo.shapes.borderWidth)
+        assertEquals(EnclaveNeoTokens.cornerRadius, neo.shapes.mediumCorner)
+        assertEquals(EnclaveNeoTokens.borderWidth, neo.surfacePolicy.defaultBorderWidth)
+        assertEquals(EnclaveNeoTokens.borderWidth, neo.surfacePolicy.outlinedBorderWidth)
         assertFalse(tonal.elevations.useHardShadow)
         assertEquals(0.dp, tonal.elevations.buttonShadowOffset)
-        assertEquals(12.dp, tonal.shapes.panelCorner)
-        assertEquals(1.dp, tonal.shapes.borderWidth)
+        assertEquals(12.dp, tonal.shapes.mediumCorner)
+        assertEquals(1.dp, tonal.surfacePolicy.outlinedBorderWidth)
     }
 
     @Test
