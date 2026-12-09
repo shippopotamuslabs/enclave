@@ -249,7 +249,6 @@ class OssLicensesBottomSheetTest {
                 "LiteRT (TFLite)",
                 "llama.cpp",
                 "markdown-parser & markdown-renderer",
-                "Model: Falconsai NSFW Image Detection",
                 "Model: Gemma 4 E4B",
                 "Model: Jamba Reasoning 3B",
                 "Model: MiniCPM-V-4.6",

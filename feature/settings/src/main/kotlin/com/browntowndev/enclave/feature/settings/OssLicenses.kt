@@ -118,21 +118,6 @@ internal object OssLicenses {
                 licenseText = "Copyright 2024 Coil Contributors\n\nLicensed under the Apache License, Version 2.0.",
             ),
             OssLicenseEntry(
-                name = "Model: Falconsai NSFW Image Detection",
-                version = "quantized ONNX",
-                licenseType = "Apache 2.0",
-                copyrightHolder = "Falconsai",
-                licenseText =
-                    """
-                    Copyright Falconsai contributors
-
-                    Licensed under the Apache License, Version 2.0.
-                    ViT-based image-safety classifier for generated-image moderation. ONNX weights
-                    are downloaded on demand from R2; only the preprocessing config ships in APK assets.
-                    https://huggingface.co/Falconsai/nsfw_image_detection
-                    """.trimIndent(),
-            ),
-            OssLicenseEntry(
                 name = "CommonMark Java",
                 version = "0.28.0",
                 licenseType = "BSD 2-Clause",

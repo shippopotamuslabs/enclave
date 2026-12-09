@@ -58,9 +58,9 @@ class LocalFileNameDisambiguatorTest {
             listOf(
                 CatalogFileIdentity(
                     fileName = "model_quantized.onnx",
-                    sha256 = "image-sha",
-                    huggingFacePath = "image_safety_classifier",
-                    utilityType = UtilityType.IMAGE_SAFETY_CLASSIFIER,
+                    sha256 = "title-sha",
+                    huggingFacePath = "chat_title_generator",
+                    utilityType = UtilityType.TITLE_GENERATOR_ENCODER,
                 ),
                 CatalogFileIdentity(
                     fileName = "model_quantized.onnx",
@@ -71,7 +71,7 @@ class LocalFileNameDisambiguatorTest {
             )
 
         assertEquals(
-            "image_safety_classifier_model_quantized.onnx",
+            "chat_title_generator_model_quantized.onnx",
             LocalFileNameDisambiguator.resolveLocalFileName(catalog[0], catalog),
         )
         assertEquals(
@@ -86,9 +86,9 @@ class LocalFileNameDisambiguatorTest {
             listOf(
                 CatalogFileIdentity(
                     fileName = "model_quantized.onnx",
-                    sha256 = "image-sha",
-                    huggingFacePath = "image_safety_classifier",
-                    utilityType = UtilityType.IMAGE_SAFETY_CLASSIFIER,
+                    sha256 = "title-sha",
+                    huggingFacePath = "chat_title_generator",
+                    utilityType = UtilityType.TITLE_GENERATOR_ENCODER,
                 ),
                 CatalogFileIdentity(
                     fileName = "model_quantized.onnx",
