@@ -241,7 +241,14 @@ class FakeApiKeyManager :
     val clearClaimedSyncCalls = mutableListOf<Collection<String>>()
     val clearClaimedDeleteCalls = mutableListOf<Collection<String>>()
 
-    override fun get(credentialAlias: String): String? = storedValues[credentialAlias]
+    override fun get(credentialAlias: String): String? =
+        if (credentialAlias in storedValues) {
+            storedValues[credentialAlias]
+        } else {
+            // save() is final on ApiKeyManager and writes only to prefs; fall back to it
+            // so save-then-get round-trips through this fake.
+            super.get(credentialAlias)
+        }
 
     override suspend fun getClaimedSyncAliases(): Set<String> = claimedSyncAliases
 
@@ -1881,7 +1888,7 @@ class FakeApiCredentialsDao : ApiCredentialsDao {
             }.forEach { entity ->
                 put(
                     entity.copy(
-                        credentialAlias = "deleted-${entity.id}-${entity.credentialAlias}",
+                        credentialAlias = "deleted-${entity.id.value}-${entity.credentialAlias}",
                         apiKeySignature = null,
                     ),
                 )
@@ -1912,7 +1919,7 @@ class FakeApiCredentialsDao : ApiCredentialsDao {
                     deleted = true,
                     pendingSync = 1,
                     updatedAt = timestamp,
-                    credentialAlias = "deleted-${entity.id}-${entity.credentialAlias}",
+                    credentialAlias = "deleted-${entity.id.value}-${entity.credentialAlias}",
                     apiKeySignature = null,
                 ),
             )
