@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 import java.util.Date
 
 // ENC-460: framework-driver keeper (test-direct openHelper use) — plain

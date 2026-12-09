@@ -16,8 +16,8 @@ import java.util.concurrent.ConcurrentHashMap
  * before every later test, via the bundled-driver opener in
  * `createInMemoryEnclaveDatabase` — no Android Context is involved, so
  * subclasses run as plain JUnit. Robolectric subclasses work too (they
- * declare [tech.apter.junit.jupiter.robolectric.RobolectricExtension]
- * themselves; the Apter runner does not apply an [ExtendWith] inherited
+ * declare [org.robolectric.junit.jupiter.RobolectricExtension]
+ * themselves; the Robolectric extension does not apply an [ExtendWith] inherited
  * from this base). [InMemoryEnclaveDatabaseExtension] closes the database
  * after the class; declare it next to any other extension.
  *

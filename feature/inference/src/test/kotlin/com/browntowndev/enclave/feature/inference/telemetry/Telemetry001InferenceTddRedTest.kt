@@ -80,7 +80,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.shadows.ShadowLog
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 import java.io.IOException
 import java.util.Optional
 import java.util.stream.Stream

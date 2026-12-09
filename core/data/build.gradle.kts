@@ -3,7 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.apter.robolectric.junit5)
 }
 
 android {
@@ -119,7 +118,7 @@ dependencies {
         }
     }
     testImplementation(libs.junit.jupiter)
-    testImplementation(libs.apter.junit5.robolectric.extension)
+    testImplementation(libs.robolectric.junit.platform)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
@@ -132,4 +131,16 @@ dependencies {
     // JUnit 5 Engine for test discovery
     testRuntimeOnly("org.junit.platform:junit-platform-engine")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// ENC-456: Gradle test-class detection selects every class in the test
+// output, shadows included, and JUnit Jupiter discovery reflects them
+// outside the Robolectric sandbox — linking this shadow's hidden-API
+// supertype fails (NoClassDefFoundError: android.content.IContentProvider)
+// and fails the task even though every real test passes. It is a shadow
+// helper, not a test class, so keep it out of discovery entirely.
+tasks.withType<Test> {
+    filter {
+        excludeTestsMatching("com.browntowndev.enclave.core.data.media.FileExtensionMimeTypeShadow")
+    }
 }

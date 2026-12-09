@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * Coverage for `SearchToolSettingsSyncHandler` against the contract in

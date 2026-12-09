@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
 @DisplayName("ModelDownloadWorker Tests")

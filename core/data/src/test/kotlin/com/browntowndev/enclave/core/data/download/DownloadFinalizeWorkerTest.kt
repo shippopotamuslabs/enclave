@@ -54,7 +54,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
+import org.robolectric.junit.jupiter.RobolectricExtension
 import java.io.File
 
 /**
@@ -193,7 +193,7 @@ class DownloadFinalizeWorkerTest {
     /** When set, replaces the Context's external files dir (DL-007 stages a pack under @TempDir). */
     private var externalFilesDirOverride: File? = null
 
-    // Field injection, not a test-method parameter: the Apter Robolectric
+    // Field injection, not a test-method parameter: the Robolectric
     // extension builds a JUnit 4 RobolectricTestRunner for the class, whose
     // validation rejects @Test methods with parameters ("should have no
     // parameters"), which silently killed this whole class at discovery.

@@ -2,7 +2,6 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.apter.robolectric.junit5)
 }
 
 android {
@@ -55,7 +54,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
-    testImplementation(libs.apter.junit5.robolectric.extension)
+    testImplementation(libs.robolectric.junit.platform)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
