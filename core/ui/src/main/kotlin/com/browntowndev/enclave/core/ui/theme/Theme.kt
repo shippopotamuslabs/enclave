@@ -256,14 +256,3 @@ fun markdownTheme(
     )
 }
 
-/** Dark-mode delegating wrapper kept for existing callers/tests (ENC-422). */
-fun darkMarkdownTheme(
-    spec: EnclaveThemeSpec,
-    bodyStyle: TextStyle? = null,
-): MarkdownTheme = markdownTheme(spec, bodyStyle)
-
-/** Light-mode delegating wrapper kept for existing callers/tests (ENC-422). */
-fun lightMarkdownTheme(
-    spec: EnclaveThemeSpec,
-    bodyStyle: TextStyle? = null,
-): MarkdownTheme = markdownTheme(spec, bodyStyle)

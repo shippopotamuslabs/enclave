@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.ui.component.markdown
 
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,14 +78,17 @@ fun StreamableMarkdownText(
         return
     }
 
-    val contentColor = MaterialTheme.colorScheme.onBackground
     val theme =
-        remember(bodyStyle, contentColor, themeFactory, spec) {
+        remember(bodyStyle, themeFactory, spec) {
             if (themeFactory != null) {
                 themeFactory.create()
             } else {
-                // ENC-422: one spec-driven entry point for both families/modes.
-                markdownTheme(spec = spec, bodyStyle = resolvedBodyStyle.copy(color = contentColor))
+                // ENC-422: one spec-driven entry point for both families/modes;
+                // body color is tinted from the spec.
+                markdownTheme(
+                    spec = spec,
+                    bodyStyle = resolvedBodyStyle.copy(color = spec.colors.textPrimary),
+                )
             }
         }
 
@@ -147,11 +149,12 @@ fun SimpleMarkdownText(
         remember(text) {
             parseSimpleMarkdown(text)
         }
+    val spec = LocalEnclaveTheme.current
     Text(
         text = annotatedString,
         style =
             bodyStyle.copy(
-                color = MaterialTheme.colorScheme.onBackground,
+                color = spec.colors.textPrimary,
             ),
         modifier = modifier,
     )
