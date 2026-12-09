@@ -138,12 +138,14 @@ class EnclaveShapesSpecTest {
                 bottomStart = 0.dp,
                 bottomEnd = 0.dp,
             )
+        val expectedThumbnailCorner = RoundedCornerShape(6.dp)
         assertEquals(EnclaveNeoTokens.userBubbleShape, expectedUserBubble)
         assertEquals(EnclaveNeoTokens.inputBarShape, expectedInputBar)
         for (dark in listOf(true, false)) {
             for (spec in listOf(TonalSpec.resolve(dark = dark), NeoBrutalistSpec.resolve(dark = dark))) {
                 assertEquals(expectedUserBubble, spec.shapes.userBubbleShape)
                 assertEquals(expectedInputBar, spec.shapes.inputBarShape)
+                assertEquals(expectedThumbnailCorner, spec.shapes.thumbnailCorner)
             }
         }
     }

@@ -46,7 +46,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconBu
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.feature.chat.ChatMessage
@@ -99,14 +98,14 @@ internal fun UserBubble(
                         .fillMaxWidth(fraction = USER_BUBBLE_WIDTH_FRACTION)
                         .padding(
                             end = 2.dp,
-                            bottom = EnclaveNeoTokens.userBubbleShadowOffset,
+                            bottom = EnclaveThemeAccessor.elevations.userBubbleShadowOffset,
                         ).zIndex(1f)
                         .enclaveSurface(
                             backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                             borderColor = enclaveBorderColor(),
                             withShadow = true,
                             shadowColor = enclaveShadowColor(),
-                            shadowOffset = EnclaveNeoTokens.userBubbleShadowOffset,
+                            shadowOffset = EnclaveThemeAccessor.elevations.userBubbleShadowOffset,
                             shape = EnclaveThemeAccessor.shapes.userBubbleShape,
                         ).clickable(
                             onClickLabel = if (showActions) "Hide message actions" else "Show message actions",
