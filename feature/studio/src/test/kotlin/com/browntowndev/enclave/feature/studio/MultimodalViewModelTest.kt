@@ -4,12 +4,10 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeModerationReportRepository
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
-import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -112,8 +110,6 @@ class MultimodalViewModelTest {
     private val generationProgressFlow get() = studioRepository.generationProgressState
     private val activeGenerationFlow get() = studioRepository.activeGenerationState
     private val speechEvents get() = listenToSpeechUseCase.events
-    private val moderationReportRepository = FakeModerationReportRepository()
-    private val submitModerationReportUseCase = SubmitModerationReportUseCase(moderationReportRepository)
 
     // ENC-27/28: recorded invocations on the fakes replace MockK verify; tests
     // assert this recorded state instead of interaction verification.
@@ -123,7 +119,6 @@ class MultimodalViewModelTest {
     private val getMediaByIdCalls get() = studioRepository.getMediaByIdCalls
     private val promoteEphemeralMediaCalls get() = studioRepository.promoteEphemeralMediaCalls
     private val addEphemeralMediaCalls get() = studioRepository.addEphemeralMediaCalls
-    private val moderationReportCalls get() = moderationReportRepository.submittedReports
     private val setStudioMediaTypeCalls get() = uiSelectionRepository.setStudioMediaTypeCalls
     private val listenToSpeechCallCount get() = listenToSpeechUseCase.callCount
     private val uiSelectionRepository = FakeUiSelectionRepository()
@@ -213,7 +208,6 @@ class MultimodalViewModelTest {
         return MultimodalViewModel(
             observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
             getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
-            submitModerationReportUseCase = submitModerationReportUseCase,
             getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
             generationCoordinator = generationCoordinator,
             albumSelectionCoordinator = albumSelectionCoordinator,
@@ -277,34 +271,12 @@ class MultimodalViewModelTest {
         }
 
     @Test
-    fun `reportBlockedPrompt submits report and emits confirmation event`() =
-        runTest {
-            val job =
-                backgroundScope.launch(testDispatcher) {
-                    viewModel.uiState.collect {}
-                }
-
-            viewModel.moderationEvents.test {
-                viewModel.reportBlockedPrompt("false positive prompt")
-                advanceUntilIdle()
-
-                assertEquals(listOf("false positive prompt" to "blocked"), moderationReportCalls)
-                val event = awaitItem()
-                assertEquals(ModerationEvent.ReportSubmitted, event)
-                cancelAndIgnoreRemainingEvents()
-            }
-
-            job.cancel()
-        }
-
-    @Test
     fun `generate dispatches prompt without a local moderation check`() =
         runTest {
             viewModel =
                 MultimodalViewModel(
                     observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
                     getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
-                    submitModerationReportUseCase = submitModerationReportUseCase,
                     getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
                     generationCoordinator = generationCoordinator,
                     albumSelectionCoordinator = albumSelectionCoordinator,

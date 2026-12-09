@@ -15,7 +15,6 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
 import com.browntowndev.enclave.core.testing.FakeMessageRepository
 import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
-import com.browntowndev.enclave.core.testing.FakeModerationReportRepository
 import com.browntowndev.enclave.core.testing.FakeOnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
@@ -83,7 +82,6 @@ import com.browntowndev.enclave.domain.usecase.chat.UserPromptResult
 import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.domain.usecase.inference.InferenceType
-import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.domain.usecase.settings.GetLiveVoiceProvidersUseCase
 import com.browntowndev.enclave.domain.usecase.settings.GetSettingsUseCase
 import com.browntowndev.enclave.domain.usecase.settings.GetTtsProvidersUseCase
@@ -608,10 +606,6 @@ class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatRepository()
         return result
     }
 }
-
-/** Real [SubmitModerationReportUseCase] over the fake repository (ENC-28). */
-fun fakeSubmitModerationReportUseCase(): SubmitModerationReportUseCase =
-    SubmitModerationReportUseCase(FakeModerationReportRepository())
 
 /** Real [com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase] over dummy ports (ENC-28). */
 fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase =

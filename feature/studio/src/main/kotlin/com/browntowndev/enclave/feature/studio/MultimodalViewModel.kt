@@ -9,7 +9,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 
-import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase
 import com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase
@@ -71,7 +70,6 @@ class MultimodalViewModel
     constructor(
         private val observeDefaultModelAssignments: ObserveDefaultModelAssignmentsUseCase,
         private val getMediaProviders: GetMediaProvidersUseCase,
-        private val submitModerationReportUseCase: SubmitModerationReportUseCase,
         private val getImageGenerationCapabilitiesUseCase: GetImageGenerationCapabilitiesUseCase,
         private val generationCoordinator: StudioGenerationCoordinator,
         private val albumSelectionCoordinator: StudioAlbumSelectionCoordinator,
@@ -581,16 +579,6 @@ class MultimodalViewModel
             generationCoordinator.clearError(viewModelScope)
         }
 
-        /**
-         * Submits the moderated prompt as a false-positive report to Firestore so the moderation
-         * thresholds can be tuned. Called when the user taps "GOT IT WRONG?" on the snackbar.
-         */
-        fun reportBlockedPrompt(prompt: String) {
-            viewModelScope.launch {
-                submitModerationReportUseCase(prompt, "blocked")
-                _moderationEvents.send(ModerationEvent.ReportSubmitted)
-            }
-        }
 
         fun generate() {
             if (generationCoordinator.isGenerating.value || generationCoordinator.isContinualGenerationActive.value) {

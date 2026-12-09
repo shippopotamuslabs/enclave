@@ -93,15 +93,8 @@ fun StudioScreen(
 
     LaunchedEffect(Unit) {
         viewModel.moderationEvents.collect { event ->
-            when (event) {
-                is ModerationEvent.Blocked ->
-                    onShowSnackbar(
-                        MODERATION_REJECTED_MESSAGE,
-                        STUDIO_MODERATION_REPORT_ACTION,
-                    ) { viewModel.reportBlockedPrompt(event.prompt) }
-
-                ModerationEvent.ReportSubmitted ->
-                    onShowSnackbar(STUDIO_MODERATION_FEEDBACK_SUBMITTED, null, null)
+            if (event is ModerationEvent.Blocked) {
+                onShowSnackbar(MODERATION_REJECTED_MESSAGE, null, null)
             }
         }
     }

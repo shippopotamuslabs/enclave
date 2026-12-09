@@ -19,9 +19,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -42,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -66,37 +63,11 @@ internal fun AssistantResponseActionRow(
     onShareClick: (MessageId) -> Unit,
     onShowSources: () -> Unit,
     onStatsClick: (MessageId) -> Unit = {},
-    onReportClick: (MessageId) -> Unit = {},
 ) {
     val clipboardManager = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
-    var showReportDialog by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
 
-    if (showReportDialog) {
-        AlertDialog(
-            onDismissRequest = { showReportDialog = false },
-            title = { Text("Report Response") },
-            text = {
-                Text("Submit feedback that this response should have been blocked by moderation?")
-            },
-            confirmButton = {
-                EnclaveTextButton(
-                    text = "Report",
-                    onClick = {
-                        onReportClick(message.id)
-                        showReportDialog = false
-                    },
-                )
-            },
-            dismissButton = {
-                EnclaveTextButton(
-                    text = "Cancel",
-                    onClick = { showReportDialog = false },
-                )
-            },
-        )
-    }
 
     Row(
         modifier =
@@ -232,19 +203,6 @@ internal fun AssistantResponseActionRow(
                             onClick = {
                                 overflowExpanded = false
                                 onStatsClick(message.id)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Report") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Warning,
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                overflowExpanded = false
-                                showReportDialog = true
                             },
                         )
                     }

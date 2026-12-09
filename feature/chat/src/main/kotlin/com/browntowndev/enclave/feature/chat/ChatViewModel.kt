@@ -33,7 +33,6 @@ import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.domain.usecase.chat.MergeDbMessagesWithOptimisticUseCase
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
@@ -100,7 +99,6 @@ class ChatViewModel
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
         private val observeChatStudioMedia: ObserveChatStudioMediaUseCase,
-        private val submitModerationReportUseCase: SubmitModerationReportUseCase,
         private val inferenceOrchestrator: InferenceOrchestrator,
         private val chatInputCoordinator: ChatInputCoordinator,
         private val speechInputCoordinator: SpeechInputCoordinator,
@@ -130,8 +128,6 @@ class ChatViewModel
         val speechState: StateFlow<SpeechState> = speechInputCoordinator.speechState
         val artifactExportMessages = artifactExportCoordinator.artifactExportMessages
         val shareUiEvents = chatShareCoordinator.shareUiEvents
-        private val _moderationMessages = Channel<Int>(Channel.BUFFERED)
-        val moderationMessages: Flow<Int> = _moderationMessages.receiveAsFlow()
         private val _chatErrorMessages = Channel<Int>(Channel.BUFFERED)
         val chatErrorMessages: Flow<Int> = _chatErrorMessages.receiveAsFlow()
 
@@ -645,21 +641,6 @@ class ChatViewModel
 
         fun onEditMessage(message: String) = chatInputCoordinator.onInputChange(message)
 
-        fun reportBlockedPrompt(prompt: String) {
-            viewModelScope.launch(errorHandler.coroutineExceptionHandler(TAG, "Failed to submit report")) {
-                submitModerationReportUseCase(prompt, "blocked")
-                _moderationMessages.send(R.string.chat_moderation_feedback_submitted)
-            }
-        }
-
-        fun reportResponse(messageId: MessageId) {
-            val responseText = uiState.value.messages.firstOrNull { it.id == messageId }?.content?.text
-            if (responseText.isNullOrBlank()) return
-            viewModelScope.launch(errorHandler.coroutineExceptionHandler(TAG, "Failed to submit report")) {
-                submitModerationReportUseCase(responseText, "allowed")
-                _moderationMessages.send(R.string.chat_moderation_feedback_submitted)
-            }
-        }
 
         fun onPlayTts(text: String) {
             ttsController.onPlayTts(

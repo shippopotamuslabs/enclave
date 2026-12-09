@@ -40,7 +40,6 @@ fun ChatRoute(
     val context = LocalContext.current
     val resources = LocalResources.current
     val shareChooserTitle = stringResource(R.string.chat_share_chooser_title)
-    val moderationReportAction = stringResource(R.string.chat_moderation_report_action)
     val chatIdFromNavigation = navigationChatId?.let { ChatId(it) } ?: viewModel.initialChatId
 
     LaunchedEffect(chatIdFromNavigation) {
@@ -77,23 +76,6 @@ fun ChatRoute(
         }
     }
 
-    LaunchedEffect(Unit) {
-        viewModel.moderationMessages.collect { messageRes ->
-            val message = resources.getString(messageRes)
-            val isPromptRejected = messageRes == R.string.chat_moderation_prompt_rejected
-            val actionLabel =
-                if (isPromptRejected) {
-                    moderationReportAction
-                } else {
-                    null
-                }
-            onShowSnackbar(message, actionLabel) {
-                if (isPromptRejected) {
-                    viewModel.reportBlockedPrompt(uiState.inputText)
-                }
-            }
-        }
-    }
 
     val exportSheet = uiState.artifactExportSheet
 
@@ -158,9 +140,6 @@ fun ChatRoute(
                 onNewChat()
             },
             onSendMessage = { viewModel.onSendMessage() },
-            onReportResponse = { messageId ->
-                viewModel.reportResponse(messageId)
-            },
             onStopGenerating = viewModel::stopGeneration,
             onModeChange = viewModel::onModeChange,
             onOtherClick = viewModel::onOtherClick,
