@@ -72,7 +72,7 @@ class AndroidLoggingAdapter
             if (sanitizedThrowable == null || !errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
-            recordExceptionToCrashlytics(tag, scrubbedMessage, sanitizedThrowable)
+            publishToCrashlytics(tag, scrubbedMessage, sanitizedThrowable)
         }
 
         override fun recordExceptionalFailure(
@@ -86,10 +86,10 @@ class AndroidLoggingAdapter
             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
-            recordExceptionToCrashlytics(tag, scrubbedMessage, sanitizedThrowable)
+            publishToCrashlytics(tag, scrubbedMessage, sanitizedThrowable)
         }
 
-        private fun recordExceptionToCrashlytics(
+        private fun publishToCrashlytics(
             tag: String,
             scrubbedMessage: String,
             sanitizedThrowable: Throwable,

@@ -184,7 +184,9 @@ private fun decodeExceptionRecord(payloadJson: String): ExceptionRecord {
         throwableType = json.string("throwableType"),
         stackTrace = json.string("stackTrace"),
         severity = TelemetrySeverity.valueOf(json.string("severity")),
-        classification = json.stringOrNull("classification")?.let { runCatching { FailureClassification.valueOf(it) }.getOrDefault(FailureClassification.EXCEPTIONAL) } ?: FailureClassification.EXCEPTIONAL,
+        classification =
+            json.stringOrNull("classification")?.let { FailureClassification.valueOf(it) }
+                ?: FailureClassification.EXCEPTIONAL,
     )
 }
 

@@ -18,7 +18,13 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
     val handledUserMessages = mutableListOf<String>()
     val handledClassifications = mutableListOf<FailureClassification>()
 
-    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
+    override fun handleError(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+        userMessage: String,
+        classification: FailureClassification,
+    ) {
         handledClassifications += classification
         handledThrowables += throwable
         handledMessages += message
