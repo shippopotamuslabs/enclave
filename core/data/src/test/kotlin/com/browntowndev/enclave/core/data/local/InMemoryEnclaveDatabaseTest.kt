@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.data.local
 
+import androidx.room.useWriterConnection
 import com.browntowndev.enclave.core.data.repository.createInMemoryEnclaveDatabase
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.extension.AfterAllCallback
 import org.junit.jupiter.api.extension.ExtendWith
@@ -11,16 +13,17 @@ import java.util.concurrent.ConcurrentHashMap
  * One in-memory [EnclaveDatabase] for each concrete test class (ENC-400).
  *
  * [prepareInMemoryEnclaveDatabase] opens it on the first test and clears it
- * before every later test. That method runs on the Robolectric test thread,
- * after instrumentation is registered. [InMemoryEnclaveDatabaseExtension]
- * closes it after the class. Declare that extension next to
- * [tech.apter.junit.jupiter.robolectric.RobolectricExtension]; the Apter
- * runner does not apply an [ExtendWith] inherited from this base.
+ * before every later test, via the bundled-driver opener in
+ * `createInMemoryEnclaveDatabase` — no Android Context is involved, so
+ * subclasses run as plain JUnit. Robolectric subclasses work too (they
+ * declare [tech.apter.junit.jupiter.robolectric.RobolectricExtension]
+ * themselves; the Apter runner does not apply an [ExtendWith] inherited
+ * from this base). [InMemoryEnclaveDatabaseExtension] closes the database
+ * after the class; declare it next to any other extension.
  *
  * The type lives in `:core:data` test sources because it names
  * [EnclaveDatabase]. `:core:testing` already sits under `:core:data` and
- * cannot take that dependency. `contracts/UNIT_TESTING.md` is unchanged
- * until the contract owner waives an edit.
+ * cannot take that dependency.
  */
 @ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 abstract class InMemoryEnclaveDatabaseTest {
@@ -49,12 +52,23 @@ class InMemoryEnclaveDatabaseExtension : AfterAllCallback {
     }
 }
 
+/**
+ * Driver-side clear (ENC-460): `openHelper` throws when only a
+ * `SQLiteDriver` is configured, so the `sqlite_sequence` reset goes
+ * through a writer connection instead of a Cursor.
+ */
 internal fun EnclaveDatabase.clearForNextTest() {
     clearAllTables()
-    val sqlite = openHelper.writableDatabase
-    sqlite.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'").use { cursor ->
-        if (cursor.moveToFirst()) {
-            sqlite.execSQL("DELETE FROM sqlite_sequence")
+    runBlocking<Unit> {
+        useWriterConnection { connection ->
+            val hasSequenceTable =
+                connection.usePrepared(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'",
+                ) { it.step() }
+            if (hasSequenceTable) {
+                connection.usePrepared("DELETE FROM sqlite_sequence") { it.step() }
+            }
+            Unit
         }
     }
 }

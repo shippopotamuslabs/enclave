@@ -7,14 +7,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.UUID
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
+@ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 class LocalModelConfigurationsDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var modelsDao: LocalModelsDao
@@ -102,40 +99,9 @@ class LocalModelConfigurationsDaoTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(2, allConfigs.size)
         }
 
-    @Test
-    fun `duplicate display name per local model asset is rejected via upsert replace`() =
-        runTest {
-            val modelId = nextModelId()
-            modelsDao.upsert(
-                LocalModelEntity(
-                    id = modelId,
-                    modelFileFormat = ModelFileFormat.GGUF,
-                    huggingFaceModelName = "qwen",
-                    remoteFilename = "qwen.gguf",
-                    localFilename = "qwen.gguf",
-                    sha256 = "abc",
-                    sizeInBytes = 100,
-                ),
-            )
-
-            configDao.upsert(
-                LocalModelConfigurationEntity(
-                    id = LocalModelConfigurationId("test-config-1"),
-                    localModelId = modelId,
-                    displayName = "Creative",
-                ),
-            )
-            configDao.upsert(
-                LocalModelConfigurationEntity(
-                    id = LocalModelConfigurationId("test-config-2"),
-                    localModelId = modelId,
-                    displayName = "Creative",
-                ),
-            )
-
-            val allConfigs = configDao.getAllForAsset(modelId)
-            assertEquals(1, allConfigs.size)
-        }
+    // ENC-460: the duplicate-name test lives in
+    // LocalModelConfigurationsDuplicateNameTest (Robolectric keeper —
+    // @Upsert conflict fallback decides from the exception message).
 
     @Test
     fun `same display name on different assets is allowed`() =

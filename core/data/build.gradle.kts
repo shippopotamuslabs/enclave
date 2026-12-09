@@ -103,6 +103,21 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.junit)
     testImplementation(libs.room.testing)
+    // ENC-460: bundled SQLite driver (JVM variant) so DAO tests run as plain
+    // JUnit without Robolectric. The Android variant's libsqliteJni.so is
+    // bionic-linked and cannot load on glibc test hosts (and is absent from
+    // the unit-test java.library.path), so force standard-jvm selection.
+    testImplementation(libs.androidx.sqlite.bundled) {
+        attributes {
+            attribute(
+                org.gradle.api.attributes.java.TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                objects.named(
+                    org.gradle.api.attributes.java.TargetJvmEnvironment::class.java,
+                    org.gradle.api.attributes.java.TargetJvmEnvironment.STANDARD_JVM,
+                ),
+            )
+        }
+    }
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.apter.junit5.robolectric.extension)
     testImplementation(libs.kotlin.test.junit5)

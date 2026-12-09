@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.core.data.inference
 
+import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
+import com.browntowndev.enclave.core.data.repository.createFrameworkInMemoryEnclaveDatabase
 import com.browntowndev.enclave.core.data.repository.realReadRepairApplier
 import com.browntowndev.enclave.core.data.security.EncryptingMessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.data.security.PrefixLocalDataEncryptionService
@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -33,17 +34,26 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.Date
 
+// ENC-460: framework-driver keeper (test-direct openHelper use) — plain
+// conversion deferred to a later ticket; see ENC-453 verdict blocker 4.
 @OptIn(ExperimentalCoroutinesApi::class)
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
-class RoomCommittedInferencePromptStoreTest : InMemoryEnclaveDatabaseTest() {
+class RoomCommittedInferencePromptStoreTest {
     private lateinit var database: EnclaveDatabase
     private val logger = FakeLoggingPort()
 
     @BeforeEach
     fun setup() {
         database =
-            currentInMemoryEnclaveDatabase()
+            createFrameworkInMemoryEnclaveDatabase(
+                ApplicationProvider.getApplicationContext(),
+            )
+    }
+
+    @AfterEach
+    fun tearDown() {
+        database.close()
     }
 
     private suspend fun insertMessage(messageId: MessageId) {

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.data.local
 
-import android.database.sqlite.SQLiteConstraintException
+import android.database.SQLException
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -14,15 +14,12 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
-import tech.apter.junit.jupiter.robolectric.RobolectricExtension
 import java.util.UUID
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
+@ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 class DefaultModelsDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var dao: DefaultModelsDao
@@ -176,56 +173,8 @@ class DefaultModelsDaoTest : InMemoryEnclaveDatabaseTest() {
             assertNull(retrieved?.localConfigId)
         }
 
-    @Test
-    fun `switch default from local to API`() =
-        runTest {
-            val modelId = nextModelId()
-            val localId = LocalModelConfigurationId("test-local-config-1")
-            val apiId = ApiModelConfigurationId("test-api-config-1")
-            database.localModelsDao().upsert(
-                LocalModelEntity(
-                    id = modelId,
-                    modelFileFormat = ModelFileFormat.GGUF,
-                    huggingFaceModelName = "q",
-                    remoteFilename = "q",
-                    localFilename = "q",
-                    sha256 = "q",
-                    sizeInBytes = 1,
-                    isMultimodal = false,
-                ),
-            )
-            database.localModelConfigurationsDao().upsert(
-                LocalModelConfigurationEntity(
-                    id = localId,
-                    localModelId = modelId,
-                    displayName = "c",
-                ),
-            )
-            val credId = nextCredId()
-            database.apiCredentialsDao().upsert(
-                ApiCredentialsEntity(
-                    id = credId,
-                    provider = ApiProvider.OPENAI,
-                    credentialAlias = "key",
-                    displayName = "gpt",
-                ),
-            )
-            database.apiModelConfigurationsDao().upsert(
-                ApiModelConfigurationEntity(
-                    id = apiId,
-                    apiCredentialsId = credId,
-                    modelId = "",
-                    displayName = "def",
-                ),
-            )
-
-            dao.upsert(DefaultModelEntity(modelType = ModelType.MAIN, localConfigId = localId, apiConfigId = null))
-            dao.upsert(DefaultModelEntity(modelType = ModelType.MAIN, localConfigId = null, apiConfigId = apiId))
-
-            val retrieved = dao.getDefault(ModelType.MAIN)
-            assertEquals(apiId, retrieved?.apiConfigId)
-            assertNull(retrieved?.localConfigId)
-        }
+    // ENC-460: the switch-default test lives in DefaultModelsDaoSwitchTest
+    // (Robolectric keeper — same-PK @Upsert fallback needs framework driver).
 
     @Test
     fun `observe all defaults`() =
@@ -280,7 +229,9 @@ class DefaultModelsDaoTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `DefaultModelEntity FK references a non-existent local config`() =
         runTest {
-            assertThrows<SQLiteConstraintException> {
+            // Bundled driver surfaces FK failures as SQLException; Room's
+            // Android wrapper discards the message on plain JVM (ENC-460).
+            assertThrows<SQLException> {
                 dao.upsert(
                     DefaultModelEntity(
                         modelType = ModelType.MAIN,
@@ -289,12 +240,13 @@ class DefaultModelsDaoTest : InMemoryEnclaveDatabaseTest() {
                     ),
                 )
             }
+            assertNull(dao.getDefault(ModelType.MAIN))
         }
 
     @Test
     fun `DefaultModelEntity FK references a non-existent API config`() =
         runTest {
-            assertThrows<SQLiteConstraintException> {
+            assertThrows<SQLException> {
                 dao.upsert(
                     DefaultModelEntity(
                         modelType = ModelType.MAIN,
@@ -303,5 +255,6 @@ class DefaultModelsDaoTest : InMemoryEnclaveDatabaseTest() {
                     ),
                 )
             }
+            assertNull(dao.getDefault(ModelType.MAIN))
         }
 }

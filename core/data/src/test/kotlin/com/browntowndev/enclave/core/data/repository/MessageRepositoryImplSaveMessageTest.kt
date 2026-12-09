@@ -1,15 +1,16 @@
 package com.browntowndev.enclave.core.data.repository
 
+import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.messageDao
+import com.browntowndev.enclave.core.data.repository.createFrameworkInMemoryEnclaveDatabase
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -23,17 +24,28 @@ import java.util.UUID
  * persistence assertions read the stored rows back through the real DAOs,
  * and the transaction test forces the file insert to fail with a SQLite
  * trigger so the message insert must roll back.
+ *
+ * ENC-460: framework-driver keeper — `RoomTransactionProvider` uses manual
+ * `withTransaction`, which ignores the bundled driver.
  */
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
-class MessageRepositoryImplSaveMessageTest : InMemoryEnclaveDatabaseTest() {
+class MessageRepositoryImplSaveMessageTest {
     private lateinit var database: EnclaveDatabase
     private lateinit var repository: MessageRepositoryImpl
 
     @BeforeEach
     fun setup() {
-        database = currentInMemoryEnclaveDatabase()
+        database =
+            createFrameworkInMemoryEnclaveDatabase(
+                ApplicationProvider.getApplicationContext(),
+            )
         repository = createMessageRepositoryImpl(database)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        database.close()
     }
 
     @Test

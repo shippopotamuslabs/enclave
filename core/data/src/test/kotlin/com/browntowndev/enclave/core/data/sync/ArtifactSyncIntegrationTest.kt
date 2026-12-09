@@ -13,8 +13,6 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
-import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.data.local.MessageDao
 import com.browntowndev.enclave.core.data.local.MessageEntity
@@ -28,6 +26,7 @@ import com.browntowndev.enclave.core.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.data.remote.createTestFirestoreDataSource
 import com.browntowndev.enclave.core.data.repository.ChatRepositoryImpl
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.data.repository.createFrameworkInMemoryEnclaveDatabase
 import com.browntowndev.enclave.core.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepairApplier
@@ -54,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -64,9 +64,12 @@ import java.io.File
 import java.util.Date
 import java.util.concurrent.Executor
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+// ENC-460: framework-driver keeper — production sync wiring uses manual
+// withTransaction, which ignores the bundled driver. Robolectric stays
+// regardless (WorkManager).
+@ExtendWith(RobolectricExtension::class)
 @Tag("slow")
-class ArtifactSyncIntegrationTest : InMemoryEnclaveDatabaseTest() {
+class ArtifactSyncIntegrationTest {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
     private lateinit var syncTrigger: CloudSyncTrigger
@@ -140,8 +143,7 @@ class ArtifactSyncIntegrationTest : InMemoryEnclaveDatabaseTest() {
                 .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         val workManager = WorkManager.getInstance(context)
-        database =
-            currentInMemoryEnclaveDatabase()
+        database = createFrameworkInMemoryEnclaveDatabase(context)
         syncTrigger = CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort())
         embeddingCoordinator = EmbeddingRegenerationCoordinator(workManager, testScope)
 
@@ -220,6 +222,11 @@ class ArtifactSyncIntegrationTest : InMemoryEnclaveDatabaseTest() {
         cryptoManager.encryptResult = Result.success("encrypted".toByteArray())
         cryptoManager.hasCachedKeyValue = true
         every { firestore.runBatch(any<com.google.firebase.firestore.WriteBatch.Function>()) } returns Tasks.forResult(null)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        database.close()
     }
 
     @Test
