@@ -53,6 +53,7 @@ class EnclaveThemeSpecTest {
         assertEquals(ShippopotamusPalette.BgBase, colors.surfaceBase)
         assertEquals(ShippopotamusPalette.Surface1, colors.surfaceRaised)
         assertEquals(ShippopotamusPalette.BgSubtle, colors.surfaceSunken)
+        assertEquals(ShippopotamusPalette.Surface3, colors.surfaceHighest)
         assertEquals(ShippopotamusPalette.BorderStrong, colors.borderStrong)
         assertEquals(ShippopotamusPalette.BorderDefault, colors.borderSubtle)
         assertEquals(ShippopotamusPalette.TextPrimary, colors.textPrimary)
@@ -71,6 +72,7 @@ class EnclaveThemeSpecTest {
         assertEquals(ShippopotamusPaletteLight.BgBase, colors.surfaceBase)
         assertEquals(ShippopotamusPaletteLight.Surface1, colors.surfaceRaised)
         assertEquals(ShippopotamusPaletteLight.BgSubtle, colors.surfaceSunken)
+        assertEquals(ShippopotamusPaletteLight.Surface3, colors.surfaceHighest)
         assertEquals(ShippopotamusPaletteLight.BorderStrong, colors.borderStrong)
         assertEquals(ShippopotamusPaletteLight.BorderDefault, colors.borderSubtle)
         assertEquals(ShippopotamusPaletteLight.TextPrimary, colors.textPrimary)
@@ -80,20 +82,44 @@ class EnclaveThemeSpecTest {
     }
 
     @Test
-    fun glass_tonalEnabledWithTranslucentTint_neoDisabled() {
-        val tonalDark = TonalSpec.resolve(dark = true)
-        val tonalLight = TonalSpec.resolve(dark = false)
-        val neoDark = NeoBrutalistSpec.resolve(dark = true)
-        val neoLight = NeoBrutalistSpec.resolve(dark = false)
+    fun glass_tonalPerRoleGospelStylesFromColorRoles_bothModes() {
+        // ENC-138: tints derive from EnclaveColors roles at gospel alphas;
+        // light mode uses the light roles at the same alphas.
+        for (dark in listOf(true, false)) {
+            val spec = TonalSpec.resolve(dark = dark)
+            val glass = spec.glass
+            val colors = spec.colors
 
-        assertTrue(tonalDark.glass.enabled)
-        assertTrue(tonalLight.glass.enabled)
-        assertTrue(tonalDark.glass.tint.alpha < 1f)
-        assertTrue(tonalLight.glass.tint.alpha < 1f)
-        assertTrue(tonalDark.glass.blurRadius > 0.dp)
-        assertFalse(neoDark.glass.enabled)
-        assertFalse(neoLight.glass.enabled)
-        assertEquals(0.dp, neoDark.glass.blurRadius)
+            assertTrue(glass.enabled, "dark=$dark")
+            assertEquals(24.dp, glass.topBar.blurRadius, "dark=$dark")
+            assertEquals(colors.surfaceBase.copy(alpha = 0.65f), glass.topBar.tint, "dark=$dark")
+            assertEquals(0.5f, glass.topBar.noiseFactor, "dark=$dark")
+            assertEquals(20.dp, glass.bottomBar.blurRadius, "dark=$dark")
+            assertEquals(colors.surfaceRaised.copy(alpha = 0.75f), glass.bottomBar.tint, "dark=$dark")
+            assertEquals(0.5f, glass.bottomBar.noiseFactor, "dark=$dark")
+            // Sheet: Thick-equivalent heavy blur at the gospel 28.dp cap.
+            assertEquals(28.dp, glass.sheet.blurRadius, "dark=$dark")
+            assertEquals(colors.surfaceHighest.copy(alpha = 0.85f), glass.sheet.tint, "dark=$dark")
+            assertEquals(0.5f, glass.sheet.noiseFactor, "dark=$dark")
+            assertEquals(1.dp, glass.hairlineWidth, "dark=$dark")
+            assertEquals(colors.borderSubtle.copy(alpha = 0.40f), glass.hairlineColor, "dark=$dark")
+        }
+    }
+
+    @Test
+    fun glass_neoDisabledZeroedStyles_neoHairline_bothModes() {
+        for (dark in listOf(true, false)) {
+            val spec = NeoBrutalistSpec.resolve(dark = dark)
+            val glass = spec.glass
+
+            assertFalse(glass.enabled, "dark=$dark")
+            for (style in listOf(glass.topBar, glass.bottomBar, glass.sheet)) {
+                assertEquals(0.dp, style.blurRadius, "dark=$dark")
+                assertEquals(0f, style.noiseFactor, "dark=$dark")
+            }
+            assertEquals(EnclaveNeoTokens.borderWidth, glass.hairlineWidth, "dark=$dark")
+            assertEquals(spec.colors.borderStrong, glass.hairlineColor, "dark=$dark")
+        }
     }
 
     @Test

@@ -84,14 +84,13 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDisabledActionT
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.rememberNeoDisabledClick
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.media.isActiveVoiceInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 
 /**
  * A universal container for input bars (Chat, Studio, etc.).
@@ -113,7 +112,6 @@ fun UniversalInputBar(
     isExpanded: Boolean = false,
     maxHeightCollapsed: androidx.compose.ui.unit.Dp = 200.dp,
     hazeState: HazeState? = null,
-    hazeAlpha: Float = 0.4f,
 ) {
     val focusManager = LocalFocusManager.current
     val borderColor = enclaveBorderColor()
@@ -130,21 +128,8 @@ fun UniversalInputBar(
                     .fillMaxWidth()
                     .clip(shape)
                     .then(
-                        if (hazeState != null) {
-                            Modifier.hazeEffect(state = hazeState) {
-                                blurRadius = if (glass.enabled) glass.blurRadius else 24.dp
-                                tints =
-                                    listOf(
-                                        HazeTint(
-                                            if (glass.enabled) {
-                                                glass.tint
-                                            } else {
-                                                Color.Black.copy(alpha = hazeAlpha)
-                                            },
-                                        ),
-                                    )
-                                noiseFactor = if (glass.enabled) glass.noiseFactor else 0.15f
-                            }
+                        if (glass.enabled && hazeState != null) {
+                            Modifier.enclaveGlassEffect(hazeState, glass.bottomBar)
                         } else {
                             Modifier.enclaveSurface(
                                 backgroundColor = backgroundColor,
