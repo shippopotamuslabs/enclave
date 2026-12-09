@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.data.security
 
 import com.browntowndev.enclave.core.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.domain.port.security.decryptBytesLegacyFallback
+import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -41,6 +43,46 @@ class CryptoManagerImplAadTest {
         val result = crypto.decrypt(ciphertext, aadB)
 
         assertTrue(result.isFailure)
+    }
+
+    // ENC-356 slice D: pre-upgrade null-AAD ciphertext still decrypts through the
+    // dual-read helper used by the credential, verification, and api_keys readers.
+    @Test
+    fun legacyNullAadCiphertext_decryptsViaLegacyFallback() {
+        val aad = "ApiCredentialsEntity|encryptedApiKey|cred-1".toByteArray(Charsets.UTF_8)
+        val legacyCiphertext = crypto.encrypt("sk-legacy").getOrThrow()
+
+        val decrypted = crypto.decryptLegacyFallback(legacyCiphertext, aad).getOrThrow()
+
+        assertEquals("sk-legacy", decrypted)
+    }
+
+    // ENC-356 slice D: new AAD-bound ciphertext fails under null AAD and under a wrong
+    // context, including through the dual-read helper (its null retry must also fail).
+    @Test
+    fun aadBoundCiphertext_failsWithNullAndWrongAad() {
+        val aad = "row|field|1".toByteArray(Charsets.UTF_8)
+        val wrongAad = "row|field|2".toByteArray(Charsets.UTF_8)
+        val ciphertext = crypto.encrypt("bound", aad).getOrThrow()
+
+        assertTrue(crypto.decrypt(ciphertext).isFailure)
+        assertTrue(crypto.decryptLegacyFallback(ciphertext, wrongAad).isFailure)
+        assertEquals("bound", crypto.decryptLegacyFallback(ciphertext, aad).getOrThrow())
+    }
+
+    // ENC-356 slice D: legacy Storage blobs (null AAD) still decrypt; bound blobs fail
+    // when the media context does not match.
+    @Test
+    fun legacyNullAadBytes_decryptViaBytesLegacyFallback_boundBytesFailWithoutContext() {
+        val aad = "StudioMediaEntity|cloudBlob|media-1".toByteArray(Charsets.UTF_8)
+        val plaintext = byteArrayOf(1, 2, 3, 4, 5)
+        val legacy = crypto.encryptBytes(plaintext).getOrThrow()
+        assertTrue(plaintext.contentEquals(crypto.decryptBytesLegacyFallback(legacy, aad).getOrThrow()))
+
+        val bound = crypto.encryptBytes(plaintext, aad).getOrThrow()
+        assertTrue(crypto.decryptBytes(bound).isFailure)
+        assertTrue(crypto.decryptBytesLegacyFallback(bound, "StudioMediaEntity|cloudBlob|other".toByteArray()).isFailure)
+        assertTrue(plaintext.contentEquals(crypto.decryptBytesLegacyFallback(bound, aad).getOrThrow()))
     }
 
     // M1: Distinct ciphertexts for same plaintext when only entityId in AAD changes

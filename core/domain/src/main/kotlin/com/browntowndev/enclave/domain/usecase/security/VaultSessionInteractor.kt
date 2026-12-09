@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.usecase.security
 
+import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
@@ -14,6 +15,9 @@ import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase.Compa
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
+import com.browntowndev.enclave.domain.port.security.parseSalt
+import com.browntowndev.enclave.domain.port.security.encodeSalt
+import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
 
 /**
  * Vault/session operations behind `MainViewModel` (ENC-24).
@@ -95,11 +99,13 @@ class VaultSessionInteractor
             if (saltBase64 == null) {
                 loggingPort.info(TAG, "resolveOrCreateSalt: No salt anywhere, generating new")
                 val newSalt = cryptoManager.generateSalt()
-                saltBase64 = cryptoManager.encodeBase64(newSalt)
+                // ENC-356 slice D: new salts declare the current iteration count in-string.
+                saltBase64 =
+                    cryptoManager.encodeSalt(newSalt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
                 vaultMetadataPort.saveVaultSalt(saltBase64)
                 runCatching { cloudSyncPort.updateVaultSalt(saltBase64) }
             }
-            val salt = cryptoManager.decodeBase64(saltBase64)
+            val salt = cryptoManager.parseSalt(saltBase64).salt
             return saltBase64 to salt
         }
 
@@ -154,10 +160,66 @@ class VaultSessionInteractor
             }
         }
 
-        /** Encrypts and stores the verification magic string when no anchor exists yet. */
+        /**
+         * Re-encodes an existing salt string at the current KDF iteration count (same salt
+         * bytes), for flows that wrap a fresh DEK under a pre-existing legacy salt.
+         */
+        /** Iteration count declared by a stored salt string (legacy bare salts: 100k). */
+        fun saltIterations(saltBase64: String): Int = cryptoManager.parseSalt(saltBase64).iterations
+
+        fun currentEncodedSalt(saltBase64: String): String {
+            val parsed = cryptoManager.parseSalt(saltBase64)
+            return cryptoManager.encodeSalt(parsed.salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
+        }
+
+        /**
+         * ENC-356 slice D: after a successful password unlock against pre-upgrade parameters,
+         * transparently re-wrap the DEK at the current KDF count. Never fails the unlock.
+         */
+        suspend fun rewrapVaultIfNeeded(
+            password: String,
+            saltBase64: String,
+            wrappedBase64: String,
+        ) {
+            rewrapVaultIfNeeded(
+                cryptoManager = cryptoManager,
+                vaultMetadataPort = vaultMetadataPort,
+                uploadCloudMetadata = cloudSyncPort::uploadVaultMetadata,
+                password = password,
+                saltBase64 = saltBase64,
+                wrappedBase64 = wrappedBase64,
+            )
+        }
+
+        /**
+         * Encrypts and stores the verification magic string when no anchor exists yet.
+         * ENC-356 slice D: new anchors are AAD-bound; a legacy null-AAD anchor that still
+         * verifies is rewritten in the bound format (locally and to cloud).
+         */
         suspend fun ensureVerificationStored(existing: String?) {
-            if (existing != null) return
-            val encryptResult = cryptoManager.encrypt(VAULT_VERIFICATION_MAGIC_STRING)
+            if (existing != null) {
+                if (isLegacyVerification(existing)) {
+                    storeVerification()
+                }
+                return
+            }
+            storeVerification()
+        }
+
+        private fun isLegacyVerification(ciphertextBase64: String): Boolean =
+            runCatching {
+                val bytes = cryptoManager.decodeBase64(ciphertextBase64)
+                val bound =
+                    cryptoManager.decrypt(bytes, VaultAadContexts.vaultVerification).getOrNull() ==
+                        VAULT_VERIFICATION_MAGIC_STRING
+                val legacy =
+                    cryptoManager.decrypt(bytes).getOrNull() == VAULT_VERIFICATION_MAGIC_STRING
+                legacy && !bound
+            }.getOrDefault(false)
+
+        private suspend fun storeVerification() {
+            val encryptResult =
+                cryptoManager.encrypt(VAULT_VERIFICATION_MAGIC_STRING, VaultAadContexts.vaultVerification)
             encryptResult.onSuccess { ciphertext ->
                 val base64Ciphertext = cryptoManager.encodeBase64(ciphertext)
                 vaultMetadataPort.saveVaultVerificationData(base64Ciphertext)
@@ -175,7 +237,9 @@ class VaultSessionInteractor
         ): Boolean {
             if (verificationCiphertext == null) return !requireVerification
             val ciphertextBytes = cryptoManager.decodeBase64(verificationCiphertext)
-            val decryptResult = cryptoManager.decrypt(ciphertextBytes)
+            // ENC-356 slice D: bound anchors first, legacy null-AAD anchors second.
+            val decryptResult =
+                cryptoManager.decryptLegacyFallback(ciphertextBytes, VaultAadContexts.vaultVerification)
             return decryptResult.isSuccess && decryptResult.getOrNull() == VAULT_VERIFICATION_MAGIC_STRING
         }
 

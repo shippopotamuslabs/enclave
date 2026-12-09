@@ -21,13 +21,9 @@ open class ImportSharedChatUseCase
         private val messageRepository: MessageRepository,
     ) {
         open suspend operator fun invoke(sharedChat: SharedChat): ChatId {
-            val sourceChatId = sharedChat.sourceChatId?.let { ChatId(it) }
-            if (sourceChatId != null) {
-                val existingMessages = messageRepository.getMessagesForChat(sourceChatId)
-                if (existingMessages.isNotEmpty()) {
-                    return sourceChatId
-                }
-            }
+            // The payload sourceChatId is untrusted external input. Importing always
+            // creates a new chat and never reads, merges into, or navigates to an
+            // existing local chat based on that value.
             val now = System.currentTimeMillis()
             val newChatId =
                 chatRepository.createChat(

@@ -60,12 +60,13 @@ class ChangePasswordUseCaseTest {
             val result = useCase("old-password", "new-password")
 
             assertTrue(result.isSuccess)
-            assertEquals("new-salt-base64", metadata.saltBase64)
+            assertEquals("v2:600000:new-salt-base64", metadata.saltBase64)
             assertEquals("new-wrapped-base64", metadata.wrappedDekBase64)
             assertEquals("verification-base64", metadata.verification, "verification ciphertext is unchanged")
             assertEquals(1, cloud.uploaded.size)
             val uploaded = cloud.uploaded.first()
-            assertEquals("new-salt-base64", uploaded.salt)
+            assertEquals(listOf("v2:600000:new-salt-base64" to "new-wrapped-base64"), metadata.atomicSaves)
+            assertEquals("v2:600000:new-salt-base64", uploaded.salt)
             assertEquals("new-wrapped-base64", uploaded.wrappedDek)
             assertEquals("verification-base64", uploaded.verification)
         }
@@ -88,6 +89,13 @@ class ChangePasswordUseCaseTest {
             assertTrue(result.isFailure)
             assertEquals("salt-base64", metadata.saltBase64)
             assertEquals("wrapped-base64", metadata.wrappedDekBase64)
+            assertEquals(
+                listOf(
+                    "v2:600000:new-salt-base64" to "new-wrapped-base64",
+                    "salt-base64" to "wrapped-base64",
+                ),
+                metadata.atomicSaves,
+            )
             assertEquals(1, cloud.uploaded.size)
         }
 
@@ -186,6 +194,7 @@ class ChangePasswordUseCaseTest {
         override fun deriveKek(
             password: String,
             salt: ByteArray,
+            iterations: Int,
         ): Result<ByteArray> {
             val req = KekRequest(password, salt.toHex())
             return deriveResults[req] ?: error("Unexpected deriveKek($req); known=${deriveResults.keys}")
@@ -283,6 +292,17 @@ class ChangePasswordUseCaseTest {
         override suspend fun getWrappedDek(): String? = wrappedDekBase64
 
         override suspend fun saveWrappedDek(wrappedDek: String?) {
+            wrappedDekBase64 = wrappedDek
+        }
+
+        val atomicSaves = mutableListOf<Pair<String, String?>>()
+
+        override suspend fun saveSaltAndWrappedDek(
+            salt: String,
+            wrappedDek: String,
+        ) {
+            atomicSaves += salt to wrappedDek
+            saltBase64 = salt
             wrappedDekBase64 = wrappedDek
         }
     }

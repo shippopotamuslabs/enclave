@@ -332,12 +332,20 @@ class MainViewModel
                         }
                         val wrapped = createResult.getOrThrow()
                         val newWrappedBase64 = vaultSession.encodeBase64(wrapped)
-                        vaultSession.persistWrappedDek(newWrappedBase64, salt = saltBase64)
+                        // CreateVaultUseCase always derives at the current KDF count, so a
+                        // pre-existing legacy salt string is re-encoded to declare it.
+                        vaultSession.persistWrappedDek(newWrappedBase64, salt = vaultSession.currentEncodedSalt(saltBase64))
                         vaultSession.ensureVerificationStored(verificationCiphertext)
                     } else {
                         // Existing vault: derive KEK, unwrap DEK, cache.
                         val wrappedBytes = vaultSession.decodeBase64(wrappedDekBase64)
-                        val unlockResult = unlockVaultUseCase(password, salt, wrappedBytes)
+                        val unlockResult =
+                            unlockVaultUseCase(
+                                password,
+                                salt,
+                                wrappedBytes,
+                                vaultSession.saltIterations(saltBase64),
+                            )
                         if (unlockResult.isFailure) {
                             loggingPort.error(TAG, "unlockVault: Wrong password (DEK unwrap failed)", unlockResult.exceptionOrNull())
                             _startupState.update {
@@ -350,6 +358,10 @@ class MainViewModel
                             return@launch
                         }
                         vaultSession.ensureVerificationStored(verificationCiphertext)
+                        // ENC-356 slice D: transparently upgrade legacy KDF parameters now
+                        // that the password has proven correct. Failures keep the legacy
+                        // material valid and never fail this unlock.
+                        vaultSession.rewrapVaultIfNeeded(password, saltBase64, wrappedDekBase64)
                     }
 
                     loggingPort.debug(TAG, "unlockVault: Vault unlocked successfully")

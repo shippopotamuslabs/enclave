@@ -59,6 +59,7 @@ class ApiModelRepositorySyncTest {
                 )
 
             cryptoManager.hasCachedKeyValue = true
+            cryptoManager.cachedDekValue = ByteArray(32) { 0x5A }
             cryptoManager.encryptResult = Result.success(byteArrayOf(1, 2, 3))
 
             val savedId = repository.saveCredentials(credentials, "key", null)

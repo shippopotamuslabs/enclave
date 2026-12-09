@@ -36,7 +36,10 @@ import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPor
 import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
+import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.domain.usecase.chat.RollingSummarizer
@@ -97,6 +100,7 @@ class InferenceFactoryImpl
         private val deviceMemoryProbe: DeviceMemoryProbePort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
+        private val cryptoManager: CryptoManagerPort? = null,
     ) : InferenceFactoryPort {
         companion object {
             private const val TAG = "InferenceFactory"
@@ -664,7 +668,17 @@ class InferenceFactoryImpl
                 toolStreamGatePort = toolStreamGatePort,
                 telemetrySupport = telemetrySupport,
                 telemetryEventPort = telemetryEventPort,
+                decryptBytes = mediaDecryptor(),
             )
+
+        // ENC-356 F4: synchronous decryptor for encrypted-at-rest chat images on
+        // the cloud path; null when no crypto port is wired (tests), in which case
+        // mappers refuse encrypted files loudly instead of sending ciphertext.
+        private fun mediaDecryptor(): ((ByteArray) -> ByteArray?)? {
+            val manager = cryptoManager ?: return null
+            val cipher = EncryptedMediaFileCipher(manager)
+            return { stored -> (cipher.decryptStored(stored) as? MediaFileReadResult.Ok)?.bytes }
+        }
 
         private fun wrapWithRustLoop(
             service: LlmInferencePort,

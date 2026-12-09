@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.domain.port.auth.UserProfile
+import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -107,7 +108,11 @@ class SettingsGeneralDelegateTest {
             assertEquals(1, createVaultUseCase.calls.size)
             assertEquals("password", createVaultUseCase.calls.single().first)
             assertTrue(salt.contentEquals(createVaultUseCase.calls.single().second))
-            assertEquals(listOf(cryptoManager.encodeBase64(salt)), vaultMetadataPort.savedSalts)
+            val expectedSalt = "v2:${CryptoManagerPort.CURRENT_KDF_ITERATIONS}:${cryptoManager.encodeBase64(salt)}"
+            assertEquals(listOf(expectedSalt), vaultMetadataPort.savedSalts)
+            assertTrue(vaultMetadataPort.savedSalts.single().startsWith("v2:600000:"))
+            assertEquals(listOf(expectedSalt), cloudSyncPort.uploadedVaultMetadata.map { it.salt })
+            assertTrue(cloudSyncPort.uploadedVaultMetadata.single().salt.startsWith("v2:600000:"))
             assertEquals(listOf(cryptoManager.encodeBase64(wrappedDek)), vaultMetadataPort.savedWrappedDeks)
             assertEquals(
                 listOf(cryptoManager.encodeBase64(verificationCiphertext)),

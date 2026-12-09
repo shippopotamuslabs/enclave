@@ -47,6 +47,18 @@ class LocalVaultMetadataStore
             }
         }
 
+        // Single DataStore edit so a KDF rewrap lands salt and wrapped DEK atomically;
+        // a crash before this edit leaves the previous, still-unlockable pair in place.
+        override suspend fun saveSaltAndWrappedDek(
+            salt: String,
+            wrappedDek: String,
+        ) {
+            dataStore.edit { preferences ->
+                preferences[VAULT_SALT_KEY] = salt
+                preferences[VAULT_WRAPPED_DEK_KEY] = wrappedDek
+            }
+        }
+
         override suspend fun clear() {
             dataStore.edit { preferences ->
                 preferences.remove(VAULT_SALT_KEY)

@@ -77,7 +77,7 @@ private val TOS_SECTIONS =
         ),
         TosSection(
             "10. Privacy",
-            "Enclave is built on a zero-knowledge architecture. All user data — including chat messages, conversation history, memories, documents, API keys, model configurations, and generated media metadata — is encrypted on your device using a vault key derived solely from your personal vault password before any data leaves the device. The developer has no access to your vault password and therefore cannot decrypt, read, or access any of this data. Even in the event of a server-side breach, your content remains protected because only ciphertext is ever stored remotely. The developer does not sell or share your personal data with third parties for advertising. Cloud sync is optional and requires explicit sign-in.",
+            "Enclave encrypts your private content on this device with a vault key. Your password protects that key, and the key stays on your device. Encrypted content includes chat messages and conversation history, memories, documents, API keys, provider settings text, media files, and media metadata. Cloud sync also stores plain metadata beside the encrypted content. Plain metadata includes your account and vault identifiers, timestamps, provider and model names, your credential alias, media and file types, sync flags, token counts and cost figures, the model catalog with file names and file hashes, a keyed fingerprint of each credential, and the vault salt. Your vault password stays on your device. Personal data stays out of advertising partnerships. Cloud sync is optional and starts with your sign-in.",
         ),
         TosSection(
             "11. Changes to These Terms",

@@ -36,6 +36,7 @@ internal object GoogleAgentLoopContentMapper : ProviderWireMessageMapper<Content
         lastUserIndex: Int,
         imageUris: List<String>,
         sidecarMarkers: List<SidecarMarker> = emptyList(),
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): Content? {
         val metadata = message.metadataJson.toMetadataJsonObject()
         val contentWithSidecars = SidecarUserContentEmbedder.embed(message.content, sidecarMarkers)
@@ -54,7 +55,11 @@ internal object GoogleAgentLoopContentMapper : ProviderWireMessageMapper<Content
             com.browntowndev.enclave.domain.model.chat.Role.SYSTEM -> null
             com.browntowndev.enclave.domain.model.chat.Role.USER -> {
                 val attachImages = index == lastUserIndex && imageUris.isNotEmpty()
-                userText(contentWithSidecars, if (attachImages) imageUris else emptyList(), useCacheControl = false)
+                if (attachImages) {
+                    buildUserContent(contentWithSidecars, imageUris, decryptBytes)
+                } else {
+                    userText(contentWithSidecars, emptyList(), useCacheControl = false)
+                }
             }
             com.browntowndev.enclave.domain.model.chat.Role.ASSISTANT ->
                 mapAssistantMessage(message, metadata, contentWithSidecars)
@@ -83,6 +88,25 @@ internal object GoogleAgentLoopContentMapper : ProviderWireMessageMapper<Content
                 com.browntowndev.enclave.feature.inference.wire.RawToolCallRef(id = id, name = name, argumentsJson = argsJson)
             }.orEmpty()
         return assistantText(contentText, toolCalls, reasoningContent = null, useCacheControl = false)
+    }
+
+    private fun buildUserContent(
+        content: String,
+        imageUris: List<String>,
+        decryptBytes: ((ByteArray) -> ByteArray?)? = null,
+    ): Content {
+        val parts =
+            buildList {
+                add(Part.fromText(ImagePayloads.stripBase64DataUris(content)))
+                ImagePayloads.fromUris(imageUris, decryptBytes).forEach { payload ->
+                    add(Part.fromBytes(payload.bytes, payload.mimeType))
+                }
+            }
+        return Content
+            .builder()
+            .role("user")
+            .parts(parts)
+            .build()
     }
 
     override fun systemPrompt(content: String, useCacheControl: Boolean): Content? = null

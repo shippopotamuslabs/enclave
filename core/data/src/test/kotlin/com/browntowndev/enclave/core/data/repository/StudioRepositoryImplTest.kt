@@ -9,8 +9,12 @@ import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.StudioAlbumEntity
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
+import com.browntowndev.enclave.core.data.security.EncryptionLockedException
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
@@ -21,6 +25,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -56,6 +61,14 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var activeGenerationPersistence: ActiveStudioGenerationPersistence
     private lateinit var repository: StudioRepositoryImpl
 
+    private fun unlockedStore(): EncryptedMediaFileStore {
+        val cryptoManager = CryptoManagerImpl()
+        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
+        return EncryptedMediaFileStore(cryptoManager)
+    }
+
+    private fun lockedStore(): EncryptedMediaFileStore = EncryptedMediaFileStore(CryptoManagerImpl().apply { clearKey() })
+
     @BeforeEach
     fun setup() {
         syncTrigger = RecordingCloudSyncTrigger()
@@ -75,6 +88,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 healer = healer,
                 readRepairApplier = database.realReadRepairApplier(),
                 activeGenerationPersistence = activeGenerationPersistence,
+                mediaStore = unlockedStore(),
                 context = context,
             )
     }
@@ -94,7 +108,8 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(1, newFiles.size)
             val written = newFiles.single()
             assertTrue(written.name.endsWith(".png"))
-            assertEquals("test data", written.readText())
+            assertTrue(EncryptedMediaFileFormat.isEncrypted(written.readBytes()))
+            assertEquals("test data", repository.readMediaBytes("file://${written.absolutePath}")?.decodeToString())
             assertTrue(uriString.contains("studio_ephemeral"))
         }
 
@@ -228,7 +243,11 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             // Verify file was copied to filesDir
             val destinationFile = File(filesDir, "test.jpg")
             assertTrue(destinationFile.exists())
-            assertEquals("image data", destinationFile.readText())
+            assertTrue(EncryptedMediaFileFormat.isEncrypted(destinationFile.readBytes()))
+            assertEquals(
+                "image data",
+                repository.readMediaBytes("file://${destinationFile.absolutePath}")?.decodeToString(),
+            )
 
             // Verify source file was deleted (cleanup logic)
             assertFalse(sourceFile.exists())
@@ -263,7 +282,9 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             // Exactly one new file appears in filesDir (sandbox dirs are shared across tests).
             val newFiles = (filesDir.listFiles()?.toSet() ?: emptySet()) - before
             assertEquals(1, newFiles.size)
-            assertEquals("new image", newFiles.single().readText())
+            val written = newFiles.single()
+            assertTrue(EncryptedMediaFileFormat.isEncrypted(written.readBytes()))
+            assertEquals("new image", repository.readMediaBytes("file://${written.absolutePath}")?.decodeToString())
 
             val inserted = studioMediaDao.insertCalls.single()
             assertEquals("PCENC:v1:aes-gcm:new prompt", inserted.prompt)
@@ -357,7 +378,8 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
 
             val written = File(filesDir, "studio_synced_media-1.png")
             assertTrue(written.exists())
-            assertEquals("decrypted image", written.readText())
+            assertTrue(EncryptedMediaFileFormat.isEncrypted(written.readBytes()))
+            assertEquals("decrypted image", repository.readMediaBytes("file://${written.absolutePath}")?.decodeToString())
 
             val inserted = studioMediaDao.insertCalls.single()
             assertEquals("media-1", inserted.id)
@@ -435,6 +457,56 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(listOf("media-1"), call.first)
             assertEquals(null, call.second)
         }
+
+    @Test
+    fun `readMediaBytes migrates legacy plaintext file on first read`() =
+        runTest {
+            val legacy = File(filesDir, "studio_legacy_read.png")
+            legacy.writeText("legacy image")
+
+            assertEquals("legacy image", repository.readMediaBytes("file://${legacy.absolutePath}")?.decodeToString())
+            assertTrue(EncryptedMediaFileFormat.isEncrypted(legacy.readBytes()))
+            assertEquals("legacy image", repository.readMediaBytes("file://${legacy.absolutePath}")?.decodeToString())
+        }
+
+    @Test
+    fun `readMediaBytes refuses legacy plaintext while locked`() {
+        val legacy = File(filesDir, "studio_legacy_locked_read.png")
+        legacy.writeText("legacy image")
+        val lockedRepository = repositoryWithLockedStore()
+
+        assertThrows(EncryptionLockedException::class.java) {
+            runTest { lockedRepository.readMediaBytes("file://${legacy.absolutePath}") }
+        }
+        assertEquals("legacy image", legacy.readText())
+    }
+
+    @Test
+    fun `saveMedia bytes fails closed while locked and writes no file`() {
+        val before = filesDir.listFiles()?.toSet() ?: emptySet()
+        val lockedRepository = repositoryWithLockedStore()
+
+        assertThrows(EncryptionLockedException::class.java) {
+            runTest {
+                lockedRepository.saveMedia("locked image".toByteArray(), "prompt", "IMAGE", albumId = null)
+            }
+        }
+        assertEquals(before, filesDir.listFiles()?.toSet() ?: emptySet<File>())
+    }
+
+    private fun repositoryWithLockedStore(): StudioRepositoryImpl =
+        StudioRepositoryImpl(
+            studioMediaDao = studioMediaDao,
+            studioAlbumDao = studioAlbumDao,
+            transactionProvider = transactionProvider,
+            cleanupDao = database.cleanupDao(),
+            syncTrigger = syncTrigger,
+            healer = healer,
+            readRepairApplier = database.realReadRepairApplier(),
+            activeGenerationPersistence = activeGenerationPersistence,
+            mediaStore = lockedStore(),
+            context = context,
+        )
 
     @Test
     fun `readMediaBytes reads content uri using content resolver`() =

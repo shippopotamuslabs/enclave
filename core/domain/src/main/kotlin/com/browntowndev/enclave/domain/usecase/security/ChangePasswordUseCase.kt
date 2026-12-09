@@ -5,6 +5,9 @@ import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import javax.inject.Inject
+import com.browntowndev.enclave.domain.port.security.parseSalt
+import com.browntowndev.enclave.domain.port.security.encodeSalt
+import com.browntowndev.enclave.domain.port.security.unwrapDekWithFallback
 
 /**
  * Re-wraps the existing Data Encryption Key (DEK) under a fresh KEK derived from [newPassword].
@@ -49,31 +52,37 @@ class ChangePasswordUseCase
                 vaultMetadataPort.getWrappedDek()?.takeIf { it.isNotBlank() }
                     ?: return Result.failure(IllegalStateException("No wrapped DEK found"))
 
-            val saltBytes = cryptoManager.decodeBase64(saltBase64)
+            // ENC-356 slice D: stored salt string declares its iteration count; legacy
+            // bare salts parse at 100k and the fallback covers crash-interrupted rewraps.
+            val parsedSalt = cryptoManager.parseSalt(saltBase64)
+            val saltBytes = parsedSalt.salt
             val wrappedBytes = cryptoManager.decodeBase64(wrappedDekBase64)
 
-            val oldKek = cryptoManager.deriveKek(oldPassword, saltBytes).getOrElse { return Result.failure(it) }
             val unwrappedDek =
-                cryptoManager.unwrapDek(wrappedBytes, oldKek).getOrElse {
-                    return Result.failure(IllegalStateException("Incorrect current password", it))
-                }
+                cryptoManager
+                    .unwrapDekWithFallback(oldPassword, saltBytes, parsedSalt.iterations, wrappedBytes)
+                    .getOrElse {
+                        return Result.failure(IllegalStateException("Incorrect current password", it))
+                    }.first
 
             if (!unwrappedDek.contentEquals(cachedDek)) {
                 return Result.failure(IllegalStateException("Cached DEK does not match unwrapped DEK"))
             }
 
             val newSaltBytes = cryptoManager.generateSalt()
-            val newKek = cryptoManager.deriveKek(newPassword, newSaltBytes).getOrElse { return Result.failure(it) }
+            val newKek =
+                cryptoManager
+                    .deriveKek(newPassword, newSaltBytes, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
+                    .getOrElse { return Result.failure(it) }
             val newWrappedBytes = cryptoManager.wrapDek(unwrappedDek, newKek).getOrElse { return Result.failure(it) }
 
-            val newSaltBase64 = cryptoManager.encodeBase64(newSaltBytes)
+            val newSaltBase64 = cryptoManager.encodeSalt(newSaltBytes, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
             val newWrappedBase64 = cryptoManager.encodeBase64(newWrappedBytes)
 
             val oldSaltBase64 = saltBase64
             val oldWrappedDekBase64 = wrappedDekBase64
 
-            vaultMetadataPort.saveVaultSalt(newSaltBase64)
-            vaultMetadataPort.saveWrappedDek(newWrappedBase64)
+            vaultMetadataPort.saveSaltAndWrappedDek(newSaltBase64, newWrappedBase64)
 
             return runCatching {
                 cloudSyncPort
@@ -86,8 +95,7 @@ class ChangePasswordUseCase
                     ).getOrThrow()
             }.onFailure {
                 runCatching {
-                    vaultMetadataPort.saveVaultSalt(oldSaltBase64)
-                    vaultMetadataPort.saveWrappedDek(oldWrappedDekBase64)
+                    vaultMetadataPort.saveSaltAndWrappedDek(oldSaltBase64, oldWrappedDekBase64)
                 }
             }.map { Unit }
         }
