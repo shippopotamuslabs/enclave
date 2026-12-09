@@ -9,8 +9,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 
-import com.browntowndev.enclave.domain.usecase.inference.ModeratePromptUseCase
-import com.browntowndev.enclave.domain.usecase.inference.ShouldModeratePromptUseCase
 import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase
@@ -41,6 +39,7 @@ import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
 import com.browntowndev.enclave.feature.studio.StudioCapablePresetsUi
 import com.browntowndev.enclave.feature.studio.StudioModelOptionUi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -72,8 +71,6 @@ class MultimodalViewModel
     constructor(
         private val observeDefaultModelAssignments: ObserveDefaultModelAssignmentsUseCase,
         private val getMediaProviders: GetMediaProvidersUseCase,
-        private val moderatePromptUseCase: ModeratePromptUseCase,
-        private val shouldModeratePromptUseCase: ShouldModeratePromptUseCase,
         private val submitModerationReportUseCase: SubmitModerationReportUseCase,
         private val getImageGenerationCapabilitiesUseCase: GetImageGenerationCapabilitiesUseCase,
         private val generationCoordinator: StudioGenerationCoordinator,
@@ -616,15 +613,6 @@ class MultimodalViewModel
 
             viewModelScope.launch {
                 try {
-                    val shouldModerate = shouldModeratePromptUseCase(ModelType.VISION)
-                    if (shouldModerate) {
-                        val moderationResult = moderatePromptUseCase(submittedPrompt)
-                        if (moderationResult.blocked) {
-                            generationCoordinator.rejectPromptAsModerated(submittedPrompt)
-                            return@launch
-                        }
-                    }
-
                     val baselineMediaCountForPrompt =
                         uiState.value.groupedGallery
                             .find { group -> group.prompt == submittedPrompt }
@@ -640,9 +628,11 @@ class MultimodalViewModel
                         override = overrideCoordinator.state.value.committedOverride,
                     )
                     promptCoordinator.prompt.update { "" }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    android.util.Log.e("MultimodalViewModel", "Prompt moderation failed", e)
-                    generationCoordinator.rejectPrompt("Failed to verify prompt safety. Please try again.")
+                    android.util.Log.e("MultimodalViewModel", "Failed to begin generation", e)
+                    generationCoordinator.rejectPrompt("Failed to start generation. Please try again.")
                 } finally {
                     generationAttemptInFlight.set(false)
                 }

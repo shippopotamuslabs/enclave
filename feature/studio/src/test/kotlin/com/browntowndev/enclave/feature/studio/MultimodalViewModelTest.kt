@@ -26,8 +26,6 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.domain.port.inference.PromptModerationPort
-import com.browntowndev.enclave.domain.port.inference.PromptModerationScores
 import com.browntowndev.enclave.domain.port.media.ShareMediaPort
 import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.media.StudioGenerationDispatcherPort
@@ -40,7 +38,6 @@ import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
 import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.usecase.chat.ListenToSpeechUseCase
-import com.browntowndev.enclave.domain.usecase.inference.ModeratePromptUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase
 import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
@@ -115,7 +112,6 @@ class MultimodalViewModelTest {
     private val generationProgressFlow get() = studioRepository.generationProgressState
     private val activeGenerationFlow get() = studioRepository.activeGenerationState
     private val speechEvents get() = listenToSpeechUseCase.events
-    private val moderationPort = MutablePromptModerationPort()
     private val moderationReportRepository = FakeModerationReportRepository()
     private val submitModerationReportUseCase = SubmitModerationReportUseCase(moderationReportRepository)
 
@@ -217,8 +213,6 @@ class MultimodalViewModelTest {
         return MultimodalViewModel(
             observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
             getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
-            moderatePromptUseCase = ModeratePromptUseCase(moderationPort, NoOpLoggingPort),
-            shouldModeratePromptUseCase = allowShouldModeratePromptUseCase(),
             submitModerationReportUseCase = submitModerationReportUseCase,
             getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
             generationCoordinator = generationCoordinator,
@@ -283,37 +277,6 @@ class MultimodalViewModelTest {
         }
 
     @Test
-    fun `generate blocks moderated prompt before dispatching generation`() =
-        runTest {
-            moderationPort.scores =
-                PromptModerationScores(
-                    scoresByLabel = mapOf("S3" to 0.66, "OK" to 0.34),
-                    labelAliases = mapOf("sexual/minors" to listOf("S3")),
-                    thresholds = mapOf("sexual/minors" to 0.65),
-                )
-            viewModel.onPromptChange("blocked studio prompt")
-            val job =
-                backgroundScope.launch(testDispatcher) {
-                    viewModel.uiState.collect {}
-                }
-
-            viewModel.moderationEvents.test {
-                viewModel.generate()
-                advanceUntilIdle()
-
-                val event = awaitItem()
-                assertTrue(event is ModerationEvent.Blocked)
-                assertEquals("blocked studio prompt", (event as ModerationEvent.Blocked).prompt)
-                cancelAndIgnoreRemainingEvents()
-            }
-
-            assertFalse(viewModel.uiState.value.isGenerating)
-            assertNull(viewModel.uiState.value.error)
-            assertEquals(0, startGenerationPrompts.size)
-            job.cancel()
-        }
-
-    @Test
     fun `reportBlockedPrompt submits report and emits confirmation event`() =
         runTest {
             val job =
@@ -335,15 +298,12 @@ class MultimodalViewModelTest {
         }
 
     @Test
-    fun `generate bypasses moderation when active model is trusted`() =
+    fun `generate dispatches prompt without a local moderation check`() =
         runTest {
-            val shouldModerateMock = allowShouldModeratePromptUseCase(shouldModerate = false)
             viewModel =
                 MultimodalViewModel(
                     observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
                     getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
-                    moderatePromptUseCase = ModeratePromptUseCase(moderationPort, NoOpLoggingPort),
-                    shouldModeratePromptUseCase = shouldModerateMock,
                     submitModerationReportUseCase = submitModerationReportUseCase,
                     getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
                     generationCoordinator = generationCoordinator,
@@ -367,12 +327,6 @@ class MultimodalViewModelTest {
                 com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
                 )
 
-            moderationPort.scores =
-                PromptModerationScores(
-                    scoresByLabel = mapOf("S3" to 0.66, "OK" to 0.34),
-                    labelAliases = mapOf("sexual/minors" to listOf("S3")),
-                    thresholds = mapOf("sexual/minors" to 0.65),
-                )
             viewModel.onPromptChange("blocked studio prompt but trusted")
             val job =
                 backgroundScope.launch(testDispatcher) {
@@ -382,7 +336,7 @@ class MultimodalViewModelTest {
             viewModel.generate()
             advanceUntilIdle()
 
-            // Verify that moderation didn't block and generation dispatcher was triggered
+            // No local moderation gate runs before dispatch, so the prompt reaches generation.
             assertEquals(1, startGenerationPrompts.size)
             job.cancel()
         }
@@ -402,12 +356,6 @@ class MultimodalViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
-
-    private class MutablePromptModerationPort : PromptModerationPort {
-        var scores: PromptModerationScores = PromptModerationScores(scoresByLabel = mapOf("OK" to 1.0))
-
-        override suspend fun classify(prompt: String): PromptModerationScores = scores
-    }
 
     @Test
     fun `capabilities should be updated via use case`() =

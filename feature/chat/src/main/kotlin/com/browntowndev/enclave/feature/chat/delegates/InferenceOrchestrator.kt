@@ -17,7 +17,6 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
 import com.browntowndev.enclave.domain.port.repository.ChatRepository
 import com.browntowndev.enclave.domain.usecase.chat.ChatTurnTiming
@@ -25,7 +24,6 @@ import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.usecase.chat.SubmitPromptRequest
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
-import com.browntowndev.enclave.domain.usecase.inference.ModeratePromptUseCase
 import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.ChatModeUi
@@ -59,8 +57,6 @@ open class InferenceOrchestrator
         private val errorHandler: ViewModelErrorHandler,
         private val savedStateHandle: SavedStateHandle,
         private val pipelineExecutor: PipelineExecutorPort,
-        private val moderatePromptUseCase: ModeratePromptUseCase,
-        private val loggingPort: LoggingPort,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) {
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
@@ -92,9 +88,7 @@ open class InferenceOrchestrator
             selectedImageUris: List<String>,
             fileAttachments: List<FileAttachment>,
             initialChatId: ChatId?,
-            shouldModerateResponse: Boolean,
             onInputCleared: () -> Unit,
-            onResponseBlocked: () -> Unit,
         ) {
             cancelActiveInferenceJob()
             cancelInferenceUseCase()
@@ -185,7 +179,7 @@ open class InferenceOrchestrator
                             ),
                         ) {
                             var compactionFailureReported = false
-                            var finalResponseText: String? = null
+                            var hasCompletedResponse = false
                             chatUseCases
                                 .generateChatResponse(
                                     prompt = input,
@@ -208,39 +202,19 @@ open class InferenceOrchestrator
                                         compactionFailureReported = true
                                         _promptTooLargeFailures.send(PromptTooLargeFailure(prompt = input))
                                     }
-                                    finalResponseText =
-                                        accumulatedMessages.messages.values
-                                            .firstOrNull { it.isComplete }?.content
+                                    hasCompletedResponse =
+                                        accumulatedMessages.messages.values.any { it.isComplete }
                                 }
 
                             // When background inference is enabled, the flow returns immediately
                             // after starting the service. The actual response is published via
-                            // the snapshot port — observe it for the completed message so
-                            // post-turn moderation can run.
-                            if (finalResponseText == null && settings.backgroundInferenceEnabled) {
-                                finalResponseText =
-                                    activeChatTurnSnapshotPort.observe(turnKey)
-                                        .firstOrNull { snapshot ->
-                                            snapshot?.messages?.values
-                                                ?.any { it.isComplete } == true
-                                        }?.messages?.values
-                                        ?.firstOrNull { it.isComplete }?.content
-                            }
-
-                            // Post-turn response moderation (playStore flavor only)
-                            val responseLength = finalResponseText?.length
-                            loggingPort.debug(
-                                TAG,
-                                "Post-turn moderation gate: shouldModerateResponse=$shouldModerateResponse, " +
-                                    "finalResponseText length=$responseLength",
-                            )
-                            if (shouldModerateResponse && finalResponseText != null) {
-                                val moderationResult = moderatePromptUseCase(finalResponseText!!)
-                                if (moderationResult.blocked) {
-                                    chatRepository.updateMessageContent(assistantMessageId, BLOCKED_RESPONSE_PLACEHOLDER)
-                                    activeChatTurnSnapshotPort.clear(turnKey)
-                                    onResponseBlocked()
-                                }
+                            // the snapshot port — observe it for the completed message.
+                            if (!hasCompletedResponse && settings.backgroundInferenceEnabled) {
+                                activeChatTurnSnapshotPort.observe(turnKey)
+                                    .firstOrNull { snapshot ->
+                                        snapshot?.messages?.values
+                                            ?.any { it.isComplete } == true
+                                    }
                             }
                         }
                 }
@@ -368,8 +342,6 @@ open class InferenceOrchestrator
 
         private companion object {
             private const val TAG = "InferenceOrchestrator"
-            private const val BLOCKED_RESPONSE_PLACEHOLDER =
-                "This response was removed due to content policy."
         }
     }
 

@@ -33,7 +33,6 @@ import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.domain.usecase.chat.MergeDbMessagesWithOptimisticUseCase
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.ShouldModeratePromptUseCase
 import com.browntowndev.enclave.domain.usecase.inference.SubmitModerationReportUseCase
 import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
@@ -55,9 +54,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -104,7 +100,6 @@ class ChatViewModel
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
         private val observeChatStudioMedia: ObserveChatStudioMediaUseCase,
-        private val shouldModeratePromptUseCase: ShouldModeratePromptUseCase,
         private val submitModerationReportUseCase: SubmitModerationReportUseCase,
         private val inferenceOrchestrator: InferenceOrchestrator,
         private val chatInputCoordinator: ChatInputCoordinator,
@@ -856,24 +851,6 @@ class ChatViewModel
                     "Could not send message. Please try again.",
                 ),
             ) {
-                val shouldModerateResponse =
-                    when (chatInputCoordinator.selectedMode.value) {
-                        ChatModeUi.FAST -> shouldModeratePromptUseCase(ModelType.FAST)
-                        ChatModeUi.THINKING -> shouldModeratePromptUseCase(ModelType.THINKING)
-                        ChatModeUi.COUNCIL ->
-                            coroutineScope {
-                                awaitAll(
-                                    async { shouldModeratePromptUseCase(ModelType.DRAFT_ONE) },
-                                    async { shouldModeratePromptUseCase(ModelType.DRAFT_TWO) },
-                                    async { shouldModeratePromptUseCase(ModelType.MAIN) },
-                                    async { shouldModeratePromptUseCase(ModelType.FINAL_SYNTHESIS) },
-                                ).any { it }
-                            }
-                        ChatModeUi.OTHER ->
-                            chatInputCoordinator.selectedModelOverride.value
-                                ?.let { shouldModeratePromptUseCase(it) }
-                                ?: true
-                    }
                 val selectedImageUris =
                     if (
                         photoAttachmentPolicyResolver
@@ -904,14 +881,7 @@ class ChatViewModel
                     selectedImageUris = selectedImageUris,
                     fileAttachments = fileAttachments,
                     initialChatId = initialChatId,
-                    shouldModerateResponse = shouldModerateResponse,
                     onInputCleared = { chatInputCoordinator.clearInput() },
-                    onResponseBlocked = {
-                        loggingPort.debug(TAG, "Response blocked by post-turn moderation")
-                        viewModelScope.launch {
-                            _moderationMessages.send(R.string.chat_moderation_prompt_rejected)
-                        }
-                    },
                 )
             }
         }
