@@ -159,8 +159,8 @@ jobs:
           python3 .github/scripts/main_red.py reland --repo . \
             --range-base "$OFFENDER_RANGE_BASE" --head "$OFFENDER_SHA" \
             --test-cmd "$TEST_CMD" \
-            --log-file "$RUNNER_TEMP/failed.log" --out reland.json
-          if [ "$(python3 -c 'import json; print(len(json.load(open("reland.json"))["relanded"]))')" != "0" ]; then
+            --log-file "$RUNNER_TEMP/failed.log" --out "$RUNNER_TEMP/reland.json"
+          if [ "$(python3 -c 'import json,os; print(len(json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"reland.json")))["relanded"]))')" != "0" ]; then
             git push "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" HEAD:main
           fi
 
@@ -190,6 +190,9 @@ jobs:
             --sha "$OFFENDER_SHA" "${RANGE_ARG[@]}" \
             --message "revert(ci): revert landing $OFFENDER_SHA (ENC-504)"
           git push origin "main-red/revert-$SHORT"
+          # Title prefix is fix(ci), not revert(ci) like the commit
+          # messages above: PR titles are linted against an allowed
+          # type list that excludes 'revert' (commit subjects are not).
           URL=$(gh pr create --repo "${{ github.repository }}" \
             --base main --head "main-red/revert-$SHORT" \
             --title "fix(ci): revert landing $SHORT (ENC-504)" \
@@ -212,11 +215,11 @@ jobs:
             echo '```json'
             cat "$RUNNER_TEMP/offender.json"
             echo '```'
-            if [ -f reland.json ]; then
+            if [ -f "$RUNNER_TEMP/reland.json" ]; then
               echo ""
               echo "## Re-land result"
               echo '```json'
-              cat reland.json
+              cat "$RUNNER_TEMP/reland.json"
               echo '```'
             fi
             echo ""
