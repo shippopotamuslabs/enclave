@@ -30,7 +30,7 @@ fun EnclaveBadge(
                     backgroundColor = containerColor,
                     borderColor = enclaveBorderColor(),
                     withShadow = false,
-                ).padding(horizontal = 8.dp, vertical = 10.dp),
+                ).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
