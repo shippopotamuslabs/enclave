@@ -179,7 +179,7 @@ internal fun ArtifactCard(
                 modifier =
                     Modifier
                         .size(width = 56.dp, height = 76.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(EnclaveThemeAccessor.shapes.thumbnailCorner)
                         .background(EnclaveThemeAccessor.colors.surfaceRaised),
                 contentAlignment = Alignment.Center,
             ) {
