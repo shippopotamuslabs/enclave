@@ -19,10 +19,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 @Composable
 fun AppSeedTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        EnclavePanel {
-            Text(text = "Enclave", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurface)
-            EnclavePrimaryButton(text = "Continue", onClick = {})
-        }
+        AppSeedSurface()
     }
 }
 
@@ -31,10 +28,7 @@ fun AppSeedTonalLightPreview() {
 @Composable
 fun AppSeedTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        EnclavePanel {
-            Text(text = "Enclave", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurface)
-            EnclavePrimaryButton(text = "Continue", onClick = {})
-        }
+        AppSeedSurface()
     }
 }
 
@@ -43,10 +37,7 @@ fun AppSeedTonalDarkPreview() {
 @Composable
 fun AppSeedNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclavePanel {
-            Text(text = "Enclave", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurface)
-            EnclavePrimaryButton(text = "Continue", onClick = {})
-        }
+        AppSeedSurface()
     }
 }
 
@@ -55,9 +46,14 @@ fun AppSeedNeoLightPreview() {
 @Composable
 fun AppSeedNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        EnclavePanel {
-            Text(text = "Enclave", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurface)
-            EnclavePrimaryButton(text = "Continue", onClick = {})
-        }
+        AppSeedSurface()
+    }
+}
+
+@Composable
+private fun AppSeedSurface() {
+    EnclavePanel {
+        Text(text = "Enclave", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurface)
+        EnclavePrimaryButton(text = "Continue", onClick = {})
     }
 }
