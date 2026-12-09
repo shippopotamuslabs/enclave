@@ -32,6 +32,7 @@ object TonalSpec {
                 hardShadowColor = Color.Transparent,
             ),
             glass = tonalGlass(dark = dark),
+            typography = tonalTypography(),
         )
 
     private fun colors(dark: Boolean): EnclaveColors =

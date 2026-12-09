@@ -32,6 +32,7 @@ object NeoBrutalistSpec {
                 hardShadowColor = DarkNeoShadow,
             ),
             glass = opaqueGlass(),
+            typography = neoTypography(),
         )
 
     private fun lightSpec(): EnclaveThemeSpec =
@@ -60,5 +61,6 @@ object NeoBrutalistSpec {
                 hardShadowColor = LightNeoShadow,
             ),
             glass = opaqueGlass(),
+            typography = neoTypography(),
         )
 }
