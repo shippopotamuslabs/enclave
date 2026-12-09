@@ -19,6 +19,11 @@ import androidx.compose.ui.unit.sp
  * ([ShippopotamusPalette]) or the light palette ([ShippopotamusPaletteLight]), and
  * raw hex lives only in this file. The neo-brutalist family ([NeoBrutalistSpec],
  * [Color.kt], [Type.kt], [EnclaveNeoTokens]) keeps its own tokens unchanged.
+ *
+ * Ratification: ENC-416 (Sean, 2026-12-08) is the ratification vehicle for
+ * retiring §8.5 preserve-mode — ENC-417 states "This epic is that ratification" —
+ * so these tokens are live spec source, not preserve-mode. The §8.4 register
+ * closure itself rides ENC-35 (§1.4.3, stacked PR #85) / ENC-45.
  */
 
 /** Palette Gospel colors (UI_DESIGN_SPEC §8.2). Never pure black or pure white. */
@@ -67,13 +72,6 @@ object ShippopotamusPalette {
 
     /** #1F222AF2 — translucent elevated overlay surface. */
     val SurfaceOverlay: Color = Color(0xF21F222A)
-
-    // Spec-role aliases the dark palette otherwise lacks (mapping needs):
-    // content on accent is bg-base ink, not white (5.7:1 vs 3.4:1 on accent).
-    val OnAccent: Color = BgBase
-    val AccentMuted: Color = AccentDeep
-    val Error: Color = Danger
-    val OnError: Color = BgBase
 }
 
 /** Palette Gospel light colors (PALETTE-LIGHT.md). Mirrors [ShippopotamusPalette] field-for-field. */
@@ -122,12 +120,6 @@ object ShippopotamusPaletteLight {
 
     /** #FFFFFFF2 — translucent elevated overlay surface. */
     val SurfaceOverlay: Color = Color(0xF2FFFFFF)
-
-    // Spec-role aliases (mirror dark): white carries accent and error fills.
-    val OnAccent: Color = Color(0xFFFFFFFF)
-    val AccentMuted: Color = AccentDeep
-    val Error: Color = Danger
-    val OnError: Color = Surface1
 }
 
 /** Compose Gospel spacing (UI_DESIGN_SPEC §8.3). The ONLY spacing values for new work. */

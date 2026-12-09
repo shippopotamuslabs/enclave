@@ -42,8 +42,8 @@ class EnclaveThemeSpecTest {
     @Test
     fun tonalDark_allRolesPointAtGospelDarkTokens() {
         val colors = TonalSpec.resolve(dark = true).colors
-        assertEquals(ShippopotamusPalette.OnAccent, colors.onAccent)
-        assertEquals(ShippopotamusPalette.AccentMuted, colors.accentMuted)
+        assertEquals(ShippopotamusPalette.BgBase, colors.onAccent)
+        assertEquals(ShippopotamusPalette.AccentDeep, colors.accentMuted)
         assertEquals(ShippopotamusPalette.BgBase, colors.surfaceBase)
         assertEquals(ShippopotamusPalette.Surface1, colors.surfaceRaised)
         assertEquals(ShippopotamusPalette.BgSubtle, colors.surfaceSunken)
@@ -51,15 +51,17 @@ class EnclaveThemeSpecTest {
         assertEquals(ShippopotamusPalette.BorderDefault, colors.borderSubtle)
         assertEquals(ShippopotamusPalette.TextPrimary, colors.textPrimary)
         assertEquals(ShippopotamusPalette.TextSecondary, colors.textMuted)
-        assertEquals(ShippopotamusPalette.Error, colors.error)
-        assertEquals(ShippopotamusPalette.OnError, colors.onError)
+        assertEquals(ShippopotamusPalette.Danger, colors.error)
+        assertEquals(ShippopotamusPalette.BgBase, colors.onError)
     }
 
     @Test
     fun tonalLight_allRolesPointAtGospelLightTokens() {
         val colors = TonalSpec.resolve(dark = false).colors
-        assertEquals(ShippopotamusPaletteLight.OnAccent, colors.onAccent)
-        assertEquals(ShippopotamusPaletteLight.AccentMuted, colors.accentMuted)
+        assertEquals(ShippopotamusPaletteLight.Surface1, colors.onAccent)
+        // F4: light accentMuted pairs with onTertiary textPrimary (#1B1C22) via
+        // Theme.kt; AccentBorderSubtle (#7A7CFF, ~4.98:1) replaces AccentDeep (~1.67:1).
+        assertEquals(ShippopotamusPaletteLight.AccentBorderSubtle, colors.accentMuted)
         assertEquals(ShippopotamusPaletteLight.BgBase, colors.surfaceBase)
         assertEquals(ShippopotamusPaletteLight.Surface1, colors.surfaceRaised)
         assertEquals(ShippopotamusPaletteLight.BgSubtle, colors.surfaceSunken)
@@ -67,8 +69,8 @@ class EnclaveThemeSpecTest {
         assertEquals(ShippopotamusPaletteLight.BorderDefault, colors.borderSubtle)
         assertEquals(ShippopotamusPaletteLight.TextPrimary, colors.textPrimary)
         assertEquals(ShippopotamusPaletteLight.TextSecondary, colors.textMuted)
-        assertEquals(ShippopotamusPaletteLight.Error, colors.error)
-        assertEquals(ShippopotamusPaletteLight.OnError, colors.onError)
+        assertEquals(ShippopotamusPaletteLight.Danger, colors.error)
+        assertEquals(ShippopotamusPaletteLight.Surface1, colors.onError)
     }
 
     @Test

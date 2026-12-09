@@ -95,18 +95,6 @@ class ShippopotamusTokensTest {
     }
 
     @Test
-    fun palette_specRoleAliasesMatchMapping() {
-        assertEquals(Color(0xFF0D0E11), ShippopotamusPalette.OnAccent)
-        assertEquals(ShippopotamusPalette.AccentDeep, ShippopotamusPalette.AccentMuted)
-        assertEquals(ShippopotamusPalette.Danger, ShippopotamusPalette.Error)
-        assertEquals(Color(0xFF0D0E11), ShippopotamusPalette.OnError)
-        assertEquals(Color(0xFFFFFFFF), ShippopotamusPaletteLight.OnAccent)
-        assertEquals(ShippopotamusPaletteLight.AccentDeep, ShippopotamusPaletteLight.AccentMuted)
-        assertEquals(ShippopotamusPaletteLight.Danger, ShippopotamusPaletteLight.Error)
-        assertEquals(Color(0xFFFFFFFF), ShippopotamusPaletteLight.OnError)
-    }
-
-    @Test
     fun palette_neverPureBlackOrPureWhite() {
         val opaqueTokens =
             listOf(
