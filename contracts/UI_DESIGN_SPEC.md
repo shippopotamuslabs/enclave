@@ -1,5 +1,5 @@
 # UI_DESIGN_SPEC.md
-**Enclave – UI Design Contract v2.9**
+**Enclave – UI Design Contract v2.10**
 
 UI contract. This defines exact visual behavior, component structure, and interaction patterns.
 
@@ -12,6 +12,8 @@ Always enforce together with `ARCHITECTURE_RULES.md` (which defines the structur
 > **v2.8 change (2026-10-20, under Sean's explicit Contract Waiver for this adoption):** the **Shippopotamus Button Shape Gospel**, declared canonical by Sean on 2026-10-20 for Bloviate / Stratum / Enclave, is embedded in full as §8.6. It governs button shape for new work and supersedes §8.3 on one point: the button press morph now lands at **12dp** (was 16dp) for both the pill default and the square variant. Sean's pasted source spelled the tokens `Shipopotamus*` (one p); the canonical spelling is `Shippopotamus*`, used throughout §8.6.
 
 > **v2.9 change (2026-10-20, under Sean's explicit Contract Waiver for this adoption):** the **Shippopotamus Glass Bars Gospel** (Haze 2.0), declared canonical by Sean on 2026-10-20 for Bloviate / Stratum / Enclave, is embedded in full as §8.7. It governs bars, sheets, and overlay glass for new work: the top bar is **always glazed** (at rest and scrolled alike), and the bottom bar is **always glass, never solid**. It resolves §8.4 conflict **C13 in the glass direction** (see §8.7's register note) and supersedes §8.3's solid nav-container and opaque-sheet treatments for those surfaces. Sean's pasted source spelled the tokens `Shipopotamus*` (one p); the canonical spelling is `Shippopotamus*`, used throughout §8.7.
+
+> **v2.10 change (ENC-35, under Sean's ENC-416 goal authorization for this ticket as a user-authorized contract update, the same mechanism as v2.6):** §1.4 now defines the **restored Material (Tonal) family** in full — the complete spec-bundle color system and typography (§1.4.1, forward contract for ENC-37/ENC-38/ENC-39), Tonal rendering inside `:core:ui` (§1.4.2), the Gospel light+dark Material palette (§1.4.3), the Tonal border/elevation policy (§1.4.4), and the Tonal shape scale with per-component roles (§1.4.5). This amendment defines the Material family only: it does **not** rewrite the locked chat/input specs in §2–§3, does **not** close the §8.4 register wholesale (closure remains ENC-45/v3.0), and does not change Neo geometry. The ENC-35 ticket title's "v2.7" predates v2.8/v2.9; the correct next label per this file's convention is v2.10.
 
 ---
 
@@ -79,6 +81,45 @@ ThemePreferences (domain)      family + colorMode, persisted via DataStore; app 
 - Adding a family = new spec file only — no feature rewrites if this section was followed.
 - Settings exposes **Theme family** (Tonal / Neo Brutalist) and **Appearance** (System / Light / Dark); changing family recomposes without activity restart.
 - Enforced by Detekt `enclave` rules `ForbiddenMaterialComposeInFeatures` and `ForbiddenRawColorLiteralInFeatures` (`:core:ui` implementation exempt; tests/previews per `UNIT_TESTING.md`).
+
+#### 1.4.1 Spec bundle contents — full color system and typography (target contract)
+
+The `EnclaveThemeSpec` bundle (§1.4 code block above) carries the **full** token system for the active family, not a color subset. This is the forward definition that ENC-37 (complete color roles), ENC-38 (typography in the bundle), and ENC-39 (shapes/elevations/glass in the bundle) implement; until those land, the shipped Material family resolves its current role subset from the Gospel tokens (§1.4.3) and the remainder of this section is the target contract those tickets must meet.
+
+- **Colors — complete M3 roles.** The bundle must define every Material 3 color role — `primary`/`onPrimary`, `primaryContainer`/`onPrimaryContainer`, `secondary`/`onSecondary`, `secondaryContainer`/`onSecondaryContainer`, `tertiary`/`onTertiary`, `tertiaryContainer`/`onTertiaryContainer`, `error`/`onError`, `errorContainer`/`onErrorContainer`, `background`/`onBackground`, `surface`/`onSurface`, `surfaceVariant`/`onSurfaceVariant`, the surface-container tiers (`surfaceContainerLowest`, `surfaceContainerLow`, `surfaceContainer`, `surfaceContainerHigh`, `surfaceContainerHighest`) with their `onSurface` content roles, `surfaceDim`/`surfaceBright`, `inverseSurface`/`inverseOnSurface`/`inversePrimary`, `outline`/`outlineVariant`, and `scrim`/`surfaceTint`. Gospel tokens map onto these roles as in §1.4.3 (background layers → background/surface/container tiers, indigo accent family → primary and its containers, border steps → outline roles, semantic colors → error and the container/semantic slots, `bg-scrim`/`surface-overlay` → `scrim`/overlay surface). No M3 role may fall back to a framework default in the Tonal bundle once ENC-37 lands.
+- **Typography — M3 scale, reading style, font families.** The bundle carries the full Compose Gospel type scale (§1.2 canon, `COMPOSE-GOSPEL.md`): display 57/45/36, headline 32/28/24, title 22 SemiBold / 16 / 14, body 16/24 (main reading) / 14/20 / 12 (+0.15 letter-spacing on bodySmall), label 14/12/11 Medium (labelLarge for all button labels), weights 400 headlines / 500 titles and labels / 600 emphasis, never weight 300 (dark legibility rule). Font families are the gospel families — Shippopotamus Sans, falling back to Roboto Flex / Google Sans Flex variable — until a gospel font asset ships, when the platform default family renders; the bundle names the family per style rather than inheriting an unspecified one. Locked §3 input typography (16sp/22sp) is untouched by this definition.
+- **Shapes.** The bundle carries the family's full shape scale (§1.4.5 for Tonal; §1.3 for Neo) as named roles, not a single panel radius.
+- **Elevations.** The bundle carries the family's elevation model (§1.4.4 for Tonal; hard offset shadows for Neo).
+- **Glass styles derived from colors.** Glass/bar treatments (§8.7) derive their tints from the bundle's color roles (surface/scrim/accent) rather than standalone constants, so a palette change re-tints glass automatically. Neo glass stays opaque per its spec (§8.7 register note).
+
+#### 1.4.2 Tonal (Material family) rendering
+
+Tonal is the **Material 3** family: its components are **Material components constructed inside `:core:ui`** (the Detekt-exempt implementation zone, §1.4 enforcement bullet). Custom-drawn component construction belongs to the **Neo** family only. This restores Material rendering as the Tonal family's normal mode; it changes nothing in feature code, where both family bans stand unchanged — `ForbiddenMaterialComposeInFeatures` (no raw Material chrome in `:feature:*`/`:app`) and `ForbiddenRawColorLiteralInFeatures` (no hex literals in features). Features consume neutral `Enclave*` components and semantic tokens in both families and never branch on family (§1.3).
+
+#### 1.4.3 Material family palette — Gospel light + dark
+
+The Material family's palette **is** the Gospel palette in both modes: `contracts/gospel/PALETTE.md` (dark: bg-base `#0D0E11`, indigo accent-base `#7A7CFF`) and `contracts/gospel/PALETTE-LIGHT.md` (light: bg-base `#F4F4F8`, accent-base `#5457E8`), as already wired via `ShippopotamusTokens` in F1 (ENC-417). The legacy values — dark peach primary `#F4A361`, light purple `#7E22CE`, and the zinc ramp — are **Neo-family / legacy history only, not Material canon**; they remain recorded in §1.1/§1.3/§8.4 as the legacy side of the register and continue to serve the Neo family. (ENC-37's ticket text describing a "historical palette (Peach dark/Purple light)" for Material is superseded by the ENC-416 epic: the contract canon is Gospel, and ENC-37 implements §1.4.1 against it.) Neither mode ships pure black or pure white as a canvas/text extreme (§8.2 rationale; light-mode surface-1/surface-3 white is the gospel's card layer, per `PALETTE-LIGHT.md`).
+
+#### 1.4.4 Border and elevation policy (Tonal)
+
+- **Borders on outlined variants only.** Tonal components carry a border only in their outlined variant (1dp, `outline`/`border-default` role, 2dp accent when focused). Filled, tonal, and elevated variants are borderless; separation between adjacent surfaces comes from **tonal tiers** (lifting through the surface-container ladder) and standard Material **elevation tiers**, not from drawn outlines.
+- **Elevation tiers are not the banned soft shadow.** The Strict Boundaries ban on "soft shadows" targets decorative drop-shadow styling. Standard Material elevation — tonal surface-tint elevation in dark (0dp bg-base, 1dp surface-1 at 5% tint, 3dp surface-2 at 8%, 6dp surface-3 at 11%; §8.3) and the gospel light-mode model of shadow plus tint (`PALETTE-LIGHT.md`) — is the Tonal family's elevation mechanism and is not that banned decoration. Tonal never uses Neo's hard offset shadow.
+- **Neo policy unchanged:** 2dp borders, hard offset shadows, 4dp corners (§1.3).
+
+#### 1.4.5 Tonal shape scale and per-component roles
+
+Tonal shapes are the M3 scale from `ShippopotamusShapeScale` (§8.3), with the nested rule *child radius = parent radius − padding*:
+
+| Role | Radius | Per-component mapping (Tonal) |
+|------|--------|-------------------------------|
+| extraSmall | 4dp | Text-field top corners (filled), small containers, checkbox |
+| small | 8dp | Default cards/menus, chips, inner elements nested in 12dp panels |
+| medium | 12dp | Cards, dialogs, sheets, panels, buttons (square variant, §8.6) |
+| large | 16dp | Large/hero cards, FABs, large buttons (square variant) |
+| extraLarge | 28dp | Bottom sheets (top corners), large dialogs |
+| full | pill (`CircleShape`) | Buttons (default, §8.6), FABs/extended FABs, switch track, nav active indicator, radio |
+
+Button shape follows §8.6: the **pill default** is the goal directive for the Tonal family, with the 12dp/16dp square as the allowed variant; formal ratification of Enclave's Tonal button language is recorded under ENC-137 (see the §8.6 register note). Both variants morph on press to 12dp. Locked chat/input shapes in §2–§3 (20dp asymmetric bubbles, 28dp input bar) are not part of this scale and are unchanged.
 
 ---
 
@@ -190,7 +231,7 @@ Run every item for UI-generating tasks. If any box fails, fix before completing.
 - [ ] **Change mode** correct: locked §2–§4 specs untouched when mode is *preserve*.
 - [ ] **Token lock:** no hard-coded hex outside theme definitions (except §1 semantic exceptions).
 - [ ] **Spec chrome:** surfaces use neutral `:core:ui` components driven by the active spec; not raw Material cards/buttons in feature code, and no feature branching on theme family.
-- [ ] **Geometry lock:** corners, borders, and shadows come from the active spec (Neo: 2.dp/hard shadow/4.dp; Tonal: Material radii/no hard shadow), except locked chat/input shapes in §2–§3.
+- [ ] **Geometry lock:** corners, borders, and shadows come from the active spec (Neo: 2.dp/hard shadow/4.dp; Tonal: Material radii — extraSmall 4/small 8/medium 12/large 16/extraLarge 28 per §1.4.5 — with 1dp borders on outlined variants only and tonal elevation, no hard shadow, per §1.4.4), except locked chat/input shapes in §2–§3.
 - [ ] **Detekt:** `./gradlew detekt` passes (`ForbiddenMaterialComposeInFeatures`, `ForbiddenRawColorLiteralInFeatures`, `maxIssues: 0`).
 - [ ] **Previews:** shared components cover Tonal + Neo × Light + Dark; screenshot goldens updated when ENC-19 wiring exists.
 - [ ] **Accent lock:** one primary accent per theme; semantic colors only for error/success/shield states.
@@ -293,7 +334,7 @@ The full Compose Gospel — the 8dp grid, the shape system, the M3 typography sc
 
 Declared canonical by Sean, 2026-10-20, for Bloviate / Stratum / Enclave and all future Shippopotamus apps. The full Button Shape Gospel — the FULL PILL default, the allowed SQUARE variant, the press-morph rules, and the Compose implementation — lives in the gospel file. This section governs button shape specifically and supersedes §8.3 wherever they disagree on button shape or button press morph.
 
-**Register note (vs §8.4):** Enclave's shipped Tonal button is `RoundedCornerShape(12.dp)` (`EnclaveThemeSpec.kt`) — recorded in C10 as a conflict with the pill default. Under this gospel that 12dp geometry is exactly the **allowed square variant**, which fits Enclave's dense/tool character; it is not, by itself, the consumer pill default. C10 otherwise stands (heights and the rest of the component metrics are unchanged), existing screens remain preserve-mode under §8.4, and whether Enclave's Tonal family formally adopts the square variant as its screen language — vs. migrating to pill — is Sean's call on ratification, not settled by this embedding. The Neo family's button geometry stays under its existing family rules. Wiring the `Shippopotamus*` button-shape tokens in `:core:ui` is implementation work under a future ticket — this amendment changes the contract, not shipped screens.
+**Register note (vs §8.4):** Enclave's shipped Tonal button is `RoundedCornerShape(12.dp)` (`EnclaveThemeSpec.kt`) — recorded in C10 as a conflict with the pill default. Under this gospel that 12dp geometry is exactly the **allowed square variant**, which fits Enclave's dense/tool character; it is not, by itself, the consumer pill default. C10 otherwise stands (heights and the rest of the component metrics are unchanged), existing screens remain preserve-mode under §8.4, and whether Enclave's Tonal family formally adopts the square variant as its screen language — vs. migrating to pill — is Sean's call on ratification, not settled by this embedding. The Neo family's button geometry stays under its existing family rules. Wiring the `Shippopotamus*` button-shape tokens in `:core:ui` is implementation work under a future ticket — this amendment changes the contract, not shipped screens. **ENC-35 note (v2.10):** the ENC-416 goal directive sets the **pill default** for the restored Tonal family (§1.4.2/§1.4.5) with the square variant allowed; formal Sean ratification of Enclave's Tonal button language is recorded under **ENC-137**, and until then this note is a flagged goal directive, not a settled migration of existing screens.
 
 ### 8.7 Glass Bars Gospel — Top + Bottom + Haze (2026-10-20)
 
