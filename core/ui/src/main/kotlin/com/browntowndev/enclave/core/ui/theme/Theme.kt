@@ -37,9 +37,6 @@ object EnclaveThemeAccessor {
     val glass: EnclaveGlass
         @Composable get() = LocalEnclaveTheme.current.glass
 
-    val typography: EnclaveTypography
-        @Composable get() = LocalEnclaveTheme.current.typography
-
     val spec: EnclaveThemeSpec
         @Composable get() = LocalEnclaveTheme.current
 }
