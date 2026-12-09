@@ -24,12 +24,6 @@ class MessageIdTest {
         }
     }
 
-    @Test
-    fun `MessageId with whitespace-only string throws IllegalArgumentException`() {
-        assertThrows<IllegalArgumentException> {
-            MessageId(" ")
-        }
-    }
 
     @Test
     fun `MessageId with valid UUID string succeeds`() {

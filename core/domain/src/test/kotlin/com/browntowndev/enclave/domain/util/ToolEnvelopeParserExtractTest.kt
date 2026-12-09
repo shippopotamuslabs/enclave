@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.util
 
+import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -8,8 +9,7 @@ import kotlin.test.assertFailsWith
 class ToolEnvelopeParserExtractTest {
     @Test
     fun `requireSupportedTool accepts web_extract`() {
-        // Should not throw
-        ToolEnvelopeParser.requireSupportedTool("web_extract")
+        assertDoesNotThrow { ToolEnvelopeParser.requireSupportedTool("web_extract") }
     }
 
     @Test

@@ -428,19 +428,19 @@ class ToolContextBudgetTest {
                     ChatMessage(Role.ASSISTANT, "Hi, how can I help?"),
                     ChatMessage(Role.USER, "Tell me about the solar system"),
                 )
-            val tokens = ToolContextBudget.countHistoryTokens(history, modelId, tokenCounter)
-            assertTrue(tokens > 0, "Should have positive token count for non-empty history")
-
-            // Verify it's approximately correct by checking individual messages
-            val expectedTotal = history.sumOf { tokenCounter.countTokens(it.content, modelId) }
-            assertEquals(expectedTotal, tokens)
+            // Stub counter charges 1 token per character, so the expected total is
+            // the hard-coded sum of content lengths: 11 + 19 + 30 = 60.
+            val tokens = ToolContextBudget.countHistoryTokens(history, modelId, LengthTokenCounter)
+            assertEquals(60, tokens)
         }
 
         @Test
         fun `countSystemPromptTokens returns correct count`() {
             val prompt = "You are a helpful AI assistant."
-            val tokens = ToolContextBudget.countSystemPromptTokens(prompt, modelId, tokenCounter)
-            assertEquals(tokenCounter.countTokens(prompt, modelId), tokens)
+            // Stub counter charges 1 token per character: 31 characters.
+            val tokens = ToolContextBudget.countSystemPromptTokens(prompt, modelId, LengthTokenCounter)
+            assertEquals(31, tokens)
         }
     }
 }
+

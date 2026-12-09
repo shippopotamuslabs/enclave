@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test
  * Unit tests for [ContextWindowPlanner] — the central budget computation engine
  * used by all inference services (API + local) for context window management.
  *
- * Tests use [FakeTokenCounter] for deterministic, predictable results
+ * Tests use [LengthTokenCounter] for deterministic, predictable results
  * and [JTokkitTokenCounter] for real-world accuracy verification.
  */
 class ContextWindowPlannerTest {
@@ -45,14 +45,6 @@ class ContextWindowPlannerTest {
     }
 
     // ── Fakes ──────────────────────────────────────────────────────────────
-
-    /** Deterministic token counter: 1 token per character, for exact boundary testing. */
-    private object FakeTokenCounter : TokenCounter {
-        override fun countTokens(
-            text: String,
-            modelName: String?,
-        ): Int = text.length
-    }
 
     @Test
     fun `isSmallContextLocalWindow is true only for local models below 32k`() {
@@ -157,7 +149,7 @@ class ContextWindowPlannerTest {
                 ContextWindowPlanner.budgetFor(
                     contextWindowTokens = 8192,
                     options = options,
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
 
             // outputReserve = min(1024 default, 8192/4=2048) = 1024
@@ -179,7 +171,7 @@ class ContextWindowPlannerTest {
                 ContextWindowPlanner.budgetFor(
                     contextWindowTokens = 100,
                     options = smallWindow,
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             // maxTokens=200 clamped to min(200, 100/2=50) = 50
             assertEquals(50, budget.outputReserveTokens)
@@ -192,7 +184,7 @@ class ContextWindowPlannerTest {
                 ContextWindowPlanner.budgetFor(
                     contextWindowTokens = 4000,
                     options = GenerationOptions(reasoningBudget = 0),
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             // default = min(1024, 4000/4=1000) = 1000
             assertEquals(1000, budget.outputReserveTokens)
@@ -206,7 +198,7 @@ class ContextWindowPlannerTest {
                     contextWindowTokens = 10000,
                     options = GenerationOptions(reasoningBudget = 0),
                     thresholdRatio = 0.75,
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             assertEquals(7500, budget.thresholdTokens)
         }
@@ -218,7 +210,7 @@ class ContextWindowPlannerTest {
                 ContextWindowPlanner.budgetFor(
                     contextWindowTokens = 100,
                     options = GenerationOptions(reasoningBudget = 0, maxTokens = 300),
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             // With maxTokens=300 but window only 100, outputReserve=50, totalReserved > 100
             // usablePromptTokens should be 0, not negative
@@ -233,7 +225,7 @@ class ContextWindowPlannerTest {
         @Test
         @DisplayName("estimatePromptTokens counts system, history, prompt, and tool result tokens")
         fun countsAllTokenSources() {
-            val systemPrompt = "You are an assistant." // 22 chars → 22 tokens with FakeTokenCounter
+            val systemPrompt = "You are an assistant." // 22 chars → 22 tokens with LengthTokenCounter
             val history =
                 listOf(
                     ChatMessage(Role.USER, "Hello"), // 5 tokens
@@ -248,7 +240,7 @@ class ContextWindowPlannerTest {
                     systemPrompt = systemPrompt,
                     currentPrompt = currentPrompt,
                     toolResultPayloads = toolResults,
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
 
             assertEquals(22 + 5 + 9 + 19 + 8 + 30 + 15 + 30, total)
@@ -263,7 +255,7 @@ class ContextWindowPlannerTest {
                     systemPrompt = null,
                     currentPrompt = "Hi",
                     toolResultPayloads = emptyList(),
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             assertEquals(2, total)
         }
@@ -277,7 +269,7 @@ class ContextWindowPlannerTest {
                     systemPrompt = null,
                     currentPrompt = "",
                     toolResultPayloads = listOf("abc"), // 3 tokens + 30 overhead
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             assertEquals(3 + ContextWindowPlanner.TOOL_CALL_OVERHEAD_TOKENS, singleResult)
 
@@ -287,7 +279,7 @@ class ContextWindowPlannerTest {
                     systemPrompt = null,
                     currentPrompt = "",
                     toolResultPayloads = listOf("a", "b"), // 1+30 + 1+30
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             assertEquals(2 + 2 * ContextWindowPlanner.TOOL_CALL_OVERHEAD_TOKENS, twoResults)
         }
@@ -305,7 +297,7 @@ class ContextWindowPlannerTest {
                     contextWindowTokens = 10000,
                     options = GenerationOptions(reasoningBudget = 0),
                     thresholdRatio = 0.75,
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             assertTrue(ContextWindowPlanner.shouldCompact(7501, budget))
         }
@@ -318,7 +310,7 @@ class ContextWindowPlannerTest {
                     contextWindowTokens = 10000,
                     options = GenerationOptions(reasoningBudget = 0),
                     thresholdRatio = 0.75,
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             assertFalse(ContextWindowPlanner.shouldCompact(7500, budget))
         }
@@ -331,7 +323,7 @@ class ContextWindowPlannerTest {
                 ContextWindowPlanner.budgetFor(
                     contextWindowTokens = 100,
                     options = GenerationOptions(reasoningBudget = 0, maxTokens = 300),
-                    tokenCounter = FakeTokenCounter,
+                    tokenCounter = LengthTokenCounter,
                 )
             // usablePromptTokens = 0 because reservedTokens > contextWindow
             assertFalse(ContextWindowPlanner.shouldCompact(0, budget))

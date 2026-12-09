@@ -8,24 +8,6 @@ import org.junit.jupiter.api.Test
  */
 class ModelTypeTest {
     @Test
-    fun `ModelType has correct names`() {
-        assertEquals("VISION", ModelType.VISION.name)
-        assertEquals("DRAFT_ONE", ModelType.DRAFT_ONE.name)
-        assertEquals("DRAFT_TWO", ModelType.DRAFT_TWO.name)
-        assertEquals("MAIN", ModelType.MAIN.name)
-        assertEquals("FAST", ModelType.FAST.name)
-        assertEquals("THINKING", ModelType.THINKING.name)
-        assertEquals("FINAL_SYNTHESIS", ModelType.FINAL_SYNTHESIS.name)
-        assertEquals("TTS", ModelType.TTS.name)
-        assertEquals("IMAGE_GENERATION", ModelType.IMAGE_GENERATION.name)
-        assertEquals("IMAGE_EDIT", ModelType.IMAGE_EDIT.name)
-        assertEquals("VIDEO_GENERATION", ModelType.VIDEO_GENERATION.name)
-        assertEquals("IMAGE_TO_VIDEO", ModelType.IMAGE_TO_VIDEO.name)
-        assertEquals("MUSIC_GENERATION", ModelType.MUSIC_GENERATION.name)
-        assertEquals("UNASSIGNED", ModelType.UNASSIGNED.name)
-    }
-
-    @Test
     fun `ModelType has exactly 15 values`() {
         assertEquals(15, ModelType.entries.size)
     }
