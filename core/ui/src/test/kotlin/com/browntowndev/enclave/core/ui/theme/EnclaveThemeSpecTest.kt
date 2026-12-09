@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
@@ -36,6 +37,36 @@ class EnclaveThemeSpecTest {
         assertEquals(0.dp, tonal.elevations.buttonShadowOffset)
         assertEquals(12.dp, tonal.shapes.mediumCorner)
         assertEquals(1.dp, tonal.surfacePolicy.outlinedBorderWidth)
+    }
+
+    @Test
+    fun sheetShapes_tonalExtraLargeTopAndPillHandle_neoFourDpTopAndSquareHandle_bothModes() {
+        for (dark in listOf(true, false)) {
+            val tonal = TonalSpec.resolve(dark = dark)
+            assertEquals(
+                RoundedCornerShape(
+                    topStart = ShippopotamusShapeScale.extraLarge,
+                    topEnd = ShippopotamusShapeScale.extraLarge,
+                    bottomStart = 0.dp,
+                    bottomEnd = 0.dp,
+                ),
+                tonal.shapes.sheetShape,
+            )
+            assertEquals(RoundedCornerShape(50), tonal.shapes.sheetHandleShape)
+            assertEquals(tonal.shapes.extraLargeCorner, ShippopotamusShapeScale.extraLarge)
+
+            val neo = NeoBrutalistSpec.resolve(dark = dark)
+            assertEquals(
+                RoundedCornerShape(
+                    topStart = EnclaveNeoTokens.cornerRadius,
+                    topEnd = EnclaveNeoTokens.cornerRadius,
+                    bottomStart = 0.dp,
+                    bottomEnd = 0.dp,
+                ),
+                neo.shapes.sheetShape,
+            )
+            assertEquals(RoundedCornerShape(0.dp), neo.shapes.sheetHandleShape)
+        }
     }
 
     @Test

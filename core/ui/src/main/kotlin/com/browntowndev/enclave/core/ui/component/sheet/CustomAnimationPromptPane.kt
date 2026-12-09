@@ -17,7 +17,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.painterResource
@@ -32,6 +31,7 @@ import com.browntowndev.enclave.core.ui.component.StandardTrailingAction
 import com.browntowndev.enclave.core.ui.component.UniversalInputBar
 import com.browntowndev.enclave.core.ui.component.UniversalPromptTextField
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.port.media.SpeechState
 import kotlinx.coroutines.delay
 
@@ -105,8 +105,8 @@ fun CustomAnimationPromptPane(
                     onClick = {
                         isExpanded = !isExpanded
                     },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    containerColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                    contentColor = EnclaveThemeAccessor.colors.textMuted,
                     description = if (isExpanded) "Collapse" else "Expand",
                 )
                 StandardTrailingAction(
