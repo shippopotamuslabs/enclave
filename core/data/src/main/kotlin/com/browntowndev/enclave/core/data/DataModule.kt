@@ -72,7 +72,9 @@ import com.browntowndev.enclave.core.data.media.AndroidVoiceChatAudioRoute
 import com.browntowndev.enclave.core.data.media.AudioRecordFactory
 import com.browntowndev.enclave.core.data.media.CachedImageAttachmentStorage
 import com.browntowndev.enclave.core.data.remote.FirestoreDataSource
-import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseTelemetryOtlpTransport
+import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseAuthIdTokenProvider
+import com.browntowndev.enclave.core.data.remote.telemetry.HttpOtlpProxyTransport
+import com.browntowndev.enclave.core.data.remote.telemetry.otlpProxyBaseUrl
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClientImpl
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpTransport
@@ -178,6 +180,7 @@ import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
+import com.browntowndev.enclave.domain.qualifier.TelemetryHttpClient
 import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.qualifier.PipelineDataStore
 import com.browntowndev.enclave.domain.qualifier.StudioActiveGenerationDataStore
@@ -285,10 +288,22 @@ object DataModule {
     @Provides
     @Singleton
     fun provideTelemetryOtlpTransport(
-        firebaseFunctions: FirebaseFunctions,
+        @ApplicationContext context: Context,
+        firebaseAuth: FirebaseAuth,
+        @TelemetryHttpClient okHttpClient: OkHttpClient,
         config: TelemetryUploadConfig,
         @InternalTelemetryLogging loggingPort: LoggingPort,
-    ): TelemetryOtlpTransport = FirebaseTelemetryOtlpTransport(firebaseFunctions, config, loggingPort)
+    ): TelemetryOtlpTransport {
+        FirebaseAvailability.ensureFirebaseApp(context)
+        val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId.orEmpty()
+        return HttpOtlpProxyTransport(
+            client = okHttpClient,
+            config = config,
+            proxyBaseUrl = otlpProxyBaseUrl(projectId),
+            idTokenProvider = FirebaseAuthIdTokenProvider(firebaseAuth),
+            loggingPort = loggingPort,
+        )
+    }
 
     @Provides
     @Singleton

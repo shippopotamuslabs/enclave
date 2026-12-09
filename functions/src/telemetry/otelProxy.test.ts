@@ -1,0 +1,335 @@
+import { expect } from 'chai';
+import 'mocha';
+import {
+    assertUserEntitled,
+    resetEntitlementFirestoreGetter,
+    setEntitlementFirestoreGetter,
+} from '../entitlement/assertEntitled';
+import {
+    buildOtlpAuthHeader,
+    handleOtlpProxyRequest,
+    InMemoryOtlpProxyRateLimiter,
+    MAX_OTLP_PROXY_BODY_BYTES,
+    MAX_OTLP_PROXY_REQUESTS_PER_WINDOW,
+    OtlpProxyDeps,
+    OtlpProxyRequest,
+    OtlpRawForwarder,
+    otlpSignalFromPath,
+    parseBearerToken,
+    rawBodyFromRequest,
+    resolveOtlpSignalEndpoint,
+} from './otelProxy';
+
+const SAMPLE_JSON_LOGS = Buffer.from(
+    JSON.stringify({
+        resourceLogs: [{ scopeLogs: [{ logRecords: [{ body: { stringValue: 'ok' } }] }] }],
+    }),
+    'utf8',
+);
+// Non-UTF8 bytes stand in for a protobuf body: forwarding must be byte-exact.
+const SAMPLE_PROTOBUF_METRICS = Buffer.from([0x0a, 0x02, 0xff, 0xfe, 0x00, 0x7f]);
+
+class RecordingForwarder implements OtlpRawForwarder {
+    readonly calls: Array<{
+        url: string;
+        authHeader: string;
+        contentType: string;
+        body: Buffer;
+    }> = [];
+    nextStatus = 200;
+    nextOk = true;
+    nextError: Error | null = null;
+
+    async post(url: string, authHeader: string, contentType: string, body: Buffer) {
+        this.calls.push({ url, authHeader, contentType, body });
+        if (this.nextError) {
+            throw this.nextError;
+        }
+        return { ok: this.nextOk, status: this.nextStatus };
+    }
+}
+
+function makeDeps(
+    forwarder: RecordingForwarder,
+    overrides: Partial<OtlpProxyDeps> = {},
+): OtlpProxyDeps {
+    return {
+        config: {
+            endpointBaseUrl: 'https://otlp-gateway.example.com/otlp',
+            apiKey: `glc_${Buffer.from('{"o":"12345"}').toString('base64')}`,
+        },
+        verifyIdToken: async (token) => {
+            if (token === 'valid-token') {
+                return { uid: 'alice' };
+            }
+            throw new Error('invalid token');
+        },
+        assertEntitled: async () => undefined,
+        rateLimiter: new InMemoryOtlpProxyRateLimiter(),
+        forwarder,
+        nowMs: 1_700_000_000_000,
+        ...overrides,
+    };
+}
+
+function makeRequest(overrides: Partial<OtlpProxyRequest> = {}): OtlpProxyRequest {
+    return {
+        method: 'POST',
+        path: '/otelProxy/v1/logs',
+        contentType: 'application/json',
+        contentLength: SAMPLE_JSON_LOGS.byteLength,
+        authorization: 'Bearer valid-token',
+        body: SAMPLE_JSON_LOGS,
+        ...overrides,
+    };
+}
+
+describe('otelProxy (ENC-482)', () => {
+    afterEach(() => {
+        resetEntitlementFirestoreGetter();
+    });
+
+    describe('auth and entitlement gate', () => {
+        it('rejects callers without a Bearer token with 401 and never forwards', async () => {
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ authorization: undefined }),
+                makeDeps(forwarder),
+            );
+            expect(response.status).to.equal(401);
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
+        it('rejects callers whose ID token fails verification with 401', async () => {
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ authorization: 'Bearer forged-token' }),
+                makeDeps(forwarder),
+            );
+            expect(response.status).to.equal(401);
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
+        it('rejects authenticated callers without entitlement with 403', async () => {
+            setEntitlementFirestoreGetter(async () => undefined);
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest(),
+                makeDeps(forwarder, { assertEntitled: assertUserEntitled }),
+            );
+            expect(response.status).to.equal(403);
+            expect(response.body?.toString('utf8')).to.include('Enclave subscription required.');
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
+        it('forwards entitled JSON logs with the server-side Grafana auth header', async () => {
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(makeRequest(), makeDeps(forwarder));
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expect(forwarder.calls[0].url).to.equal(
+                'https://otlp-gateway.example.com/otlp/v1/logs',
+            );
+            const token = `glc_${Buffer.from('{"o":"12345"}').toString('base64')}`;
+            const expectedBasic = Buffer.from(`12345:${token}`, 'utf8').toString('base64');
+            expect(forwarder.calls[0].authHeader).to.equal(`Basic ${expectedBasic}`);
+            expect(forwarder.calls[0].contentType).to.equal('application/json');
+            expect(forwarder.calls[0].body.equals(SAMPLE_JSON_LOGS)).to.equal(true);
+        });
+
+        it('forwards entitled protobuf metrics byte-for-byte without transcoding', async () => {
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({
+                    path: '/otelProxy/v1/metrics',
+                    contentType: 'application/x-protobuf',
+                    contentLength: SAMPLE_PROTOBUF_METRICS.byteLength,
+                    body: SAMPLE_PROTOBUF_METRICS,
+                }),
+                makeDeps(forwarder),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expect(forwarder.calls[0].url).to.equal(
+                'https://otlp-gateway.example.com/otlp/v1/metrics',
+            );
+            expect(forwarder.calls[0].contentType).to.equal('application/x-protobuf');
+            expect(forwarder.calls[0].body.equals(SAMPLE_PROTOBUF_METRICS)).to.equal(true);
+        });
+
+        it('accepts content types with parameters such as charset', async () => {
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ contentType: 'application/json; charset=utf-8' }),
+                makeDeps(forwarder),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls[0].contentType).to.equal('application/json');
+        });
+    });
+
+    describe('structural rejection', () => {
+        it('rejects non-POST methods with 405 before auth', async () => {
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ method: 'GET', authorization: undefined }),
+                makeDeps(forwarder),
+            );
+            expect(response.status).to.equal(405);
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
+        it('rejects non-OTLP paths with 404', async () => {
+            const forwarder = new RecordingForwarder();
+            for (const path of ['/', '/otelProxy', '/otelProxy/v1/foo', '/otelProxy/admin']) {
+                const response = await handleOtlpProxyRequest(
+                    makeRequest({ path }),
+                    makeDeps(forwarder),
+                );
+                expect(response.status, path).to.equal(404);
+            }
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
+        it('rejects unsupported content types with 415', async () => {
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ contentType: 'text/plain' }),
+                makeDeps(forwarder),
+            );
+            expect(response.status).to.equal(415);
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
+        it('rejects empty bodies with 400 and oversized bodies with 413', async () => {
+            const forwarder = new RecordingForwarder();
+            const empty = await handleOtlpProxyRequest(
+                makeRequest({ contentLength: 0, body: Buffer.alloc(0) }),
+                makeDeps(forwarder),
+            );
+            expect(empty.status).to.equal(400);
+
+            const hugeByHeader = await handleOtlpProxyRequest(
+                makeRequest({ contentLength: MAX_OTLP_PROXY_BODY_BYTES + 1 }),
+                makeDeps(forwarder),
+            );
+            expect(hugeByHeader.status).to.equal(413);
+
+            const hugeByBody = await handleOtlpProxyRequest(
+                makeRequest({
+                    contentLength: undefined,
+                    body: Buffer.alloc(MAX_OTLP_PROXY_BODY_BYTES + 1),
+                }),
+                makeDeps(forwarder),
+            );
+            expect(hugeByBody.status).to.equal(413);
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
+        it('extracts signals only from /v1/logs|metrics paths', () => {
+            expect(otlpSignalFromPath('/v1/logs')).to.equal('logs');
+            expect(otlpSignalFromPath('/otelProxy/v1/traces')).to.equal(null);
+            expect(otlpSignalFromPath('/otelProxy/v1/metrics/')).to.equal('metrics');
+            expect(otlpSignalFromPath('/otelProxy/v1/logs/extra')).to.equal(null);
+            expect(otlpSignalFromPath('/otelProxy/healthz')).to.equal(null);
+        });
+
+        it('parses Bearer tokens case-insensitively and rejects junk', () => {
+            expect(parseBearerToken('Bearer abc.def')).to.equal('abc.def');
+            expect(parseBearerToken('bearer abc')).to.equal('abc');
+            expect(parseBearerToken('Basic abc')).to.equal(null);
+            expect(parseBearerToken('')).to.equal(null);
+            expect(parseBearerToken(undefined)).to.equal(null);
+        });
+    });
+
+    describe('endpoint and auth header helpers', () => {
+        it('resolves signal endpoints from a base URL and requires https', () => {
+            expect(resolveOtlpSignalEndpoint('https://otlp.example.com/otlp/', 'logs')).to.equal(
+                'https://otlp.example.com/otlp/v1/logs',
+            );
+            expect(
+                resolveOtlpSignalEndpoint('https://otlp.example.com/otlp/v1/logs', 'metrics'),
+            ).to.equal('https://otlp.example.com/otlp/v1/metrics');
+            expect(() => resolveOtlpSignalEndpoint('http://insecure.example.com', 'logs')).to.throw();
+            expect(() => resolveOtlpSignalEndpoint('not-a-url', 'logs')).to.throw();
+        });
+
+        it('formats Basic, Bearer, glc_ with org, glc_ without org, and raw headers', () => {
+            expect(buildOtlpAuthHeader('Basic abc')).to.equal('Basic abc');
+            expect(buildOtlpAuthHeader('Bearer xyz')).to.equal('Bearer xyz');
+            const withOrg = `glc_${Buffer.from('{"o":"987"}').toString('base64')}`;
+            expect(buildOtlpAuthHeader(withOrg)).to.equal(
+                `Basic ${Buffer.from(`987:${withOrg}`).toString('base64')}`,
+            );
+            const withoutOrg = `glc_${Buffer.from('{"n":"k"}').toString('base64')}`;
+            expect(buildOtlpAuthHeader(withoutOrg)).to.equal(`Bearer ${withoutOrg}`);
+            expect(buildOtlpAuthHeader('raw-b64')).to.equal('Basic raw-b64');
+        });
+    });
+
+    describe('raw body extraction', () => {
+        it('prefers rawBody bytes and falls back through body shapes', () => {
+            const raw = Buffer.from([0x01, 0xff]);
+            expect(rawBodyFromRequest({ rawBody: raw, body: 'ignored' }).equals(raw)).to.equal(true);
+            expect(rawBodyFromRequest({ body: raw }).equals(raw)).to.equal(true);
+            expect(rawBodyFromRequest({ body: 'text' }).toString('utf8')).to.equal('text');
+            expect(rawBodyFromRequest({ body: { a: 1 } }).toString('utf8')).to.equal('{"a":1}');
+            expect(rawBodyFromRequest({}).byteLength).to.equal(0);
+            expect(rawBodyFromRequest({ body: null }).byteLength).to.equal(0);
+        });
+    });
+
+    describe('rate limiting and upstream errors', () => {
+        it('rate limits per user and recovers after the window', async () => {
+            const forwarder = new RecordingForwarder();
+            const rateLimiter = new InMemoryOtlpProxyRateLimiter();
+            const t0 = 1_700_000_000_000;
+            for (let i = 0; i < MAX_OTLP_PROXY_REQUESTS_PER_WINDOW; i++) {
+                const response = await handleOtlpProxyRequest(
+                    makeRequest(),
+                    makeDeps(forwarder, { rateLimiter, nowMs: t0 + i * 1000 }),
+                );
+                expect(response.status).to.equal(200);
+            }
+            const limited = await handleOtlpProxyRequest(
+                makeRequest(),
+                makeDeps(forwarder, { rateLimiter, nowMs: t0 + 120_000 }),
+            );
+            expect(limited.status).to.equal(429);
+
+            const otherUser = await handleOtlpProxyRequest(
+                makeRequest(),
+                makeDeps(forwarder, {
+                    rateLimiter,
+                    nowMs: t0 + 120_000,
+                    verifyIdToken: async () => ({ uid: 'bob' }),
+                }),
+            );
+            expect(otherUser.status).to.equal(200);
+        });
+
+        it('maps upstream failures to 502 without leaking the secret', async () => {
+            const forwarder = new RecordingForwarder();
+            forwarder.nextOk = false;
+            forwarder.nextStatus = 429;
+            const secretDeps = makeDeps(forwarder, {
+                config: {
+                    endpointBaseUrl: 'https://otlp.example.com/otlp',
+                    apiKey: 'Bearer super-secret-glc-token',
+                },
+            });
+            const failed = await handleOtlpProxyRequest(makeRequest(), secretDeps);
+            expect(failed.status).to.equal(502);
+            expect(failed.body?.toString('utf8')).to.equal(
+                JSON.stringify({ error: 'Telemetry upstream upload failed.' }),
+            );
+            expect(failed.body?.toString('utf8')).to.not.include('super-secret');
+
+            forwarder.nextError = new Error('connect ETIMEDOUT with super-secret-glc-token');
+            const errored = await handleOtlpProxyRequest(makeRequest(), secretDeps);
+            expect(errored.status).to.equal(502);
+            expect(errored.body?.toString('utf8')).to.not.include('super-secret');
+        });
+    });
+});

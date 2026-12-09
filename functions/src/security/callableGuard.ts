@@ -56,8 +56,8 @@ export const REBUILD_ROLLUPS_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze
     maxRequests: 10,
 });
 
-export const TELEMETRY_UPLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
-    bucket: 'uploadTelemetryBatch',
+export const OTEL_PROXY_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
+    bucket: 'otelProxy',
     windowMs: RATE_LIMIT_WINDOW_MS,
     maxRequests: 60,
     errorMessage: 'Telemetry upload rate limit exceeded. Please try again later.',

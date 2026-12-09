@@ -11,7 +11,7 @@ import { assertUserEntitled } from './entitlement/assertEntitled';
 import { requireGuardedCaller } from './security/callableGuard';
 export { cleanupExpiredShares } from './scheduledCleanup';
 export { rebuildProviderDailyRollups } from './telemetry/providerDailyRollup';
-export { uploadTelemetryBatch } from './telemetry/uploadTelemetryBatch';
+export { otelProxy } from './telemetry/otelProxy';
 export {
     handleSyncEntityWrite,
     handleSyncEntityWriteTrigger,
