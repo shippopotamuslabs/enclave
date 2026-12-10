@@ -41,6 +41,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Emulator soak note: the release-APK soak lives in ci.yml's
+  # schedule-only nightly-soak job (emulator tests are nightly-only),
+  # sharing ./.github/actions/emulator-avd-setup with
+  # nightly-emulator-tests. This workflow intentionally has no
+  # emulator/AVD job; certification here is certify-ref + Room
+  # upgrade-path tests + assemble-release-gate equivalent below.
   # certify-ref (ENC-506, contracts/AGENTFLOW.md §10): refuse dispatch
   # unless the dispatched sha is at or behind `verified`. Emergency
   # fixes land on main through the normal tier rules, verified
