@@ -439,28 +439,19 @@ jobs:
       # - forkEvery=1 for :core:data only (ENC-253): Robolectric's native
       #   SQLite loader can poison a shared sandbox on first load; a fresh
       #   JVM per test class confines a failure to one class.
-      # - Quarantine (ENC-216): three :core:agent contract-test classes do a
-      #   real UniFFI round-trip and die at class init on the x86_64 runner
-      #   (the checked-in native lib is arm64). Excluded here until ENC-216
-      #   gives them a host native library; remove the excludes with it.
+      # - Quarantine (ENC-498): flake-quarantined tests come from
+      #   .github/agentflow-quarantine.yml via agentflow_quarantine.py.
+      #   scope land_gate entries are excluded on PR runs only and keep
+      #   running on push to main; scope all entries (currently the
+      #   ENC-216 :core:agent trio, arm64 lib on x86_64) are excluded
+      #   everywhere until their fix ticket lands.
       - name: Write CI test init script
         run: |
-          cat > "$RUNNER_TEMP/ci-test-init.gradle" <<'GRADLE_EOF'
-          allprojects { project ->
-              project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { testTask ->
-                  if (project.path == ":core:data") {
-                      testTask.forkEvery = 1
-                  }
-                  if (project.path == ":core:agent") {
-                      testTask.exclude(
-                          "com/browntowndev/enclave/core/agent/RustAgentEngineAdapterActiveSessionContractTest.class",
-                          "com/browntowndev/enclave/core/agent/RustToolEnvelopeParserContractTest.class",
-                          "com/browntowndev/enclave/core/agent/RustToolStreamGateContractTest.class"
-                      )
-                  }
-              }
-          }
-          GRADLE_EOF
+          python3 .github/scripts/agentflow_quarantine.py \
+            --quarantine .github/agentflow-quarantine.yml \
+            --event "${{ github.event_name }}" \
+            --out "$RUNNER_TEMP/ci-test-init.gradle"
+          cat "$RUNNER_TEMP/ci-test-init.gradle"
       - name: Unit tests (${{ matrix.leg }})
         run: |
           set -euo pipefail
