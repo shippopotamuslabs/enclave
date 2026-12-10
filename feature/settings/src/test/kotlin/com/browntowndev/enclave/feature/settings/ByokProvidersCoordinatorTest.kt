@@ -1,21 +1,13 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
-import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
-import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
-import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult
-import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
-import com.browntowndev.enclave.application.usecase.settings.SaveApiPresetUseCase
-import com.browntowndev.enclave.application.usecase.settings.SaveApiProviderDraftUseCase
-import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -26,7 +18,6 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import com.browntowndev.enclave.core.logging.LoggingPort
 import org.junit.jupiter.api.extension.ExtendWith
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,7 +27,9 @@ class ByokProvidersCoordinatorTest {
     private val deletionHelper =
         SettingsDeletionHelper(FakeSettingsDeletionUseCases(), ReassignmentOptionUiMapper(), FakeViewModelErrorHandler())
     private val errorHandler = FakeViewModelErrorHandler()
-    private val loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort()
+    private val loggingPort =
+        com.browntowndev.enclave.core.testing
+            .FakeLoggingPort()
 
     private lateinit var coordinator: ByokProvidersCoordinator
 
@@ -68,15 +61,15 @@ class ByokProvidersCoordinatorTest {
             val apiState =
                 MutableStateFlow(
                     ApiProvidersTransientState(
-                        presetDraft = ApiModelConfigUi(credentialsId = ApiCredentialsId("existing")),
+                        presetDraft = ApiModelConfigUi(credentialsId = "existing"),
                     ),
                 )
             val currentApiKey = MutableStateFlow("secret")
             val asset =
                 ApiModelAssetUi(
-                    credentialsId = ApiCredentialsId("cred"),
+                    credentialsId = "cred",
                     displayName = "OpenAI",
-                    provider = ApiProvider.OPENAI,
+                    provider = ApiProvider.OPENAI.toAssignmentUi(),
                     baseUrl = null,
                     credentialAlias = "alias",
                     configurations = emptyList(),
@@ -96,7 +89,7 @@ class ByokProvidersCoordinatorTest {
             val apiState = MutableStateFlow(ApiProvidersTransientState())
             val config =
                 ApiModelConfigUi(
-                    credentialsId = ApiCredentialsId("cred"),
+                    credentialsId = "cred",
                     displayName = "Preset",
                 )
 
@@ -126,9 +119,9 @@ class ByokProvidersCoordinatorTest {
                     ApiProvidersTransientState(
                         assetDraft =
                             ApiModelAssetUi(
-                                credentialsId = ApiCredentialsId(""),
+                                credentialsId = "",
                                 displayName = "OpenAI",
-                                provider = ApiProvider.OPENAI,
+                                provider = ApiProvider.OPENAI.toAssignmentUi(),
                                 baseUrl = null,
                                 credentialAlias = "openai-alias",
                                 configurations = emptyList(),
@@ -151,9 +144,9 @@ class ByokProvidersCoordinatorTest {
             assertEquals(1, saveDraft.calls.size)
             assertEquals("sk-test", saveDraft.calls.single().apiKey)
             assertEquals("", currentApiKey.value)
-            assertEquals(ApiCredentialsId("saved-cred"), apiState.value.selectedAsset?.credentialsId)
+            assertEquals("saved-cred", apiState.value.selectedAsset?.credentialsId)
             assertEquals("OpenAI", apiState.value.assetDraft?.displayName)
-            assertEquals(ApiCredentialsId("saved-cred"), successAsset?.credentialsId)
+            assertEquals("saved-cred", successAsset?.credentialsId)
         }
 
     @Test
@@ -164,7 +157,7 @@ class ByokProvidersCoordinatorTest {
             coordinator.onStartCreateApiModelAsset(apiState)
 
             assertNull(apiState.value.selectedAsset)
-            assertEquals(ApiProvider.OPENAI, apiState.value.assetDraft?.provider)
+            assertEquals(ApiProvider.OPENAI.toAssignmentUi(), apiState.value.assetDraft?.provider)
             assertFalse(apiState.value.isDiscoveringApiModels)
         }
 
@@ -180,16 +173,16 @@ class ByokProvidersCoordinatorTest {
                     ApiProvidersTransientState(
                         assetDraft =
                             ApiModelAssetUi(
-                                credentialsId = credentialsId,
+                                credentialsId = credentialsId.value,
                                 displayName = "OpenAI",
-                                provider = ApiProvider.OPENAI,
+                                provider = ApiProvider.OPENAI.toAssignmentUi(),
                                 baseUrl = null,
                                 credentialAlias = "openai",
                                 configurations = emptyList(),
                             ),
                         presetDraft =
                             ApiModelConfigUi(
-                                credentialsId = credentialsId,
+                                credentialsId = credentialsId.value,
                                 modelId = "o3-mini",
                                 displayName = "Reasoning",
                                 maxTokensDisabled = true,
@@ -212,13 +205,48 @@ class ByokProvidersCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(1, saveApiPreset.calls.size)
-            assertEquals(true, saveApiPreset.calls.single().draft.maxTokensDisabled)
-            assertEquals(true, saveApiPreset.calls.single().draft.temperatureDisabled)
-            assertEquals(true, saveApiPreset.calls.single().draft.topPDisabled)
-            assertEquals(false, saveApiPreset.calls.single().draft.topKDisabled)
-            assertEquals(false, saveApiPreset.calls.single().draft.minPDisabled)
-            assertEquals(true, saveApiPreset.calls.single().draft.frequencyPenaltyDisabled)
-            assertEquals(false, saveApiPreset.calls.single().draft.presencePenaltyDisabled)
+            assertEquals(
+                true,
+                saveApiPreset.calls
+                    .single()
+                    .draft.maxTokensDisabled,
+            )
+            assertEquals(
+                true,
+                saveApiPreset.calls
+                    .single()
+                    .draft.temperatureDisabled,
+            )
+            assertEquals(
+                true,
+                saveApiPreset.calls
+                    .single()
+                    .draft.topPDisabled,
+            )
+            assertEquals(
+                false,
+                saveApiPreset.calls
+                    .single()
+                    .draft.topKDisabled,
+            )
+            assertEquals(
+                false,
+                saveApiPreset.calls
+                    .single()
+                    .draft.minPDisabled,
+            )
+            assertEquals(
+                true,
+                saveApiPreset.calls
+                    .single()
+                    .draft.frequencyPenaltyDisabled,
+            )
+            assertEquals(
+                false,
+                saveApiPreset.calls
+                    .single()
+                    .draft.presencePenaltyDisabled,
+            )
         }
 
     @Test

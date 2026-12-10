@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Pure presentation controller (ENC-525 classification): share/import flows run entirely behind ShareChatUseCase/ImportSharedChatUseCase. */
 class ChatShareCoordinator
     @Inject
     constructor(

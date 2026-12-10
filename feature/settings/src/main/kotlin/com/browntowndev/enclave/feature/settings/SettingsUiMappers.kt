@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -144,9 +146,9 @@ internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): Default
 
 internal fun blankApiModelAssetDraft(): ApiModelAssetUi =
     ApiModelAssetUi(
-        credentialsId = ApiCredentialsId(""),
+        credentialsId = "",
         displayName = "",
-        provider = com.browntowndev.enclave.domain.model.inference.ApiProvider.ANTHROPIC,
+        provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.ANTHROPIC,
         baseUrl =
             com.browntowndev.enclave.domain.model.inference.ApiProvider.ANTHROPIC
                 .defaultBaseUrl(),
@@ -155,7 +157,7 @@ internal fun blankApiModelAssetDraft(): ApiModelAssetUi =
     )
 
 internal fun blankApiPresetDraft(openRouterRouting: OpenRouterRoutingConfiguration = OpenRouterRoutingConfiguration()): ApiModelConfigUi =
-    ApiModelConfigUi(openRouterRouting = openRouterRouting)
+    ApiModelConfigUi(openRouterRouting = openRouterRouting.toAssignmentUi())
 
 internal fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
     val provider = if (id.contains("/")) id.substringBefore("/") else null

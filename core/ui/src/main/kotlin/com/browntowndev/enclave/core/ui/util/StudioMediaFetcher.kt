@@ -9,14 +9,12 @@ import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import java.net.URLDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.Buffer
-import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
+import java.net.URLDecoder
 
 /**
  * A custom Coil [Fetcher] that handles transparent decryption of media assets
@@ -24,7 +22,7 @@ import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFall
  */
 class StudioMediaFetcher(
     private val url: String,
-    private val cryptoManager: CryptoManagerPort,
+    private val decrypt: (ciphertext: ByteArray, aad: ByteArray?) -> Result<ByteArray>,
     private val okHttpClient: OkHttpClient,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult? =
@@ -56,12 +54,9 @@ class StudioMediaFetcher(
             val mediaId = extractMediaId(url)
             val decryptionResult =
                 if (mediaId != null) {
-                    cryptoManager.decryptBytesLegacyFallback(
-                        encryptedBytes,
-                        VaultAadContexts.cloudBlob("StudioMediaEntity", mediaId),
-                    )
+                    decrypt(encryptedBytes, VaultAadContexts.cloudBlob("StudioMediaEntity", mediaId))
                 } else {
-                    cryptoManager.decryptBytes(encryptedBytes)
+                    decrypt(encryptedBytes, null)
                 }
 
             if (decryptionResult.isFailure) {
@@ -112,7 +107,7 @@ class StudioMediaFetcher(
     }
 
     class Factory(
-        private val cryptoManager: CryptoManagerPort,
+        private val decrypt: (ciphertext: ByteArray, aad: ByteArray?) -> Result<ByteArray>,
         private val okHttpClient: OkHttpClient,
     ) : Fetcher.Factory<Uri> {
         override fun create(
@@ -124,7 +119,7 @@ class StudioMediaFetcher(
             // Intercept Firebase Storage media URLs which are known to be encrypted
             // The pattern matches our storage path: users/{userId}/media/{mediaId}
             if (urlString.contains("firebasestorage.googleapis.com") && urlString.contains("%2Fmedia%2F")) {
-                return StudioMediaFetcher(urlString, cryptoManager, okHttpClient)
+                return StudioMediaFetcher(urlString, decrypt, okHttpClient)
             }
             return null
         }

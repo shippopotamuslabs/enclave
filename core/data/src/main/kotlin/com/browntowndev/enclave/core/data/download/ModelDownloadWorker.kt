@@ -8,48 +8,29 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.port.download.FileDownloaderPort
-import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
+import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
 import com.browntowndev.enclave.core.data.download.remote.DownloadHttpErrors
-import com.browntowndev.enclave.core.data.download.remote.DownloadSecurity
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.download.DownloadArtifact
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.domain.model.download.requiredArtifacts
-import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
-import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * WorkManager worker for downloading model files.
- * Delegates to extracted components for notification handling and progress tracking.
- * SHA-256 integrity validation is performed during streaming download in HttpFileDownloader.
- *
- * Operates entirely on [DownloadFileSpec] — does not know about model types,
- * configurations, or repository state. Business logic is handled by
- * [DownloadFinalizeWorker] after bytes are verified on disk.
+ * WorkManager worker for downloading model files (ENC-521 thin adapter).
+ * Owns foreground promotion, input parsing, progress tracking/reporting,
+ * and Result mapping; per-file download orchestration lives in
+ * [DownloadModelFilesUseCase]. SHA-256 integrity validation happens
+ * during streaming download in the downloader adapter.
  */
 @Keep
 @HiltWorker
@@ -61,8 +42,7 @@ class ModelDownloadWorker
         private val logger: LoggingPort,
         private val notificationManager: DownloadNotificationManager,
         private val progressTracker: DownloadProgressTracker,
-        private val fileDownloader: FileDownloaderPort,
-        private val modelUrlProvider: ModelUrlProviderPort,
+        private val downloadModelFilesUseCase: DownloadModelFilesUseCase,
     ) : CoroutineWorker(context, params) {
         companion object {
             private const val TAG = "ModelDownloadWorker"
@@ -72,10 +52,8 @@ class ModelDownloadWorker
         }
 
         override suspend fun doWork(): Result {
-            // Create notification channel using extracted component
             notificationManager.createNotificationChannel()
 
-            // Set as foreground service with progress notification
             try {
                 val cancelIntent =
                     WorkManager
@@ -88,7 +66,6 @@ class ModelDownloadWorker
                 return Result.retry()
             }
 
-            // Parse input data — sessionId is required; fail immediately if missing
             val requestKind = inputData.getString(DownloadWorkKeys.KEY_REQUEST_KIND) ?: ""
             val sessionId =
                 inputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
@@ -122,21 +99,23 @@ class ModelDownloadWorker
                 "Starting download of ${uniqueSpecs.size} unique file specs: ${uniqueSpecs.joinToString { it.remoteFileName }}",
             )
 
-            // Initialize progress tracker with spec list (deduplicates by SHA256 internally).
-            // Preserve terminal failures across WorkManager retries so the UI does not flip back to 0/b.
             progressTracker.initialize(
                 sessionId = sessionId,
                 specs = uniqueSpecs,
                 preserveFailedStates = runAttemptCount > 0,
             )
 
-            return coroutineScope {
-                val downloadSemaphore = Semaphore(ModelConfig.CONCURRENT_DOWNLOADS)
-                val artifactLocks = ConcurrentHashMap<String, Mutex>()
-                // Channel for conflated progress updates to avoid overwhelming WorkManager's SQLite
-                val progressChannel = Channel<Unit>(Channel.CONFLATED)
+            val targetDir = File(applicationContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
+            if (!targetDir.exists()) targetDir.mkdirs()
 
-                // Collector coroutine to handle progress updates sequentially
+            val preservedFailures =
+                progressTracker
+                    .getFileStates()
+                    .filterValues { it.status == FileStatus.FAILED && DownloadHttpErrors.isNonRetryable(it.error) }
+                    .mapValues { (_, state) -> state.error ?: "Download failed" }
+
+            return coroutineScope {
+                val progressChannel = Channel<Unit>(Channel.CONFLATED)
                 @Suppress("UnusedPrivateProperty")
                 val progressCollector =
                     launch {
@@ -152,77 +131,40 @@ class ModelDownloadWorker
                     }
 
                 try {
-                    val completedCount = AtomicInteger(0)
-                    val failedCount = AtomicInteger(0)
-
-                    val downloadedShas =
-                        uniqueSpecs
-                            .map { spec ->
-                                async {
-                                    try {
-                                        downloadSemaphore.withPermit {
-                                            downloadSpec(
-                                                sessionId = sessionId,
-                                                spec = spec,
-                                                progressChannel = progressChannel,
-                                                artifactLocks = artifactLocks,
-                                            )
-                                        }
-                                        spec.sha256
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: FileDownloadException) {
-                                        failedCount.incrementAndGet()
-                                        logger.error(TAG, "Failed to download ${spec.localFileName}: ${e.message}", e)
-                                        val errorMessage =
-                                            when (e.cause) {
-                                                is SocketTimeoutException -> "Download timed out: ${e.cause?.message}"
-                                                is SocketException -> "Connection reset: ${e.cause?.message}"
-                                                else -> e.message
-                                            }
-                                        progressTracker.updateFileState(sessionId, spec.sha256) {
-                                            it.copy(status = FileStatus.FAILED, error = errorMessage)
-                                        }
-                                        delay(500)
-                                        null
-                                    } catch (e: SocketTimeoutException) {
-                                        failedCount.incrementAndGet()
-                                        logger.error(TAG, "Failed to download ${spec.localFileName}: ${e.message}", e)
-                                        val errorMessage = "Download timed out: ${e.message}"
-                                        progressTracker.updateFileState(sessionId, spec.sha256) {
-                                            it.copy(status = FileStatus.FAILED, error = errorMessage)
-                                        }
-                                        delay(500)
-                                        null
-                                    } catch (e: SocketException) {
-                                        failedCount.incrementAndGet()
-                                        logger.error(TAG, "Failed to download ${spec.localFileName}: ${e.message}", e)
-                                        val errorMessage = "Connection reset: ${e.message}"
-                                        progressTracker.updateFileState(sessionId, spec.sha256) {
-                                            it.copy(status = FileStatus.FAILED, error = errorMessage)
-                                        }
-                                        delay(500)
-                                        null
-                                    } catch (e: Exception) {
-                                        failedCount.incrementAndGet()
-                                        logger.error(TAG, "Failed to download ${spec.localFileName}: ${e.message}", e)
-
-                                        val errorMessage = e.message
-                                        progressTracker.updateFileState(sessionId, spec.sha256) {
-                                            it.copy(status = FileStatus.FAILED, error = errorMessage)
-                                        }
-                                        null
-                                    } finally {
-                                        completedCount.incrementAndGet()
-                                        updateOverallProgress(progressChannel)
-                                        logger.debug(TAG, "Finished processing ${spec.localFileName}")
-                                    }
+                    val outcome =
+                        downloadModelFilesUseCase(
+                            specs = uniqueSpecs,
+                            targetDirPath = targetDir.absolutePath,
+                            preservedFailures = preservedFailures,
+                            onProgressUpdate = { spec, status, bytesDownloaded, totalBytes ->
+                                progressTracker.updateFileState(sessionId, spec.sha256) {
+                                    it.copy(
+                                        status = status,
+                                        bytesDownloaded = bytesDownloaded,
+                                        totalBytes = totalBytes,
+                                    )
                                 }
-                            }.awaitAll()
-                            .filterNotNull()
+                                if (progressTracker.shouldUpdateProgress()) {
+                                    progressChannel.trySend(Unit)
+                                }
+                            },
+                            onForceProgressUpdate = {
+                                try {
+                                    setProgress(progressTracker.serializeToWorkData())
+                                } catch (e: Exception) {
+                                    logger.warning(TAG, "Failed to force progress update: ${e.message}")
+                                }
+                                progressChannel.trySend(Unit)
+                            },
+                        )
 
-                    // Final result building
-                    if (failedCount.get() > 0) {
+                    outcome.failuresBySha.forEach { (sha, message) ->
+                        progressTracker.updateFileState(sessionId, sha) {
+                            it.copy(status = FileStatus.FAILED, error = message)
+                        }
+                    }
+
+                    if (outcome.failuresBySha.isNotEmpty()) {
                         val currentAttempt = runAttemptCount
                         val hasNonRetryableFailure =
                             progressTracker
@@ -253,16 +195,14 @@ class ModelDownloadWorker
                         } else {
                             logger.warning(
                                 TAG,
-                                "Download completed with ${failedCount.get()} failed out of " +
+                                "Download completed with ${outcome.failuresBySha.size} failed out of " +
                                     "${uniqueSpecs.size}, will retry (attempt $currentAttempt)",
                             )
                             Result.retry()
                         }
                     } else {
                         logger.info(TAG, "All ${uniqueSpecs.size} unique file specs downloaded successfully")
-
-                        // Build output data with chain metadata
-                        val shasJson = Json.encodeToString(downloadedShas)
+                        val shasJson = Json.encodeToString(outcome.downloadedShas)
                         Result.success(
                             workDataOf(
                                 DownloadWorkKeys.KEY_SESSION_ID to sessionId,
@@ -292,16 +232,12 @@ class ModelDownloadWorker
                         Result.retry()
                     }
                 } finally {
-                    // Ensure all progress updates are flushed before finishing
                     progressChannel.close()
                     progressCollector.join()
                 }
             }
         }
 
-        /**
-         * Parses the DownloadWorkKeys.KEY_DOWNLOAD_FILES input data into a list of DownloadFileSpec objects.
-         */
         private fun parseDownloadSpecs(): List<DownloadFileSpec>? {
             val filesJson = inputData.getString(DownloadWorkKeys.KEY_DOWNLOAD_FILES) ?: return null
             return try {
@@ -312,189 +248,6 @@ class ModelDownloadWorker
             }
         }
 
-        /**
-         * Downloads all artifacts (primary file + optional mmproj) for a single DownloadFileSpec.
-         */
-        private suspend fun downloadSpec(
-            sessionId: String,
-            spec: DownloadFileSpec,
-            progressChannel: Channel<Unit>,
-            artifactLocks: ConcurrentHashMap<String, Mutex>,
-        ) {
-            val targetDir = File(applicationContext.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
-            if (!targetDir.exists()) targetDir.mkdirs()
-
-            val trackingKey = spec.sha256
-            val artifacts = spec.requiredArtifacts()
-            val totalExpectedBytes = spec.totalArtifactSizeInBytes()
-
-            // Check if all artifacts already exist
-            val allArtifactsPresent =
-                artifacts.all { artifact ->
-                    val targetFile = DownloadSecurity.resolveDownloadPaths(targetDir, artifact.localFileName).targetFile
-                    targetFile.exists() && targetFile.length() == artifact.sizeInBytes
-                }
-            if (allArtifactsPresent) {
-                progressTracker.updateFileState(sessionId, trackingKey) {
-                    it.copy(
-                        status = FileStatus.COMPLETE,
-                        bytesDownloaded = totalExpectedBytes,
-                        totalBytes = totalExpectedBytes,
-                    )
-                }
-                // Force an immediate progress update for already-complete files
-                try {
-                    setProgress(progressTracker.serializeToWorkData())
-                } catch (e: Exception) {
-                    logger.warning(TAG, "Failed to update progress for pre-existing file: ${e.message}")
-                }
-                // Trigger final progress update for this spec
-                progressChannel.trySend(Unit)
-
-                return
-            }
-
-            val existingState = progressTracker.getFileStates()[trackingKey]
-            if (existingState?.status == FileStatus.FAILED &&
-                DownloadHttpErrors.isNonRetryable(existingState.error)
-            ) {
-                logger.warning(
-                    TAG,
-                    "Skipping re-download of ${spec.localFileName}: ${existingState.error}",
-                )
-                return
-            }
-
-            progressTracker.updateFileState(sessionId, trackingKey) {
-                it.copy(status = FileStatus.DOWNLOADING)
-            }
-
-            // Initial progress update for this file
-            progressChannel.trySend(Unit)
-
-            try {
-                var completedBytes = 0L
-                artifacts.forEach { artifact ->
-                    val artifactLock = artifactLocks.getOrPut(artifact.localFileName) { Mutex() }
-                    artifactLock.withLock {
-                        val downloadUrl =
-                            modelUrlProvider.getModelDownloadUrl(
-                                specWithArtifactName(spec, artifact),
-                            )
-                        logger.info(
-                            TAG,
-                            "[DOWNLOAD] Starting download: url=$downloadUrl, " +
-                                "remoteFileName=${artifact.remoteFileName}, localFileName=${artifact.localFileName}",
-                        )
-
-                        val paths = DownloadSecurity.resolveDownloadPaths(targetDir, artifact.localFileName)
-                        val targetFile = paths.targetFile
-                        if (targetFile.exists() && targetFile.length() == artifact.sizeInBytes) {
-                            completedBytes += artifact.sizeInBytes
-                            return@withLock
-                        }
-
-                        val tempFile = paths.tempFile
-                        val metaFile = paths.metaFile
-                        val tempLength = if (tempFile.exists()) tempFile.length() else 0L
-                        val committedOffset = DownloadMetaFile.safeResumeOffset(metaFile, tempLength)
-                        DownloadMetaFile.truncateTempToCommittedOffset(tempFile, committedOffset)
-                        val existingBytes = if (tempFile.exists()) committedOffset else 0L
-                        val downloadConfig =
-                            FileDownloaderPort.FileDownloadConfig(
-                                filename = artifact.localFileName,
-                                expectedSha256 = artifact.sha256,
-                                expectedSizeBytes = artifact.sizeInBytes,
-                            )
-
-                        val downloadResult =
-                            fileDownloader.downloadFile(
-                                config = downloadConfig,
-                                downloadUrl = downloadUrl,
-                                targetDirPath = targetDir.absolutePath,
-                                existingBytes = existingBytes,
-                                progressCallback =
-                                    object : FileDownloaderPort.ProgressCallback {
-                                        override fun onProgress(
-                                            bytesDownloaded: Long,
-                                            totalBytes: Long,
-                                        ) {
-                                            progressTracker.updateFileState(sessionId, trackingKey) {
-                                                it.copy(
-                                                    bytesDownloaded = completedBytes + bytesDownloaded,
-                                                    totalBytes =
-                                                        totalExpectedBytes.coerceAtLeast(
-                                                            completedBytes + totalBytes,
-                                                        ),
-                                                    status = FileStatus.DOWNLOADING,
-                                                )
-                                            }
-
-                                            if (progressTracker.shouldUpdateProgress()) {
-                                                progressChannel.trySend(Unit)
-                                            }
-                                        }
-                                    },
-                            )
-
-                        completedBytes += downloadResult.totalBytes
-                    }
-                }
-
-                progressTracker.updateFileState(sessionId, trackingKey) {
-                    it.copy(
-                        status = FileStatus.COMPLETE,
-                        bytesDownloaded = totalExpectedBytes,
-                        totalBytes = totalExpectedBytes,
-                    )
-                }
-
-                // Force an immediate progress update when a file completes
-                // to ensure the UI shows the checkmark without waiting for throttle
-                try {
-                    setProgress(progressTracker.serializeToWorkData())
-                } catch (e: Exception) {
-                    logger.warning(TAG, "Failed to update progress on completion: ${e.message}")
-                }
-                progressChannel.trySend(Unit)
-
-                return
-            } catch (e: Exception) {
-                logger.error(TAG, "Download failed for spec ${spec.localFileName}: ${e.message}")
-                throw e
-            }
-        }
-
-        /**
-         * Creates a copy of the spec with the artifact's file names substituted,
-         * so the URL provider can construct the correct URL for each artifact.
-         *
-         * NOTE: This intentionally only overrides remoteFileName and localFileName.
-         * SHA and size fields remain from the primary spec because this copy is
-         * used exclusively for URL construction via [ModelUrlProviderPort]. It must
-         * NOT be used for integrity checks (SHA verification) or size validation.
-         */
-        private fun specWithArtifactName(
-            spec: DownloadFileSpec,
-            artifact: DownloadArtifact,
-        ): DownloadFileSpec =
-            spec.copy(
-                remoteFileName = artifact.remoteFileName,
-                localFileName = artifact.localFileName,
-            )
-
-        private suspend fun updateOverallProgress(progressChannel: Channel<Unit>) {
-            if (progressTracker.shouldUpdateProgress()) {
-                progressChannel.trySend(Unit)
-            } else {
-                // Always update notification regardless of throttling for the background status
-                updateNotificationForeground()
-            }
-        }
-
-        /**
-         * Returns a failure result with error metadata.
-         */
         private fun buildTerminalFailureMessage(
             progressTracker: DownloadProgressTracker,
             attempts: Int,
@@ -526,10 +279,6 @@ class ModelDownloadWorker
                 ),
             )
 
-        /**
-         * Updates the foreground notification with current progress.
-         * Must use setForegroundAsync() to update a notification that was initially set with setForeground().
-         */
         private suspend fun updateNotificationForeground() {
             val snapshot = progressTracker.computeOverallProgress()
             val cancelIntent =

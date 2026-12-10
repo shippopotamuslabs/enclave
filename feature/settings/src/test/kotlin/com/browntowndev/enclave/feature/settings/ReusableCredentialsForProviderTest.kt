@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -18,10 +18,10 @@ class ReusableCredentialsForProviderTest {
                 mediaAssets =
                     listOf(
                         MediaProviderAssetUi(
-                            id = MediaProviderId("media-image"),
+                            id = "media-image",
                             displayName = "fal.ai Images",
-                            provider = ApiProvider.FAL,
-                            capability = MediaCapability.IMAGE,
+                            provider = ApiProvider.FAL.toAssignmentUi(),
+                            capability = MediaCapability.IMAGE.toAssignmentUi(),
                             credentialAlias = "media-image-key",
                         ),
                     ),
@@ -41,9 +41,9 @@ class ReusableCredentialsForProviderTest {
                 apiAssets =
                     listOf(
                         ApiModelAssetUi(
-                            credentialsId = ApiCredentialsId("byok-1"),
+                            credentialsId = "byok-1",
                             displayName = "fal.ai BYOK",
-                            provider = ApiProvider.FAL,
+                            provider = ApiProvider.FAL.toAssignmentUi(),
                             baseUrl = null,
                             credentialAlias = "fal-shared",
                             configurations = emptyList(),
@@ -52,10 +52,10 @@ class ReusableCredentialsForProviderTest {
                 mediaAssets =
                     listOf(
                         MediaProviderAssetUi(
-                            id = MediaProviderId("media-image"),
+                            id = "media-image",
                             displayName = "fal.ai Images",
-                            provider = ApiProvider.FAL,
-                            capability = MediaCapability.IMAGE,
+                            provider = ApiProvider.FAL.toAssignmentUi(),
+                            capability = MediaCapability.IMAGE.toAssignmentUi(),
                             credentialAlias = "fal-shared",
                         ),
                     ),
@@ -75,17 +75,17 @@ class ReusableCredentialsForProviderTest {
                 mediaAssets =
                     listOf(
                         MediaProviderAssetUi(
-                            id = MediaProviderId("media-image"),
+                            id = "media-image",
                             displayName = "fal.ai Images",
-                            provider = ApiProvider.FAL,
-                            capability = MediaCapability.IMAGE,
+                            provider = ApiProvider.FAL.toAssignmentUi(),
+                            capability = MediaCapability.IMAGE.toAssignmentUi(),
                             credentialAlias = "media-image-key",
                         ),
                         MediaProviderAssetUi(
-                            id = editingId,
+                            id = editingId.value,
                             displayName = "fal.ai Video",
-                            provider = ApiProvider.FAL,
-                            capability = MediaCapability.VIDEO,
+                            provider = ApiProvider.FAL.toAssignmentUi(),
+                            capability = MediaCapability.VIDEO.toAssignmentUi(),
                             credentialAlias = "media-video-key",
                         ),
                     ),

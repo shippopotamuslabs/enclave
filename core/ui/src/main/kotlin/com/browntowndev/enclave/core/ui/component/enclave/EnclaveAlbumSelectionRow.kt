@@ -24,8 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.component.VideoThumbnail
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
-import com.browntowndev.enclave.domain.model.config.MediaCapability
 
 @Composable
 fun EnclaveAlbumSelectionRow(
@@ -34,7 +34,7 @@ fun EnclaveAlbumSelectionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     coverUri: String? = null,
-    coverMediaType: MediaCapability? = null,
+    coverMediaType: AlbumMediaTypeUi? = null,
 ) {
     Row(
         modifier =
@@ -74,7 +74,7 @@ fun EnclaveAlbumSelectionRow(
 @Composable
 private fun EnclaveAlbumThumbnail(
     coverUri: String?,
-    coverMediaType: MediaCapability?,
+    coverMediaType: AlbumMediaTypeUi?,
     modifier: Modifier = Modifier,
 ) {
     val thumbnailModifier =
@@ -90,7 +90,7 @@ private fun EnclaveAlbumThumbnail(
                 ),
         ) {
             val mediaModifier = Modifier.fillMaxSize()
-            if (coverMediaType == MediaCapability.VIDEO) {
+            if (coverMediaType == AlbumMediaTypeUi.VIDEO) {
                 VideoThumbnail(
                     videoUri = coverUri,
                     contentDescription = null,

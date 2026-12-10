@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import javax.inject.Inject
 
@@ -11,11 +13,11 @@ class MediaProviderAssetUiMapper
             isDefault: Boolean,
         ): MediaProviderAssetUi =
             MediaProviderAssetUi(
-                id = asset.id,
+                id = asset.id.value,
                 displayName = asset.displayName,
-                provider = asset.provider,
-                capability = asset.capability,
-                tasks = asset.tasks,
+                provider = asset.provider.toAssignmentUi(),
+                capability = asset.capability.toAssignmentUi(),
+                tasks = asset.tasks.map { it.toAssignmentUi() }.toSet(),
                 modelName = asset.modelName ?: "",
                 baseUrl = asset.baseUrl,
                 credentialAlias = asset.credentialAlias,

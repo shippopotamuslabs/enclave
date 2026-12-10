@@ -1,10 +1,12 @@
 package com.browntowndev.enclave.feature.moa
 
+import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
+import com.browntowndev.enclave.application.usecase.inference.GetPipelineStateUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.core.testing.FakePipelineStatePort
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.feature.moa.service.FakeInferenceServiceStarter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -34,7 +36,8 @@ class InferenceServicePipelineExecutorTest {
         executor =
             InferenceServicePipelineExecutor(
                 serviceStarter = serviceStarter,
-                pipelineStateRepository = pipelineStateRepository,
+                clearPipelineStateUseCase = ClearPipelineStateUseCase(pipelineStateRepository),
+                getPipelineStateUseCase = GetPipelineStateUseCase(pipelineStateRepository),
                 inferenceEventBus = inferenceEventBus,
             )
     }

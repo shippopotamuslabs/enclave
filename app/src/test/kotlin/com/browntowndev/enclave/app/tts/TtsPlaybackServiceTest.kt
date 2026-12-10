@@ -8,14 +8,17 @@ import android.view.KeyEvent
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamFactoryPort
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
-import java.util.UUID
+import com.browntowndev.enclave.application.usecase.media.OpenTtsMediaStreamUseCase
+import com.browntowndev.enclave.application.usecase.media.PublishTtsPlaybackStatusUseCase
+import com.browntowndev.enclave.application.usecase.media.RemoveTtsPlaybackRequestUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveTtsPlaybackRequestUseCase
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -28,6 +31,7 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.junit.jupiter.RobolectricExtension
+import java.util.UUID
 
 /**
  * Legacy external intent actions must never drive playback. The exported
@@ -57,19 +61,23 @@ class TtsPlaybackServiceTest {
         // buildService attaches a context without calling onCreate, so the
         // ExoPlayer stays uncreated and only the inherited onStartCommand runs.
         service = Robolectric.buildService(TtsPlaybackService::class.java).get()
-        service.registry = registry
+        service.resolveTtsPlaybackRequestUseCase = ResolveTtsPlaybackRequestUseCase(registry)
+        service.publishTtsPlaybackStatusUseCase = PublishTtsPlaybackStatusUseCase(registry)
+        service.removeTtsPlaybackRequestUseCase = RemoveTtsPlaybackRequestUseCase(registry)
         service.logger = FakeLoggingPort()
         service.ttsDataSourceFactory =
             TtsDataSource.Factory(
-                registry,
-                object : TtsMediaStreamFactoryPort {
-                    override fun create(
-                        provider: ApiProvider,
-                        apiKey: String,
-                        baseUrl: String?,
-                    ): TtsMediaStreamServicePort? = null
-                },
-                FakeApiKeyProvider(),
+                ResolveTtsPlaybackRequestUseCase(registry),
+                OpenTtsMediaStreamUseCase(
+                    object : TtsMediaStreamFactoryPort {
+                        override fun create(
+                            provider: ApiProvider,
+                            apiKey: String,
+                            baseUrl: String?,
+                        ): TtsMediaStreamServicePort? = null
+                    },
+                    FakeApiKeyProvider(),
+                ),
                 FakeLoggingPort(),
             )
     }
