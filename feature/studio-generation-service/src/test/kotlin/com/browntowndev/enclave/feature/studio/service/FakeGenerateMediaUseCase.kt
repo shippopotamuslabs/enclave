@@ -13,16 +13,16 @@ import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.MediaGenerationRequest
-import com.browntowndev.enclave.domain.usecase.media.GenerateImageUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateVideoUseCase
-import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedImageGenerationTargetUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.domain.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.domain.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
 import kotlinx.coroutines.delay
 
 /**

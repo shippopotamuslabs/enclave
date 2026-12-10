@@ -79,9 +79,9 @@ import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUse
 import com.browntowndev.enclave.application.usecase.chat.SubmitPromptRequest
 import com.browntowndev.enclave.application.usecase.chat.SubmitPromptUseCase
 import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
-import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.InferenceType
+import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvidersUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetSettingsUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase

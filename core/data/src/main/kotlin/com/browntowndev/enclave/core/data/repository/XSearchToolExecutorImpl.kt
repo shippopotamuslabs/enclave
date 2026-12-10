@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.inference.XSearchParams
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
-import com.browntowndev.enclave.domain.usecase.inference.BuildXQueryUseCase
+import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton

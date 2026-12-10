@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigura
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetMediaProvidersUseCase
+import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId

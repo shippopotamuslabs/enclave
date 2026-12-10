@@ -40,7 +40,7 @@ import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentReposito
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferenceTranscriptStore
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.feature.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.feature.inference.conversation.ConversationSignatureCache

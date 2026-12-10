@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaToGalleryUseCase
+import com.browntowndev.enclave.application.usecase.media.SaveMediaToGalleryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow

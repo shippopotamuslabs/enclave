@@ -4,8 +4,8 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
-import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory
+import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatRepository
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository

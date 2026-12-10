@@ -24,10 +24,10 @@ import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.domain.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCapabilitiesUseCase
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator

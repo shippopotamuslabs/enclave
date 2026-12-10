@@ -26,9 +26,9 @@ import com.browntowndev.enclave.application.usecase.chat.MergeDbMessagesWithOpti
 import com.browntowndev.enclave.application.usecase.chat.MergeMessagesUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessFileAttachmentUseCase
 import com.browntowndev.enclave.application.usecase.chat.SubmitPromptUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMusicUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCapabilitiesUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow

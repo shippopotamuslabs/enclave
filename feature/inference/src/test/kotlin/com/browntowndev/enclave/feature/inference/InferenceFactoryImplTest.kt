@@ -27,7 +27,7 @@ import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.domain.usecase.inference.InferenceType
+import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager

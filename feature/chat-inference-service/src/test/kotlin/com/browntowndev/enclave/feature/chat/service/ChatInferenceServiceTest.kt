@@ -36,9 +36,9 @@ import com.browntowndev.enclave.domain.port.inference.NoopOnDeviceInferenceCance
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManagerImpl
-import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
+import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
