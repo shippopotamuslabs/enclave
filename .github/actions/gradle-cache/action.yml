@@ -27,11 +27,18 @@ runs:
     # a separate cache entry so build-cache growth/eviction cannot
     # evict the dependency cache. Entries are content-addressed by
     # Gradle task inputs, so restoring an older snapshot via the
-    # prefix restore-key is safe; a key miss simply recompiles.
+    # prefix restore-keys is safe; a key miss simply recompiles.
+    #
+    # Keyed per job (+ matrix index): a single shared exact key made
+    # the first finishing job the only saver ("Cache hit ... not
+    # saving cache" in every other job's log, measured on #207), so
+    # most jobs' task outputs were never persisted. The general-prefix
+    # restore-key still lets a job reuse other jobs' snapshots.
     - uses: actions/cache@v4
       with:
         path: |
           .ci-gradle-home/caches/build-cache-1
-        key: ${{ runner.os }}-gradle-buildcache-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+        key: ${{ runner.os }}-gradle-buildcache-${{ github.job }}-${{ strategy.job-index }}-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
         restore-keys: |
+          ${{ runner.os }}-gradle-buildcache-${{ github.job }}-${{ strategy.job-index }}-
           ${{ runner.os }}-gradle-buildcache-
