@@ -33,6 +33,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    implementation(project(":core:logging"))
     implementation(project(":core:domain"))
     implementation(libs.kotlin.reflect)
 

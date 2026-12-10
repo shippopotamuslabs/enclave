@@ -314,7 +314,6 @@ class ChatInferenceRequestPreparerToolSearchTest {
             mediaProviderRepository = FakeMediaProviderRepository(),
             mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-            loggingPort = FakeLoggingPort(),
             monotonicToolActivation = monotonicToolActivation,
         )
     }

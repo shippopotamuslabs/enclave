@@ -18,7 +18,7 @@ import com.browntowndev.enclave.domain.model.download.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
 import com.browntowndev.enclave.domain.port.download.FileDownloaderPort
 import com.browntowndev.enclave.domain.port.download.ModelUrlProviderPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException

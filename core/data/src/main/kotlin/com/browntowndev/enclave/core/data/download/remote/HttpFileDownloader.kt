@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.download.remote
 
 import com.browntowndev.enclave.core.data.download.DownloadMetaFile
 import com.browntowndev.enclave.domain.port.download.FileDownloaderPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive

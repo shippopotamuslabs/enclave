@@ -65,7 +65,6 @@ class ChatHistoryRehydratorTest {
             val rehydrator =
                 ChatHistoryRehydrator(
                     messageRepository = repository,
-                    loggingPort = FakeLoggingPort(),
                     committedInferencePrompts = committedPrompts,
                 )
 
@@ -127,7 +126,6 @@ class ChatHistoryRehydratorTest {
             val rehydrator =
                 ChatHistoryRehydrator(
                     messageRepository = repository,
-                    loggingPort = FakeLoggingPort(),
                 )
 
             rehydrator(
@@ -159,7 +157,6 @@ class ChatHistoryRehydratorTest {
             val rehydrator =
                 ChatHistoryRehydrator(
                     messageRepository = repository,
-                    loggingPort = FakeLoggingPort(),
                 )
 
             rehydrator(
@@ -188,7 +185,6 @@ class ChatHistoryRehydratorTest {
             val rehydrator =
                 ChatHistoryRehydrator(
                     messageRepository = repository,
-                    loggingPort = FakeLoggingPort(),
                 )
 
             rehydrator(
@@ -216,7 +212,6 @@ class ChatHistoryRehydratorTest {
             val rehydrator =
                 ChatHistoryRehydrator(
                     messageRepository = repository,
-                    loggingPort = FakeLoggingPort(),
                 )
 
             rehydrator(

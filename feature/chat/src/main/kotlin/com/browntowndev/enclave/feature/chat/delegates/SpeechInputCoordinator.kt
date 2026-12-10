@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
 import kotlinx.coroutines.CoroutineScope

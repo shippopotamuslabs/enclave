@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCom
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.ChatRepository
 import com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel

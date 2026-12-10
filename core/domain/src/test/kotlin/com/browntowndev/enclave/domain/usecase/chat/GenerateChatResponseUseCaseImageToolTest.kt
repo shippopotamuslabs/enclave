@@ -431,7 +431,6 @@ class GenerateChatResponseUseCaseImageToolTest {
                 mediaProviderRepository = FakeMediaProviderRepository(),
                 mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                 getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                loggingPort = FakeLoggingPort(),
                 searchIntentClassifier = FakeSearchIntentClassifier(),
                 toolExecutor = FakeToolExecutor(),
             )
@@ -439,7 +438,6 @@ class GenerateChatResponseUseCaseImageToolTest {
             pipelineExecutor = pipelineExecutor,
             chatRepository = chatRepository,
             messageRepository = messageRepository,
-            loggingPort = FakeLoggingPort(),
             activeModelProvider = activeModelProvider,
             extractedUrlTracker =
                 object : ExtractedUrlTrackerPort {

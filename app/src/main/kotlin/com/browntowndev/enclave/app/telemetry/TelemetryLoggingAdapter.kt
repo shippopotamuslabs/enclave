@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.app.telemetry
 
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
-import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject

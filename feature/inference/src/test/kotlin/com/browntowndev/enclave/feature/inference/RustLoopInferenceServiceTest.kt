@@ -34,7 +34,7 @@ import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
@@ -2046,7 +2046,7 @@ class RustLoopInferenceServiceTest {
             provider = provider,
             modelType = ModelType.THINKING,
             inferenceFactoryProvider = inferenceFactoryProvider,
-            rollingSummarizer = RollingSummarizer(logger, JTokkitTokenCounter),
+            rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
             committedInferenceTranscripts = committedInferenceTranscripts,
             deviceEnvironmentRepository = deviceEnvironmentRepository,

@@ -179,7 +179,7 @@ class RustLoopInferenceServiceTaintGuardTest {
             provider = "OPENAI",
             modelType = ModelType.FAST,
             inferenceFactoryProvider = Provider { DummyInferenceFactory },
-            rollingSummarizer = RollingSummarizer(logger, JTokkitTokenCounter),
+            rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel =
                 ResolveCompactionSummaryModelUseCase(
                     com.browntowndev.enclave.core.testing

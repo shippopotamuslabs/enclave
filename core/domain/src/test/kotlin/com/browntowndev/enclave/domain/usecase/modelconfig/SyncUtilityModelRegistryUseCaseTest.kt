@@ -21,7 +21,7 @@ import org.junit.jupiter.api.assertThrows
 class SyncUtilityModelRegistryUseCaseTest {
     private val repository = FakeUtilityModelRepository()
     private val logger = FakeLoggingPort()
-    private val useCase = SyncUtilityModelRegistryUseCase(repository, logger)
+    private val useCase = SyncUtilityModelRegistryUseCase(repository)
 
     @Test
     @DisplayName("SCN-DOMAIN-001")

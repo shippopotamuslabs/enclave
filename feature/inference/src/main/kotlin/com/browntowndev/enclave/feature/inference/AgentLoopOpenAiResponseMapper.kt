@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.feature.inference.wire.toMetadataJsonObject
 import com.openai.models.responses.ResponseFunctionToolCall
 import com.openai.models.responses.ResponseInputImage

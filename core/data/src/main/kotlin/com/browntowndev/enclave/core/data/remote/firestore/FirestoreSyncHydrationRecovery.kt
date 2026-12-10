@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.data.remote.firestore
 
 import com.browntowndev.enclave.core.data.local.ChatDao
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 
 /**
  * Detects a stale sync-event cursor: Room was wiped (destructive migration, adopt-cloud, or

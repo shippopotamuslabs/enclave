@@ -20,7 +20,7 @@ import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.media.TtsPlaybackRegistryPort
 import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
 import dagger.hilt.android.AndroidEntryPoint

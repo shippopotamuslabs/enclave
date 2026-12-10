@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -56,7 +56,7 @@ class RollingSummarizerTest {
         fun returnsNullWhenFewerThan4Messages() =
             runTest {
                 val service = FakeInferenceServiceForRollingSummarizer()
-                val summarizer = RollingSummarizer(loggingPort, JTokkitTokenCounter)
+                val summarizer = RollingSummarizer(JTokkitTokenCounter)
 
                 val result =
                     summarizer.summarize(
@@ -76,7 +76,7 @@ class RollingSummarizerTest {
         fun returnsNullFor3Messages() =
             runTest {
                 val service = FakeInferenceServiceForRollingSummarizer()
-                val summarizer = RollingSummarizer(loggingPort, JTokkitTokenCounter)
+                val summarizer = RollingSummarizer(JTokkitTokenCounter)
 
                 val result =
                     summarizer.summarize(
@@ -105,7 +105,7 @@ class RollingSummarizerTest {
                         InferenceEvent.PartialResponse("Summary of the conversation.", ModelType.FAST),
                     ),
                 )
-                val summarizer = RollingSummarizer(loggingPort, JTokkitTokenCounter)
+                val summarizer = RollingSummarizer(JTokkitTokenCounter)
 
                 val messages =
                     listOf(
@@ -132,7 +132,7 @@ class RollingSummarizerTest {
                         InferenceEvent.PartialResponse("A brief summary.", ModelType.FAST),
                     ),
                 )
-                val summarizer = RollingSummarizer(loggingPort, JTokkitTokenCounter)
+                val summarizer = RollingSummarizer(JTokkitTokenCounter)
 
                 val messages =
                     listOf(
@@ -159,7 +159,7 @@ class RollingSummarizerTest {
         fun returnsNullOnServiceException() =
             runTest {
                 val service = FailingInferenceServiceForRollingSummarizer()
-                val summarizer = RollingSummarizer(loggingPort, JTokkitTokenCounter)
+                val summarizer = RollingSummarizer(JTokkitTokenCounter)
 
                 val messages =
                     listOf(
@@ -188,7 +188,7 @@ class RollingSummarizerTest {
                     ),
                 )
                 val tokenCounter = JTokkitTokenCounter
-                val summarizer = RollingSummarizer(loggingPort, tokenCounter)
+                val summarizer = RollingSummarizer(tokenCounter)
 
                 // Create messages where the first half has more tokens than the second
                 val messages =

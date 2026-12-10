@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 
 /** Recording [LoggingPort] fake (ENC-28). Keeps every call for assertions. */
 class FakeLoggingPort : LoggingPort {

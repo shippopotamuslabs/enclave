@@ -41,6 +41,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    testImplementation(project(":core:logging"))
     // Kotlin stdlib
     implementation("org.jetbrains.kotlin:kotlin-stdlib")
     implementation(libs.kotlin.reflect)

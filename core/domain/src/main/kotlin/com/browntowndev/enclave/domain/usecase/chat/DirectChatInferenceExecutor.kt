@@ -16,7 +16,6 @@ import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.NoopOnDeviceInferenceCancellationPort
@@ -60,7 +59,6 @@ open class DirectChatInferenceExecutor
         private val mediaProviderRepository: com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort,
         private val mediaToolDefinitionFactory: com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory,
         private val getProviderCapabilitiesUseCase: com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase,
-        private val loggingPort: LoggingPort,
         private val searchIntentClassifier: SearchIntentClassifierPort,
         private val toolExecutor: ToolExecutorPort,
         private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
@@ -73,7 +71,6 @@ open class DirectChatInferenceExecutor
         private val historyRehydrator =
             ChatHistoryRehydrator(
                 messageRepository = messageRepository,
-                loggingPort = loggingPort,
                 committedInferencePrompts = committedInferencePrompts,
             )
         private val inferenceRequestPreparer =
@@ -88,7 +85,6 @@ open class DirectChatInferenceExecutor
                 mediaProviderRepository = mediaProviderRepository,
                 mediaToolDefinitionFactory = mediaToolDefinitionFactory,
                 getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
-                loggingPort = loggingPort,
                 searchIntentClassifier = searchIntentClassifier,
                 toolExecutor = toolExecutor,
                 monotonicToolActivation = monotonicToolActivation,
@@ -133,10 +129,8 @@ open class DirectChatInferenceExecutor
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Unexpected error in $modelType mode", e)
                     emit(MessageGenerationState.Failed(error = e, modelType = modelType))
                 } catch (e: Throwable) {
-                    loggingPort.error(TAG, "Unexpected error in $modelType mode due to system error", e)
                     emit(MessageGenerationState.Failed(error = RuntimeException(e), modelType = modelType))
                 }
             }.flowOn(Dispatchers.Default)
@@ -204,14 +198,8 @@ open class DirectChatInferenceExecutor
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Unexpected error in override mode for ${modelOverride.displayName}", e)
                     emit(MessageGenerationState.Failed(error = e, modelType = modelType))
                 } catch (e: Throwable) {
-                    loggingPort.error(
-                        TAG,
-                        "Unexpected error in override mode for ${modelOverride.displayName} due to system error",
-                        e,
-                    )
                     emit(MessageGenerationState.Failed(error = RuntimeException(e), modelType = modelType))
                 }
             }.flowOn(Dispatchers.Default)
@@ -256,8 +244,9 @@ open class DirectChatInferenceExecutor
                         assistantMessageId = assistantMessageId,
                         service = service,
                     )
-                } catch (e: Exception) {
-                    loggingPort.debug(TAG, "Failed to rehydrate history: ${e.message}")
+                } catch (_: Exception) {
+                    // Degraded: proceed without rehydrated history (canon section 10;
+                    // the failure surfaces as the turn's own outcome downstream).
                 }
 
                 service
@@ -339,26 +328,14 @@ open class DirectChatInferenceExecutor
                             }
 
                             is InferenceEvent.SafetyBlocked -> {
-                                loggingPort.warning(
-                                    TAG,
-                                    "InferenceEvent.SafetyBlocked modelType=${event.modelType} reason=${event.reason}",
-                                )
                                 emit(MessageGenerationState.Blocked(event.reason, event.modelType))
                             }
 
                             is InferenceEvent.Error -> {
-                                loggingPort.error(
-                                    TAG,
-                                    "InferenceEvent.Error modelType=${event.modelType} message=${event.cause.message}",
-                                    event.cause,
-                                )
                                 emit(MessageGenerationState.Failed(event.cause, event.modelType))
                             }
                         }
                     }
             }
 
-        private companion object {
-            private const val TAG = "DirectChatInference"
-        }
     }

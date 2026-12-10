@@ -3,7 +3,6 @@ package com.browntowndev.enclave.domain.usecase.share
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.ShareRepositoryPort
 import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
 import kotlinx.coroutines.flow.first
@@ -17,17 +16,12 @@ open class ShareChatUseCase
     constructor(
         private val shareRepository: ShareRepositoryPort,
         private val chatUseCases: ChatUseCases,
-        private val loggingPort: LoggingPort,
     ) {
-        companion object {
-            private const val TAG = "ShareChatUseCase"
-        }
 
         open suspend operator fun invoke(option: ShareOption): Result<SharedChat> =
             try {
                 Result.success(shareChat(option))
             } catch (e: Exception) {
-                loggingPort.error(TAG, "Failed to share chat", e)
                 Result.failure(Exception(ShareFailureMapper.userMessageFor(e), e))
             }
 
@@ -39,7 +33,6 @@ open class ShareChatUseCase
                 val parsed = ShareReference.parse(shareReference, decryptionKey)
                 Result.success(shareRepository.getSharedChat(parsed.shareId, parsed.decryptionKey))
             } catch (e: Exception) {
-                loggingPort.error(TAG, "Failed to load shared chat", e)
                 Result.failure(Exception(ShareFailureMapper.userMessageFor(e), e))
             }
 

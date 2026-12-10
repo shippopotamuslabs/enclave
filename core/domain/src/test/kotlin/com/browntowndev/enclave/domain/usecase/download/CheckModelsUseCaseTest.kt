@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.domain.usecase.download
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.domain.exception.ModelsDirectoryException
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -19,9 +18,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /** Recording [CheckModelEligibilityUseCase] fake (ENC-28): returns [checkResult] for every call. */
-private class FakeCheckModelEligibilityUseCase(
-    logger: FakeLoggingPort,
-) : CheckModelEligibilityUseCase(logger) {
+private class FakeCheckModelEligibilityUseCase : CheckModelEligibilityUseCase() {
     var checkResult: List<LocalModelAsset> = emptyList()
 
     override fun check(
@@ -34,7 +31,6 @@ private class FakeCheckModelEligibilityUseCase(
 class CheckModelsUseCaseTest {
     private lateinit var fileScanner: FakeModelFileScanner
     private lateinit var checkModelEligibilityUseCase: FakeCheckModelEligibilityUseCase
-    private lateinit var logger: FakeLoggingPort
     private lateinit var checkModelsUseCase: CheckModelsUseCase
 
     private val testAsset =
@@ -76,9 +72,8 @@ class CheckModelsUseCaseTest {
     @BeforeEach
     fun setUp() {
         fileScanner = FakeModelFileScanner()
-        logger = FakeLoggingPort()
-        checkModelEligibilityUseCase = FakeCheckModelEligibilityUseCase(logger)
-        checkModelsUseCase = CheckModelsUseCase(fileScanner, checkModelEligibilityUseCase, logger)
+        checkModelEligibilityUseCase = FakeCheckModelEligibilityUseCase()
+        checkModelsUseCase = CheckModelsUseCase(fileScanner, checkModelEligibilityUseCase)
     }
 
     @Test
@@ -98,7 +93,6 @@ class CheckModelsUseCaseTest {
 
             // Then
             assertTrue(result.modelsToDownload.isEmpty())
-            assertTrue(logger.infoCalls.any { it.second == "All 1 models are ready" })
         }
 
     @Test
@@ -126,9 +120,6 @@ class CheckModelsUseCaseTest {
                 result.modelsToDownload
                     .first()
                     .metadata.huggingFaceModelName,
-            )
-            assertTrue(
-                logger.infoCalls.any { it.second.contains("1 assets need download: [TheBloke/Mistral-7B-v0.1-GGUF]") },
             )
         }
 
@@ -160,40 +151,31 @@ class CheckModelsUseCaseTest {
         }
 
     @Test
-    fun `logs results for debugging`() =
+    fun `missing models are returned for download`() =
         runTest {
             // Given
             fileScanner.scanResult = emptyScanResult
             checkModelEligibilityUseCase.checkResult = listOf(testAsset)
 
             // When
-            checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
+            val result = checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
 
-            // Then
-            assertTrue(
-                logger.infoCalls.any {
-                    it.first == "CheckModelsUseCase" &&
-                        it.second.contains("1 assets need download: [TheBloke/Mistral-7B-v0.1-GGUF]")
-                },
-            )
+            // Then (ENC-270: domain returns values; it no longer logs)
+            assertEquals(1, result.modelsToDownload.size)
         }
 
     @Test
-    fun `logs when all ready`() =
+    fun `returns empty download list when all ready`() =
         runTest {
             // Given
             fileScanner.scanResult = emptyScanResult
             checkModelEligibilityUseCase.checkResult = emptyList()
 
             // When
-            checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
+            val result = checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
 
             // Then
-            assertTrue(
-                logger.infoCalls.any {
-                    it.first == "CheckModelsUseCase" && it.second == "All 1 models are ready"
-                },
-            )
+            assertTrue(result.modelsToDownload.isEmpty())
         }
 
     @Test

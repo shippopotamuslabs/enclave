@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.domain.usecase.share
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeShareRepository
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -60,15 +59,13 @@ private class FakeChatUseCases : ChatUseCases {
 class ShareChatUseCaseTest {
     private lateinit var shareRepository: FakeShareRepository
     private lateinit var chatUseCases: FakeChatUseCases
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var shareChatUseCase: ShareChatUseCase
 
     @BeforeEach
     fun setUp() {
         shareRepository = FakeShareRepository()
         chatUseCases = FakeChatUseCases()
-        loggingPort = FakeLoggingPort()
-        shareChatUseCase = ShareChatUseCase(shareRepository, chatUseCases, loggingPort)
+        shareChatUseCase = ShareChatUseCase(shareRepository, chatUseCases)
     }
 
     @Test
@@ -148,11 +145,6 @@ class ShareChatUseCaseTest {
             // Then
             assertTrue(result.isFailure)
             assertEquals(ShareFailureMapper.DEFAULT_SHARE_MESSAGE, result.exceptionOrNull()?.message)
-            assertTrue(
-                loggingPort.errorCalls.any {
-                    it.tag == "ShareChatUseCase" && it.message == "Failed to share chat" && it.throwable != null
-                },
-            )
         }
 
     @Test

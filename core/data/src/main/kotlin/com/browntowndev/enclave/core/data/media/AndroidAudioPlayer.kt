@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.data.media
 import android.content.Context
 import android.media.MediaPlayer
 import android.net.Uri
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.media.AudioPlayerPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine

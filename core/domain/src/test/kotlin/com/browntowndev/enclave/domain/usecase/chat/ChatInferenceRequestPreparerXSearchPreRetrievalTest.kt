@@ -103,7 +103,6 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             mediaProviderRepository = FakeMediaProviderRepository(),
             mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-            loggingPort = FakeLoggingPort(),
             searchIntentClassifier = searchIntentClassifier,
             toolExecutor = toolExecutor,
         )

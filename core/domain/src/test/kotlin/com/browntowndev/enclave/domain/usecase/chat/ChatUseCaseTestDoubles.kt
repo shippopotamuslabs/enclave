@@ -31,7 +31,6 @@ internal class FakeCreateUserMessageUseCase : CreateUserMessageUseCase(
 internal class FakeGenerateChatTitleUseCase : GenerateChatTitleUseCase(
     ChatTitleGeneratorPort.Dummy,
     FakeChatRepository(),
-    FakeLoggingPort(),
 ) {
     val calls = mutableListOf<Pair<ChatId, String>>()
 

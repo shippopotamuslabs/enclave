@@ -4,7 +4,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.SlotResolvedLocalModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.TransactionProvider
@@ -16,7 +15,6 @@ open class SyncLocalModelRegistryUseCase
         private val localModelRepository: LocalModelRepositoryPort,
         private val defaultModelRepository: DefaultModelRepositoryPort,
         private val transactionProvider: TransactionProvider,
-        private val logger: LoggingPort,
     ) {
         /**
          * Syncs a local model asset to the registry.
@@ -103,12 +101,6 @@ open class SyncLocalModelRegistryUseCase
 
                 val persistedConfigId = persistedPrimaryConfigId!!
 
-                logger.debug(
-                    "SyncLocalModelRegistryUseCase",
-                    "syncLocalModelRegistry($modelType): assetId=$assetId sha=${asset.metadata.sha256} " +
-                        "file=${asset.metadata.localFileName} preset=${primaryConfig.displayName} " +
-                        "thinking=${primaryConfig.thinkingEnabled} configId=${persistedConfigId.value}",
-                )
 
                 if (assignAsDefault && existingAssignment == null) {
                     defaultModelRepository.setDefault(modelType, localConfigId = persistedConfigId, apiConfigId = null)

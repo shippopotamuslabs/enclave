@@ -21,7 +21,7 @@ class CheckModelEligibilityUseCaseTest {
     @BeforeEach
     fun setup() {
         mockLogger = FakeLoggingPort()
-        useCase = CheckModelEligibilityUseCase(mockLogger)
+        useCase = CheckModelEligibilityUseCase()
     }
 
     private fun createModelAsset(

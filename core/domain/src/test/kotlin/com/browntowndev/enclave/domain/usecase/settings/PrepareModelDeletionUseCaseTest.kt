@@ -59,7 +59,6 @@ class PrepareModelDeletionUseCaseTest {
                     defaultModelRepository,
                     FakeModelFileScanner(),
                     apiModelRepository,
-                    FakeLoggingPort(),
                 ),
                 DeleteApiCredentialsUseCaseImpl(
                     apiModelRepository,

@@ -79,7 +79,7 @@ class MainViewModelOnboardingTest {
             val viewModel =
                 MainViewModel(
                     getAuthStateUseCase = GetAuthStateUseCase(authManager),
-                    loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager, loggingPort),
+                    loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager),
                     initializeModelsUseCase = initializeModelsUseCase,
                     vaultSession =
                         VaultSessionInteractor(
@@ -89,7 +89,6 @@ class MainViewModelOnboardingTest {
                             biometricPort = biometricPort,
                             settingsRepository = fakeSettingsRepository,
                             syncOrchestrator = FakeSyncOrchestrator(),
-                            loggingPort = loggingPort,
                         ),
                     getBiometricEncryptCipherUseCase = GetBiometricEncryptCipherUseCase(cipherPort),
                     getBiometricDecryptCipherUseCase = GetBiometricDecryptCipherUseCase(cipherPort),

@@ -64,7 +64,6 @@ class PlayStreamingTtsAudioUseCaseTest {
                 streamingAudioPlayer,
                 audioPlayer,
                 apiKeyProvider,
-                FakeLoggingPort(),
             )
     }
 

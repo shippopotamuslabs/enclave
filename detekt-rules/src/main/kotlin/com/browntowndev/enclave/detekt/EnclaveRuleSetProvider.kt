@@ -20,6 +20,7 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenDomainTypeInComposable(config),
                 ForbiddenDomainTypeInUiState(config),
                 ForbiddenUseCaseInFeatureMapper(config),
+                ForbiddenDomainLogging(config),
             ),
         )
 

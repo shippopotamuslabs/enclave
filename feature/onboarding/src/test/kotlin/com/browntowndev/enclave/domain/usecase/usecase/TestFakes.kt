@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.usecase.byok.SaveApiCredentialsUseCase
 import com.browntowndev.enclave.domain.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase

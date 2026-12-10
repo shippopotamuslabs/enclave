@@ -9,7 +9,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageVisionAnalysis
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.repository.MessageRepository
 import java.time.ZoneId
@@ -32,7 +31,6 @@ import java.util.Locale
  */
 class ChatHistoryRehydrator(
     private val messageRepository: MessageRepository,
-    private val loggingPort: LoggingPort,
     private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
 ) {
     private val dateTimeFormatter =
@@ -102,7 +100,6 @@ class ChatHistoryRehydrator(
             }
 
         service.setHistory(messagesWithMetadata)
-        loggingPort.info(TAG, "Rehydrated ${chatMessages.size} messages (summary included: ${summary != null})")
     }
 
     private fun buildChatMessages(
@@ -166,7 +163,4 @@ class ChatHistoryRehydrator(
             null
         }
 
-    private companion object {
-        private const val TAG = "ChatHistoryRehydrator"
-    }
 }

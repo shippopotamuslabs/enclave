@@ -443,7 +443,7 @@ class FakeSaveLocalModelPresetUseCase :
 
 /** Recording [ReDownloadModelUseCase] fake (ENC-28). */
 class FakeReDownloadModelUseCase :
-    ReDownloadModelUseCase(FakeLocalModelRepository(), FakeDownloadWorkSchedulerPort(), FakeLoggingPort()) {
+    ReDownloadModelUseCase(FakeLocalModelRepository(), FakeDownloadWorkSchedulerPort()) {
     val calls = mutableListOf<LocalModelId>()
     var result: Result<ScheduledDownload> =
         Result.failure(IllegalStateException("FakeReDownloadModelUseCase.result not set"))
@@ -661,7 +661,6 @@ class FakePrepareModelDeletionUseCase :
             FakeDefaultModelRepository(),
             FakeModelFileScanner(),
             FakeApiModelRepository(),
-            FakeLoggingPort(),
         ),
         com.browntowndev.enclave.domain.usecase.byok.DeleteApiCredentialsUseCaseImpl(
             FakeApiModelRepository(),
@@ -694,7 +693,6 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
             FakeDefaultModelRepository(),
             FakeModelFileScanner(),
             FakeApiModelRepository(),
-            FakeLoggingPort(),
         ),
         com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelConfigurationUseCaseImpl(FakeLocalModelRepository()),
         com.browntowndev.enclave.domain.usecase.byok.DeleteApiCredentialsUseCaseImpl(
@@ -715,7 +713,6 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
                 FakeDefaultModelRepository(),
                 FakeModelFileScanner(),
                 FakeApiModelRepository(),
-                FakeLoggingPort(),
             ),
             FakeUtilityModelRepository(),
             FakeModelFileScanner(),
@@ -753,7 +750,6 @@ class FakeDeleteModelPackUseCase :
             FakeDefaultModelRepository(),
             FakeModelFileScanner(),
             FakeApiModelRepository(),
-            FakeLoggingPort(),
         ),
         FakeUtilityModelRepository(),
         FakeModelFileScanner(),
@@ -848,7 +844,7 @@ class FakeDeleteMediaProviderUseCase : DeleteMediaProviderUseCase(FakeMediaProvi
 }
 
 /** Recording [LoginWithGoogleUseCase] fake (ENC-28). */
-class FakeLoginWithGoogleUseCase : LoginWithGoogleUseCase(FakeAuthManager(), FakeLoggingPort()) {
+class FakeLoginWithGoogleUseCase : LoginWithGoogleUseCase(FakeAuthManager()) {
     var callCount = 0
     var result: Result<UserProfile> =
         Result.failure(IllegalStateException("FakeLoginWithGoogleUseCase.result not set"))

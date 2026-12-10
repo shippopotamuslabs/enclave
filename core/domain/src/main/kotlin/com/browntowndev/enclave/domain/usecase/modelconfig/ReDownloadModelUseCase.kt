@@ -6,7 +6,6 @@ import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.domain.port.download.DownloadWorkSchedulerPort
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
 import java.util.UUID
 import javax.inject.Inject
@@ -24,7 +23,6 @@ open class ReDownloadModelUseCase
     constructor(
         private val localModelRepository: LocalModelRepositoryPort,
         private val downloadWorkScheduler: DownloadWorkSchedulerPort,
-        private val loggingPort: LoggingPort,
     ) {
         /**
          * Schedules re-download for a soft-deleted model.
@@ -37,7 +35,6 @@ open class ReDownloadModelUseCase
          */
         open suspend operator fun invoke(modelId: LocalModelId): Result<ScheduledDownload> =
             runCatching {
-                loggingPort.debug("ReDownloadModelUseCase", "Starting re-download for model: $modelId")
 
                 // 1. Get the existing model asset (which is currently soft-deleted)
                 val existingAsset =
@@ -76,7 +73,6 @@ open class ReDownloadModelUseCase
 
                 downloadWorkScheduler.enqueue(request)
 
-                loggingPort.debug("ReDownloadModelUseCase", "Successfully scheduled re-download for model: $modelId")
 
                 // 5. Return session metadata for UI progress tracking
                 ScheduledDownload(

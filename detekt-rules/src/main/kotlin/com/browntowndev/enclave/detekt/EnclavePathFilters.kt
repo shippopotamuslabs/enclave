@@ -26,6 +26,8 @@ internal object EnclavePathFilters {
         return ENFORCED_PATH_MARKERS.any { marker -> path.contains(marker, ignoreCase = true) }
     }
 
+    fun isDomainMain(path: String): Boolean = path.contains("/core/domain/src/main/", ignoreCase = true)
+
     fun isFeatureModule(path: String): Boolean {
         if (isExempt(path)) {
             return false

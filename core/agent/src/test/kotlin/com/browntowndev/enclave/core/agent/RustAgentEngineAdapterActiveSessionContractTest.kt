@@ -13,7 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.domain.port.inference.AgentManualCompactRequest
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.launchIn

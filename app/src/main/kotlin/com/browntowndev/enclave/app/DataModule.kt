@@ -10,10 +10,10 @@ import com.browntowndev.enclave.core.data.FirebaseAvailability
 import com.browntowndev.enclave.core.data.repository.TelemetryEventRepositoryImpl
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
-import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.feature.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.feature.inference.OpenRouterAppInfo
 import com.browntowndev.enclave.feature.inference.telemetry.TELEMETRY_SCHEMA_VERSION

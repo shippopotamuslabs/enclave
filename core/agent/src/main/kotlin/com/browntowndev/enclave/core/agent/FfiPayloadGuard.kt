@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.agent
 
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 
 /**
  * Defense-in-depth size guard applied just before lowering a model turn result across the UniFFI

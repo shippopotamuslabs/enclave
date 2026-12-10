@@ -19,7 +19,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.usecase.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory
@@ -99,7 +99,6 @@ class FakeDirectChatInferenceExecutor :
         mediaProviderRepository = FakeMediaProviderRepository(),
         mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
         getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-        loggingPort = FakeLoggingPort(),
         searchIntentClassifier = FakeSearchIntentClassifier(),
         toolExecutor = FakeToolExecutor(),
     ) {

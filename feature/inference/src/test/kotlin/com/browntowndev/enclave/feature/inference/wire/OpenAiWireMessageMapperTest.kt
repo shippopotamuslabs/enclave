@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference.wire
 
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse

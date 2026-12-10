@@ -131,6 +131,7 @@ tasks.matching { it.name.startsWith("connected") && it.name.endsWith("AndroidTes
 }
 
 dependencies {
+    implementation(project(":core:logging"))
     // Using custom llama-android (llama.cpp with KleidiAI)
     // Native libraries are built automatically via build-kleidiai.sh
     implementation(project(":llama-android"))

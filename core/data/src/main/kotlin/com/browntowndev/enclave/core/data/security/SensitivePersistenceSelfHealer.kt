@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.data.security
 
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import javax.inject.Inject
 import javax.inject.Singleton
 

@@ -27,7 +27,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.biometric.BiometricManager
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.security.BiometricCipherPort
 import com.browntowndev.enclave.domain.port.security.BiometricPort
 import dagger.hilt.android.qualifiers.ApplicationContext

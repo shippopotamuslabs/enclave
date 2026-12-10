@@ -19,7 +19,7 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.port.auth.AuthState
 import com.browntowndev.enclave.domain.port.auth.UserProfile
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
 import com.browntowndev.enclave.domain.port.repository.SyncOrchestrator
@@ -107,7 +107,7 @@ class MainViewModelTest {
     private val loggingPort = FakeLoggingPort()
     private val errorHandler = FakeViewModelErrorHandler()
     private val syncOrchestrator = FakeSyncOrchestrator()
-    private val loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager, loggingPort)
+    private val loginWithGoogleUseCase = LoginWithGoogleUseCase(authManager)
     private val initializedModelsResult =
         DownloadModelsResult(
             allModels = emptyMap(),
@@ -163,7 +163,6 @@ class MainViewModelTest {
                 biometricPort = biometric,
                 settingsRepository = settings,
                 syncOrchestrator = syncOrch,
-                loggingPort = logging,
             )
         return MainViewModel(
             getAuthState,

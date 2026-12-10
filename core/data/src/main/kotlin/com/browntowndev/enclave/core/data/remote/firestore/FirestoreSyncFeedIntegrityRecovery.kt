@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.data.remote.firestore
 
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 
 /**
  * Recovers from non-dense sync-event feeds by verifying the gap against server metadata,

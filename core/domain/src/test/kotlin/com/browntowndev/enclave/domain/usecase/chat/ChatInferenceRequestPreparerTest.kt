@@ -56,7 +56,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -144,7 +143,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -196,7 +194,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -239,7 +236,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -280,7 +276,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -318,7 +313,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -365,7 +359,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -401,7 +394,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -442,7 +434,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -492,7 +483,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -541,7 +531,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -686,7 +675,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -720,7 +708,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -754,7 +741,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
@@ -807,7 +793,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                     searchIntentClassifier = classifier,
                     toolExecutor = executor,
                 )
@@ -859,7 +844,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                     searchIntentClassifier = classifier,
                     toolExecutor = executor,
                 )
@@ -901,7 +885,6 @@ class ChatInferenceRequestPreparerTest {
                     mediaProviderRepository = FakeMediaProviderRepository(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-                    loggingPort = FakeLoggingPort(),
                 )
 
             val request =
