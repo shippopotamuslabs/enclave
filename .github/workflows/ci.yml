@@ -9,9 +9,11 @@
 #     caught post-merge on main (fix forward).
 #   - the nightly schedule runs the emulator tests and assemble-debug
 #     (ENC-552: assemble-debug demoted off push to schedule/dispatch).
-#   - assemble jobs never gate PRs: they run on main pushes and on
-#     manual dispatch. PRs stay compile-verified by the unit-test legs;
-#     a release-only break surfaces on main within minutes of merge.
+#   - assemble jobs never gate PRs. Triggers are per-job (see each
+#     job below): assemble-release-gate runs on push + dispatch,
+#     assemble-debug on schedule + dispatch (ENC-552). PRs stay
+#     compile-verified by the unit-test legs; a release-only break
+#     surfaces on main within minutes of merge.
 #
 # Enclave scope (AGENTS.md §3.6, ENC-3): NO Google Play, ever. No Play,
 # bundle, or Test Lab lanes exist in this file. The signed release APK is
@@ -993,8 +995,10 @@ jobs:
           exit "$fail"
 
   # ---------------------------------------------------------------------
-  # Assemble jobs — never on PRs (gate-model retier, see header). They
-  # run on main pushes and on dispatch.
+  # Assemble jobs — never on PRs (gate-model retier, see header).
+  # Per-job triggers: release-gate = push/dispatch (below),
+  # assemble-debug = schedule/dispatch, assemble-release =
+  # dispatch-only on main (until ENC-551 lands its deletion).
   # ---------------------------------------------------------------------
 
   # assemble-debug (stage build) — debug APK artifact, 1 day.
