@@ -23,6 +23,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.onboarding.ApiProviderUi
 import com.browntowndev.enclave.feature.onboarding.TtsProviderDraftUi
@@ -31,6 +32,27 @@ import com.browntowndev.enclave.feature.onboarding.ttsVoicesForProvider
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TtsConfigureBottomSheet(
+    onDismiss: () -> Unit,
+    onSave: (TtsProviderDraftUi) -> Unit,
+) {
+    EnclaveModalBottomSheet(onDismissRequest = onDismiss) {
+        TtsConfigureSheetContent(
+            onDismiss = onDismiss,
+            onSave = onSave,
+        )
+    }
+}
+
+/**
+ * Sheet body without the live modal wrapper (ENC-440): extracted so the
+ * screenshot suite can stage it on the shared ENC-444 staged-sheet harness
+ * (a live sheet records blank in the preview harness). Dropdown menus ride
+ * the canonical ENC-444 `enclaveMenuSurface` chrome. Rendering and state
+ * are identical to the pre-extraction body.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TtsConfigureSheetContent(
     onDismiss: () -> Unit,
     onSave: (TtsProviderDraftUi) -> Unit,
 ) {
@@ -44,115 +66,115 @@ fun TtsConfigureBottomSheet(
     val voices = ttsVoicesForProvider(provider)
     val isSaveEnabled = displayName.isNotBlank() && voiceName.isNotBlank() && apiKey.isNotBlank()
 
-    EnclaveModalBottomSheet(onDismissRequest = onDismiss) {
-        EnclaveSheetHeader(
-            title = "Configure Text-to-Speech",
-            subtitle = "Set up a TTS voice for your assistant.",
-            onDismiss = onDismiss,
-        )
-        Column(
-            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+    EnclaveSheetHeader(
+        title = "Configure Text-to-Speech",
+        subtitle = "Set up a TTS voice for your assistant.",
+        onDismiss = onDismiss,
+    )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        ExposedDropdownMenuBox(
+            expanded = providerExpanded,
+            onExpandedChange = { providerExpanded = it },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            ExposedDropdownMenuBox(
-                expanded = providerExpanded,
-                onExpandedChange = { providerExpanded = it },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                EnclaveOutlinedTextField(
-                    value = provider.displayName,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("API Provider") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded) },
-                    modifier =
-                        Modifier
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                            .fillMaxWidth(),
-                )
-                ExposedDropdownMenu(
-                    expanded = providerExpanded,
-                    onDismissRequest = { providerExpanded = false },
-                ) {
-                    listOf(ApiProviderUi.OPENAI, ApiProviderUi.XAI, ApiProviderUi.GOOGLE, ApiProviderUi.FAL).forEach { p ->
-                        DropdownMenuItem(
-                            text = { Text(p.displayName) },
-                            onClick = {
-                                provider = p
-                                voiceName = ""
-                                providerExpanded = false
-                            },
-                        )
-                    }
-                }
-            }
-
-            EnclaveApiKeyField(
-                label = "API Key",
-                value = apiKey,
-                onValueChange = { apiKey = it },
-                keyPresent = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
             EnclaveOutlinedTextField(
-                value = displayName,
-                onValueChange = { displayName = it },
-                label = { Text("Display Name (e.g. My xAI TTS)") },
-                modifier = Modifier.fillMaxWidth(),
+                value = provider.displayName,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("API Provider") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded) },
+                modifier =
+                    Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
             )
-
-            ExposedDropdownMenuBox(
-                expanded = voiceExpanded,
-                onExpandedChange = { voiceExpanded = it },
-                modifier = Modifier.fillMaxWidth(),
+            ExposedDropdownMenu(
+                expanded = providerExpanded,
+                onDismissRequest = { providerExpanded = false },
+                modifier = Modifier.enclaveMenuSurface(),
             ) {
-                EnclaveOutlinedTextField(
-                    value = voices.find { it.id == voiceName }?.displayName ?: "Select a voice",
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Voice") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceExpanded) },
-                    modifier =
-                        Modifier
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                            .fillMaxWidth(),
-                )
-                ExposedDropdownMenu(
-                    expanded = voiceExpanded,
-                    onDismissRequest = { voiceExpanded = false },
-                ) {
-                    voices.forEach { voice ->
-                        DropdownMenuItem(
-                            text = { Text(voice.displayName) },
-                            onClick = {
-                                voiceName = voice.id
-                                voiceExpanded = false
-                            },
-                        )
-                    }
+                listOf(ApiProviderUi.OPENAI, ApiProviderUi.XAI, ApiProviderUi.GOOGLE, ApiProviderUi.FAL).forEach { p ->
+                    DropdownMenuItem(
+                        text = { Text(p.displayName) },
+                        onClick = {
+                            provider = p
+                            voiceName = ""
+                            providerExpanded = false
+                        },
+                    )
                 }
             }
-
-            EnclavePrimaryButton(
-                text = "Save TTS Provider",
-                onClick = {
-                    onSave(
-                        TtsProviderDraftUi(
-                            id = "",
-                            displayName = displayName,
-                            provider = provider,
-                            voiceName = voiceName,
-                            credentialAlias = provider.name.lowercase(),
-                            apiKey = apiKey,
-                        ),
-                    )
-                    onDismiss()
-                },
-                enabled = isSaveEnabled,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
         }
+
+        EnclaveApiKeyField(
+            label = "API Key",
+            value = apiKey,
+            onValueChange = { apiKey = it },
+            keyPresent = false,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        EnclaveOutlinedTextField(
+            value = displayName,
+            onValueChange = { displayName = it },
+            label = { Text("Display Name (e.g. My xAI TTS)") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        ExposedDropdownMenuBox(
+            expanded = voiceExpanded,
+            onExpandedChange = { voiceExpanded = it },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            EnclaveOutlinedTextField(
+                value = voices.find { it.id == voiceName }?.displayName ?: "Select a voice",
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Voice") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceExpanded) },
+                modifier =
+                    Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
+            )
+            ExposedDropdownMenu(
+                expanded = voiceExpanded,
+                onDismissRequest = { voiceExpanded = false },
+                modifier = Modifier.enclaveMenuSurface(),
+            ) {
+                voices.forEach { voice ->
+                    DropdownMenuItem(
+                        text = { Text(voice.displayName) },
+                        onClick = {
+                            voiceName = voice.id
+                            voiceExpanded = false
+                        },
+                    )
+                }
+            }
+        }
+
+        EnclavePrimaryButton(
+            text = "Save TTS Provider",
+            onClick = {
+                onSave(
+                    TtsProviderDraftUi(
+                        id = "",
+                        displayName = displayName,
+                        provider = provider,
+                        voiceName = voiceName,
+                        credentialAlias = provider.name.lowercase(),
+                        apiKey = apiKey,
+                    ),
+                )
+                onDismiss()
+            },
+            enabled = isSaveEnabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
