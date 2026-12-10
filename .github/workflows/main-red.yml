@@ -52,7 +52,7 @@ jobs:
           echo "Failing commit: ${HEAD_SHA}"
           echo "Failed run: ${RUN_URL}"
           echo "Failed jobs:"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs" \
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs" \
             --jq '.jobs[] | select(.conclusion == "failure") | "- " + .name' || true
           echo "Fix forward on main (or revert by hand); verified has not advanced past this range."
           exit 1
