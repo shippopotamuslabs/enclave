@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.moa.service
 
+import com.browntowndev.enclave.application.usecase.inference.ExecuteCouncilPipelineUseCase
+
 import android.content.Intent
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
@@ -109,8 +111,14 @@ class InferenceServiceTest {
         service.serviceScope = CoroutineScope(testDispatcher + SupervisorJob())
 
         service.logger = logger
-        service.inferenceFactoryProvider = dagger.Lazy { inferenceFactory }
-        service.activeModelProvider = activeModelProvider
+        service.executeCouncilPipelineUseCase =
+            ExecuteCouncilPipelineUseCase(
+                inferenceFactory,
+                activeModelProvider,
+                inferenceEventBus,
+                RecordPipelineStateUseCase(pipelineStateRepository),
+                ClearPipelineStateUseCase(pipelineStateRepository),
+            )
         service.inferenceEventBus = inferenceEventBus
         service.chatGenerationProgressPersister =
             ChatGenerationProgressPersister(
@@ -119,8 +127,6 @@ class InferenceServiceTest {
                 embeddingEngine = FakeEmbeddingEngine(),
                 extractedUrlTracker = FakeExtractedUrlTracker(),
             )
-        service.recordPipelineStateUseCase = RecordPipelineStateUseCase(pipelineStateRepository)
-        service.clearPipelineStateUseCase = ClearPipelineStateUseCase(pipelineStateRepository)
     }
 
     @AfterEach
