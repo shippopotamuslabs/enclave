@@ -107,6 +107,19 @@ existing `static-analysis`/`unit-tests` aggregator pattern
   Detection-plus-revert is therefore the server-side backstop by
   design, not an oversight, and the wrapper refusal is the
   cooperative pre-push gate for the named operators.
+
+  **Activation prerequisite (server-side enforcement).** Direct
+  landing does not activate until the flip above is recorded on
+  ENC-501, and that record must name the server-side Tier 2
+  enforcement in effect: either (a) a push ruleset restricting
+  Tier 2 paths — which requires private repository visibility plus
+  a bypass actor for PR-branch pushes, a visibility decision for
+  Sean that this programme does not make unilaterally — or (b) the
+  detection-based backstop above (push-time classifier labeling +
+  main-red revert + `verified`/release gating), explicitly
+  accepted on ENC-501. Until the flip record names (a) or (b), the
+  pre-flip pull-request requirement remains the server-side
+  enforcement and no Tier 0/1 direct landing is permitted.
 - **Quarantined tests** (§7) leave the land gate but keep running in
   the post-merge suite on `main`.
 
