@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 /**
@@ -47,7 +46,6 @@ fun EnclaveSelectionMark(
                     withShadow = selected,
                     shadowColor = enclaveShadowColor(),
                     shadowOffset = enclaveButtonShadowOffset(),
-                    shape = EnclaveNeoTokens.shape,
                 ),
         contentAlignment = Alignment.Center,
     ) {

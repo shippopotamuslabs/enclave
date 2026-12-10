@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,12 +36,12 @@ fun EnclaveSelectionCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .enclaveSurface(
+                .enclaveSurfaceClipClickable(
+                    onClick = onClick,
                     backgroundColor = backgroundColor,
                     borderColor = borderColor,
                     withShadow = false,
-                ).clickable(onClick = onClick)
-                .padding(16.dp),
+                ).padding(16.dp),
     ) {
         Text(
             text = title,

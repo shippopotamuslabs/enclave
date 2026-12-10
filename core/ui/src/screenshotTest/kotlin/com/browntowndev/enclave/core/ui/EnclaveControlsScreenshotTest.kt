@@ -22,21 +22,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconBu
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family baseline goldens for ENC-36 controls (ENC-40/ENC-41 rendering-path tickets). */
-
-@Composable
-private fun ThemedSample(
-    darkTheme: Boolean,
-    themeFamily: EnclaveThemeId,
-    content: @Composable () -> Unit,
-) {
-    EnclaveTheme(darkTheme = darkTheme, themeFamily = themeFamily) {
-        content()
-    }
-}
 
 @PreviewTest
 @Preview(name = "FilterChip Tonal Light", showBackground = true)
@@ -499,3 +487,4 @@ private fun ToggleRowSample() {
         EnclaveToggleRow(title = "Sounds", checked = false, onCheckedChange = {})
     }
 }
+
