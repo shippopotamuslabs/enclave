@@ -234,6 +234,85 @@ jobs:
           python3 .github/scripts/test_agentflow_quarantine.py
           python3 .github/scripts/agentflow_quarantine.py \
             --quarantine .github/agentflow-quarantine.json --check --repo .
+  # blast-radius (ENC-499): deterministic tier for the diff, from
+  # .github/agentflow.yml path data + exported-symbol diff + submodule
+  # pins. Emits `tier` as a job output and a tier-N PR label; the
+  # land-gate (ENC-501) consumes the output. Missing config fails
+  # safe to tier 2 in the classifier itself.
+  #
+  # Trusted-base execution: the classifier, its tests, and the config
+  # are extracted from the BASE sha (git show) and executed from the
+  # runner temp dir — never from the PR head tree, which is treated
+  # strictly as diff data. A PR therefore cannot under-classify
+  # itself by editing classify.py or emptying agentflow.yml. When
+  # the base lacks the classifier/config (pre-ENC-500/499 stack era),
+  # the job emits tier 2 fail-safe.
+  blast-radius:
+    name: blast-radius
+    runs-on: ubuntu-latest
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      tier: ${{ steps.classify.outputs.tier }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extract trusted classifier and config from base
+        id: extract
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trusted"
+          trusted=yes
+          git show "$BASE_SHA:.github/actions/blast-radius/classify.py" > "$RUNNER_TEMP/trusted/classify.py" 2>/dev/null || { trusted=no; rm -f "$RUNNER_TEMP/trusted/classify.py"; }
+          git show "$BASE_SHA:.github/agentflow.yml" > "$RUNNER_TEMP/trusted/agentflow.yml" 2>/dev/null || { trusted=no; rm -f "$RUNNER_TEMP/trusted/agentflow.yml"; }
+          git show "$BASE_SHA:.github/actions/blast-radius/test_classify.py" > "$RUNNER_TEMP/trusted/test_classify.py" 2>/dev/null || true
+          echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
+          echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$trusted" = "no" ]; then echo "::warning::trusted classifier/config unavailable at base $BASE_SHA; emitting tier 2 fail-safe"; fi
+      - name: Classifier unit tests
+        env:
+          TRUSTED: ${{ steps.extract.outputs.trusted }}
+        run: |
+          if [ "$TRUSTED" = "yes" ]; then
+            AGENTFLOW_CONFIG="$RUNNER_TEMP/trusted/agentflow.yml" python3 "$RUNNER_TEMP/trusted/test_classify.py"
+          else
+            python3 .github/actions/blast-radius/test_classify.py
+          fi
+      - id: classify
+        env:
+          TRUSTED: ${{ steps.extract.outputs.trusted }}
+          BASE_SHA: ${{ steps.extract.outputs.base }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$TRUSTED" = "yes" ]; then
+            python3 "$RUNNER_TEMP/trusted/classify.py" --repo . --config "$RUNNER_TEMP/trusted/agentflow.yml" --base "$BASE_SHA" --head "$HEAD_SHA"
+          else
+            echo "tier=2"
+            echo "reason=fail-safe tier 2: trusted classifier/config unavailable at base"
+            echo "tier=2" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Label PR with tier
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIER: ${{ steps.classify.outputs.tier }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if ! printf '%s' "$TIER" | grep -Eq '^[012]$'; then
+            echo "::warning::no valid tier output ($TIER); skipping tier label"
+            exit 0
+          fi
+          gh label create "tier-$TIER" --force --repo "${{ github.repository }}" >/dev/null 2>&1 || true
+          for old in tier-0 tier-1 tier-2; do
+            gh pr edit "$PR_NUMBER" --repo "${{ github.repository }}" --remove-label "$old" >/dev/null 2>&1 || true
+          done
+          gh pr edit "$PR_NUMBER" --repo "${{ github.repository }}" --add-label "tier-$TIER" || true
 
   # static-analysis (stage check) ran `detekt lintDebug` in one
   # invocation. Split into detekt + lint jobs that run in PARALLEL; the
