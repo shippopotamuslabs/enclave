@@ -63,9 +63,10 @@ A pull request conflates four jobs. AgentFlow splits them:
    caught post-merge and fixed forward). The `verified` ref (§5) is
    the output of this plane.
 4. **Tier 2 synchronous gate.** High-blast-radius changes keep the
-   full pre-land gate: PR, `pr-title` + `land-gate` + `chomp-review`
-   required checks, and human review. Only this plane is synchronous,
-   because only this plane's mistakes are expensive to undo.
+   pre-land gate: PR, `pr-title` + `land-gate` required checks, and
+   human review. Only this plane is synchronous, because only this
+   plane's mistakes are expensive to undo. Chomp is not part of this
+   gate: it reviews once on `main` after landing (§8).
 
 ## 2. Tiers
 
@@ -105,7 +106,7 @@ golden re-record (no accompanying source change) is Tier 2.
 existing `static-analysis`/`unit-tests` aggregator pattern
 (`always()` plus verification of its needs).
 
-- **Tier 2 PR path:** the gate is three required checks that bind
+- **Tier 2 PR path:** the gate is two required checks that bind
   only when a PR is opened. `land-gate` (ci.yml) aggregates ci.yml
   jobs only — a job can only `need` jobs in its own workflow — namely
   detekt (`static-analysis`) on the PR path, with `lintDebug`
@@ -117,15 +118,16 @@ existing `static-analysis`/`unit-tests` aggregator pattern
   an agent/code-review concern, not a CI gate). All affected
   unit-test legs (`unit-tests`), screenshot tests when UI paths
   changed, and functions/Rust legs when their paths changed.
-  `pr-title` (pr-title.yml) and `chomp-review` (chomp.yml, §8) are
-  separate workflow jobs and separate required checks, not needs of
-  `land-gate`. Required checks on `main` for the PR path are
-  `pr-title`, `land-gate`, and `chomp-review`.
+  `pr-title` (pr-title.yml) is a separate workflow job and a separate
+  required check, not a need of `land-gate`. Required checks on
+  `main` for the PR path are `pr-title` and `land-gate`. There is no
+  Chomp check on PRs (§8): a Tier 2 PR merges on green CI, and Chomp
+  reviews the landed range on `main` once, afterwards.
 - **Tier 0/1 PR path (opened anyway):** the trusted blast-radius
-  classifier runs first (ci.yml `blast-radius`, chomp.yml `classify`,
-  both extracting classifier+config from the base sha). On a Tier 0/1
-  verdict the remaining PR checks are skipped — land-gate legs and
-  the blocking Chomp review — and `land-gate` passes by exemption:
+  classifier runs first (ci.yml `blast-radius`, extracting
+  classifier+config from the base sha). On a Tier 0/1
+  verdict the remaining PR checks are skipped — the land-gate legs —
+  and `land-gate` passes by exemption:
   the same gate semantics as landing directly. Any classification
   failure verdicts Tier 2 (full gate), never a waiver. Push-to-`main`
   always runs the full suite regardless of tier.
@@ -302,29 +304,28 @@ invisible either (ENC-498).
   PR, red-main incidents over the prior two weeks) is recorded on
   ENC-498 for the closing report. It gates nothing.
 
-## 8. Chomp's two positions
+## 8. Chomp review
 
-- **Position A — blocking on Tier 2 PRs (ENC-505).** Tier 2 and
-  contract/harness PRs keep Chomp blocking under the
-  no-outstanding-findings rule (any severity), plus green required
-  checks. This is the pre-land review.
-- **Position B — post-merge range review for Tier 0/1
-  (ENC-532; supersedes ENC-505/CHOMP-82).** Tier 0/1 have no PR, so
-  there is no pre-land Chomp for them at all. On push to `main`,
-  the caller in `.github/workflows/chomp-range-review.yml`
+- **On `main` only, once (ENC-586; supersedes ENC-505/CHOMP-82
+  Position A and the Tier 0/1-only scope of ENC-532).** There is
+  no Chomp review on PRs at any tier: a Tier 2 PR merges on green
+  required checks (§3), and Tier 0/1 changes land directly (§4).
+  On push to `main`, the caller in
+  `.github/workflows/chomp-range-review.yml`
   (chomp-reviewer v2.5.0) runs the normal Chomp review — producers
-  plus synthesis — over the pushed range; a weekly schedule
+  plus synthesis — over the pushed range, and a weekly schedule
   re-runs the caller over `verified`..HEAD as a catch-up sweep so
   a landing whose push run failed is reviewed instead of being
   excluded by the next push's base, with fingerprint dedup
-  covering overlaps. It is async and
-  non-blocking: the landing is already on `main`, there is no
-  verify loop, and no finding can gate the landed commit. The
-  range is filtered inside the reusable workflow to direct
-  landings (non-merge commits on the first-parent chain);
-  merge commits and the PR branches they brought in are excluded,
-  because Tier 2 already passed blocking review — a merge-only
-  push succeeds with zero findings. Each finding files one ticket
+  covering overlaps. It is async and non-blocking: the landing is
+  already on `main`, there is no verify loop, and no finding can
+  gate the landed commit. The range is filtered inside the
+  reusable workflow to non-merge commits on the first-parent
+  chain, so squash-merged PR landings — single-parent commits,
+  like direct landings — are reviewed in that same pass; a
+  merge-only push (a true merge commit carrying no first-parent
+  change of its own) succeeds with zero findings. Each finding
+  files one ticket
   in the Enclave team at severity-mapped priority (Critical →
   Urgent, High → High, Medium → Medium, Low → Low), carrying the
   verbatim finding, landing SHA/subject, range, and per-commit
@@ -334,9 +335,7 @@ invisible either (ENC-498).
   and dedups by fingerprint (landing SHA + file + check/rule,
   searched in any state), so re-running the filer over the same
   findings — including overlapping ranges that re-file the same
-  finding — never double-files. Known limitation: squash-merged commits are
-  indistinguishable from direct landings by parent count, so they
-  get reviewed — waste, not error.
+  finding — never double-files.
 
 ## 9. Linear status lifecycle
 
@@ -351,7 +350,7 @@ twice. `Merged` now means *landed on tip, unvalidated*.
 | Tier 2 PR lands on `main` | → **Merged** (= landed, not yet validated) | Linear automation on merge |
 | `verified` advances past the landing commit | Merged → **Verified** | `advance-verified` automation (ENC-502). **Interim:** until the `Verified` workflow state exists in Linear (see below), the automation posts a "verified at <sha>" comment and leaves the ticket at Merged. |
 | Main-red alerts on a failed landing (bisect + ticket; no automated revert, ENC-566) | Verified/Merged → **In Progress** (reopened), failure trace commented, linked fix ticket in Todo | main-red automation (ENC-504) |
-| Chomp range-review finding on a Tier 0/1 landing | new ticket in the Enclave team at severity-mapped priority (Critical → Urgent, High → High, Medium → Medium, Low → Low), linked as related to the landed ticket when the landing commit names one; landed ticket unaffected | Chomp range-review filer (ENC-532, CHOMP-86) |
+| Chomp range-review finding on a landing | new ticket in the Enclave team at severity-mapped priority (Critical → Urgent, High → High, Medium → Medium, Low → Low), linked as related to the landed ticket when the landing commit names one; landed ticket unaffected; fixed forward like other post-merge findings | Chomp range-review filer (ENC-532, CHOMP-86) |
 | Release cut from `verified` and sideloaded | parent only → Partially Deployed / Deployed / Released | manual, Sean |
 
 - Sub-issues stop at Verified. Released stays a parent-only, manual

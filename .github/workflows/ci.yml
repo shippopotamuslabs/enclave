@@ -830,8 +830,9 @@ jobs:
   # Tier 2 PR path, following the static-analysis/unit-tests pattern.
   # Required legs must succeed; path-filtered legs (screenshot,
   # functions, rust, agent-assemble) may skip on PRs but not on push.
-  # pr-title and chomp-review are separate workflows and stay separate
-  # required checks alongside land-gate on the PR path.
+  # pr-title is a separate workflow and stays a separate required
+  # check alongside land-gate on the PR path. Chomp is not a PR
+  # check (§8, ENC-586): it reviews once on main after landing.
   land-gate:
     name: land-gate
     runs-on: ubuntu-latest
