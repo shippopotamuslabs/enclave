@@ -23,6 +23,7 @@ Every task maps to one or more binding contracts in `/contracts/`. Read the rele
 | Adding or editing any user-facing copy: labels, setting descriptions, buttons, empty states, errors, notifications, onboarding, dialog text | `contracts/gospel/WUMBO-GOSPEL.md` |
 | JUnit 5, fakes vs mocks, Robolectric, Turbine, state-based assertions, coverage | `contracts/gospel/TESTING-GOSPEL.md`; Enclave fakes, worked examples, golden refs, gates: `UNIT_TESTING.md` |
 | Telemetry emission, OTLP export, otelProxy proxy, consent/redaction gates | `TELEMETRY_POLICY.md` |
+| Landing a change: tier classification, land-gate, `verified` ref, direct landing, main-red, Chomp positions, release certification, Linear lifecycle | `AGENTFLOW.md` |
 
 ### Desktop Application Contracts
 
@@ -116,15 +117,15 @@ Enclave will **never** be released on Google Play (liability and Play AI-policy 
 
 ### 3.7 Linear Issue Tracking — Chunk-Based Trunk Workflow
 
-Single source of truth for work items is the Linear **Enclave** team (key `ENC`, workspace Browntown Development: https://linear.app/browntown-development/team/ENC/all), not GitHub issues. Adapted from Stratum `AGENTS.md` §4.8 (team `STR`).
+Single source of truth for work items is the Linear **Enclave** team (key `ENC`, workspace Browntown Development: https://linear.app/browntown-development/team/ENC/all), not GitHub issues. Adapted from Stratum `AGENTS.md` §4.8 (team `STR`). The landing workflow and status lifecycle are governed by `contracts/AGENTFLOW.md` (ENC-508); this section points at it instead of restating it, and the contract wins on conflict.
 
-- **Chunk-based development:** one parent issue per feature; each chunk of work is a **sub-issue**; **one PR per sub-issue** — never batch multiple chunks into one PR.
+- **Chunk-based development:** one parent issue per feature; each chunk of work is a **sub-issue**; **one landing per sub-issue** (a Tier 2 PR, or a Tier 0/1 direct push per `contracts/AGENTFLOW.md`) — never batch multiple chunks into one landing.
 - **Ticket first:** ensure you have a Linear ticket to work from via the Linear MCP (`save_issue`, `get_issue`, `list_issues`; see §7). If you do not know the ticket, ask the user. If told it does not exist, create one with a `type::` label (`type::feature`, `type::bug`, `type::chore`, `type::polish`). Once you have the ticket, put it **In Progress** (`save_issue` with `state: "In Progress"`), then start working.
 - **Branch naming:** copy the git branch name from the Linear sub-issue (it contains the issue ID, e.g. `browntowndevelopment/enc-20-contracts-edit-agentsmd-linear-workflow-contracts`) — this auto-links the branch.
 - **Every PR description MUST contain a closing magic word + the sub-issue ID**, e.g. `Fixes ENC-20`. Linear's PR automations move the issue to **In Review** when the PR opens (review = the user plus any AI reviewer job) and to **Merged** when the PR merges. A merge is NOT a deploy. `In Progress` is manual: the agent sets it when work starts.
 - To link a PR without triggering the automatic status moves, use `Refs ENC-20` or `Contributes to ENC-20` instead of a closing magic word.
-- Commit messages and PR comments do **not** link issues — only branch name, PR title, and PR description.
-- **Merge vs deploy vs release:** `Merged` = merged to main (trunk). `Deployed` / `Partially Deployed` / `Released` live on the **parent issue only** and are manual (developer sideloads/distributes, then updates Linear or asks the agent to) — there is no Play pipeline or feature-flag webhook into Linear (§3.6). Sub-issues stop at `Merged`.
+- PR title, PR description, and branch name link issues on the PR path. Direct landings (Tier 0/1, no PR) keep the house subject format `type(scope): subject (ENC-X)` on the commit itself for traceability (`contracts/AGENTFLOW.md` §9); PR comments do not link issues.
+- **Merge vs deploy vs release:** `Merged` = landed on `main` (trunk), *unvalidated*; validation is the separate `Verified` move when the `verified` ref passes the landing commit (`contracts/AGENTFLOW.md` §§5, 9). `Deployed` / `Partially Deployed` / `Released` live on the **parent issue only** and are manual (developer sideloads/distributes, then updates Linear or asks the agent to) — there is no Play pipeline or feature-flag webhook into Linear (§3.6). Sub-issues stop at `Verified`.
 - Never close the parent manually while sub-issues are open.
 - Current programme parents: ENC-1 (theme families), ENC-2 (Detekt + layering), ENC-3 (CI PR/nightly, no Play), ENC-4 (fakes/screenshot testing), ENC-5 (contracts/Linear adoption; docs chunk ENC-20).
 
@@ -163,7 +164,7 @@ Before merge or a large cross-module change, use the CI-aligned checks for the a
 - **Android**: `./gradlew ktlintCheck`, `./gradlew detekt`, `./gradlew assembleDebug`, and `./gradlew testDebugUnitTest`.
 - **Desktop**: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets`, and `cargo test --workspace`.
 
-CI target shape (ENC-3, personal/portfolio scope per §3.6): GitHub Actions workflows run for PRs targeting the default branch, with independent jobs — combined static analysis, unit tests, changes-gated functions/Rust jobs, and changes-gated screenshot tests. Pushes to main run the full suite unfiltered plus debug + unsigned release (R8 gate) builds (ENC-493: the branch-protection up-to-date requirement is off, so merged-tree validation happens post-merge on main and a red main is fixed forward). Emulator/device tests run on the scheduled nightly workflow only (non-blocking until green). No Play or Test Lab store lanes.
+CI target shape (ENC-3, personal/portfolio scope per §3.6): GitHub Actions workflows run for PRs targeting the default branch, with independent jobs — combined static analysis, unit tests, changes-gated functions/Rust jobs, and changes-gated screenshot tests. Pushes to main run the full suite unfiltered plus debug + unsigned release (R8 gate) builds (ENC-493: the branch-protection up-to-date requirement is off, so merged-tree validation happens post-merge on main and a red main is fixed forward). Emulator/device tests run on the scheduled nightly workflow only (non-blocking until green). No Play or Test Lab store lanes. Landing tiers, the `land-gate` composition, direct landing, and release certification from `verified` are governed by `contracts/AGENTFLOW.md`; this section does not restate them.
 
 ---
 
