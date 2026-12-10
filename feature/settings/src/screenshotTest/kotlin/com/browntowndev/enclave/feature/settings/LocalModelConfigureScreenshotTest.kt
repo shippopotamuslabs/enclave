@@ -243,13 +243,13 @@ private fun LocalModelsSheetSample() {
             availableToDownloadModels =
                 listOf(
                     MockSettingsData.localModels[1].copy(
-                        metadataId = LocalModelId("removed-1"),
+                        metadataId = "removed-1",
                     ),
                 ),
             reDownloadStates =
                 mapOf(
-                    MockSettingsData.localModels[0].metadataId.value to ReDownloadProgressUi.Complete,
-                    MockSettingsData.localModels[1].metadataId.value to ReDownloadProgressUi.Downloading(0.5f),
+                    MockSettingsData.localModels[0].metadataId to ReDownloadProgressUi.Complete,
+                    MockSettingsData.localModels[1].metadataId to ReDownloadProgressUi.Downloading(0.5f),
                 ),
             packReDownloadStates = emptyMap(),
             onDismiss = {},

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -137,7 +139,7 @@ private fun LiveVoiceConfigureSample() {
                             assetDraft =
                                 LiveVoiceProviderAssetUi(
                                     displayName = "My OpenAI Live Voice",
-                                    provider = ApiProvider.OPENAI,
+                                    provider = ApiProvider.OPENAI.toAssignmentUi(),
                                     voiceName = "alloy",
                                     modelName = "gpt-4o-realtime-preview",
                                 ),
@@ -165,9 +167,9 @@ private fun LiveVoiceProvidersSheetSample() {
             assets =
                 MockSettingsData.baseUiState.liveVoiceProvidersSheet.assets +
                     LiveVoiceProviderAssetUi(
-                        id = LiveVoiceProviderId("lv-2"),
+                        id = "lv-2",
                         displayName = "My OpenAI Live Voice",
-                        provider = ApiProvider.OPENAI,
+                        provider = ApiProvider.OPENAI.toAssignmentUi(),
                         voiceName = "alloy",
                     ),
             onDismiss = {},
