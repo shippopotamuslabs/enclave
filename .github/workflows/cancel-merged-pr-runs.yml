@@ -6,9 +6,11 @@ name: Cancel merged PR runs
 # while the merge separately starts a push run on main. On close
 # with merged == true, cancel every queued/in-progress/pending run
 # for the PR head sha. All Enclave PR branches are in-repo, so the
-# workflow token can cancel runs (no fork-token caveat). The push
-# run created by the merge itself has the merge commit as its head
-# sha, not the PR head sha, so it is never matched here.
+# workflow token can cancel runs (no fork-token caveat). The query
+# filters event=pull_request, so the push run created by the merge
+# itself is never matched regardless of merge method (including
+# fast-forward, where head shas coincide), and this workflow skips
+# its own run id so the loops always run to completion.
 # Tier 0/1 direct pushes have no PR runs to cancel; this matters on
 # the Tier 2 PR path and admin-bypass merges generally.
 
@@ -33,8 +35,12 @@ jobs:
         run: |
           set -euo pipefail
           for status in queued in_progress pending; do
-            ids=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=$HEAD_SHA&status=$status&per_page=100" --jq '.workflow_runs[].id')
+            ids=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=$HEAD_SHA&event=pull_request&status=$status&per_page=100" --jq '.workflow_runs[].id')
             for id in $ids; do
+              if [ "$id" = "$GITHUB_RUN_ID" ]; then
+                echo "skipping own run $id"
+                continue
+              fi
               echo "cancelling run $id ($status) for head sha $HEAD_SHA"
               gh run cancel "$id" --repo "${{ github.repository }}" || true
             done
