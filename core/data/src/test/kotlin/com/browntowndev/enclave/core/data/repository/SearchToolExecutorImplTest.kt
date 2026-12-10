@@ -1,13 +1,14 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.application.port.repository.SettingsData
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -183,13 +184,13 @@ class SearchToolExecutorImplTest {
         }
 
     @Test
-    fun `execute returns error JSON when Tavily repository throws IOException`() =
+    fun `execute returns error JSON when Tavily repository throws UpstreamProviderException`() =
         runTest {
             val settingsRepository =
                 FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
             val tavilySearchRepository = FakeTavilySearchRepository()
             val exaSearchRepository = FakeExaSearchRepository()
-            tavilySearchRepository.searchFailure = java.io.IOException("Connection timed out")
+            tavilySearchRepository.searchFailure = UpstreamProviderException("Connection timed out")
 
             val executor =
                 SearchToolExecutorImpl(

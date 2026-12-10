@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.IOException
 
 @Serializable
 data class XSearchResponse(
@@ -92,7 +92,7 @@ internal fun sanitizePaginationToken(token: String?): String? =
         ?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
 
 /** Timeline tokens use `pagination_token`; recent search uses `next_token` — not interchangeable. */
-internal fun isInvalidPaginationTokenError(error: IOException): Boolean {
+internal fun isInvalidPaginationTokenError(error: UpstreamProviderException): Boolean {
     val message = error.message.orEmpty().lowercase()
     return message.contains("http 400") &&
         (
@@ -102,7 +102,7 @@ internal fun isInvalidPaginationTokenError(error: IOException): Boolean {
         )
 }
 
-internal fun shouldFallbackTimelineToSearch(error: IOException): Boolean {
+internal fun shouldFallbackTimelineToSearch(error: UpstreamProviderException): Boolean {
     val message = error.message.orEmpty().lowercase()
     if (message.contains("pagination")) return false
     // Do not treat generic HTTP 400 as timeline-unavailable; that returns a search token

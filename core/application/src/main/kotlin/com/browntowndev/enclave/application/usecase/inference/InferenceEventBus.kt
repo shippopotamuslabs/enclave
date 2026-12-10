@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.inference
+package com.browntowndev.enclave.application.usecase.inference
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState

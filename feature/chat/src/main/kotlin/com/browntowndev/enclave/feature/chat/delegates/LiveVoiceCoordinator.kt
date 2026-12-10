@@ -30,7 +30,7 @@ import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
-import com.browntowndev.enclave.feature.inference.media.RealtimeAudioCaptureGain
+import com.browntowndev.enclave.domain.util.RealtimeAudioCaptureGain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

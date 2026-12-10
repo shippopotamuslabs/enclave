@@ -16,11 +16,10 @@ fun HistoryRoute(
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
 
     HistoryScreen(
         uiState = uiState,
-        searchQuery = searchQuery,
+        searchQuery = uiState.searchQuery,
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onBackClick = onNavigateBack,
         onChatClick = onNavigateToChat,

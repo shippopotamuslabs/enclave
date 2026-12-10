@@ -8,17 +8,18 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.download.FileDownloaderPort
+import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.core.data.download.remote.DownloadHttpErrors
 import com.browntowndev.enclave.core.data.download.remote.DownloadSecurity
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadArtifact
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
-import com.browntowndev.enclave.application.port.download.FileDownloaderPort
-import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -170,6 +171,20 @@ class ModelDownloadWorker
                                         spec.sha256
                                     } catch (e: CancellationException) {
                                         throw e
+                                    } catch (e: FileDownloadException) {
+                                        failedCount.incrementAndGet()
+                                        logger.error(TAG, "Failed to download ${spec.localFileName}: ${e.message}", e)
+                                        val errorMessage =
+                                            when (e.cause) {
+                                                is SocketTimeoutException -> "Download timed out: ${e.cause?.message}"
+                                                is SocketException -> "Connection reset: ${e.cause?.message}"
+                                                else -> e.message
+                                            }
+                                        progressTracker.updateFileState(sessionId, spec.sha256) {
+                                            it.copy(status = FileStatus.FAILED, error = errorMessage)
+                                        }
+                                        delay(500)
+                                        null
                                     } catch (e: SocketTimeoutException) {
                                         failedCount.incrementAndGet()
                                         logger.error(TAG, "Failed to download ${spec.localFileName}: ${e.message}", e)

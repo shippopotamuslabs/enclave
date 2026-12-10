@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.studio.service
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
-import com.browntowndev.enclave.core.data.R
+import com.browntowndev.enclave.core.ui.R
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress

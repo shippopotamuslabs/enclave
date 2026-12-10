@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -77,7 +78,14 @@ open class ExaSearchRepository
             private val json = Json { ignoreUnknownKeys = true }
         }
 
-        open fun search(query: String): String {
+        open fun search(query: String): String =
+            try {
+                searchInternal(query)
+            } catch (e: java.io.IOException) {
+                throw UpstreamProviderException(e.message, e)
+            }
+
+        private fun searchInternal(query: String): String {
             val apiKey =
                 apiKeyManager.get(ApiKeyManager.EXA_SEARCH_ALIAS)
                     ?: throw IllegalStateException("Exa API key is required when search is enabled and Exa is selected")
@@ -101,7 +109,7 @@ open class ExaSearchRepository
 
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw IOException("Exa search request failed with HTTP ${response.code}")
+                    throw UpstreamProviderException("Exa search request failed with HTTP ${response.code}")
                 }
 
                 val body = response.body.string()
@@ -121,7 +129,14 @@ open class ExaSearchRepository
             }
         }
 
-        open fun extract(urls: List<String>): String {
+        open fun extract(urls: List<String>): String =
+            try {
+                extractInternal(urls)
+            } catch (e: java.io.IOException) {
+                throw UpstreamProviderException(e.message, e)
+            }
+
+        private fun extractInternal(urls: List<String>): String {
             val apiKey =
                 apiKeyManager.get(ApiKeyManager.EXA_SEARCH_ALIAS)
                     ?: throw IllegalStateException("Exa API key is required when search is enabled and Exa is selected")
@@ -145,7 +160,7 @@ open class ExaSearchRepository
 
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw IOException("Exa contents request failed with HTTP ${response.code}")
+                    throw UpstreamProviderException("Exa contents request failed with HTTP ${response.code}")
                 }
 
                 val body = response.body.string()

@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.core.data.util
+package com.browntowndev.enclave.domain.util
 
 import java.util.Locale
 
