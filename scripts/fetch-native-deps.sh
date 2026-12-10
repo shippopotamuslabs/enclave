@@ -11,8 +11,7 @@
 #   third_party/kleidiai-1.22.0    ARM-software/kleidiai @ v1.22.0
 #                                  (573736b97bec7d15dc112db2d68a260c3e1737d8)
 #
-# The pins are the trees the committed SVE library in
-# llama-android/src/main/jniLibs/ was built from (ENC-210). Re-running this
+# The pins are the trees the llama JNI library is built from. Re-running this
 # script is a no-op when both trees already match their pins: stamp files
 # in each tree record the fetched revision and, for llama.cpp, the patch.
 set -euo pipefail
@@ -48,8 +47,8 @@ fetch_tree() {
 fetch_tree "$LLAMA_TARBALL" "$LLAMA_DIR" "$LLAMA_STAMP" "llama.cpp $LLAMA_COMMIT"
 
 # The I8MM runtime patch is the only local modification to upstream
-# llama.cpp. Without it the fetched tree is plain upstream b8241 and does
-# not match the tree the committed SVE library was built from.
+# llama.cpp. Without it the fetched tree is plain upstream b8241 and the
+# build would compile I8MM instructions without runtime gating.
 if [[ ! -f "$LLAMA_PATCH" ]]; then
     echo "Missing tracked patch: $LLAMA_PATCH" >&2
     echo "It is produced from the donor working tree; see llama-android/patches/README.md." >&2

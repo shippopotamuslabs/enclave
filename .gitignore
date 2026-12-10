@@ -56,7 +56,7 @@ bin/
 
 tech_docs/
 
-llama-android/src/main/cpp/libs/arm64-v8a/libllama-jni-neon.so
+llama-android/src/main/cpp/libs/arm64-v8a/libllama-jni.so
 
 .claude/
 

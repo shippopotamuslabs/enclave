@@ -38,12 +38,18 @@ open class JniLlamaEngine
         companion object {
             private const val TAG = "JniLlamaEngine"
             private const val UNLOAD_TIMEOUT_SECONDS = 30L
-
-            @JvmStatic
-            private external fun detectSveBits(): Int
+            private const val LIBRARY_LLAMA_JNI = "llama-jni"
 
             init {
-                LlamaNativeLibraryLoader.loadOptimalLibrary { detectSveBits() }
+                // Single NEON build for every device (ENC-629). Catch Throwable
+                // so JVM unit tests (no native library on the classpath) can
+                // still instantiate the engine.
+                try {
+                    System.loadLibrary(LIBRARY_LLAMA_JNI)
+                    Log.i(TAG, "Loaded llama-jni library: $LIBRARY_LLAMA_JNI")
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Failed to load llama-jni library: $LIBRARY_LLAMA_JNI", e)
+                }
             }
         }
 

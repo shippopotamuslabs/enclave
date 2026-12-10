@@ -9,7 +9,7 @@
 #   --skip-rust            Skip agent/docgen/classifier Rust binding regeneration
 #   --skip-diffusion-deps  Skip cloning MNN/tokenizers diffusion third-party sources
 #   --skip-qnn             Skip Qualcomm QNN jniLibs sync (local SDXL QNN won't work)
-#   --skip-kleidiai        Skip KleidiAI dual-variant llama jniLibs preparation
+#   --skip-kleidiai        Skip KleidiAI llama jniLibs preparation (libc++_shared.so sync)
 #   --help                 Show this help text
 #
 # Prerequisites:
@@ -127,7 +127,7 @@ sync_qnn_libs() {
 }
 
 build_kleidiai_llama_jni_libs() {
-  log "Preparing KleidiAI dual-variant llama jniLibs (SVE + NEON via release CMake)"
+  log "Syncing llama jniLibs libc++_shared.so from pinned NDK"
   local llama_dir="$PROJECT_ROOT/llama-android"
   local jni_libs_dir="$llama_dir/src/main/jniLibs/arm64-v8a"
   # The repo's single NDK pin (ENC-579)
@@ -136,31 +136,14 @@ build_kleidiai_llama_jni_libs() {
   local host_prebuilt
   host_prebuilt="$(ndk_host_prebuilt)"
   local ndk_lib_dir="$ANDROID_HOME/ndk/$ndk_version/toolchains/llvm/prebuilt/$host_prebuilt/sysroot/usr/lib/aarch64-linux-android"
-  local kleidiai_dir="$PROJECT_ROOT/third_party/kleidiai-1.22.0"
 
   [[ -d "$ANDROID_HOME/ndk/$ndk_version" ]] || die "NDK $ndk_version not installed (required by llama-android)"
-  [[ -d "$kleidiai_dir" ]] || die "KleidiAI sources missing at $kleidiai_dir"
   [[ -f "$ndk_lib_dir/libc++_shared.so" ]] || die "libc++_shared.so not found under $ndk_lib_dir"
 
   rm -rf "$jni_libs_dir"
   mkdir -p "$jni_libs_dir"
   cp "$ndk_lib_dir/libc++_shared.so" "$jni_libs_dir/"
   echo "Copied libc++_shared.so"
-
-  rm -rf "$llama_dir/.cxx" "$llama_dir/build"
-  # CMake-only pass: SVE variant cannot share a configure pass with NEON (global ggml flags).
-  ./gradlew ':llama-android:buildCMakeRelWithDebInfo[arm64-v8a]' \
-    -PCMAKE_ARGS="-DGGML_CPU_ARM_ENABLE_SVE=ON;-DFETCHCONTENT_SOURCE_DIR_KLEIDIAI_DOWNLOAD=$kleidiai_dir" \
-    --no-daemon
-
-  local sve_lib
-  sve_lib="$(find "$llama_dir/build" -name "libllama-jni-sve.so" -type f 2>/dev/null | head -1 || true)"
-  [[ -n "$sve_lib" ]] || die "SVE llama library not found after :llama-android:buildCMakeRelWithDebInfo"
-  cp "$sve_lib" "$jni_libs_dir/libllama-jni-sve.so"
-  echo "Copied libllama-jni-sve.so"
-
-  # Clear native build cache so the app release build produces the NEON variant.
-  rm -rf "$llama_dir/.cxx" "$llama_dir/build"
 }
 build_native_android_modules() {
   log "Building CMake native Android modules (release)"

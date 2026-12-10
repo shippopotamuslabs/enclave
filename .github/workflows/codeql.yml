@@ -72,12 +72,9 @@ jobs:
     - name: Build with Gradle
       # We use assembleDebug to ensure all Kotlin/Java code is compiled
       # --no-daemon and --no-build-cache are important so CodeQL can trace the full build
-      # verifyLlamaJniPackaging is excluded: it checks for the llama JNI
-      # libraries (ENC-210), which are committed/built outside this
-      # workflow; packaging verification stays with the CI assemble jobs.
       run: |
         chmod +x gradlew
-        ./gradlew clean assembleDebug -x verifyLlamaJniPackaging --no-daemon --no-build-cache --parallel -Pandroid.builder.sdk.download=true
+        ./gradlew clean assembleDebug --no-daemon --no-build-cache --parallel -Pandroid.builder.sdk.download=true
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4
