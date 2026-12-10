@@ -1,0 +1,22 @@
+name: Pinned NDK + CMake
+description: Install the pinned NDK(s) and CMake every native build needs, from one place.
+inputs:
+  ndk_versions:
+    description: "Space-separated NDK versions to install"
+    required: false
+    default: "27.0.11718014 28.2.13676358"
+  cmake_version:
+    description: "CMake version"
+    required: false
+    default: "3.22.1"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NDK_VERSIONS: ${{ inputs.ndk_versions }}
+        CMAKE_VERSION: ${{ inputs.cmake_version }}
+      run: |
+        export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+        for v in $NDK_VERSIONS; do sdkmanager "ndk;$v"; done
+        sdkmanager "cmake;$CMAKE_VERSION"

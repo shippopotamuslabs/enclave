@@ -210,6 +210,8 @@ private val Context.studioActiveGenerationDataStore: DataStore<Preferences> by p
 object DataModule {
     @Provides
     @Singleton
+    // SpreadOperator: one-time DI registration; the array copy cost is irrelevant here.
+    @Suppress("SpreadOperator")
     fun provideEnclaveDatabase(
         @ApplicationContext context: Context,
     ): EnclaveDatabase =
@@ -218,11 +220,7 @@ object DataModule {
                 context,
                 EnclaveDatabase::class.java,
                 "enclave.db",
-            ).addMigrations(
-                EnclaveDatabaseMigrations.MIGRATION_2_3,
-                EnclaveDatabaseMigrations.MIGRATION_3_4,
-                EnclaveDatabaseMigrations.MIGRATION_4_5,
-            )
+            ).addMigrations(*EnclaveDatabaseMigrations.ALL_MIGRATIONS.toTypedArray())
             .fallbackToDestructiveMigration(dropAllTables = true)
             .openHelperFactory(SQLiteVecInstaller.createOpenHelperFactory(context))
             .addCallback(

@@ -41,6 +41,97 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Emulator soak note: the release-APK soak lives in ci.yml's
+  # schedule-only nightly-soak job (emulator tests are nightly-only),
+  # sharing ./.github/actions/emulator-avd-setup with
+  # nightly-emulator-tests. This workflow intentionally has no
+  # emulator/AVD job; certification here is certify-ref + Room
+  # upgrade-path tests + assemble-release-gate equivalent below.
+  # certify-ref (ENC-506, contracts/AGENTFLOW.md §10): refuse dispatch
+  # unless the dispatched sha is at or behind `verified`. Emergency
+  # fixes land on main through the normal tier rules, verified
+  # advances past them, and the release dispatches from verified.
+  certify-ref:
+    name: certify-ref
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require ref at or behind verified
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin verified:refs/remotes/origin/verified || {
+            echo "::error::no verified ref exists yet; releases dispatch only from verified (ENC-506)" >&2
+            exit 1
+          }
+          VERIFIED_SHA="$(git rev-parse refs/remotes/origin/verified)"
+          if git merge-base --is-ancestor "$SHA" "$VERIFIED_SHA"; then
+            echo "certified: $SHA is at or behind verified ($VERIFIED_SHA)"
+          else
+            echo "::error::ref $SHA is ahead of verified ($VERIFIED_SHA); wait for advance-verified or dispatch from the verified branch" >&2
+            exit 1
+          fi
+
+  # Room upgrade-path certification: every prior release schema with a
+  # non-destructive migration path (2, 3, 4) to current (5), plus the
+  # stepwise migration tests. See EnclaveDatabaseMigrationTest (ENC-506).
+  certification-tests:
+    name: certification-tests
+    runs-on: ubuntu-latest
+    needs: [certify-ref]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/create-github-app-token@v2
+        id: app-token
+        with:
+          app-id: ${{ secrets.TENSOR_APP_ID }}
+          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
+          owner: shippopotamuslabs
+          repositories: "whisper-android,agent_core"
+      - uses: ./.github/actions/fetch-submodules
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: ./.github/actions/android-setup
+      - uses: ./.github/actions/gradle-cache
+      - name: Room upgrade-path tests
+        run: ./gradlew :core:data:testSlowDebugUnitTest --tests "com.browntowndev.enclave.core.data.local.EnclaveDatabaseMigrationTest"
+
+  # assemble-release-gate mirror (ephemeral signing) so certification
+  # proves the release variant builds before the signed release job.
+  certification-assemble:
+    name: certification-assemble
+    runs-on: ubuntu-latest
+    needs: [certify-ref]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/create-github-app-token@v2
+        id: app-token
+        with:
+          app-id: ${{ secrets.TENSOR_APP_ID }}
+          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
+          owner: shippopotamuslabs
+          repositories: "whisper-android,agent_core"
+      - uses: ./.github/actions/fetch-submodules
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: ./.github/actions/android-setup
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/pinned-ndk
+      - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
+        run: ./scripts/fetch-native-deps.sh
+      - uses: ./.github/actions/ephemeral-keystore
+      - name: Assemble release (ephemeral signing)
+        run: ./gradlew :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: certification-apk
+          path: "app/build/outputs/apk/release/*.apk"
+          if-no-files-found: error
+          retention-days: 1
+
   # Mirror of the ci.yml assemble-release job (ENC-248): same checkout,
   # app-token, fetch-submodules, android-setup, Gradle cache, NDK/CMake,
   # and strict keystore materialization. The build differs only in the
@@ -48,7 +139,8 @@ jobs:
   release:
     name: release
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [certify-ref, certification-tests, certification-assemble]
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/verified')
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,19 +157,8 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
-      - name: Install pinned NDKs + CMake
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "ndk;27.0.11718014" "ndk;28.2.13676358" "cmake;3.22.1"
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/pinned-ndk
       - name: Fail if tag already exists
         env:
           GH_TOKEN: ${{ github.token }}
