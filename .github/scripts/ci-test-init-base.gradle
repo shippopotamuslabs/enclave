@@ -3,7 +3,7 @@
 // appends agentflow_quarantine.py output.
 allprojects { project ->
     project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { testTask ->
-        if (project.path == ":core:data") {
+        if (project.path == ":core:infrastructure:data") {
             // ENC-253: fresh JVM per class confines a Robolectric
             // native-SQLite first-load failure to one class.
             testTask.forkEvery = 1

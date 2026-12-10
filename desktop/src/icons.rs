@@ -3,7 +3,7 @@
 use iced::widget::svg;
 use once_cell::sync::Lazy;
 
-// Font assets mirror Android `core/ui/.../theme/Type.kt`:
+// Font assets mirror Android `core/presentation/ui/.../theme/Type.kt`:
 // - `EnclaveUiFontFamily`: IBM Plex Sans (UI chrome, user bubbles, input)
 // - `EnclaveReadingFontFamily`: Source Serif 4 (assistant reading body)
 // - Code spans/blocks: platform monospace (Compose `FontFamily.Monospace`)
@@ -96,7 +96,7 @@ pub const SVG_EYE: &[u8] = include_bytes!("../assets/icons/eye.svg");
 pub const SVG_EYE_OFF: &[u8] = include_bytes!("../assets/icons/eye-off.svg");
 /// Official multicolor Google "G" logo (4 fixed fills, no `currentColor`).
 /// Rendered untinted per Google's branding guidelines — the logo color may
-/// not be altered. Mirrors the Android `core/ui/.../drawable/ic_google.xml`.
+/// not be altered. Mirrors the Android `core/presentation/ui/.../drawable/ic_google.xml`.
 pub const SVG_GOOGLE_G: &[u8] = include_bytes!("../assets/icons/google_g.svg");
 pub const SVG_ENCLAVE_LOGO: &[u8] = include_bytes!("../assets/icons/enclave_logo.svg");
 // The Enclave "E" source mark — cream `#F2F1EC` glyph with a peach `#FF8A00`

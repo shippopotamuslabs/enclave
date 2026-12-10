@@ -337,8 +337,8 @@
 
 <h1>Enclave Provider Wire Context — Full Trace</h1>
 <p class="meta">
-  Revision 2026-06-17 · Code-traced against <code>third_party/agent_core</code> (Rust), <code>feature/inference</code>,
-  <code>core/domain</code>, and <code>core/agent</code> · Specs are secondary; <strong>code wins on conflict</strong>.
+  Revision 2026-06-17 · Code-traced against <code>third_party/agent_core</code> (Rust), <code>core/infrastructure/inference</code>,
+  <code>core/domain</code>, and <code>core/infrastructure/agent</code> · Specs are secondary; <strong>code wins on conflict</strong>.
 </p>
 
 <nav class="toc">
@@ -806,7 +806,7 @@ flowchart TB
     TAR["ToolSessionActivationRegistry<br/>orderedActiveNames"]
   end
 
-  subgraph Loop["feature/inference — RustLoopInferenceService (wrapper)"]
+  subgraph Loop["core/infrastructure/inference — RustLoopInferenceService (wrapper)"]
     SP["sendPrompt"]
     HCB["AgentLoopHostCallbacks.completeModelTurn"]
     BCS["buildContextSidecars()"]
@@ -1591,7 +1591,7 @@ prefix matches (<code>kvContinuationValid</code>).</p>
 <h2>Revision Notes (2026-06-17)</h2>
 <p><strong>Verdict after code review:</strong> <span class="verified">PASS — architecture reframed, all sampled claims verified</span></p>
 <p>This revision corrects a framing error and re-verifies every factual claim against
-<code>third_party/agent_core</code>, <code>feature/inference</code>, <code>core/domain</code>, and <code>core/agent</code>.</p>
+<code>third_party/agent_core</code>, <code>core/infrastructure/inference</code>, <code>core/domain</code>, and <code>core/infrastructure/agent</code>.</p>
 
 <h3>Corrected this revision</h3>
 <ol>
@@ -1626,7 +1626,7 @@ prefix matches (<code>kvContinuationValid</code>).</p>
 <section id="tests">
 <h2>Test Evidence</h2>
 <p>Append-only sidecar placement and prefix stability are covered by the <code>AppendOnly*</code> / <code>ProviderAppendOnly*</code>
-suites in <code>feature/inference</code>; provider-specific commit behavior by the per-provider
+suites in <code>core/infrastructure/inference</code>; provider-specific commit behavior by the per-provider
 <code>*VolatileTurnContextCommitTest</code> suites.</p>
 <table>
   <thead><tr><th>Test</th><th>Proves</th></tr></thead>
@@ -1640,7 +1640,7 @@ suites in <code>feature/inference</code>; provider-specific commit behavior by t
     <tr><td>Rust prefix-stability / compaction-boundary tests</td><td>Rust-level prefix invariants and session rewrite events</td></tr>
   </tbody>
 </table>
-<p class="cite">Kotlin: feature/inference/src/test · Rust: third_party/agent_core/tests</p>
+<p class="cite">Kotlin: core/infrastructure/inference/src/test · Rust: third_party/agent_core/tests</p>
 </section>
 
 <script>
