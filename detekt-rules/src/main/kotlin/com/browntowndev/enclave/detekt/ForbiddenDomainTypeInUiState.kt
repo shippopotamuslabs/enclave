@@ -34,8 +34,11 @@ class ForbiddenDomainTypeInUiState(config: Config) : Rule(config) {
         domainImportedTypes = emptySet()
         val path = file.virtualFilePath ?: ""
         fileIsPresentationState =
-            EnclavePathFilters.isFeatureModule(path) &&
-                (path.endsWith(UI_STATE_FILE_SUFFIX) || path.endsWith(VIEW_STATE_FILE_SUFFIX))
+            (EnclavePathFilters.isFeatureModule(path) &&
+                (path.endsWith(UI_STATE_FILE_SUFFIX) || path.endsWith(VIEW_STATE_FILE_SUFFIX))) ||
+                // ENC-231: :core:ui model classes are presentation state too
+                // (AssignmentSelectionModels remains tracked separately).
+                path.contains("/core/ui/model/")
         super.visitKtFile(file)
     }
 
