@@ -21,7 +21,11 @@ name: Chomp Review
 # caller is Position A — blocking review on Tier 2 PRs only, under
 # the no-outstanding-findings rule. Tier 0/1 land without a PR and
 # get no pre-land Chomp; their review is the post-merge digest in
-# .github/workflows/chomp-digest.yml (Position B).
+# .github/workflows/chomp-digest.yml (Position B). If a Tier 0/1
+# change is opened as a PR anyway, the trusted classify job above
+# verdicts it and this review is skipped (gitHub reports the
+# skipped required check as satisfied), matching direct-landing
+# gate semantics (ENC-507).
 #
 # The Chomp engine is enabled via the chomp_agent input below
 # (CHOMP-30, 2026-10-30): the agent's consolidated review replaces the
@@ -36,7 +40,49 @@ permissions:
   pull-requests: read
 
 jobs:
+  # Trusted classification first (ENC-507): the same base-extracted
+  # classifier as ci.yml's blast-radius job. Tier 0/1 PRs skip the
+  # blocking review entirely (direct-landing gate semantics);
+  # Tier 2 (and any fail-safe) keeps it. Job-level if + needs on a
+  # reusable-workflow call is supported by GitHub Actions.
+  classify:
+    name: classify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tier: ${{ steps.classify.outputs.tier }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extract trusted classifier and config from base
+        id: extract
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          trusted=$(.github/scripts/extract-trusted-classifier.sh "$BASE_SHA" "$RUNNER_TEMP/trusted")
+          echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
+          echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$trusted" = "no" ]; then echo "::warning::trusted classifier/config unavailable at base $BASE_SHA; Chomp will run (fail-safe)"; fi
+      - id: classify
+        env:
+          TRUSTED: ${{ steps.extract.outputs.trusted }}
+          BASE_SHA: ${{ steps.extract.outputs.base }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$TRUSTED" = "yes" ]; then
+            python3 "$RUNNER_TEMP/trusted/classify.py" --repo . --config "$RUNNER_TEMP/trusted/agentflow.yml" --base "$BASE_SHA" --head "$HEAD_SHA"
+          else
+            echo "tier=2"
+            echo "reason=fail-safe tier 2: trusted classifier/config unavailable at base"
+            echo "tier=2" >> "$GITHUB_OUTPUT"
+          fi
+
   chomp-review:
+    needs: [classify]
+    if: needs.classify.outputs.tier == '2'
     uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-review.yml@v2.4.0
     with:
       chomp_ref: v2.4.0
