@@ -825,7 +825,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 telemetryPort.emittedToolOutcomes.any {
                     !it.success &&
                         it.errorMessage == "Network error" &&
-                        it.severity == TelemetrySeverity.ERROR
+                        it.severity == TelemetrySeverity.WARNING
                 },
             )
         }

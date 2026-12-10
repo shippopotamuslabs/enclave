@@ -154,7 +154,7 @@ class Telemetry001InferenceTddRedTest {
             val outcome = telemetryPort.emittedInferenceOutcomes.single()
             assertTrue(!outcome.success)
             assertEquals("Connection refused", outcome.errorMessage)
-            assertEquals(TelemetrySeverity.ERROR, outcome.severity)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
         }
 
     @Test
@@ -221,7 +221,7 @@ class Telemetry001InferenceTddRedTest {
             val outcome = telemetryPort.emittedInferenceOutcomes.single()
             assertTrue(!outcome.success)
             assertEquals("Timeout", outcome.errorMessage)
-            assertEquals(TelemetrySeverity.ERROR, outcome.severity)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
         }
 
     @Test
@@ -276,7 +276,7 @@ class Telemetry001InferenceTddRedTest {
             val outcome = telemetryPort.emittedInferenceOutcomes.single()
             assertTrue(!outcome.success)
             assertEquals("Rate limited", outcome.errorMessage)
-            assertEquals(TelemetrySeverity.ERROR, outcome.severity)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
         }
 
     @Test
@@ -306,7 +306,7 @@ class Telemetry001InferenceTddRedTest {
             service.sendPrompt("hello").toList()
             val outcome = telemetryPort.emittedInferenceOutcomes.single()
             assertTrue(!outcome.success)
-            assertEquals(TelemetrySeverity.ERROR, outcome.severity)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
         }
 
     @Test

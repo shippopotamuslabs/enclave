@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.feature.inference
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -278,6 +279,7 @@ class GoogleInferenceServiceImpl(
                 provider = "Google",
                 modelId = modelId,
                 success = false,
+                severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
             )
@@ -289,6 +291,7 @@ class GoogleInferenceServiceImpl(
                 provider = "Google",
                 modelId = modelId,
                 success = false,
+                severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
             )
@@ -304,6 +307,7 @@ class GoogleInferenceServiceImpl(
                 provider = "Google",
                 modelId = modelId,
                 success = false,
+                severity = TelemetrySeverity.ERROR,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
             )

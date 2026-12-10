@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.core.data.repository
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
 import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -85,6 +86,7 @@ class CompositeToolExecutor
                             startedAtMs = startedAtMs,
                             toolName = request.toolName,
                             success = false,
+                            severity = TelemetrySeverity.WARNING,
                             errorMessage = toolResultErrorMessage(result.resultJson),
                             provider = request.provider,
                             modelId = request.modelId ?: request.modelType.name,
@@ -109,6 +111,7 @@ class CompositeToolExecutor
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
+                        severity = TelemetrySeverity.ERROR,
                         errorMessage = e.message,
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,

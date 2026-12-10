@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.feature.inference
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -862,6 +863,7 @@ abstract class BaseOpenAiSdkInferenceService(
                 provider = provider,
                 modelId = resolvedModelId,
                 success = false,
+                severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
             )
@@ -873,6 +875,7 @@ abstract class BaseOpenAiSdkInferenceService(
                 provider = provider,
                 modelId = resolvedModelId,
                 success = false,
+                severity = TelemetrySeverity.WARNING,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
             )
@@ -888,6 +891,7 @@ abstract class BaseOpenAiSdkInferenceService(
                 provider = provider,
                 modelId = resolvedModelId,
                 success = false,
+                severity = TelemetrySeverity.ERROR,
                 errorMessage = e.message,
                 baseUrl = baseUrl,
             )

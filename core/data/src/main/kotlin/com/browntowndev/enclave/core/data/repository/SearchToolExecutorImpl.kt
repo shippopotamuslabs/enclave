@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.core.data.repository
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -78,6 +79,7 @@ open class SearchToolExecutorImpl
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
+                        severity = TelemetrySeverity.WARNING,
                         errorMessage = e.message,
                     )
                     return ToolExecutionResult(

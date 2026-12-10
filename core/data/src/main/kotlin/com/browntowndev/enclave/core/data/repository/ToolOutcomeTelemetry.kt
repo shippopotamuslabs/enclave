@@ -13,6 +13,9 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
     errorMessage: String? = null,
     provider: String? = null,
     modelId: String? = null,
+    // ENC-312: expected tool failures (returned success:false values, network
+    // errors) are WARNING; only unexpected failures are stamped ERROR by callers.
+    severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
 ) {
     val port = this ?: return
     val completedAtMs = System.currentTimeMillis()
@@ -25,7 +28,7 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
                 latencyMs = (completedAtMs - startedAtMs).coerceAtLeast(0),
                 success = success,
                 errorMessage = errorMessage,
-                severity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.ERROR,
+                severity = severity,
                 provider = provider,
                 modelId = modelId,
             ),

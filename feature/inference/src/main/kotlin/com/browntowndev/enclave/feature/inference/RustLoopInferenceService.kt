@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.feature.inference
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -430,6 +431,7 @@ class RustLoopInferenceService(
                                     provider = provider,
                                     modelId = modelType.name,
                                     success = false,
+                                    severity = TelemetrySeverity.WARNING,
                                     errorMessage = event.message,
                                     baseUrl = baseUrl,
                                 )
