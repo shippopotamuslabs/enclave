@@ -2,6 +2,12 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
+import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -27,12 +33,6 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
-import com.browntowndev.enclave.application.port.media.SpeechState
-import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
-import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.UiSelectionPort
-import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -180,7 +180,7 @@ class ChatViewModelTest {
     @Test
     fun `initial speech state is Idle`() =
         runTest {
-            assertEquals(SpeechState.Idle, chatViewModel.uiState.value.speechState)
+            assertEquals(ChatSpeechStateUi.Idle, chatViewModel.uiState.value.speechState)
         }
 
     @Test
@@ -721,10 +721,32 @@ class ChatViewModelTest {
 
             val submitPromptRequests = chatUseCases.submitPromptUseCase.calls
             assertEquals(1, submitPromptRequests.size)
-            assertEquals("Hello", submitPromptRequests.single().message.content.text)
-            assertEquals(1, submitPromptRequests.single().message.content.fileAttachments.size)
-            assertEquals("test.txt", submitPromptRequests.single().message.content.fileAttachments[0].name)
-            assertEquals("Extracted content", submitPromptRequests.single().message.content.fileAttachments[0].content)
+            assertEquals(
+                "Hello",
+                submitPromptRequests
+                    .single()
+                    .message.content.text,
+            )
+            assertEquals(
+                1,
+                submitPromptRequests
+                    .single()
+                    .message.content.fileAttachments.size,
+            )
+            assertEquals(
+                "test.txt",
+                submitPromptRequests
+                    .single()
+                    .message.content.fileAttachments[0]
+                    .name,
+            )
+            assertEquals(
+                "Extracted content",
+                submitPromptRequests
+                    .single()
+                    .message.content.fileAttachments[0]
+                    .content,
+            )
         }
 
     @Test

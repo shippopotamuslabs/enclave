@@ -131,7 +131,7 @@ fun ChatScreen(
                         InputBar(
                             modifier = Modifier.fillMaxWidth(),
                             inputText = uiState.inputText,
-                            speechState = uiState.speechState.toChatSpeechStateUi(),
+                            speechState = uiState.speechState,
                             selectedImageUris = uiState.selectedImageUris,
                             selectedFileName = uiState.selectedFileName,
                             isPhotoAttachmentEnabled = uiState.isPhotoAttachmentEnabled,
