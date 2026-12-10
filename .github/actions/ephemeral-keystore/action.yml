@@ -1,0 +1,10 @@
+name: Ephemeral CI keystore
+description: Generate an ephemeral in-job keystore + local.properties (dies with the runner).
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        mkdir -p .keystore
+        keytool -genkeypair -keystore .keystore/enclave_keystore.jks -storepass ci-ephemeral -keypass ci-ephemeral -alias ci -keyalg RSA -keysize 2048 -validity 365 -dname "CN=CI Ephemeral"
+        printf 'RELEASE_STORE_PASSWORD=ci-ephemeral\nRELEASE_KEY_ALIAS=ci\nRELEASE_KEY_PASSWORD=ci-ephemeral\n' > local.properties

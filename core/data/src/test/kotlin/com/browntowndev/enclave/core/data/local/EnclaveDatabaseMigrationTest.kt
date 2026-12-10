@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
@@ -392,22 +394,12 @@ class EnclaveDatabaseMigrationTest {
     @Test
     @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-3-4-001")
     fun scnMigration3To4001_databaseMigration3To4SuccessfullyAddsColumn() {
-        val helper =
-            MigrationTestHelper(
-                InstrumentationRegistry.getInstrumentation(),
-                EnclaveDatabase::class.java,
-                emptyList(),
-                FrameworkSQLiteOpenHelperFactory(),
-            )
-        val db = helper.createDatabase("migration-test-db", 3)
-        db.close()
-
         val migratedDb =
-            helper.runMigrationsAndValidate(
+            runMigrationPath(
                 "migration-test-db",
-                4,
-                true,
-                EnclaveDatabaseMigrations.MIGRATION_3_4,
+                3,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_3_4),
+                targetVersion = 4,
             )
 
         assertEquals(4, migratedDb.version)
@@ -433,22 +425,12 @@ class EnclaveDatabaseMigrationTest {
     @Test
     @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-4-5-001")
     fun scnMigration4To5001_databaseMigration4To5SuccessfullyAddsColumn() {
-        val helper =
-            MigrationTestHelper(
-                InstrumentationRegistry.getInstrumentation(),
-                EnclaveDatabase::class.java,
-                emptyList(),
-                FrameworkSQLiteOpenHelperFactory(),
-            )
-        val db = helper.createDatabase("migration-test-db-4-5", 4)
-        db.close()
-
         val migratedDb =
-            helper.runMigrationsAndValidate(
+            runMigrationPath(
                 "migration-test-db-4-5",
-                5,
-                true,
-                EnclaveDatabaseMigrations.MIGRATION_4_5,
+                4,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_4_5),
+                targetVersion = 5,
             )
 
         assertEquals(5, migratedDb.version)
@@ -506,9 +488,9 @@ class EnclaveDatabaseMigrationTest {
                 "migration-test-db-2-3",
                 2,
                 listOf(EnclaveDatabaseMigrations.MIGRATION_2_3),
-                targetVersion = 3,
+                targetVersion = EnclaveDatabaseMigrations.MIGRATION_2_3.endVersion,
             )
-        assertEquals(3, migratedDb.version)
+        assertEquals(EnclaveDatabaseMigrations.MIGRATION_2_3.endVersion, migratedDb.version)
         val cursor = migratedDb.query("PRAGMA table_info('local_model_configurations')")
         var columnType = ""
         var defaultValue: String? = null
@@ -524,46 +506,25 @@ class EnclaveDatabaseMigrationTest {
         assertEquals("1024", defaultValue)
     }
 
-    @Test
-    @org.junit.jupiter.api.DisplayName("SCN-UPGRADE-2-5-001")
-    fun upgradePath2ToCurrent_migratesToVersion5() {
+    @ParameterizedTest(name = "SCN-UPGRADE-{0}-CURRENT-001")
+    @MethodSource("priorSchemaVersions")
+    fun upgradePathToCurrent(startVersion: Int) {
+        val migrations =
+            EnclaveDatabaseMigrations.ALL_MIGRATIONS.filter { it.startVersion >= startVersion }
         val migratedDb =
             runMigrationPath(
-                "migration-test-db-2-5",
-                2,
-                listOf(
-                    EnclaveDatabaseMigrations.MIGRATION_2_3,
-                    EnclaveDatabaseMigrations.MIGRATION_3_4,
-                    EnclaveDatabaseMigrations.MIGRATION_4_5,
-                ),
+                "migration-test-db-$startVersion-current",
+                startVersion,
+                migrations,
+                targetVersion = EnclaveDatabaseMigrations.CURRENT_VERSION,
             )
-        assertEquals(5, migratedDb.version)
+        assertEquals(EnclaveDatabaseMigrations.CURRENT_VERSION, migratedDb.version)
     }
 
-    @Test
-    @org.junit.jupiter.api.DisplayName("SCN-UPGRADE-3-5-001")
-    fun upgradePath3ToCurrent_migratesToVersion5() {
-        val migratedDb =
-            runMigrationPath(
-                "migration-test-db-3-5",
-                3,
-                listOf(
-                    EnclaveDatabaseMigrations.MIGRATION_3_4,
-                    EnclaveDatabaseMigrations.MIGRATION_4_5,
-                ),
-            )
-        assertEquals(5, migratedDb.version)
+    companion object {
+        @JvmStatic
+        fun priorSchemaVersions(): List<Int> =
+            EnclaveDatabaseMigrations.ALL_MIGRATIONS.map { it.startVersion }
     }
 
-    @Test
-    @org.junit.jupiter.api.DisplayName("SCN-UPGRADE-4-5-001")
-    fun upgradePath4ToCurrent_migratesToVersion5() {
-        val migratedDb =
-            runMigrationPath(
-                "migration-test-db-4-5-path",
-                4,
-                listOf(EnclaveDatabaseMigrations.MIGRATION_4_5),
-            )
-        assertEquals(5, migratedDb.version)
-    }
 }

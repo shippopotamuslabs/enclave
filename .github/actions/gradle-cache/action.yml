@@ -1,0 +1,13 @@
+name: Gradle dependency cache
+description: Restore the shared Gradle dependency cache (single home for path/key/restore-keys).
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: |
+          .ci-gradle-home/caches/modules-2
+          .ci-gradle-home/wrapper
+        key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
+        restore-keys: |
+          ${{ runner.os }}-gradle-deps-
