@@ -96,11 +96,17 @@ existing `static-analysis`/`unit-tests` aggregator pattern
   app), and the classifier also runs on push to `main`, labeling
   every landing; a mis-tiered direct landing is detected post-hoc
   and reverted by main-red (§6), and it cannot become a release
-  because releases dispatch only from `verified` (§10). GitHub
-  offers no path-based push ruleset that would server-side refuse a
-  Tier 2 path push while still allowing Tier 0/1 pushes to the same
-  branch, so detection-plus-revert is the server-side backstop by
-  design, not an oversight.
+  because releases dispatch only from `verified` (§10). A true
+  server-side pre-push refusal for Tier 2 paths is not expressible
+  on this repository: GitHub push rulesets (`Restrict file paths`)
+  apply only to private/internal repositories (this repo is public),
+  and they govern every push to the repository — restricting Tier 2
+  paths there would also block pushing the Tier 2 PR branch itself,
+  breaking the PR path they are meant to protect. Branch rulesets'
+  path-based required checks bind merges, not direct pushes.
+  Detection-plus-revert is therefore the server-side backstop by
+  design, not an oversight, and the wrapper refusal is the
+  cooperative pre-push gate for the named operators.
 - **Quarantined tests** (§7) leave the land gate but keep running in
   the post-merge suite on `main`.
 
