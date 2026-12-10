@@ -35,7 +35,6 @@ internal fun LiveVoiceConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val apiKey by viewModel.currentApiKey.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -51,7 +50,7 @@ internal fun LiveVoiceConfigureRoute(
 
     LiveVoiceConfigureScreen(
         uiState = uiState,
-        apiKey = apiKey,
+        apiKey = uiState.currentApiKey,
         onNavigateBack = handleBack,
         onLiveVoiceAssetFieldChange = viewModel::onLiveVoiceAssetFieldChange,
         onApiKeyChange = viewModel::onApiKeyChange,
@@ -77,7 +76,6 @@ internal fun TtsConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val apiKey by viewModel.currentApiKey.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -93,7 +91,7 @@ internal fun TtsConfigureRoute(
 
     TtsConfigureScreen(
         uiState = uiState,
-        apiKey = apiKey,
+        apiKey = uiState.currentApiKey,
         onNavigateBack = handleBack,
         onTtsAssetFieldChange = viewModel::onTtsAssetFieldChange,
         onApiKeyChange = viewModel::onApiKeyChange,
@@ -120,8 +118,6 @@ internal fun ByokConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val apiKey by viewModel.currentApiKey.collectAsStateWithLifecycle()
-    val tavilyApiKey by viewModel.currentTavilyApiKey.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -137,8 +133,8 @@ internal fun ByokConfigureRoute(
 
     ByokConfigureScreen(
         uiState = uiState,
-        apiKey = apiKey,
-        searchApiKey = tavilyApiKey,
+        apiKey = uiState.currentApiKey,
+        searchApiKey = uiState.searchSkillEditor.currentTavilyApiKey,
         onNavigateBack = handleBack,
         onNavigateToCustomHeaders = onNavigateToCustomHeaders,
         onApiModelAssetFieldChange = viewModel::onApiModelAssetFieldChange,
@@ -158,7 +154,7 @@ internal fun ByokConfigureRoute(
             viewModel.onShowOpenRouterProvidersSheet(
                 show = true,
                 modelId = modelId,
-                currentApiKey = apiKey,
+                currentApiKey = uiState.currentApiKey,
                 credentialAlias = credentialAlias,
                 baseUrl = baseUrl,
             )
@@ -371,7 +367,7 @@ fun ByokConfigureScreen(
                             excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.value.isNotEmpty() },
                         ),
                     selectedReusableCredential = uiState.apiProviderEditor.selectedReusableCredential,
-                    apiKey = apiKey,
+                    apiKey = uiState.currentApiKey,
                     connectionTestStatus = uiState.apiProviderEditor.connectionTestStatus,
                     onAssetChange = onApiModelAssetFieldChange,
                     onApiKeyChange = onApiKeyChange,

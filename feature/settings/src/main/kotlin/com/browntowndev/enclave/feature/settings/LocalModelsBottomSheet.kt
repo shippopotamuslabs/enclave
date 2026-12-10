@@ -98,8 +98,9 @@ fun LocalModelsBottomSheet(
     onDeleteModelPack: (String) -> Unit,
     reDownloadViewModel: ModelReDownloadViewModel = hiltViewModel(),
 ) {
-    val reDownloadStates by reDownloadViewModel.reDownloadStates.collectAsStateWithLifecycle()
-    val packReDownloadStates by reDownloadViewModel.packReDownloadStates.collectAsStateWithLifecycle()
+    val reDownloadUiState by reDownloadViewModel.uiState.collectAsStateWithLifecycle()
+    val reDownloadStates = reDownloadUiState.modelStates
+    val packReDownloadStates = reDownloadUiState.packStates
 
     LocalModelsBottomSheetContent(
         uiState = uiState,

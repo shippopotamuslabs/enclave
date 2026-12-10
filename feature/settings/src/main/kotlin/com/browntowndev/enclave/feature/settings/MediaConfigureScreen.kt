@@ -52,7 +52,6 @@ internal fun MediaConfigureRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val apiKey by viewModel.currentApiKey.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -68,7 +67,7 @@ internal fun MediaConfigureRoute(
 
     MediaConfigureScreen(
         uiState = uiState,
-        apiKey = apiKey,
+        apiKey = uiState.currentApiKey,
         onNavigateBack = handleBack,
         onMediaAssetFieldChange = viewModel::onMediaAssetFieldChange,
         onApiKeyChange = viewModel::onApiKeyChange,
