@@ -96,12 +96,25 @@ class LinearClient:
             {"id": issue_uuid, "stateId": state_id},
         )
 
-    def create_ticket(self, title, description, parent_key=None):
+    def search_open_issues(self, title_contains):
+        data = self.graphql(
+            '''query($title: String!) { issues(filter: {team: {id: {eq: $team}}, title: {contains: $title}, state: {type: {nin: [completed, canceled]}}}, first: 20, orderBy: createdAt) { nodes { id identifier title description state { name } } } }'''.replace("$team", '"%s"' % TEAM_ID),
+            {"title": title_contains},
+        )
+        return data["issues"]["nodes"]
+
+    def create_ticket(self, title, description, parent_key=None, state_name=None):
         variables = {"input": {"teamId": TEAM_ID, "title": title, "description": description}}
         if parent_key:
             parent_uuid = self.issue_uuid(parent_key)
-            if parent_uuid:
-                variables["input"]["parentId"] = parent_uuid
+            if not parent_uuid:
+                raise RuntimeError(f"parent ticket {parent_key} not found; refusing to file orphaned ticket")
+            variables["input"]["parentId"] = parent_uuid
+        if state_name:
+            state_uuid = self.state_id(state_name)
+            if not state_uuid:
+                raise RuntimeError(f"state {state_name!r} not found for team; refusing to guess default state")
+            variables["input"]["stateId"] = state_uuid
         data = self.graphql(
             "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier } } }",
             variables,
@@ -109,12 +122,15 @@ class LinearClient:
         return data["issueCreate"]["issue"]["identifier"]
 
 
-def _client_or_none():
+def client_or_none():
     key = os.environ.get("LINEAR_API_KEY", "")
     if not key:
         print("WARNING: LINEAR_API_KEY not set; skipping Linear automation", file=sys.stderr)
         return None
     return LinearClient(key)
+
+
+_client_or_none = client_or_none
 
 
 def cmd_verified_move(args):
@@ -182,7 +198,7 @@ def cmd_create_ticket(args):
     if args.description_file:
         with open(args.description_file, encoding="utf-8") as fh:
             desc = fh.read()
-    identifier = client.create_ticket(args.title, desc, args.parent)
+    identifier = client.create_ticket(args.title, desc, args.parent, state_name=args.state)
     print(identifier)
     return 0
 
@@ -213,6 +229,7 @@ def main(argv=None):
     p.add_argument("--title", required=True)
     p.add_argument("--description-file", default="")
     p.add_argument("--parent", default="")
+    p.add_argument("--state", default="Todo")
     p.set_defaults(func=cmd_create_ticket)
 
     args = parser.parse_args(argv)
