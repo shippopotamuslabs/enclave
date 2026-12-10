@@ -15,8 +15,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import dev.chrisbanes.haze.hazeSource
 
 /**
@@ -28,7 +26,7 @@ import dev.chrisbanes.haze.hazeSource
  *   wraps the scene in `EnclaveGlassHost` so both bars glaze over the bands;
  *   the Neo pair is hosted too, pinning the spec carve-out (glass disabled,
  *   bars stay opaque).
- * - [ChatScreenHostedSample]: the production `ChatScreen` under
+ * - [ChatScreenSample] (hosted): the production `ChatScreen` under
  *   `EnclaveGlassHost` (the ChatNavGraph wiring) with two messages, both
  *   families x Light/Dark — Tonal exercises the overlay seam (list as haze
  *   source, measured top clearance), Neo renders the solid in-flow bar.
@@ -96,7 +94,14 @@ fun ChatGlassTonalGlassDarkPreview() {
 @Composable
 fun ChatScreenHostedTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        ChatScreenHostedSample()
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = false,
+                    secondMessageText = "Show me the glass top bar",
+                ),
+            useHost = true,
+        )
     }
 }
 
@@ -105,7 +110,14 @@ fun ChatScreenHostedTonalLightPreview() {
 @Composable
 fun ChatScreenHostedTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        ChatScreenHostedSample()
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = false,
+                    secondMessageText = "Show me the glass top bar",
+                ),
+            useHost = true,
+        )
     }
 }
 
@@ -114,7 +126,14 @@ fun ChatScreenHostedTonalDarkPreview() {
 @Composable
 fun ChatScreenHostedNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatScreenHostedSample()
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = false,
+                    secondMessageText = "Show me the glass top bar",
+                ),
+            useHost = true,
+        )
     }
 }
 
@@ -123,7 +142,14 @@ fun ChatScreenHostedNeoLightPreview() {
 @Composable
 fun ChatScreenHostedNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        ChatScreenHostedSample()
+        ChatScreenSample(
+            uiState =
+                chatScreenSampleState(
+                    isReadOnly = false,
+                    secondMessageText = "Show me the glass top bar",
+                ),
+            useHost = true,
+        )
     }
 }
 
@@ -153,55 +179,5 @@ private fun ChatGlassScene(useHost: Boolean) {
         EnclaveGlassHost(content = content)
     } else {
         content()
-    }
-}
-
-private val ChatScreenHostedSampleState =
-    ChatUiState(
-        messages =
-            listOf(
-                ChatMessage(
-                    id = MessageId("1"),
-                    chatId = ChatId("1"),
-                    role = MessageRole.User,
-                    content = ContentUi(text = "Hello!"),
-                    formattedTimestamp = "10:30 AM",
-                ),
-                // User rows only: the full assistant markdown path renders
-                // blank in the preview harness (verified on first record).
-                ChatMessage(
-                    id = MessageId("2"),
-                    chatId = ChatId("1"),
-                    role = MessageRole.User,
-                    content = ContentUi(text = "Show me the glass top bar"),
-                    formattedTimestamp = "10:31 AM",
-                ),
-            ),
-        selectedModeModelName = "Gemma 4 E4B",
-    )
-
-@Composable
-private fun ChatScreenHostedSample() {
-    EnclaveGlassHost {
-        Box(modifier = Modifier.width(360.dp).height(640.dp)) {
-            ChatScreen(
-                uiState = ChatScreenHostedSampleState,
-                onNavigateToHistory = {},
-                onNewChat = {},
-                onSendMessage = {},
-                onStopGenerating = {},
-                onModeChange = {},
-                onInputChange = {},
-                onEditMessage = {},
-                onPlayAudio = {},
-                onPauseAudio = {},
-                onImagesSelected = {},
-                onRemoveImage = {},
-                onFileSelected = {},
-                onClearFile = {},
-                onShieldTap = {},
-                onMicClick = {},
-            )
-        }
     }
 }
