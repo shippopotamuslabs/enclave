@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# gland — direct-landing wrapper for Tier 0/1 changes (ENC-503,
+# contracts/AGENTFLOW.md §4). Stamp-agnostic by design: it says
+# nothing about how the local commit step works.
+#
+#   scripts/gland --message "type(scope): subject (ENC-X)"
+#
+# Flow: classify pending changes with the blast-radius classifier
+# (Tier 2 refuses and routes to a PR) -> run CI-aligned affected
+# checks locally -> commit through the operator's local commit step
+# -> push to main -> print the landed sha and the ticket move the
+# landing agent owns next (contracts/AGENTFLOW.md §9).
+#
+# Environment overrides (generic seams for operators and tests).
+# One contract for all three: the value is a shell snippet run via
+# bash -c, with gland's extra arguments appended as "$@"
+# (commit receives -m <message>; checks/push receive none extra).
+# Quote arguments inside the snippet if the command needs them.
+#   AGENTFLOW_GLAND_COMMIT_CMD   commit command (default: git commit)
+#   AGENTFLOW_GLAND_CHECKS_CMD   full replacement for built-in checks
+#   AGENTFLOW_GLAND_PUSH_CMD     push command (default: git push origin main)
+#   AGENTFLOW_GLAND_SKIP_CHECKS=1  skip checks (not for real landings)
+set -euo pipefail
+
+MESSAGE=""
+ALLOW_FORMAT=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --message) MESSAGE="${2:?--message needs a value}"; shift 2 ;;
+    --allow-format) ALLOW_FORMAT=1; shift ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+BRANCH="$(git branch --show-current)"
+if [ "$BRANCH" != "main" ]; then
+  echo "gland: direct landing only from main (on: ${BRANCH:-detached})" >&2
+  exit 2
+fi
+
+git fetch origin main --quiet || true
+BASE="origin/main"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+FILES="$WORK/files.txt"
+: > "$FILES"
+git diff --name-only "$BASE" >> "$FILES" || true
+git diff --name-only "$BASE..HEAD" >> "$FILES" 2>/dev/null || true
+git ls-files --others --exclude-standard >> "$FILES" || true
+sort -u "$FILES" -o "$FILES"
+grep -v '^$' "$FILES" > "$WORK/files.clean" || true
+mv "$WORK/files.clean" "$FILES"
+
+if [ ! -s "$FILES" ]; then
+  echo "gland: no pending changes against $BASE" >&2
+  exit 2
+fi
+
+# Classify through classify.py's working-tree mode (single entry
+# point shared with CI; it collects tracked + untracked changes and
+# builds the Kotlin diff internally, fail-safe to tier 2 on error).
+TIER_LINE="$(python3 .github/actions/blast-radius/classify.py \
+  --repo . --config .github/agentflow.yml \
+  --base "$BASE" --working-tree)"
+echo "$TIER_LINE"
+TIER="$(printf '%s\n' "$TIER_LINE" | sed -n 's/^tier=//p' | head -1)"
+case "$TIER" in
+  2)
+    echo "gland: Tier 2 verdict — refusing direct push." >&2
+    echo "Route this change to a PR (Tier 2 synchronous gate)." >&2
+    exit 3 ;;
+  0|1)
+    ;;
+  *)
+    echo "gland: unrecognized tier '$TIER' — refusing direct push (fail-closed)." >&2
+    exit 3 ;;
+esac
+echo "gland: tier $TIER — direct landing permitted"
+
+# --- affected-module checks -------------------------------------------------
+# Module list is derived from settings.gradle.kts include()s (the
+# canonical registry), not a hand-maintained copy: a module added
+# there is covered automatically. Task suffix is derived from the
+# module build file: explicit testFastDebugUnitTest registration,
+# custom testFast (JVM modules like detekt-rules), kotlin.jvm -> test,
+# otherwise the Android-unit-test default testFastDebugUnitTest.
+module_task() {
+  local mod="$1" dir build suffix
+  dir="${mod#:}"; dir="${dir//:/\/}"
+  build="$dir/build.gradle.kts"
+  suffix="testFastDebugUnitTest"
+  if [ -f "$build" ]; then
+    if grep -q "testFastDebugUnitTest" "$build"; then
+      suffix="testFastDebugUnitTest"
+    elif grep -q "testFast" "$build"; then
+      suffix="testFast"
+    elif grep -q "org.jetbrains.kotlin.jvm" "$build"; then
+      suffix="test"
+    fi
+  fi
+  printf '%s:%s' "$mod" "$suffix"
+}
+
+run_affected_checks() {
+  local tasks="" need_gradle=0 need_rust=0 need_functions=0
+  local modules_file="$WORK/modules.txt"
+  : > "$modules_file"
+  if [ -f settings.gradle.kts ]; then
+    grep -oE 'include\(":[^"]+"\)' settings.gradle.kts | sed -E 's/include\("(:[^"]+)"\)/\1/' > "$modules_file" || true
+  fi
+  while IFS= read -r f; do
+    case "$f" in
+      *.rs) need_rust=1; continue ;;
+      functions/*) need_functions=1; continue ;;
+    esac
+    if [ -s "$modules_file" ]; then
+      local best_mod="" best_len=-1 mod dir
+      while IFS= read -r mod; do
+        dir="${mod#:}"; dir="${dir//:/\/}"
+        case "$f" in
+          "$dir"/*)
+            if [ "${#dir}" -gt "$best_len" ]; then best_mod="$mod"; best_len="${#dir}"; fi ;;
+        esac
+      done < "$modules_file"
+      if [ -n "$best_mod" ]; then
+        tasks="$tasks $(module_task "$best_mod")"
+        need_gradle=1
+        continue
+      fi
+    fi
+    case "$f" in
+      app/*) tasks="$tasks :app:testFastDebugUnitTest"; need_gradle=1 ;;
+      core/*/*)
+        local cmod; cmod="$(printf '%s' "$f" | cut -d/ -f1-2 | sed 's#core/##')"
+        tasks="$tasks $(module_task ":core:$cmod")"; need_gradle=1 ;;
+      feature/*/*)
+        local fmod; fmod="$(printf '%s' "$f" | cut -d/ -f1-2 | sed 's#feature/##')"
+        tasks="$tasks :feature:$fmod:testFastDebugUnitTest"; need_gradle=1 ;;
+      *.kt|*.kts) need_gradle=1 ;;
+    esac
+  done < "$FILES"
+  if [ "$need_gradle" = "1" ]; then
+    # Dedupe tasks, keep order.
+    local uniq; uniq="$(printf '%s\n' $tasks | awk '!seen[$0]++' | tr '\n' ' ')"
+    echo "gland: gradle checks: ktlintCheck detekt$uniq"
+    # shellcheck disable=SC2086
+    ./gradlew ktlintCheck detekt $uniq
+  fi
+  if [ "$need_rust" = "1" ]; then
+    echo "gland: cargo test --workspace"
+    cargo test --workspace
+  fi
+  if [ "$need_functions" = "1" ]; then
+    echo "gland: functions tests"
+    npm --prefix functions test
+  fi
+  if [ "$need_gradle" = "0" ] && [ "$need_rust" = "0" ] && [ "$need_functions" = "0" ]; then
+    echo "gland: no affected-module checks for these paths"
+  fi
+}
+
+# One execution contract for every override seam: snippet via
+# bash -c, gland's extra arguments appended as "$@".
+run_override() {
+  local cmd="$1"; shift
+  bash -c "$cmd \"\$@\"" gland "$@"
+}
+
+if [ "${AGENTFLOW_GLAND_SKIP_CHECKS:-0}" = "1" ]; then
+  echo "gland: WARNING checks skipped via AGENTFLOW_GLAND_SKIP_CHECKS" >&2
+elif [ -n "${AGENTFLOW_GLAND_CHECKS_CMD:-}" ]; then
+  echo "gland: running override checks: $AGENTFLOW_GLAND_CHECKS_CMD"
+  run_override "$AGENTFLOW_GLAND_CHECKS_CMD"
+else
+  run_affected_checks
+fi
+
+# --- commit + push ------------------------------------------------------------
+AHEAD="$(git rev-list --count "$BASE..HEAD" 2>/dev/null || echo 0)"
+DIRTY="$(git status --porcelain | wc -l | tr -d ' ')"
+if [ "$DIRTY" != "0" ]; then
+  if [ -z "$MESSAGE" ]; then
+    echo "gland: --message is required when there are uncommitted changes" >&2
+    exit 2
+  fi
+  PREFIX="$(cat .github/prompts/commit-subject-prefix.txt)"
+  if [ "$ALLOW_FORMAT" != "1" ] && ! printf '%s' "$MESSAGE" | grep -Eq "${PREFIX}[^ ].* \([A-Z]+-[0-9]+\)$"; then
+    echo "gland: commit subject must follow type(scope): subject (ENC-X)" >&2
+    exit 2
+  fi
+  git add -A
+  run_override "${AGENTFLOW_GLAND_COMMIT_CMD:-git commit}" -m "$MESSAGE"
+fi
+
+if [ "$AHEAD" = "0" ] && [ "$DIRTY" = "0" ]; then
+  echo "gland: nothing to land" >&2
+  exit 2
+fi
+
+run_override "${AGENTFLOW_GLAND_PUSH_CMD:-git push origin main}"
+
+SHA="$(git rev-parse HEAD)"
+echo "LANDED $SHA"
+TICKET="$(git log -1 --format=%s | grep -oE '\bENC-[0-9]+\b' | head -1 || true)"
+if [ -n "$TICKET" ]; then
+  echo "Next (landing agent owns this move): set $TICKET to Merged and comment the landed sha $SHA"
+fi
