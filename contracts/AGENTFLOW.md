@@ -12,7 +12,11 @@ AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508). Amended for
 ENC-532 at explicit user direction (2026-12-10, parent design
 CHOMP-84): the §8 Position B text and the §9 outcome row below
 supersede ENC-505/CHOMP-82 (Contract Waiver scoped to the ENC-532
-§8/§9 amendment).
+§8/§9 amendment). Amended for ENC-553 at explicit user direction
+(2026-12-10, ENC-546 item 4): `lintDebug` is push-only, so the §3
+Tier 2 PR path requires detekt via `static-analysis` and accepts
+lint skipped on PRs (Contract Waiver scoped to the ENC-553 §3
+amendment).
 
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
@@ -86,7 +90,10 @@ existing `static-analysis`/`unit-tests` aggregator pattern
 - **Tier 2 PR path:** the gate is three required checks that bind
   only when a PR is opened. `land-gate` (ci.yml) aggregates ci.yml
   jobs only — a job can only `need` jobs in its own workflow — namely
-  detekt/lint/ktlint (`static-analysis` + `ktlint`), all affected
+  detekt/ktlint (`static-analysis` + `ktlint`) on the PR path,
+  with `lintDebug` (`lint`) as a push-only leg (ENC-553): on PRs
+  `static-analysis` requires detekt and accepts lint skipped; on
+  push it requires both, all affected
   unit-test legs (`unit-tests`), screenshot tests when UI paths
   changed, and functions/Rust legs when their paths changed.
   `pr-title` (pr-title.yml) and `chomp-review` (chomp.yml, §8) are
