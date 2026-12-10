@@ -67,10 +67,12 @@ class RenderTest(unittest.TestCase):
         self.assertIn("GatedTest.class", script)
         self.assertIn("DeadTest.class", script)
 
-    def test_push_excludes_none(self):
+    def test_push_excludes_all(self):
+        # ENC-528: land-gate legs exclude quarantined tests on push
+        # too; the quarantine-tests sidecar runs them non-blocking.
         script = aq.render_excludes(self.entries, "push")
-        self.assertNotIn("GatedTest.class", script)
-        self.assertIn("No quarantined tests excluded", script)
+        self.assertIn("GatedTest.class", script)
+        self.assertIn("DeadTest.class", script)
 
     def test_no_fork_every_in_generator_output(self):
         script = aq.render_excludes(self.entries, "pull_request")
@@ -95,6 +97,31 @@ class CheckAgainstRepoTest(unittest.TestCase):
             bad = [dict(good[0], test="com/example/GhostTest.class")]
             with self.assertRaises(ValueError):
                 aq.check_against_repo(bad, root)
+
+
+class SidecarTest(unittest.TestCase):
+    def test_fqcn_conversion(self):
+        import run_quarantined as rq
+        entry = {"test": "com/example/DeadTest.class", "module": ":core:agent",
+                 "scope": "land_gate", "ticket": "ENC-216"}
+        self.assertEqual(rq.fqcn_of(entry), "com.example.DeadTest")
+
+    def test_parse_failed_names(self):
+        import run_quarantined as rq
+        output = ("RustThingTest > initializationError FAILED\n"
+                  "OtherTest > does work FAILED\n"
+                  "FineTest > ok PASSED\n")
+        self.assertEqual(rq.parse_failed_simple_names(output),
+                         {"RustThingTest", "OtherTest"})
+
+    def test_attribute(self):
+        import run_quarantined as rq
+        entries = aq.load_quarantine(SAMPLE)
+        by_fqcn = {f: (t, s) for f, t, s in rq.attribute(entries, {"DeadTest"}, False)}
+        self.assertEqual(by_fqcn["com.example.DeadTest"], ("ENC-216", "FAIL"))
+        self.assertEqual(by_fqcn["com.example.GatedTest"], ("ENC-999", "UNKNOWN"))
+        ok = {s for _, _, s in rq.attribute(entries, set(), True)}
+        self.assertEqual(ok, {"PASS"})
 
 
 if __name__ == "__main__":

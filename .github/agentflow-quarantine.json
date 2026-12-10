@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "AgentFlow flake quarantine (ENC-498, contracts/AGENTFLOW.md section 7). Listed tests are excluded from PR land-gate legs and keep running post-merge on main, where failures are attributed here (neither blocking verified nor triggering main-red). Every entry needs a named fix ticket. Changing this file is Tier 2 (harness).",
+  "comment": "AgentFlow flake quarantine (ENC-498, contracts/AGENTFLOW.md section 7). Listed tests are excluded from land-gate legs on every event and run in the non-blocking quarantine-tests sidecar, where failures are attributed to their entries (neither blocking verified nor triggering main-red). Every entry needs a named fix ticket. Changing this file is Tier 2 (harness).",
   "quarantined": [
     {
       "test": "com/browntowndev/enclave/core/agent/RustAgentEngineAdapterActiveSessionContractTest.class",
