@@ -26,6 +26,7 @@ import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
@@ -182,6 +183,7 @@ import com.browntowndev.enclave.core.data.security.SensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.data.security.SensitiveRoomRepairSink
 import com.browntowndev.enclave.core.data.security.StaticSensitiveFieldCatalog
+import com.browntowndev.enclave.core.data.sync.EmbeddingRegenerationEnqueueAdapter
 import com.browntowndev.enclave.core.data.sync.EmbeddingRegenerationStoreAdapter
 import com.browntowndev.enclave.core.data.sync.FirebaseCloudStorageAdapter
 import com.browntowndev.enclave.core.data.sync.MessageFileCloudSyncAdapter
@@ -332,6 +334,10 @@ object DataModule {
     @Provides
     @Singleton
     fun provideEmbeddingRegenerationStorePort(adapter: EmbeddingRegenerationStoreAdapter): EmbeddingRegenerationStorePort = adapter
+
+    @Provides
+    @Singleton
+    fun provideEmbeddingRegenerationEnqueuePort(adapter: EmbeddingRegenerationEnqueueAdapter): EmbeddingRegenerationEnqueuePort = adapter
 
     @Provides
     @Singleton
