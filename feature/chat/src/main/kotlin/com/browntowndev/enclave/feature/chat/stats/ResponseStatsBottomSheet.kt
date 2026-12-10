@@ -28,15 +28,25 @@ fun ResponseStatsBottomSheet(
         bannerMessage = state.availabilityMessage,
         bannerTestTag = "response_stats_availability",
     ) {
-        Column(modifier = Modifier.testTag("response_stats_title")) {
-            EnclaveTelemetryMetricPanel {
-                state.metricRows.forEach { row ->
-                    EnclaveTelemetryMetricRow(
-                        label = row.label,
-                        value = row.value,
-                        testTagSuffix = row.label.lowercase().replace(' ', '_'),
-                    )
-                }
+        ResponseStatsSheetContent(state = state)
+    }
+}
+
+/**
+ * Inner content of [ResponseStatsBottomSheet], split out so screenshot
+ * tests can stage it inside the exact ENC-443 spec sheet chrome (the live
+ * `EnclaveModalBottomSheet` records blank in the preview harness).
+ */
+@Composable
+internal fun ResponseStatsSheetContent(state: ResponseStatsSheetUiState) {
+    Column(modifier = Modifier.testTag("response_stats_title")) {
+        EnclaveTelemetryMetricPanel {
+            state.metricRows.forEach { row ->
+                EnclaveTelemetryMetricRow(
+                    label = row.label,
+                    value = row.value,
+                    testTagSuffix = row.label.lowercase().replace(' ', '_'),
+                )
             }
         }
     }

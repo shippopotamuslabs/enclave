@@ -32,10 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveButtonShadowOffset
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import androidx.compose.ui.res.stringResource
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -106,14 +103,7 @@ fun ChatTopBar(
                 modifier =
                     Modifier
                         .width(200.dp)
-                        .enclaveSurface(
-                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                            borderColor = enclaveBorderColor(),
-                            withShadow = true,
-                            shadowColor = enclaveShadowColor(),
-                            shadowOffset = enclaveButtonShadowOffset(),
-                            shape = EnclaveThemeAccessor.shapes.panel,
-                        ),
+                        .enclaveMenuSurface(),
             ) {
                 ChatModeUi.entries.filter { it != ChatModeUi.OTHER }.forEach { mode ->
                     DropdownMenuItem(
@@ -186,17 +176,14 @@ fun ChatTopBar(
             DropdownMenu(
                 expanded = overflowExpanded,
                 onDismissRequest = { overflowExpanded = false },
+                modifier = Modifier.enclaveMenuSurface(),
             ) {
-                DropdownMenuItem(
-                    text = { Text("New chat") },
-                    onClick = {
+                ChatTopBarOverflowMenuContent(
+                    onNewChatClick = {
                         overflowExpanded = false
                         onNewChatClick()
                     },
-                )
-                DropdownMenuItem(
-                    text = { Text("View chat stats") },
-                    onClick = {
+                    onViewChatStatsClick = {
                         overflowExpanded = false
                         onViewChatStatsClick()
                     },
@@ -204,6 +191,38 @@ fun ChatTopBar(
             }
         }
     }
+}
+
+/**
+ * Overflow-menu item content for [ChatTopBar] (ENC-444): the single
+ * definition of the items, shared by the production `DropdownMenu` and
+ * the screenshot staging so the goldens pin production content.
+ */
+@Composable
+internal fun ChatTopBarOverflowMenuContent(
+    onNewChatClick: () -> Unit,
+    onViewChatStatsClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = "New chat",
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+        },
+        onClick = onNewChatClick,
+    )
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = "View chat stats",
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
+        },
+        onClick = onViewChatStatsClick,
+    )
 }
 
 @Suppress("UnusedPrivateMember")

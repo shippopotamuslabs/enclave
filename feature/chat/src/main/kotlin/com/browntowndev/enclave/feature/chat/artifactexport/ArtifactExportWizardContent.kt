@@ -126,6 +126,8 @@ fun ArtifactExportWizardContent(
         if (state.isExporting) {
             Spacer(modifier = Modifier.height(20.dp))
             LinearProgressIndicator(
+                color = EnclaveThemeAccessor.colors.accent,
+                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
                 strokeCap = StrokeCap.Butt,
                 modifier =
                     Modifier

@@ -35,6 +35,7 @@ internal fun MessageListEmptyState(modifier: Modifier = Modifier) {
         Text(
             text = "Welcome to your Enclave",
             style = EnclaveThemeAccessor.spec.typography.headlineSmall,
+            color = EnclaveThemeAccessor.colors.textPrimary,
         )
     }
 }

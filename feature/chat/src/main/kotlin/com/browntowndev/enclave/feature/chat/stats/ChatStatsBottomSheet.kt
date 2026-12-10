@@ -24,6 +24,17 @@ fun ChatStatsBottomSheet(
         sheetTestTag = "chat_stats_sheet",
         modifier = modifier,
     ) {
+        ChatStatsSheetContent(state = state)
+    }
+}
+
+/**
+ * Inner content of [ChatStatsBottomSheet], split out so screenshot tests can
+ * stage it inside the exact ENC-443 spec sheet chrome (the live
+ * `EnclaveModalBottomSheet` records blank in the preview harness).
+ */
+@Composable
+internal fun ChatStatsSheetContent(state: ChatStatsSheetUiState) {
         Column(modifier = Modifier.testTag("chat_stats_title")) {
             EnclaveTelemetrySectionTitle(title = "Summary")
             EnclaveTelemetryMetricPanel {
@@ -69,5 +80,4 @@ fun ChatStatsBottomSheet(
                 }
             }
         }
-    }
 }
