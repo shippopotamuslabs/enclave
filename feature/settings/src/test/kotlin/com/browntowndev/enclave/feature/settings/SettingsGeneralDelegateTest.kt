@@ -1,17 +1,17 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.domain.port.auth.UserProfile
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome
-import org.junit.jupiter.api.Assertions.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -112,7 +112,12 @@ class SettingsGeneralDelegateTest {
             assertEquals(listOf(expectedSalt), vaultMetadataPort.savedSalts)
             assertTrue(vaultMetadataPort.savedSalts.single().startsWith("v2:600000:"))
             assertEquals(listOf(expectedSalt), cloudSyncPort.uploadedVaultMetadata.map { it.salt })
-            assertTrue(cloudSyncPort.uploadedVaultMetadata.single().salt.startsWith("v2:600000:"))
+            assertTrue(
+                cloudSyncPort.uploadedVaultMetadata
+                    .single()
+                    .salt
+                    .startsWith("v2:600000:"),
+            )
             assertEquals(listOf(cryptoManager.encodeBase64(wrappedDek)), vaultMetadataPort.savedWrappedDeks)
             assertEquals(
                 listOf(cryptoManager.encodeBase64(verificationCiphertext)),
@@ -228,11 +233,12 @@ class SettingsGeneralDelegateTest {
                     ),
                 )
             val realStartUseCase =
-                com.browntowndev.enclave.domain.usecase.security
+                com.browntowndev.enclave.application.usecase.security
                     .StartCloudSyncListeningUseCase(
                         cloudSyncPort,
                         com.browntowndev.enclave.core.testing.FakeEntitlementPort(
-                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+                                .Entitled(),
                         ),
                     )
             val realDelegate =

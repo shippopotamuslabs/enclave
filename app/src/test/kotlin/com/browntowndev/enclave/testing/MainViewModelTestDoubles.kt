@@ -1,6 +1,18 @@
 package com.browntowndev.enclave.testing
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-
+import com.browntowndev.enclave.application.usecase.download.CheckModelEligibilityUseCase
+import com.browntowndev.enclave.application.usecase.download.CheckModelsUseCase
+import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
+import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
+import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
+import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
@@ -9,41 +21,27 @@ import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
+import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeSnapdragonTier
-import com.browntowndev.enclave.core.testing.FakeUtilityModelRepository
-import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
-import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
+import com.browntowndev.enclave.core.testing.FakeUtilityModelRepository
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
-import com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.port.security.BiometricCipherPort
-import com.browntowndev.enclave.domain.usecase.download.CheckModelEligibilityUseCase
-import com.browntowndev.enclave.domain.usecase.download.CheckModelsUseCase
-import com.browntowndev.enclave.domain.usecase.download.InitializeModelsUseCase
-import com.browntowndev.enclave.domain.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SyncLocalModelRegistryUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SyncUtilityModelRegistryUseCase
-import com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.DetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncListeningUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultUseCase
-import javax.crypto.Cipher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import javax.crypto.Cipher
 
 /**
  * Recording fakes for MainViewModel's concrete use-case dependencies (ENC-28).
@@ -102,14 +100,16 @@ class FakeCreateVaultUseCase : CreateVaultUseCase(FakeCryptoManagerPort()) {
     val calls = mutableListOf<Pair<String, ByteArray>>()
     var result: Result<ByteArray> = Result.success(byteArrayOf(1, 2, 3))
 
-    override suspend fun invoke(password: String, salt: ByteArray): Result<ByteArray> {
+    override suspend fun invoke(
+        password: String,
+        salt: ByteArray,
+    ): Result<ByteArray> {
         calls += password to salt
         return result
     }
 }
 
-class FakeUnlockVaultUseCase :
-    UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelRepository(), FakeApiKeyProvider()) {
+class FakeUnlockVaultUseCase : UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelRepository(), FakeApiKeyProvider()) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
 
@@ -157,9 +157,7 @@ class FakeAdoptCloudVaultUseCase(
     val calls = mutableListOf<VaultReconciliationOutcome.MismatchRequiresClobber>()
     var result: Result<Unit> = Result.success(Unit)
 
-    override suspend fun invoke(
-        payload: VaultReconciliationOutcome.MismatchRequiresClobber,
-    ): Result<Unit> {
+    override suspend fun invoke(payload: VaultReconciliationOutcome.MismatchRequiresClobber): Result<Unit> {
         calls += payload
         events?.add("adopt")
         return result
@@ -183,7 +181,8 @@ class FakeStartCloudSyncListeningUseCase(
     private val events: MutableList<String>? = null,
 ) : StartCloudSyncListeningUseCase(
         FakeCloudSyncPort(),
-        com.browntowndev.enclave.core.testing.FakeEntitlementPort(),
+        com.browntowndev.enclave.core.testing
+            .FakeEntitlementPort(),
     ) {
     val calls = mutableListOf<Boolean>()
     var result: StartCloudSyncResult = StartCloudSyncResult.Started
@@ -220,7 +219,10 @@ class FakeBiometricCipherPort : BiometricCipherPort {
         return storeResult
     }
 
-    override fun decryptBytesWithCipher(key: String, cipher: Cipher): ByteArray? {
+    override fun decryptBytesWithCipher(
+        key: String,
+        cipher: Cipher,
+    ): ByteArray? {
         decryptCalls += key to cipher
         return decryptResult
     }
@@ -231,7 +233,13 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
     override val errorEvents: SharedFlow<String> = MutableSharedFlow(extraBufferCapacity = 16)
     val handledErrors = mutableListOf<String>()
 
-    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
+    override fun handleError(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+        userMessage: String,
+        classification: FailureClassification,
+    ) {
         handledErrors += "$tag:$message"
     }
 

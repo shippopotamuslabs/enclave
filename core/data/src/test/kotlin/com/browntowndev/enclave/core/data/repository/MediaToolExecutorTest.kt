@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -7,7 +8,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
-import com.browntowndev.enclave.domain.usecase.media.GenerateImageUseCase
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue

@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
-import com.browntowndev.enclave.domain.usecase.FakeSettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*

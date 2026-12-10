@@ -10,16 +10,16 @@ import android.content.Intent
 import android.net.Uri
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.MediaGenerationRequestMapper
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
+import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCancelPort
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.domain.usecase.media.MediaGenerationRequestMapper
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -117,42 +117,43 @@ class MultimediaGenerationService : Service() {
                 activeStartId = startId
                 updateNotification("Generating...")
 
-                generationJob = serviceScope.launch {
-                    try {
-                        val mediaRequest =
-                            MediaGenerationRequestMapper.fromStudio(
-                                prompt = prompt,
-                                capability = mediaType,
-                                settings = settings,
-                                override = StudioGenerationIntentCodec.readOverride(intent),
-                            )
-                        generateMediaUseCase(
-                            request = mediaRequest,
-                            onImageProgress = { progress ->
-                                studioRepository.reportGenerationProgress(progress)
-                                updateNotification(progress.notificationLabel())
-                            },
-                        ).onFailure { error ->
-                            logger.error(TAG, "Generation failed", error)
-                            studioRepository.reportGenerationError(error.message ?: "Generation failed")
+                generationJob =
+                    serviceScope.launch {
+                        try {
+                            val mediaRequest =
+                                MediaGenerationRequestMapper.fromStudio(
+                                    prompt = prompt,
+                                    capability = mediaType,
+                                    settings = settings,
+                                    override = StudioGenerationIntentCodec.readOverride(intent),
+                                )
+                            generateMediaUseCase(
+                                request = mediaRequest,
+                                onImageProgress = { progress ->
+                                    studioRepository.reportGenerationProgress(progress)
+                                    updateNotification(progress.notificationLabel())
+                                },
+                            ).onFailure { error ->
+                                logger.error(TAG, "Generation failed", error)
+                                studioRepository.reportGenerationError(error.message ?: "Generation failed")
+                            }
+                        } catch (e: CancellationException) {
+                            logger.info(TAG, "Generation cancelled")
+                            throw e
+                        } catch (e: Exception) {
+                            logger.error(TAG, "Unexpected error in service", e)
+                            studioRepository.reportGenerationError(e.message ?: "Unexpected error during generation")
+                        } finally {
+                            val ownedGenerationId = generationId
+                            studioRepository.clearGenerationProgressIfOwned(ownedGenerationId)
+                            studioRepository.clearActiveGenerationIfOwned(ownedGenerationId)
+                            if (activeGenerationId == ownedGenerationId) {
+                                activeGenerationId = null
+                            }
+                            stopForeground(Service.STOP_FOREGROUND_REMOVE)
+                            stopSelf(activeStartId)
                         }
-                    } catch (e: CancellationException) {
-                        logger.info(TAG, "Generation cancelled")
-                        throw e
-                    } catch (e: Exception) {
-                        logger.error(TAG, "Unexpected error in service", e)
-                        studioRepository.reportGenerationError(e.message ?: "Unexpected error during generation")
-                    } finally {
-                        val ownedGenerationId = generationId
-                        studioRepository.clearGenerationProgressIfOwned(ownedGenerationId)
-                        studioRepository.clearActiveGenerationIfOwned(ownedGenerationId)
-                        if (activeGenerationId == ownedGenerationId) {
-                            activeGenerationId = null
-                        }
-                        stopForeground(Service.STOP_FOREGROUND_REMOVE)
-                        stopSelf(activeStartId)
                     }
-                }
             }
             ACTION_STOP -> {
                 logger.info(TAG, "ACTION_STOP received")

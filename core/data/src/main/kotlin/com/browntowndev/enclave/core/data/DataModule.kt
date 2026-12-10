@@ -218,7 +218,7 @@ object DataModule {
                 context,
                 EnclaveDatabase::class.java,
                 "enclave.db",
-            ).addMigrations(*EnclaveDatabaseMigrations.ALL_MIGRATIONS.toTypedArray())
+            ).also { builder -> EnclaveDatabaseMigrations.ALL_MIGRATIONS.forEach { builder.addMigrations(it) } }
             .fallbackToDestructiveMigration(dropAllTables = true)
             .openHelperFactory(SQLiteVecInstaller.createOpenHelperFactory(context))
             .addCallback(

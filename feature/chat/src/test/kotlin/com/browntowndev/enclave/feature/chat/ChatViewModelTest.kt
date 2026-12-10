@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatRepository
@@ -32,7 +33,6 @@ import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
 import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
-import com.browntowndev.enclave.domain.usecase.chat.UserPromptResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -721,10 +721,32 @@ class ChatViewModelTest {
 
             val submitPromptRequests = chatUseCases.submitPromptUseCase.calls
             assertEquals(1, submitPromptRequests.size)
-            assertEquals("Hello", submitPromptRequests.single().message.content.text)
-            assertEquals(1, submitPromptRequests.single().message.content.fileAttachments.size)
-            assertEquals("test.txt", submitPromptRequests.single().message.content.fileAttachments[0].name)
-            assertEquals("Extracted content", submitPromptRequests.single().message.content.fileAttachments[0].content)
+            assertEquals(
+                "Hello",
+                submitPromptRequests
+                    .single()
+                    .message.content.text,
+            )
+            assertEquals(
+                1,
+                submitPromptRequests
+                    .single()
+                    .message.content.fileAttachments.size,
+            )
+            assertEquals(
+                "test.txt",
+                submitPromptRequests
+                    .single()
+                    .message.content.fileAttachments[0]
+                    .name,
+            )
+            assertEquals(
+                "Extracted content",
+                submitPromptRequests
+                    .single()
+                    .message.content.fileAttachments[0]
+                    .content,
+            )
         }
 
     @Test

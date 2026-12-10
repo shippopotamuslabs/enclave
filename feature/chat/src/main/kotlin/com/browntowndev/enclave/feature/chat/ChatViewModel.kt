@@ -3,12 +3,26 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
+import com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase
+import com.browntowndev.enclave.application.usecase.chat.MergeDbMessagesWithOptimisticUseCase
+import com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase
+import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
+import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -17,23 +31,9 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.domain.usecase.chat.ClearActiveChatTurnSnapshotUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetSelectedChatModeUseCase
-import com.browntowndev.enclave.domain.usecase.chat.MarkWebSearchSourcesExtractedUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ObserveActiveChatTurnSnapshotUseCase
-import com.browntowndev.enclave.domain.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.repository.SettingsData
-import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.domain.usecase.inference.ResolveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.domain.usecase.studio.ObserveChatStudioMediaUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
-import com.browntowndev.enclave.domain.usecase.chat.MergeDbMessagesWithOptimisticUseCase
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
@@ -50,6 +50,7 @@ import com.browntowndev.enclave.feature.chat.delegates.resolveActiveTurnSnapshot
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicyResolver
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
@@ -74,7 +75,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -163,7 +163,8 @@ class ChatViewModel
         private val _isModelOverrideSheetVisible = MutableStateFlow(false)
 
         private val modelOverrideSheetAssetsFlow =
-            chatUseCases.getChatCapablePresetsUseCase()
+            chatUseCases
+                .getChatCapablePresetsUseCase()
                 .map { presets ->
                     ModelOverrideSheetAssets(
                         localAssets = presets.localAssets.map(localModelAssetUiMapper::map),
@@ -641,7 +642,6 @@ class ChatViewModel
 
         fun onEditMessage(message: String) = chatInputCoordinator.onInputChange(message)
 
-
         fun onPlayTts(text: String) {
             ttsController.onPlayTts(
                 text = text,
@@ -913,7 +913,11 @@ class ChatViewModel
             val chatId = inferenceOrchestrator.currentChatId.value ?: initialChatId ?: return
             val snapshot = activeTurnSnapshotStateFlow.value.snapshot
             val inMemoryRows =
-                snapshot?.messages?.values?.flatMap { it.telemetryRows }.orEmpty()
+                snapshot
+                    ?.messages
+                    ?.values
+                    ?.flatMap { it.telemetryRows }
+                    .orEmpty()
             chatTelemetryCoordinator.onChatStatsClick(
                 chatId = chatId,
                 inMemoryTelemetryRows = inMemoryRows,

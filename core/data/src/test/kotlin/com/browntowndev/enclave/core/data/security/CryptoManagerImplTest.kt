@@ -1,5 +1,12 @@
 package com.browntowndev.enclave.core.data.security
 
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -9,13 +16,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
-import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultFromStoredMetadataUseCase
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultUseCase
-import kotlinx.coroutines.test.runTest
 import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
@@ -306,9 +306,7 @@ class CryptoManagerImplTest {
         return iv + ciphertext
     }
 
-    private fun storedMetadataUnlock(
-        vaultPort: FakeVaultMetadataPort,
-    ): UnlockVaultFromStoredMetadataUseCase =
+    private fun storedMetadataUnlock(vaultPort: FakeVaultMetadataPort): UnlockVaultFromStoredMetadataUseCase =
         UnlockVaultFromStoredMetadataUseCase(
             unlockVaultUseCase =
                 UnlockVaultUseCase(cryptoManager, FakeApiModelRepository(), FakeApiKeyProvider()),

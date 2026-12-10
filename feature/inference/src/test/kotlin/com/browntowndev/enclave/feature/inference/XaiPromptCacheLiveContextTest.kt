@@ -1,8 +1,11 @@
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK retained only for the OpenAI Java SDK surface (third-party SDK boundary).
+
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
@@ -10,11 +13,9 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.feature.inference.appendonly.SidecarUserContentEmbedder
 import com.browntowndev.enclave.feature.inference.openai.PreRetrievalContextSidecar
 import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse
-import com.browntowndev.enclave.feature.inference.appendonly.SidecarUserContentEmbedder
 import com.openai.client.OpenAIClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import com.openai.models.chat.completions.ChatCompletionMessageParam
@@ -167,7 +168,11 @@ class XaiPromptCacheLiveContextTest {
             assertTrue(
                 turnTwoWire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains(ledgerSidecar(1))
+                        message
+                            .asUser()
+                            .content()
+                            .asText()
+                            .contains(ledgerSidecar(1))
                 },
                 "prior sidecars are part of the xAI messages[] prefix and must be replayed",
             )
@@ -209,7 +214,12 @@ class XaiPromptCacheLiveContextTest {
             )
             val turnOneWire = captured.last().messages()
             val turnOneEligible = turnOneWire.cacheEligibleWire()
-            val userText = turnOneWire.first { it.isUser() }.asUser().content().asText()
+            val userText =
+                turnOneWire
+                    .first { it.isUser() }
+                    .asUser()
+                    .content()
+                    .asText()
             assertTrue(userText.startsWith("Question needing search?"))
             assertTrue(userText.contains("[Sidecar-"))
             assertTrue(userText.contains("RELEVANT WEB SEARCH RESULTS"))
@@ -357,7 +367,7 @@ class XaiPromptCacheLiveContextTest {
                 if (index == preTool.indices.last) {
                     assertTrue(
                         postText.startsWith(preText),
-                        "xAI cache requires request[$index] prefix unchanged after tools; was: $postText, expected prefix: $preText"
+                        "xAI cache requires request[$index] prefix unchanged after tools; was: $postText, expected prefix: $preText",
                     )
                 } else {
                     assertEquals(
@@ -532,8 +542,7 @@ class XaiPromptCacheLiveContextTest {
             }
         }
 
-    private fun List<ChatCompletionMessageParam>.cacheEligibleWire(): List<String> =
-        map { it.toCacheEligibleWireLineClean() }
+    private fun List<ChatCompletionMessageParam>.cacheEligibleWire(): List<String> = map { it.toCacheEligibleWireLineClean() }
 
     private fun ChatCompletionMessageParam.toCacheEligibleWireLineClean(): String =
         when {
@@ -573,8 +582,7 @@ class XaiPromptCacheLiveContextTest {
             text.startsWith("File context index JSON:")
     }
 
-    private fun ChatCompletionMessageParam.isStableSessionSystemMessage(): Boolean =
-        isSystem() && !isVolatileSidecar()
+    private fun ChatCompletionMessageParam.isStableSessionSystemMessage(): Boolean = isSystem() && !isVolatileSidecar()
 
     @Test
     @DisplayName("SC-VOL-01 prefix set after format cleanup")

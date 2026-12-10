@@ -1,12 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMediaUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -23,7 +19,8 @@ class MediaProvidersCoordinatorTest {
     private val apiProviderUseCases = FakeSettingsApiProviderUseCases()
     private val mediaUseCases = FakeSettingsMediaUseCases()
     private val fetchApiProviderModelDetailUseCase =
-        com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase()
+        com.browntowndev.enclave.core.testing
+            .FakeFetchApiProviderModelDetailUseCase()
     private val errorHandler = FakeViewModelErrorHandler()
 
     private lateinit var coordinator: MediaProvidersCoordinator
@@ -108,8 +105,18 @@ class MediaProvidersCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(1, mediaUseCases.saveMediaProvider.calls.size)
-            assertEquals("openai", mediaUseCases.saveMediaProvider.calls.single().first.credentialAlias)
-            assertEquals(null, mediaUseCases.saveMediaProvider.calls.single().second)
+            assertEquals(
+                "openai",
+                mediaUseCases.saveMediaProvider.calls
+                    .single()
+                    .first.credentialAlias,
+            )
+            assertEquals(
+                null,
+                mediaUseCases.saveMediaProvider.calls
+                    .single()
+                    .second,
+            )
         }
 
     @Test
@@ -149,14 +156,14 @@ class MediaProvidersCoordinatorTest {
                 )
 
             val mockScope =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                     provider = ApiProvider.FAL,
                     baseUrl = "",
                     credentialAlias = "alias",
                 )
 
             apiProviderUseCases.discoverApiModels.result =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult(
                     models = discoveredModels,
                     scope = mockScope,
                 )
@@ -213,10 +220,10 @@ class MediaProvidersCoordinatorTest {
                 )
 
             apiProviderUseCases.discoverApiModels.result =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult(
                     models = discoveredModels,
                     scope =
-                        com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                        com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                             provider = ApiProvider.FAL,
                             baseUrl = "",
                             credentialAlias = "alias",

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.download
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
@@ -10,7 +11,6 @@ import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
-import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -20,7 +20,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import java.util.UUID
 
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -64,7 +63,8 @@ class DownloadViewModelStartupTest {
     }
 
     private var workObserver =
-        com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()
+        com.browntowndev.enclave.core.testing.download
+            .FakeDownloadWorkObserverPort()
     private var progressParserPort: com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort =
         object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
             override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
@@ -73,8 +73,12 @@ class DownloadViewModelStartupTest {
     private fun createViewModel(autoStartDownloads: Boolean): DownloadViewModel =
         DownloadViewModel(
             modelDownloadOrchestrator = orchestrator,
-            observeDownloadWork = com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase(workObserver),
-            parseDownloadProgress = com.browntowndev.enclave.domain.usecase.download.ParseDownloadProgressUseCase(progressParserPort),
+            observeDownloadWork =
+                com.browntowndev.enclave.application.usecase.download
+                    .ObserveDownloadWorkUseCase(workObserver),
+            parseDownloadProgress =
+                com.browntowndev.enclave.application.usecase.download
+                    .ParseDownloadProgressUseCase(progressParserPort),
             errorHandler = errorHandler,
             modelsResult = modelsResult,
             initialErrorMessage = null,
@@ -139,10 +143,19 @@ class DownloadViewModelStartupTest {
             val viewModel =
                 DownloadViewModel(
                     modelDownloadOrchestrator = orchestrator,
-                    observeDownloadWork = com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                    parseDownloadProgress = com.browntowndev.enclave.domain.usecase.download.ParseDownloadProgressUseCase(object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
-                        override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
-                    }),
+                    observeDownloadWork =
+                        com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
+                            com.browntowndev.enclave.core.testing.download
+                                .FakeDownloadWorkObserverPort(),
+                        ),
+                    parseDownloadProgress =
+                        com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(
+                            object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
+                                override fun parseProgress(
+                                    currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>,
+                                ) = null
+                            },
+                        ),
                     errorHandler = errorHandler,
                     modelsResult = modelsResult,
                     initialErrorMessage = "boom",
@@ -179,9 +192,8 @@ class DownloadViewModelStartupTest {
                 )
             progressParserPort =
                 object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
-                    override fun parseProgress(
-                        currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>,
-                    ) = downloadingUpdate
+                    override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) =
+                        downloadingUpdate
                 }
 
             val viewModel = createViewModel(autoStartDownloads = false)

@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
-import com.browntowndev.enclave.domain.usecase.chat.SearchToolPromptComposer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -56,7 +55,7 @@ class ContextWindowPlannerToolSearchTest {
         ): Int =
             when {
                 text.contains("TOOL CATALOG deferred_1") -> 500
-                text == SearchToolPromptComposer.TOOL_DISCOVERY_INSTRUCTION_TEXT -> 12
+                text == ToolDiscoveryInstruction.TEXT -> 12
                 text.contains("tool_discovery_tool") && text.contains("web_search") -> 40
                 else -> text.length
             }

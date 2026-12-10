@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
-import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
 import javax.inject.Inject
 
 class ModelPackUiMapper

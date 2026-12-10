@@ -1,6 +1,12 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import androidx.annotation.VisibleForTesting
+import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionUseCase
+import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
+import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
+import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -11,9 +17,7 @@ import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
 import com.browntowndev.enclave.domain.port.media.RealtimeAudioCapturePort
@@ -21,11 +25,7 @@ import com.browntowndev.enclave.domain.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.domain.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.domain.port.media.VoiceChatAudioRoutePort
-import com.browntowndev.enclave.domain.usecase.chat.LiveVoiceSessionUseCase
-import com.browntowndev.enclave.domain.usecase.chat.PersistVoiceTurnUseCase
-import com.browntowndev.enclave.domain.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.domain.usecase.inference.RegisterAllowedExtractUrlsUseCase
-import com.browntowndev.enclave.domain.usecase.inference.RequestOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
@@ -38,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,6 +48,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.ArrayDeque
@@ -413,11 +413,9 @@ class LiveVoiceCoordinator
             responseCompleteAwaitingTranscript = true
         }
 
-        private fun shouldUseFullDuplexCapture(): Boolean =
-            isEchoCancellationActive && captureAudioSessionId != null
+        private fun shouldUseFullDuplexCapture(): Boolean = isEchoCancellationActive && captureAudioSessionId != null
 
-        private fun isInterruptibleAssistantOutput(): Boolean =
-            _state.value is LiveVoiceUiState.AssistantSpeaking || playbackStarted
+        private fun isInterruptibleAssistantOutput(): Boolean = _state.value is LiveVoiceUiState.AssistantSpeaking || playbackStarted
 
         private fun activateListeningAfterBargeIn() {
             streamingAudioPlayer.stop()

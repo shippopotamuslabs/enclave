@@ -1,27 +1,26 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
+import com.browntowndev.enclave.domain.model.download.ModelPackRole
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
-import com.browntowndev.enclave.domain.model.download.ModelPackRole
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.domain.port.auth.AuthState
 import com.browntowndev.enclave.domain.port.auth.UserProfile
 import com.browntowndev.enclave.domain.port.repository.SettingsData
-
-import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import java.time.Instant
 import java.time.ZoneId
@@ -616,6 +615,7 @@ class SettingsUiStateAssembler
  * Match by [LocalModelMetadata.utilityType] (not file name): SDXL diffusion and utility share one
  * zip on disk.
  */
+
 /**
  * Rewrites SD 1.5 "(NPU)" labels to "(CPU)" on devices whose SD 1.5 pathway is the MNN CPU
  * fallback. Names outside the SD 1.5 family pass through unchanged.
@@ -639,9 +639,7 @@ internal fun LocalModelAssetUi.withSd15DeviceAwareLabels(sd15CpuFallbackActive: 
     )
 }
 
-internal fun DefaultModelAssignmentUi.withSd15DeviceAwareLabels(
-    sd15CpuFallbackActive: Boolean,
-): DefaultModelAssignmentUi {
+internal fun DefaultModelAssignmentUi.withSd15DeviceAwareLabels(sd15CpuFallbackActive: Boolean): DefaultModelAssignmentUi {
     if (!sd15CpuFallbackActive || source != ModelSource.ON_DEVICE) {
         return this
     }
@@ -678,8 +676,7 @@ internal fun localModelsExcludingPackUtilities(
                             utilityType to member.asset.metadata.sha256
                         }
                     }
-            }
-            .toSet()
+            }.toSet()
     return localAssets.filter { asset ->
         val utilityType = asset.metadata.utilityType ?: return@filter true
         (utilityType to asset.metadata.sha256) !in packMemberUtilityIdentities

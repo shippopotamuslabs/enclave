@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.usecase.chat.UserPromptResult
 
 internal fun mockSubmitPrompt(
     chatUseCases: FakeChatUseCases,

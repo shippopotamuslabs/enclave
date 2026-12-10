@@ -1,13 +1,13 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.LiveVoiceProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.LiveVoiceProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLiveVoiceUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -71,9 +71,7 @@ internal class LiveVoiceProvidersCoordinator
             }
         }
 
-        fun onStartCreateLiveVoiceProviderAsset(
-            liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
-        ) {
+        fun onStartCreateLiveVoiceProviderAsset(liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>) {
             liveVoiceState.update {
                 it.copy(
                     selectedAsset = null,

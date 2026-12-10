@@ -1,8 +1,10 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
+import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
@@ -14,15 +16,12 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
-import com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.domain.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

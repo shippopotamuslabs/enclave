@@ -1,5 +1,11 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferenceTranscriptStore
+import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -8,7 +14,6 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
-import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentIncludedFile
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
@@ -20,6 +25,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
+import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -29,25 +35,19 @@ import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
+import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.domain.usecase.chat.InMemoryCommittedInferenceTranscriptStore
-import com.browntowndev.enclave.domain.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.feature.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.feature.inference.conversation.ConversationSignatureCache
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtToolCallLoop
 import com.browntowndev.enclave.feature.inference.conversation.NoopAgentPolicyPort
-import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
@@ -193,8 +193,8 @@ class RustLoopInferenceServiceTest {
                     agentPolicyPort = NoopAgentPolicyPort,
                     cancellationGate = cancellationGate,
                     searchToolsHostCoordinator =
-                        com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator(
-                            embeddingEngine = com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort,
+                        com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
+                            embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
                         ),
                 )
 
@@ -207,11 +207,11 @@ class RustLoopInferenceServiceTest {
                 )
             cache.toolCatalog = disclosureCatalog
             cache.toolActivationRegistry =
-                com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry(
+                com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry(
                     onActiveNamesUpdated = { names -> cache.activeToolNames = names },
                 )
             cache.toolActivationRegistry.seedTurn(listOf("tool_discovery_tool", "web_search", "web_extract"))
-            cache.toolCallStrategy = com.browntowndev.enclave.domain.usecase.chat.ToolCallStrategy.LITE_RT_NATIVE
+            cache.toolCallStrategy = com.browntowndev.enclave.domain.model.inference.ToolCallStrategy.LITE_RT_NATIVE
             service
                 .sendPrompt(
                     prompt = "disclose",
@@ -2050,7 +2050,7 @@ class RustLoopInferenceServiceTest {
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
             committedInferenceTranscripts = committedInferenceTranscripts,
             deviceEnvironmentRepository = deviceEnvironmentRepository,
-            embeddingEnginePort = com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort,
+            embeddingEnginePort = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
         )
@@ -2222,8 +2222,7 @@ class RustLoopInferenceServiceTest {
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> = delegate.execute(initialMessages, config, sessionContext, host)
 
-        override suspend fun readContextReference(referenceId: String): String =
-            throw ContextReferenceNotFoundException(referenceId)
+        override suspend fun readContextReference(referenceId: String): String = throw ContextReferenceNotFoundException(referenceId)
     }
 
     private class RecordingLogger : LoggingPort {
@@ -2247,6 +2246,7 @@ class RustLoopInferenceServiceTest {
             message: String,
             throwable: Throwable?,
         ) {}
+
         override fun recordExceptionalFailure(
             tag: String,
             message: String,

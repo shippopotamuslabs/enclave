@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -18,9 +21,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySummaryBuilder
-import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -120,7 +120,9 @@ class LlamaInferenceServiceImplTelemetryTest {
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
                     telemetrySupport = telemetrySupport,
-                    modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
+                    modelIntegrityVerifier =
+                        com.browntowndev.enclave.core.testing
+                            .FakeModelFileIntegrityVerifier(),
                 )
 
             val result =

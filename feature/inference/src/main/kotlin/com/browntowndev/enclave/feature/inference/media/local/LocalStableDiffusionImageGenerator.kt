@@ -2,29 +2,27 @@ package com.browntowndev.enclave.feature.inference.media.local
 
 import android.app.ActivityManager
 import android.content.Context
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
-import com.browntowndev.enclave.domain.model.media.resolvedImg2ImgDenoiseStrength
 import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationMemoryPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.InferenceType
-import dagger.hilt.android.qualifiers.ApplicationContext
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -142,31 +140,33 @@ open class LocalStableDiffusionImageGenerator
                             withContext(dispatcher) {
                                 val progressJob =
                                     coroutineContext[Job]?.let { parentJob ->
-                                        kotlinx.coroutines.CoroutineScope(coroutineContext).launch {
-                                            var lastReportedStep = -1
-                                            while (isActive) {
-                                                ensureActive()
-                                                nativeRuntime.currentGenerationProgress()?.let { (step, total) ->
-                                                    if (step != lastReportedStep) {
-                                                        lastReportedStep = step
-                                                        onProgress(
-                                                            ImageGenerationProgress.Generating(
-                                                                step = step,
-                                                                totalSteps = total,
-                                                            ),
-                                                        )
+                                        kotlinx.coroutines
+                                            .CoroutineScope(coroutineContext)
+                                            .launch {
+                                                var lastReportedStep = -1
+                                                while (isActive) {
+                                                    ensureActive()
+                                                    nativeRuntime.currentGenerationProgress()?.let { (step, total) ->
+                                                        if (step != lastReportedStep) {
+                                                            lastReportedStep = step
+                                                            onProgress(
+                                                                ImageGenerationProgress.Generating(
+                                                                    step = step,
+                                                                    totalSteps = total,
+                                                                ),
+                                                            )
+                                                        }
                                                     }
+                                                    delay(PROGRESS_POLL_INTERVAL_MS)
                                                 }
-                                                delay(PROGRESS_POLL_INTERVAL_MS)
-                                            }
-                                        }.also { job ->
-                                            parentJob.invokeOnCompletion { cause ->
-                                                if (cause is CancellationException) {
-                                                    engine.cancel()
+                                            }.also { job ->
+                                                parentJob.invokeOnCompletion { cause ->
+                                                    if (cause is CancellationException) {
+                                                        engine.cancel()
+                                                    }
+                                                    job.cancel()
                                                 }
-                                                job.cancel()
                                             }
-                                        }
                                     }
                                 try {
                                     val result = engine.generate(nativeRequest).getOrThrow()

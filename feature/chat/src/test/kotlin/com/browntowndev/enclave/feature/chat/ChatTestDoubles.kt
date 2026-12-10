@@ -1,9 +1,58 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.chat.AssistantPlaceholderResult
+import com.browntowndev.enclave.application.usecase.chat.ChatCapablePresets
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.CreateAssistantPlaceholderUseCase
+import com.browntowndev.enclave.application.usecase.chat.CreateUserMessageUseCase
+import com.browntowndev.enclave.application.usecase.chat.GenerateChatResponseUseCase
+import com.browntowndev.enclave.application.usecase.chat.GenerateChatTitleUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetChatCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetChatUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
+import com.browntowndev.enclave.application.usecase.chat.ListenToSpeechUseCase
+import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
+import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionUseCase
+import com.browntowndev.enclave.application.usecase.chat.MergeDbMessagesWithOptimisticUseCase
+import com.browntowndev.enclave.application.usecase.chat.MergeMessagesUseCase
+import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
+import com.browntowndev.enclave.application.usecase.chat.ProcessFileAttachmentUseCase
+import com.browntowndev.enclave.application.usecase.chat.RollbackPromptSubmissionUseCase
+import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
+import com.browntowndev.enclave.application.usecase.chat.SubmitPromptRequest
+import com.browntowndev.enclave.application.usecase.chat.SubmitPromptUseCase
+import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
+import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.InferenceType
+import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetSettingsUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.application.usecase.settings.ResolvedAssignedModelSelection
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
+import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
+import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
 import com.browntowndev.enclave.core.testing.FakeAudioCapture
+import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
 import com.browntowndev.enclave.core.testing.FakeChatRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
@@ -11,18 +60,18 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
 import com.browntowndev.enclave.core.testing.FakeMessageRepository
-import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
 import com.browntowndev.enclave.core.testing.FakeOnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeWhisperInference
 import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
+import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCommand
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
@@ -32,9 +81,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
+import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
-import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCommand
 import com.browntowndev.enclave.domain.port.cloud.CloudDocumentExtractorPort
 import com.browntowndev.enclave.domain.port.docgen.DocumentGeneratorPort
 import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
@@ -49,65 +97,15 @@ import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
 import com.browntowndev.enclave.domain.port.media.RealtimeAudioCapturePort
 import com.browntowndev.enclave.domain.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.domain.port.media.SaveBinaryToDownloadsPort
+import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.domain.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.port.repository.ShareRepositoryPort
-import com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.chat.AssistantPlaceholderResult
-import com.browntowndev.enclave.domain.usecase.chat.ChatCapablePresets
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.domain.usecase.chat.CreateAssistantPlaceholderUseCase
-import com.browntowndev.enclave.domain.usecase.chat.CreateUserMessageUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GenerateChatResponseUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GenerateChatTitleUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetChatCapablePresetsUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetChatUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ListenToSpeechUseCase
-import com.browntowndev.enclave.domain.usecase.chat.LiveVoiceSessionOpenResult
-import com.browntowndev.enclave.domain.usecase.chat.LiveVoiceSessionUseCase
-import com.browntowndev.enclave.domain.usecase.chat.MergeDbMessagesWithOptimisticUseCase
-import com.browntowndev.enclave.domain.usecase.chat.MergeMessagesUseCase
-import com.browntowndev.enclave.domain.usecase.chat.PersistVoiceTurnUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ProcessFileAttachmentUseCase
-import com.browntowndev.enclave.domain.usecase.chat.RollbackPromptSubmissionUseCase
-import com.browntowndev.enclave.domain.usecase.chat.StageImageAttachmentUseCase
-import com.browntowndev.enclave.domain.usecase.chat.SubmitPromptRequest
-import com.browntowndev.enclave.domain.usecase.chat.SubmitPromptUseCase
-import com.browntowndev.enclave.domain.usecase.chat.UserPromptResult
-import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.InferenceType
-import com.browntowndev.enclave.domain.usecase.settings.GetLiveVoiceProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetSettingsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetTtsProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ResolvedAssignedModelSelection
-import com.browntowndev.enclave.domain.usecase.settings.ResolveAssignedModelSelectionUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAuthUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsDataControlsUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsDeletionUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLiveVoiceUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLocalModelUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMediaUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsTtsUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
-import com.browntowndev.enclave.domain.usecase.share.ImportSharedChatUseCase
-import com.browntowndev.enclave.domain.usecase.share.ShareChatUseCase
-import com.browntowndev.enclave.domain.model.share.ShareOption
-import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.domain.port.media.SpeechState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -189,8 +187,10 @@ object FakeFileAttachmentPort : FileAttachmentPort {
 
 /** Dummy [CloudDocumentExtractorPort] (ENC-28). */
 object FakeCloudDocumentExtractorPort : CloudDocumentExtractorPort {
-    override suspend fun extractText(uri: String, mimeType: String): FileAttachmentMetadata =
-        FileAttachmentMetadata(name = "file", mimeType = mimeType, content = "")
+    override suspend fun extractText(
+        uri: String,
+        mimeType: String,
+    ): FileAttachmentMetadata = FileAttachmentMetadata(name = "file", mimeType = mimeType, content = "")
 }
 
 /** Dummy [ImageAttachmentStoragePort] (ENC-28). */
@@ -218,7 +218,11 @@ class FakeLiveVoiceSession : LiveVoiceSession {
         closeCount++
     }
 
-    override suspend fun sendToolResult(callId: String, name: String, resultJson: String) = Unit
+    override suspend fun sendToolResult(
+        callId: String,
+        name: String,
+        resultJson: String,
+    ) = Unit
 }
 
 /** Fake [LiveVoicePort] (ENC-28). */
@@ -287,11 +291,24 @@ class FakeVoiceChatAudioRoutePort : VoiceChatAudioRoutePort {
 /** Dummy [ShareRepositoryPort] (ENC-28). */
 class FakeShareRepositoryPort : ShareRepositoryPort {
     var sharedChat: SharedChat =
-        SharedChat(id = "share-1", messages = emptyList(), createdAt = 0L, expiresAt = 0L, shareUrl = "https://share.example/1", sourceChatId = null)
+        SharedChat(
+            id = "share-1",
+            messages = emptyList(),
+            createdAt = 0L,
+            expiresAt = 0L,
+            shareUrl = "https://share.example/1",
+            sourceChatId = null,
+        )
 
-    override suspend fun shareChat(messages: List<Message>, chatId: ChatId?): SharedChat = sharedChat
+    override suspend fun shareChat(
+        messages: List<Message>,
+        chatId: ChatId?,
+    ): SharedChat = sharedChat
 
-    override suspend fun getSharedChat(shareId: String, decryptionKey: String?): SharedChat? = null
+    override suspend fun getSharedChat(
+        shareId: String,
+        decryptionKey: String?,
+    ): SharedChat? = null
 }
 
 // ---------- Chat use-case fakes ----------
@@ -330,8 +347,7 @@ class FakeSubmitPromptUseCase :
 }
 
 /** Recording [CreateAssistantPlaceholderUseCase] fake (ENC-28). */
-class FakeCreateAssistantPlaceholderUseCase :
-    CreateAssistantPlaceholderUseCase(FakeMessageRepository(), FakeChatRepository()) {
+class FakeCreateAssistantPlaceholderUseCase : CreateAssistantPlaceholderUseCase(FakeMessageRepository(), FakeChatRepository()) {
     val calls = mutableListOf<MessageId>()
 
     override suspend fun invoke(
@@ -398,8 +414,7 @@ class FakeGetChatUseCase : GetChatUseCase(FakeChatRepository()) {
 }
 
 /** Flow-backed [GetChatCapablePresetsUseCase] fake (ENC-28). */
-class FakeGetChatCapablePresetsUseCase :
-    GetChatCapablePresetsUseCase(FakeLocalModelRepository(), FakeApiModelRepository()) {
+class FakeGetChatCapablePresetsUseCase : GetChatCapablePresetsUseCase(FakeLocalModelRepository(), FakeApiModelRepository()) {
     var flow: Flow<ChatCapablePresets> =
         flowOf(ChatCapablePresets(localAssets = emptyList(), apiAssets = emptyList()))
     var callCount = 0
@@ -411,18 +426,19 @@ class FakeGetChatCapablePresetsUseCase :
 }
 
 /** Recording [GenerateChatTitleUseCase] fake (ENC-28). */
-class FakeGenerateChatTitleUseCase :
-    GenerateChatTitleUseCase(FakeChatTitleGeneratorPort, FakeChatRepository()) {
+class FakeGenerateChatTitleUseCase : GenerateChatTitleUseCase(FakeChatTitleGeneratorPort, FakeChatRepository()) {
     val calls = mutableListOf<ChatId>()
 
-    override suspend fun invoke(chatId: ChatId, prompt: String) {
+    override suspend fun invoke(
+        chatId: ChatId,
+        prompt: String,
+    ) {
         calls += chatId
     }
 }
 
 /** Recording [ProcessFileAttachmentUseCase] fake (ENC-28). */
-class FakeProcessFileAttachmentUseCase :
-    ProcessFileAttachmentUseCase(FakeFileAttachmentPort, FakeCloudDocumentExtractorPort) {
+class FakeProcessFileAttachmentUseCase : ProcessFileAttachmentUseCase(FakeFileAttachmentPort, FakeCloudDocumentExtractorPort) {
     val calls = mutableListOf<String>()
     var result: FileAttachmentMetadata = FileAttachmentMetadata(name = "file", mimeType = null, content = "")
 
@@ -439,7 +455,10 @@ class FakeListenToSpeechUseCase :
     var callCount = 0
     val stopSignals = mutableListOf<StateFlow<Boolean>>()
 
-    override fun invoke(initialText: String, stopSignal: StateFlow<Boolean>): Flow<SpeechState> {
+    override fun invoke(
+        initialText: String,
+        stopSignal: StateFlow<Boolean>,
+    ): Flow<SpeechState> {
         callCount++
         stopSignals += stopSignal
         return events
@@ -538,11 +557,19 @@ class FakePersistVoiceTurnUseCase :
 }
 
 /** Recording [ShareChatUseCase] fake (ENC-28). */
-class FakeShareChatUseCase :
-    ShareChatUseCase(FakeShareRepositoryPort(), FakeChatUseCases()) {
+class FakeShareChatUseCase : ShareChatUseCase(FakeShareRepositoryPort(), FakeChatUseCases()) {
     val calls = mutableListOf<ShareOption>()
     var result: Result<SharedChat> =
-        Result.success(SharedChat(id = "share-1", messages = emptyList(), createdAt = 0L, expiresAt = 0L, shareUrl = "https://share.example/1", sourceChatId = null))
+        Result.success(
+            SharedChat(
+                id = "share-1",
+                messages = emptyList(),
+                createdAt = 0L,
+                expiresAt = 0L,
+                shareUrl = "https://share.example/1",
+                sourceChatId = null,
+            ),
+        )
 
     override suspend fun invoke(option: ShareOption): Result<SharedChat> {
         calls += option
@@ -621,20 +648,26 @@ class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatRepository()
     }
 }
 
-/** Real [com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase] over dummy ports (ENC-28). */
-fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase =
-    com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase(
+/** Real [com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase] over dummy ports (ENC-28). */
+fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase =
+    com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase(
         documentGeneratorPort = FakeDocumentGeneratorPort,
-        shareMediaPort = com.browntowndev.enclave.core.testing.FakeShareMediaPort(),
+        shareMediaPort =
+            com.browntowndev.enclave.core.testing
+                .FakeShareMediaPort(),
         saveBinaryToDownloadsPort =
-            com.browntowndev.enclave.domain.port.media.SaveBinaryToDownloadsPort { _, _, _ -> Result.success(Unit) },
+            com.browntowndev.enclave.domain.port.media
+                .SaveBinaryToDownloadsPort { _, _, _ -> Result.success(Unit) },
     )
 
 // ---------- Settings-side fakes used by chat tests ----------
 
 /** Flow-backed [GetSettingsUseCase] fake for chat tests (ENC-28). */
 class FakeChatGetSettingsUseCase :
-    GetSettingsUseCase(com.browntowndev.enclave.domain.usecase.FakeSettingsRepository()) {
+    GetSettingsUseCase(
+        com.browntowndev.enclave.application.usecase
+            .FakeSettingsRepository(),
+    ) {
     var flow: Flow<SettingsData> = MutableStateFlow(SettingsData())
 
     override fun invoke(): Flow<SettingsData> = flow
@@ -675,7 +708,7 @@ class FakeChatSetDefaultModelUseCase : SetDefaultModelUseCase {
 
 /** Recording clear-default fake for chat tests (ENC-28). */
 class FakeChatClearDefaultModelUseCase :
-    com.browntowndev.enclave.domain.usecase.byok.ClearDefaultModelUseCase(FakeDefaultModelRepository()) {
+    com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCase(FakeDefaultModelRepository()) {
     val calls = mutableListOf<ModelType>()
 
     override suspend fun invoke(modelType: ModelType) {
@@ -702,10 +735,10 @@ class FakeChatGetLiveVoiceProvidersUseCase : GetLiveVoiceProvidersUseCase(FakeLi
 class FakeResolveAssignedModelSelectionUseCase :
     ResolveAssignedModelSelectionUseCase(
         FakeChatGetDefaultModelsUseCase(),
-        com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(
+        com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(
             FakeLocalModelRepository(),
         ),
-        com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl(
+        com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl(
             FakeApiModelRepository(),
         ),
         FakeChatGetTtsProvidersUseCase(),
@@ -735,24 +768,27 @@ class FakeChatSettingsPreferencesUseCases(
 ) : SettingsPreferencesUseCases {
     private fun unused(): Nothing = throw UnsupportedOperationException("Not used by chat tests")
 
-    override val updateTheme: com.browntowndev.enclave.domain.usecase.settings.UpdateThemeUseCase get() = unused()
-    override val updateHapticResponse: com.browntowndev.enclave.domain.usecase.settings.UpdateHapticResponseUseCase get() = unused()
-    override val updateCustomizationEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateCustomizationEnabledUseCase get() = unused()
-    override val updateSelectedPromptOption: com.browntowndev.enclave.domain.usecase.settings.UpdateSelectedPromptOptionUseCase get() = unused()
-    override val updateCustomPromptText: com.browntowndev.enclave.domain.usecase.settings.UpdateCustomPromptTextUseCase get() = unused()
-    override val updateAllowMemories: com.browntowndev.enclave.domain.usecase.settings.UpdateAllowMemoriesUseCase get() = unused()
-    override val updateSearchEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateSearchEnabledUseCase get() = unused()
-    override val updateSearchProvider: com.browntowndev.enclave.domain.usecase.settings.UpdateSearchProviderUseCase get() = unused()
-    override val saveTavilyApiKey: com.browntowndev.enclave.domain.usecase.settings.SaveTavilyApiKeyUseCase get() = unused()
-    override val clearTavilyApiKey: com.browntowndev.enclave.domain.usecase.settings.ClearTavilyApiKeyUseCase get() = unused()
-    override val saveExaApiKey: com.browntowndev.enclave.domain.usecase.settings.SaveExaApiKeyUseCase get() = unused()
-    override val clearExaApiKey: com.browntowndev.enclave.domain.usecase.settings.ClearExaApiKeyUseCase get() = unused()
-    override val updateXSearchEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateXSearchEnabledUseCase get() = unused()
-    override val saveXApiKey: com.browntowndev.enclave.domain.usecase.settings.SaveXApiKeyUseCase get() = unused()
-    override val clearXApiKey: com.browntowndev.enclave.domain.usecase.settings.ClearXApiKeyUseCase get() = unused()
-    override val updateShowSearchProviderSwitchAlert: com.browntowndev.enclave.domain.usecase.settings.UpdateShowSearchProviderSwitchAlertUseCase get() = unused()
-    override val updateBackgroundInferenceEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateBackgroundInferenceEnabledUseCase get() = unused()
-    override val updateAutomaticErrorTrackingEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateAutomaticErrorTrackingEnabledUseCase get() = unused()
+    override val updateTheme: com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase get() = unused()
+    override val updateHapticResponse: com.browntowndev.enclave.application.usecase.settings.UpdateHapticResponseUseCase get() = unused()
+    override val updateCustomizationEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateCustomizationEnabledUseCase get() = unused()
+    override val updateSelectedPromptOption: com.browntowndev.enclave.application.usecase.settings.UpdateSelectedPromptOptionUseCase get() = unused()
+    override val updateCustomPromptText: com.browntowndev.enclave.application.usecase.settings.UpdateCustomPromptTextUseCase get() = unused()
+    override val updateAllowMemories: com.browntowndev.enclave.application.usecase.settings.UpdateAllowMemoriesUseCase get() = unused()
+    override val updateSearchEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateSearchEnabledUseCase get() = unused()
+    override val updateSearchProvider: com.browntowndev.enclave.application.usecase.settings.UpdateSearchProviderUseCase get() = unused()
+    override val saveTavilyApiKey: com.browntowndev.enclave.application.usecase.settings.SaveTavilyApiKeyUseCase get() = unused()
+    override val clearTavilyApiKey: com.browntowndev.enclave.application.usecase.settings.ClearTavilyApiKeyUseCase get() = unused()
+    override val saveExaApiKey: com.browntowndev.enclave.application.usecase.settings.SaveExaApiKeyUseCase get() = unused()
+    override val clearExaApiKey: com.browntowndev.enclave.application.usecase.settings.ClearExaApiKeyUseCase get() = unused()
+    override val updateXSearchEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase get() = unused()
+    override val saveXApiKey: com.browntowndev.enclave.application.usecase.settings.SaveXApiKeyUseCase get() = unused()
+    override val clearXApiKey: com.browntowndev.enclave.application.usecase.settings.ClearXApiKeyUseCase get() = unused()
+    override val updateShowSearchProviderSwitchAlert:
+        com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchProviderSwitchAlertUseCase get() = unused()
+    override val updateBackgroundInferenceEnabled:
+        com.browntowndev.enclave.application.usecase.settings.UpdateBackgroundInferenceEnabledUseCase get() = unused()
+    override val updateAutomaticErrorTrackingEnabled:
+        com.browntowndev.enclave.application.usecase.settings.UpdateAutomaticErrorTrackingEnabledUseCase get() = unused()
 }
 
 /** [SettingsUseCases] umbrella fake for chat tests (ENC-28). */
@@ -760,7 +796,8 @@ class FakeChatSettingsUseCases(
     override val preferences: FakeChatSettingsPreferencesUseCases = FakeChatSettingsPreferencesUseCases(),
     override val assignments: FakeChatSettingsAssignmentUseCases = FakeChatSettingsAssignmentUseCases(),
     override val memories: SettingsMemoriesUseCases =
-        com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCasesImpl(FakeMemoriesRepository()),
+        com.browntowndev.enclave.application.usecase.settings
+            .SettingsMemoriesUseCasesImpl(FakeMemoriesRepository()),
 ) : SettingsUseCases {
     private fun unused(): Nothing = throw UnsupportedOperationException("Not used by chat tests")
 

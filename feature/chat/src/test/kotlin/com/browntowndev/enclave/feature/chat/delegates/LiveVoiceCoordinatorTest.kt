@@ -1,18 +1,15 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
+import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
+import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest
-import com.browntowndev.enclave.domain.usecase.inference.RegisterAllowedExtractUrlsUseCase
-import com.browntowndev.enclave.domain.usecase.inference.RequestOutboundToolConfirmationUseCase
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -20,6 +17,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
 import com.browntowndev.enclave.domain.port.media.RealtimeAudioCapturePort
@@ -27,28 +26,29 @@ import com.browntowndev.enclave.domain.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.domain.port.media.RealtimeCaptureSessionInfo
 import com.browntowndev.enclave.domain.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
-import com.browntowndev.enclave.domain.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.feature.chat.FakeLiveVoiceSessionUseCase
 import com.browntowndev.enclave.feature.chat.FakePersistVoiceTurnUseCase
 import com.browntowndev.enclave.feature.chat.FakeVoiceChatAudioRoutePort
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -1110,9 +1110,10 @@ class LiveVoiceCoordinatorTest {
     @DisplayName("LV-TOOL-024")
     fun lvTool024_staleSessionGenerationSkipsSendToolResult() =
         runTest {
-            val (started, gate) = suspendToolExecutor(
-                ToolExecutionResult(toolName = "web_search", resultJson = """{"ok":true}"""),
-            )
+            val (started, gate) =
+                suspendToolExecutor(
+                    ToolExecutionResult(toolName = "web_search", resultJson = """{"ok":true}"""),
+                )
             startActiveCoordinator()
 
             fakeSession.emit(
@@ -1256,7 +1257,12 @@ class LiveVoiceCoordinatorTest {
                     (coordinator.state.value as LiveVoiceUiState.Error).message == "executor broken",
             )
             assertEquals(1, fakeSession.sendToolResultInvocations.size)
-            assertTrue(fakeSession.sendToolResultInvocations.single().third.contains("error"))
+            assertTrue(
+                fakeSession.sendToolResultInvocations
+                    .single()
+                    .third
+                    .contains("error"),
+            )
         }
 
     private class FakeLiveVoiceSession : LiveVoiceSession {
@@ -1499,7 +1505,12 @@ class LiveVoiceCoordinatorTest {
             advanceUntilIdle()
             assertEquals(listOf(ToolDefinition.WEB_EXTRACT.name), confirmationRequested)
             assertEquals(2, toolExecutorPort.executedRequests.size)
-            assertTrue(fakeSession.sendToolResultInvocations.last().third.contains("outbound_tool_blocked"))
+            assertTrue(
+                fakeSession.sendToolResultInvocations
+                    .last()
+                    .third
+                    .contains("outbound_tool_blocked"),
+            )
 
             nextDecision = true
             fakeSession.emit(

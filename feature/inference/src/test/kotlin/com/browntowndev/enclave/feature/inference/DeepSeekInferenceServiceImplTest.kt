@@ -1,8 +1,11 @@
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK retained only for the OpenAI Java SDK surface (third-party SDK boundary).
+
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
@@ -10,9 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.openai.client.OpenAIClient
@@ -33,7 +34,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Optional
 import java.util.stream.Stream
-
 
 class DeepSeekInferenceServiceImplTest {
     private val loggingPort = FakeLoggingPort()
@@ -703,5 +703,4 @@ class DeepSeekInferenceServiceImplTest {
                 )
             }
         }
-
 }

@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
-import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -63,5 +63,4 @@ class ModelPackUiMapperTest {
         assertEquals("Requires Snapdragon 8 Gen 3+ with QNN.", ui.disabledReason)
         assertEquals(false, ui.isEligible)
     }
-
 }

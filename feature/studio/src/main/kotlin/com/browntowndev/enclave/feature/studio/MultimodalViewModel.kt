@@ -2,20 +2,18 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase
+import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.domain.model.media.StudioModelOverride
-
-import com.browntowndev.enclave.domain.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase
-import com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.studio.GetSelectedStudioMediaTypeUseCase
-import com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase
-import com.browntowndev.enclave.domain.usecase.studio.SetSelectedStudioMediaTypeUseCase
-
+import com.browntowndev.enclave.feature.studio.StudioCapablePresetsUi
+import com.browntowndev.enclave.feature.studio.StudioModelOptionUi
 import com.browntowndev.enclave.feature.studio.coordinators.CapabilitiesPlaybackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.GenerationInputs
 import com.browntowndev.enclave.feature.studio.coordinators.OverrideInputs
@@ -29,14 +27,12 @@ import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCo
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioMediaActionsCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioModelOverrideCoordinator
-import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPlaybackCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPromptCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioRemoteCapabilitiesCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioSpeechCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
-import com.browntowndev.enclave.feature.studio.StudioCapablePresetsUi
-import com.browntowndev.enclave.feature.studio.StudioModelOptionUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -578,7 +574,6 @@ class MultimodalViewModel
         fun clearError() {
             generationCoordinator.clearError(viewModelScope)
         }
-
 
         fun generate() {
             if (generationCoordinator.isGenerating.value || generationCoordinator.isContinualGenerationActive.value) {

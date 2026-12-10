@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -21,9 +24,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailure
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailureReason
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
-import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -115,7 +115,9 @@ class LlamaInferenceServiceImplToolTest {
             modelType = ModelType.FAST,
             toolEnvelopeParserPort = fakePort,
             toolStreamGatePort = FakeToolStreamGatePort(),
-            modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
+            modelIntegrityVerifier =
+                com.browntowndev.enclave.core.testing
+                    .FakeModelFileIntegrityVerifier(),
         )
 
     private fun stubGeneration(fullText: String) {

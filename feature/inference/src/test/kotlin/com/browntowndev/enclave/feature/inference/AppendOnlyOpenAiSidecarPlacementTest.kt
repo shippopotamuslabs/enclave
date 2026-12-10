@@ -1,18 +1,19 @@
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK retained only for the OpenAI Java SDK surface (third-party SDK boundary).
+
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
-import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse
 import com.browntowndev.enclave.feature.inference.appendonly.SidecarUserContentEmbedder
+import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse
 import com.openai.client.OpenAIClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import io.mockk.mockk
@@ -110,17 +111,34 @@ class AppendOnlyOpenAiSidecarPlacementTest {
             assertEquals("You are a helpful assistant.", first[0].asSystem().content().asText())
             // Turn-1 frozen sidecar replays as a [Sidecar-<uuid>:] suffix on
             // the first user message, not as a separate system message.
-            val firstUserSecond = second.first { it.isUser() }.asUser().content().asText()
+            val firstUserSecond =
+                second
+                    .first { it.isUser() }
+                    .asUser()
+                    .content()
+                    .asText()
             assertTrue(firstUserSecond.contains("[Sidecar-"))
             assertTrue(firstUserSecond.contains("""State ledger JSON: {"turn":1}"""))
-            assertEquals("Search for cats", first[1].asUser().content().asText().substringBefore("\n\n[Sidecar-"))
+            assertEquals(
+                "Search for cats",
+                first[1]
+                    .asUser()
+                    .content()
+                    .asText()
+                    .substringBefore("\n\n[Sidecar-"),
+            )
             assertEquals("Search for cats", firstUserSecond.substringBefore("\n\n[Sidecar-"))
             // Turn-2 live sidecar is on the tail user message (trailing anchor
             // for tool-result tails attaches to the last user message).
-            val turnTwoSidecarPresent = second.any { message ->
-                message.isUser() &&
-                    message.asUser().content().asText().contains("""State ledger JSON: {"turn":2}""")
-            }
+            val turnTwoSidecarPresent =
+                second.any { message ->
+                    message.isUser() &&
+                        message
+                            .asUser()
+                            .content()
+                            .asText()
+                            .contains("""State ledger JSON: {"turn":2}""")
+                }
             assertTrue(turnTwoSidecarPresent)
         }
 
@@ -735,11 +753,29 @@ class AppendOnlyOpenAiSidecarPlacementTest {
 
             val messages = captured.params.single().messages()
             assertEquals(5, messages.size)
-            assertTrue(messages[1].asUser().content().asText().contains("[Sidecar-"))
-            assertTrue(messages[1].asUser().content().asText().contains(sidecars))
+            assertTrue(
+                messages[1]
+                    .asUser()
+                    .content()
+                    .asText()
+                    .contains("[Sidecar-"),
+            )
+            assertTrue(
+                messages[1]
+                    .asUser()
+                    .content()
+                    .asText()
+                    .contains(sidecars),
+            )
             assertTrue(messages[3].isTool())
             assertTrue(messages[4].isSystem())
-            assertTrue(messages[4].asSystem().content().asText().contains("Tool budget"))
+            assertTrue(
+                messages[4]
+                    .asSystem()
+                    .content()
+                    .asText()
+                    .contains("Tool budget"),
+            )
         }
 
     @Test
@@ -982,12 +1018,30 @@ class AppendOnlyOpenAiSidecarPlacementTest {
 
             val hop2Messages = captured.params[1].messages()
             assertEquals(3, hop2Messages.size)
-            assertTrue(hop2Messages[1].asUser().content().asText().contains(identicalSidecar))
+            assertTrue(
+                hop2Messages[1]
+                    .asUser()
+                    .content()
+                    .asText()
+                    .contains(identicalSidecar),
+            )
 
             val hop3Messages = captured.params[2].messages()
             assertEquals(4, hop3Messages.size)
-            assertTrue(hop3Messages[1].asUser().content().asText().contains(identicalSidecar))
-            assertFalse(hop3Messages[3].asUser().content().asText().contains("[Sidecar-"))
+            assertTrue(
+                hop3Messages[1]
+                    .asUser()
+                    .content()
+                    .asText()
+                    .contains(identicalSidecar),
+            )
+            assertFalse(
+                hop3Messages[3]
+                    .asUser()
+                    .content()
+                    .asText()
+                    .contains("[Sidecar-"),
+            )
         }
 
     @Test
@@ -1136,7 +1190,12 @@ class AppendOnlyOpenAiSidecarPlacementTest {
             val hop2Wire = captured.params.last().messages()
             assertTrue(
                 hop2Wire.any { message ->
-                    message.isUser() && message.asUser().content().asText().contains(sidecar)
+                    message.isUser() &&
+                        message
+                            .asUser()
+                            .content()
+                            .asText()
+                            .contains(sidecar)
                 },
             )
         }
@@ -1189,92 +1248,97 @@ class AppendOnlyOpenAiSidecarPlacementTest {
         modelId: String,
     ): CapturedOpenAiParams {
         val capturedParams = mutableListOf<ChatCompletionCreateParams>()
-        val service = when (provider) {
-            "XAI" -> object : XaiInferenceServiceImpl(
-                client = mockk<OpenAIClient>(),
-                modelId = modelId,
-                modelType = ModelType.FAST,
-                loggingPort = loggingPort,
-                toolStreamGatePort = FakeToolStreamGatePort(),
-            ) {
-                override val tag: String = "AppendOnlyOpenAiSidecarPlacementTest"
+        val service =
+            when (provider) {
+                "XAI" ->
+                    object : XaiInferenceServiceImpl(
+                        client = mockk<OpenAIClient>(),
+                        modelId = modelId,
+                        modelType = ModelType.FAST,
+                        loggingPort = loggingPort,
+                        toolStreamGatePort = FakeToolStreamGatePort(),
+                    ) {
+                        override val tag: String = "AppendOnlyOpenAiSidecarPlacementTest"
 
-                override suspend fun streamChatCompletions(
-                    params: ChatCompletionCreateParams,
-                    chatId: com.browntowndev.enclave.domain.model.chat.ChatId?,
-                    userMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
-                    assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
-                    emitEvent: suspend (InferenceEvent) -> Unit,
-                ): StreamedOpenAiResponse {
-                    capturedParams.add(params)
-                    return StreamedOpenAiResponse(
-                        emittedAny = true,
-                        functionCalls = emptyList(),
-                        responseId = "resp_1",
-                        providerToolCallIds = emptyList(),
-                        providerToolItemIds = emptyList(),
-                        assistantMessageText = "done",
-                    )
-                }
-            }
-            "OPENROUTER" -> object : OpenRouterInferenceServiceImpl(
-                client = mockk<OpenAIClient>(),
-                modelId = modelId,
-                modelType = ModelType.FAST,
-                openRouterRouting = com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration(),
-                loggingPort = loggingPort,
-                toolStreamGatePort = FakeToolStreamGatePort(),
-            ) {
-                override val tag: String = "AppendOnlyOpenAiSidecarPlacementTest"
+                        override suspend fun streamChatCompletions(
+                            params: ChatCompletionCreateParams,
+                            chatId: com.browntowndev.enclave.domain.model.chat.ChatId?,
+                            userMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
+                            assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
+                            emitEvent: suspend (InferenceEvent) -> Unit,
+                        ): StreamedOpenAiResponse {
+                            capturedParams.add(params)
+                            return StreamedOpenAiResponse(
+                                emittedAny = true,
+                                functionCalls = emptyList(),
+                                responseId = "resp_1",
+                                providerToolCallIds = emptyList(),
+                                providerToolItemIds = emptyList(),
+                                assistantMessageText = "done",
+                            )
+                        }
+                    }
+                "OPENROUTER" ->
+                    object : OpenRouterInferenceServiceImpl(
+                        client = mockk<OpenAIClient>(),
+                        modelId = modelId,
+                        modelType = ModelType.FAST,
+                        openRouterRouting =
+                            com.browntowndev.enclave.domain.model.config
+                                .OpenRouterRoutingConfiguration(),
+                        loggingPort = loggingPort,
+                        toolStreamGatePort = FakeToolStreamGatePort(),
+                    ) {
+                        override val tag: String = "AppendOnlyOpenAiSidecarPlacementTest"
 
-                override suspend fun streamChatCompletions(
-                    params: ChatCompletionCreateParams,
-                    chatId: com.browntowndev.enclave.domain.model.chat.ChatId?,
-                    userMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
-                    assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
-                    emitEvent: suspend (InferenceEvent) -> Unit,
-                ): StreamedOpenAiResponse {
-                    capturedParams.add(params)
-                    return StreamedOpenAiResponse(
-                        emittedAny = true,
-                        functionCalls = emptyList(),
-                        responseId = "resp_1",
-                        providerToolCallIds = emptyList(),
-                        providerToolItemIds = emptyList(),
-                        assistantMessageText = "done",
-                    )
-                }
-            }
-            else -> object : BaseOpenAiSdkInferenceService(
-                client = mockk<OpenAIClient>(),
-                modelId = modelId,
-                provider = provider,
-                modelType = ModelType.FAST,
-                loggingPort = loggingPort,
-                toolStreamGatePort = FakeToolStreamGatePort(),
-            ) {
-                override val tag: String = "AppendOnlyOpenAiSidecarPlacementTest"
+                        override suspend fun streamChatCompletions(
+                            params: ChatCompletionCreateParams,
+                            chatId: com.browntowndev.enclave.domain.model.chat.ChatId?,
+                            userMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
+                            assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
+                            emitEvent: suspend (InferenceEvent) -> Unit,
+                        ): StreamedOpenAiResponse {
+                            capturedParams.add(params)
+                            return StreamedOpenAiResponse(
+                                emittedAny = true,
+                                functionCalls = emptyList(),
+                                responseId = "resp_1",
+                                providerToolCallIds = emptyList(),
+                                providerToolItemIds = emptyList(),
+                                assistantMessageText = "done",
+                            )
+                        }
+                    }
+                else ->
+                    object : BaseOpenAiSdkInferenceService(
+                        client = mockk<OpenAIClient>(),
+                        modelId = modelId,
+                        provider = provider,
+                        modelType = ModelType.FAST,
+                        loggingPort = loggingPort,
+                        toolStreamGatePort = FakeToolStreamGatePort(),
+                    ) {
+                        override val tag: String = "AppendOnlyOpenAiSidecarPlacementTest"
 
-                override suspend fun streamChatCompletions(
-                    params: ChatCompletionCreateParams,
-                    chatId: com.browntowndev.enclave.domain.model.chat.ChatId?,
-                    userMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
-                    assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
-                    emitEvent: suspend (InferenceEvent) -> Unit,
-                ): StreamedOpenAiResponse {
-                    capturedParams.add(params)
-                    return StreamedOpenAiResponse(
-                        emittedAny = true,
-                        functionCalls = emptyList(),
-                        responseId = "resp_1",
-                        providerToolCallIds = emptyList(),
-                        providerToolItemIds = emptyList(),
-                        assistantMessageText = "done",
-                    )
-                }
+                        override suspend fun streamChatCompletions(
+                            params: ChatCompletionCreateParams,
+                            chatId: com.browntowndev.enclave.domain.model.chat.ChatId?,
+                            userMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
+                            assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
+                            emitEvent: suspend (InferenceEvent) -> Unit,
+                        ): StreamedOpenAiResponse {
+                            capturedParams.add(params)
+                            return StreamedOpenAiResponse(
+                                emittedAny = true,
+                                functionCalls = emptyList(),
+                                responseId = "resp_1",
+                                providerToolCallIds = emptyList(),
+                                providerToolItemIds = emptyList(),
+                                assistantMessageText = "done",
+                            )
+                        }
+                    }
             }
-        }
         return CapturedOpenAiParams(service = service, params = capturedParams)
     }
-
 }

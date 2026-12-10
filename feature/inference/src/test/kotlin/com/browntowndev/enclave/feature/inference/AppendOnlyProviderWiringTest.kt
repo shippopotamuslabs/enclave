@@ -1,19 +1,20 @@
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK retained only for the Anthropic Java SDK surface (third-party SDK boundary).
+
 package com.browntowndev.enclave.feature.inference
 
+import com.anthropic.client.AnthropicClient
+import com.anthropic.models.messages.MessageCreateParams
+import com.anthropic.models.messages.RawMessageStreamEvent
+import com.anthropic.services.blocking.MessageService
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
-import com.anthropic.client.AnthropicClient
-import com.anthropic.models.messages.MessageCreateParams
-import com.anthropic.services.blocking.MessageService
-import com.anthropic.models.messages.RawMessageStreamEvent
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -32,7 +33,9 @@ class AppendOnlyProviderWiringTest {
             val streamResponse = mockk<com.anthropic.core.http.StreamResponse<RawMessageStreamEvent>>()
             every { client.messages() } returns messageService
             every { messageService.createStreaming(any<MessageCreateParams>()) } returns streamResponse
-            every { streamResponse.stream() } returns java.util.stream.Stream.of(anthropicMessageStopEvent())
+            every { streamResponse.stream() } returns
+                java.util.stream.Stream
+                    .of(anthropicMessageStopEvent())
             every { streamResponse.close() } returns Unit
 
             val service =

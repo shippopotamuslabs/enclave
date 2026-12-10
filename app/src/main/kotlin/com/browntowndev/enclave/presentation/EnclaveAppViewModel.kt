@@ -3,9 +3,9 @@ package com.browntowndev.enclave.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.app.theme.toUi
+import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.domain.theme.ObserveThemePreferencesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

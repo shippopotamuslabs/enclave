@@ -8,6 +8,17 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
+import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.data.DataModule
 import com.browntowndev.enclave.core.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
@@ -19,9 +30,9 @@ import com.browntowndev.enclave.core.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.data.mapper.telemetry.toDomain
 import com.browntowndev.enclave.core.data.mapper.telemetry.toEntity
+import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtelEmitter
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClientImpl
-import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtelEmitter
 import com.browntowndev.enclave.core.data.repository.CompositeToolExecutor
 import com.browntowndev.enclave.core.data.repository.ExaSearchRepository
 import com.browntowndev.enclave.core.data.repository.ExtractToolExecutorImpl
@@ -81,17 +92,6 @@ import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
-import com.browntowndev.enclave.domain.usecase.chat.AnalyzeImageUseCase
-import com.browntowndev.enclave.domain.usecase.inference.BuildXQueryUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateImageUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMusicUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateVideoUseCase
-import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedImageGenerationTargetUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.domain.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -441,10 +441,11 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-029 TelemetryOtlpClient uploadBatch succeeds`() =
         runTest {
             var emitted: List<TelemetryEventEntity>? = null
-            val emitter = TelemetryOtelEmitter { events ->
-                emitted = events
-                Result.success(Unit)
-            }
+            val emitter =
+                TelemetryOtelEmitter { events ->
+                    emitted = events
+                    Result.success(Unit)
+                }
             val client = TelemetryOtlpClientImpl(emitter)
             val events =
                 (1..5).map { i ->
@@ -942,10 +943,11 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-063 Telemetry upload uses eventId for server-side dedupe`() =
         runTest {
             var emitted: List<TelemetryEventEntity>? = null
-            val emitter = TelemetryOtelEmitter { events ->
-                emitted = events
-                Result.success(Unit)
-            }
+            val emitter =
+                TelemetryOtelEmitter { events ->
+                    emitted = events
+                    Result.success(Unit)
+                }
             val client = TelemetryOtlpClientImpl(emitter)
             val events =
                 listOf(

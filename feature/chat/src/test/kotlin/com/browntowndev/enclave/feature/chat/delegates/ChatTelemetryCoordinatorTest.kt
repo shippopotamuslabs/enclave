@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemetryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId
-import com.browntowndev.enclave.domain.telemetry.FakeInferenceTelemetryRepositoryPort
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveChatTelemetryUseCase
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.feature.chat.stats.ChatTelemetryUiMapper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle

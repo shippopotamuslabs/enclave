@@ -1,19 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.component.sheet.TOS_TEXT
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.DetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAuthUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -27,9 +15,15 @@ class TosSheetTest {
     private val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
     private val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
     private val createVaultUseCase = FakeCreateVaultUseCase()
-    private val cryptoManager = com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()
-    private val vaultMetadataPort = com.browntowndev.enclave.core.testing.FakeVaultMetadataPort()
-    private val cloudSyncPort = com.browntowndev.enclave.core.testing.FakeCloudSyncPort()
+    private val cryptoManager =
+        com.browntowndev.enclave.core.testing
+            .FakeCryptoManagerPort()
+    private val vaultMetadataPort =
+        com.browntowndev.enclave.core.testing
+            .FakeVaultMetadataPort()
+    private val cloudSyncPort =
+        com.browntowndev.enclave.core.testing
+            .FakeCloudSyncPort()
 
     private lateinit var delegate: SettingsGeneralDelegate
     private lateinit var sheetVisibility: MutableStateFlow<SheetVisibilityState>

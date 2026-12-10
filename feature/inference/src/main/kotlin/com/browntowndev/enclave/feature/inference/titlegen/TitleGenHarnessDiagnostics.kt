@@ -3,10 +3,10 @@ package com.browntowndev.enclave.feature.inference.titlegen
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
 import android.util.Log
+import com.browntowndev.enclave.application.usecase.chat.ChatTitleSanitizer
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.domain.usecase.chat.ChatTitleSanitizer
 import java.io.File
 import java.security.MessageDigest
 
@@ -289,9 +289,11 @@ object TitleGenHarnessDiagnostics {
                 digest.update(buffer, 0, read)
             }
         }
-        return digest.digest().joinToString(separator = "") { byte ->
-            "%02x".format(byte)
-        }.take(16)
+        return digest
+            .digest()
+            .joinToString(separator = "") { byte ->
+                "%02x".format(byte)
+            }.take(16)
     }
 
     private fun describeTitleAssetsOnDisk(context: Context): String {
@@ -306,8 +308,7 @@ object TitleGenHarnessDiagnostics {
                     file.name == "tokenizer.json" ||
                         file.name == "model_q4.onnx" ||
                         file.name == "model_q4.onnx_data"
-                }
-                ?.sortedBy { it.name }
+                }?.sortedBy { it.name }
                 .orEmpty()
         if (titleFiles.isEmpty()) {
             return "no title-generator files under ${modelsDir.absolutePath}"

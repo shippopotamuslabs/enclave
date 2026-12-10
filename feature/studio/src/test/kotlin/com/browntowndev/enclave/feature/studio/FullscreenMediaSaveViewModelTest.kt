@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.feature.studio
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.usecase.media.SaveMediaToGalleryUseCase
 import com.browntowndev.enclave.core.testing.FakeMediaSaverPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaToGalleryUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher

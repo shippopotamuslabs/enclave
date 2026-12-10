@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.domain.search
 
+import com.browntowndev.enclave.application.usecase.chat.ToolSearchCatalogBuilder
+import com.browntowndev.enclave.application.usecase.chat.ToolSearchTestFixtures
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.usecase.chat.ToolSearchCatalogBuilder
-import com.browntowndev.enclave.domain.usecase.chat.ToolSearchTestFixtures
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope

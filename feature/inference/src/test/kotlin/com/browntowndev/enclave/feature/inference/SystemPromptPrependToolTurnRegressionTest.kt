@@ -1,8 +1,11 @@
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK retained only for the OpenAI Java SDK surface (third-party SDK boundary).
+
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -10,8 +13,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse
 import com.openai.client.OpenAIClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
@@ -86,7 +87,11 @@ class SystemPromptPrependToolTurnRegressionTest {
                 "expected system message at index 0 but got ${messages[0]::class.simpleName}",
             )
             assertTrue(
-                messages[0].asSystem().content().asText().contains("helpful assistant"),
+                messages[0]
+                    .asSystem()
+                    .content()
+                    .asText()
+                    .contains("helpful assistant"),
                 "system prompt content must be prepended",
             )
         }
@@ -145,7 +150,11 @@ class SystemPromptPrependToolTurnRegressionTest {
                     "(engine-internal empty system message likely suppressed prepend)",
             )
             assertTrue(
-                messages[0].asSystem().content().asText().contains("helpful assistant"),
+                messages[0]
+                    .asSystem()
+                    .content()
+                    .asText()
+                    .contains("helpful assistant"),
                 "stable system prompt content must be prepended",
             )
         }
@@ -196,14 +205,16 @@ class SystemPromptPrependToolTurnRegressionTest {
             val messages = capturedParams[0].messages()
             assertTrue(messages[0].isSystem(), "stable system prompt must be at index 0")
             assertTrue(
-                messages[0].asSystem().content().asText().contains("helpful assistant"),
+                messages[0]
+                    .asSystem()
+                    .content()
+                    .asText()
+                    .contains("helpful assistant"),
                 "stable system prompt content must be prepended",
             )
         }
 
-    private fun createTestService(
-        capturedParams: MutableList<ChatCompletionCreateParams>,
-    ): BaseOpenAiSdkInferenceService =
+    private fun createTestService(capturedParams: MutableList<ChatCompletionCreateParams>): BaseOpenAiSdkInferenceService =
         object : BaseOpenAiSdkInferenceService(
             client = client,
             modelId = "deepseek-chat",

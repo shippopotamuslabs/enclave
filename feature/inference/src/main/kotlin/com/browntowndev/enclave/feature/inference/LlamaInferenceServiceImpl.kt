@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -17,13 +20,10 @@ import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTurnTiming
@@ -667,30 +667,30 @@ class LlamaInferenceServiceImpl
             )
         }
 
-    private fun toLlamaDomainMessage(message: AgentLoopMessage): DomainChatMessage {
-        val kind = message.classify(attachImages = false, pendingToolCallIds = mutableSetOf())
-        return when (kind) {
-            is AgentLoopRowKind.EngineInternal ->
-                DomainChatMessage(
-                    role = Role.SYSTEM,
-                    content = kind.wireText,
-                )
-            is AgentLoopRowKind.ToolResult ->
-                DomainChatMessage(
-                    role = Role.USER,
-                    content = toolEnvelopeParserPort.buildToolResultMessage(message.content),
-                )
-            is AgentLoopRowKind.SystemPrompt ->
-                DomainChatMessage(role = Role.SYSTEM, content = message.content)
-            is AgentLoopRowKind.UserText ->
-                DomainChatMessage(role = Role.USER, content = message.content)
-            is AgentLoopRowKind.CompactSummary ->
-                DomainChatMessage(role = Role.ASSISTANT, content = message.content)
-            is AgentLoopRowKind.AssistantText ->
-                DomainChatMessage(role = Role.ASSISTANT, content = message.content)
-            null -> DomainChatMessage(role = message.role, content = message.content)
+        private fun toLlamaDomainMessage(message: AgentLoopMessage): DomainChatMessage {
+            val kind = message.classify(attachImages = false, pendingToolCallIds = mutableSetOf())
+            return when (kind) {
+                is AgentLoopRowKind.EngineInternal ->
+                    DomainChatMessage(
+                        role = Role.SYSTEM,
+                        content = kind.wireText,
+                    )
+                is AgentLoopRowKind.ToolResult ->
+                    DomainChatMessage(
+                        role = Role.USER,
+                        content = toolEnvelopeParserPort.buildToolResultMessage(message.content),
+                    )
+                is AgentLoopRowKind.SystemPrompt ->
+                    DomainChatMessage(role = Role.SYSTEM, content = message.content)
+                is AgentLoopRowKind.UserText ->
+                    DomainChatMessage(role = Role.USER, content = message.content)
+                is AgentLoopRowKind.CompactSummary ->
+                    DomainChatMessage(role = Role.ASSISTANT, content = message.content)
+                is AgentLoopRowKind.AssistantText ->
+                    DomainChatMessage(role = Role.ASSISTANT, content = message.content)
+                null -> DomainChatMessage(role = message.role, content = message.content)
+            }
         }
-    }
 
         private fun injectSidecarIntoLastUserMessage(
             messages: List<DomainChatMessage>,

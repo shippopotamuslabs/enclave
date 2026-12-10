@@ -1,23 +1,23 @@
 package com.browntowndev.enclave.app
 
-import com.browntowndev.enclave.domain.usecase.byok.DeleteApiCredentialsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.DeleteApiCredentialsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.DeleteApiModelConfigurationUseCase
-import com.browntowndev.enclave.domain.usecase.byok.DeleteApiModelConfigurationUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.FetchApiProviderModelDetailUseCase
-import com.browntowndev.enclave.domain.usecase.byok.FetchApiProviderModelDetailUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.FetchApiProviderModelsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.FetchApiProviderModelsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.SaveApiCredentialsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SaveApiCredentialsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.SaveApiModelConfigurationUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SaveApiModelConfigurationUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCase
+import com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCaseImpl
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -66,6 +66,6 @@ abstract class ByokUseCasesModule {
     @Binds
     @Singleton
     abstract fun bindFetchOpenRouterModelEndpointsUseCase(
-        impl: com.browntowndev.enclave.domain.usecase.byok.FetchOpenRouterModelEndpointsUseCaseImpl,
-    ): com.browntowndev.enclave.domain.usecase.byok.FetchOpenRouterModelEndpointsUseCase
+        impl: com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCaseImpl,
+    ): com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
 }

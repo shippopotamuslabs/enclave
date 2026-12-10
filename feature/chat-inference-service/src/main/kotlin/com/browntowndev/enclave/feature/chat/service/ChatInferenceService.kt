@@ -13,14 +13,18 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
+import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
-
-
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnKey
@@ -30,7 +34,6 @@ import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.domain.port.inference.OnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.domain.port.inference.PromptComposerPort
@@ -41,11 +44,6 @@ import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
 import com.browntowndev.enclave.domain.port.repository.MessageRepository
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
-import com.browntowndev.enclave.domain.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.domain.usecase.chat.ChatGenerationProgressSession
-import com.browntowndev.enclave.domain.usecase.chat.ChatHistoryRehydrator
-import com.browntowndev.enclave.domain.usecase.chat.ChatInferenceRequestPreparer
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -119,10 +117,10 @@ class ChatInferenceService : Service() {
     lateinit var mediaProviderRepository: com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
 
     @Inject
-    lateinit var mediaToolDefinitionFactory: com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory
+    lateinit var mediaToolDefinitionFactory: com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 
     @Inject
-    lateinit var getProviderCapabilitiesUseCase: com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
+    lateinit var getProviderCapabilitiesUseCase: com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 
     @Inject
     lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister
@@ -150,6 +148,7 @@ class ChatInferenceService : Service() {
 
     private val job = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Default + job)
+
     @Volatile
     private var currentJob: Job? = null
 

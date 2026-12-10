@@ -1,5 +1,12 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.profile.ClearProfileCorpusUseCase
+import com.browntowndev.enclave.application.usecase.profile.GetLatestProfileSynthesisUseCase
+import com.browntowndev.enclave.application.usecase.profile.ObserveApiModelConfigurationsUseCase
+import com.browntowndev.enclave.application.usecase.profile.ObserveProfileAnalysisProgressUseCase
+import com.browntowndev.enclave.application.usecase.profile.PrepareProfileCorpusUseCase
+import com.browntowndev.enclave.application.usecase.profile.SavePsychProfileUseCase
+import com.browntowndev.enclave.application.usecase.profile.StartProfileAnalysisUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
@@ -8,19 +15,7 @@ import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
-import com.browntowndev.enclave.domain.port.profile.ProfileAnalysisPort
-import com.browntowndev.enclave.domain.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
-import com.browntowndev.enclave.domain.usecase.profile.ClearProfileCorpusUseCase
-import com.browntowndev.enclave.domain.usecase.profile.GetLatestProfileSynthesisUseCase
-import com.browntowndev.enclave.domain.usecase.profile.ObserveApiModelConfigurationsUseCase
-import com.browntowndev.enclave.domain.usecase.profile.ObserveProfileAnalysisProgressUseCase
-import com.browntowndev.enclave.domain.usecase.profile.PrepareProfileCorpusUseCase
-import com.browntowndev.enclave.domain.usecase.profile.SavePsychProfileUseCase
-import com.browntowndev.enclave.domain.usecase.profile.StartProfileAnalysisUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -34,10 +29,18 @@ import java.math.BigDecimal
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileBuilderViewModelTest {
-    private val apiModelRepository = com.browntowndev.enclave.core.testing.FakeApiModelRepository()
-    private val ingestionPort = com.browntowndev.enclave.core.testing.FakeProfileExportIngestionPort()
-    private val analysisPort = com.browntowndev.enclave.core.testing.FakeProfileAnalysisPort()
-    private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesRepository()
+    private val apiModelRepository =
+        com.browntowndev.enclave.core.testing
+            .FakeApiModelRepository()
+    private val ingestionPort =
+        com.browntowndev.enclave.core.testing
+            .FakeProfileExportIngestionPort()
+    private val analysisPort =
+        com.browntowndev.enclave.core.testing
+            .FakeProfileAnalysisPort()
+    private val memoriesRepository =
+        com.browntowndev.enclave.core.testing
+            .FakeMemoriesRepository()
 
     private val progressFlow = analysisPort.progressFlow
 

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
@@ -11,10 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
-import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.domain.port.inference.AgentManualCompactRequest
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.toList
@@ -60,10 +59,11 @@ class RustAgentEngineAdapterActiveSessionContractTest {
                         initialMessages = listOf(ChatMessage(Role.USER, "second")),
                         config = config(),
                         sessionContext = emptyMap(),
-                        host = stopHost(onTurn = {
-                            turnEntered.complete(Unit)
-                            releaseTurn.await()
-                        }),
+                        host =
+                            stopHost(onTurn = {
+                                turnEntered.complete(Unit)
+                                releaseTurn.await()
+                            }),
                     ).launchIn(this)
 
             turnEntered.await()
@@ -95,10 +95,11 @@ class RustAgentEngineAdapterActiveSessionContractTest {
                         initialMessages = listOf(ChatMessage(Role.USER, "first")),
                         config = config(),
                         sessionContext = emptyMap(),
-                        host = stopHost(onTurn = {
-                            turn1Entered.complete(Unit)
-                            release1.await()
-                        }),
+                        host =
+                            stopHost(onTurn = {
+                                turn1Entered.complete(Unit)
+                                release1.await()
+                            }),
                     ).launchIn(this)
             turn1Entered.await()
 
@@ -111,10 +112,11 @@ class RustAgentEngineAdapterActiveSessionContractTest {
                         initialMessages = listOf(ChatMessage(Role.USER, "second")),
                         config = config(),
                         sessionContext = emptyMap(),
-                        host = stopHost(onTurn = {
-                            turn2Entered.complete(Unit)
-                            release2.await()
-                        }),
+                        host =
+                            stopHost(onTurn = {
+                                turn2Entered.complete(Unit)
+                                release2.await()
+                            }),
                     ).launchIn(this)
             turn2Entered.await()
 
@@ -205,6 +207,7 @@ class RustAgentEngineAdapterActiveSessionContractTest {
             message: String,
             throwable: Throwable?,
         ) {}
+
         override fun recordExceptionalFailure(
             tag: String,
             message: String,

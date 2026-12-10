@@ -1,5 +1,16 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
+import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
@@ -34,17 +45,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.port.docgen.DocumentValidationPort
-import com.browntowndev.enclave.domain.usecase.chat.AnalyzeImageUseCase
-import com.browntowndev.enclave.domain.usecase.inference.BuildXQueryUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateImageUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMusicUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateVideoUseCase
-import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedImageGenerationTargetUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.domain.usecase.media.SelectLocalImageGenerationBackendUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers

@@ -2,6 +2,15 @@ package com.browntowndev.enclave.core.data.repository
 
 import android.content.SharedPreferences
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.data.local.EmbeddingEntity
 import com.browntowndev.enclave.core.data.local.MediaProviderDao
@@ -26,19 +35,11 @@ import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
-import com.browntowndev.enclave.domain.model.memory.MemoryCategory
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.MediaGenerationRequest
-import com.browntowndev.enclave.domain.usecase.media.GenerateImageUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMusicUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateVideoUseCase
-import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedImageGenerationTargetUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.domain.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,7 +51,6 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import com.browntowndev.enclave.core.testing.TestClock
 
 /**
  * Hand-written fakes for the repository test suite, batch REPO-B (ENC-28):
@@ -528,8 +528,36 @@ class FakeXSearchRepository :
  * graph is wired over `:core:testing` fakes but never invoked, because
  * [invoke] is overridden to return [result] (or throw [failure]).
  */
-class FakeGenerateMediaUseCase : GenerateMediaUseCase(
-    GenerateImageUseCase(
+class FakeGenerateMediaUseCase :
+    GenerateMediaUseCase(
+        GenerateImageUseCase(
+            ResolveMediaModelTypeUseCase(),
+            ResolveAssignedImageGenerationTargetUseCase(
+                FakeDefaultModelRepository(),
+                FakeMediaProviderRepository(),
+                LocalStableDiffusionTargetResolver(
+                    FakeLocalModelRepository(),
+                    FakeUtilityModelFile(),
+                    FakeGpuCapability(),
+                    FakeLocalImageGenerationCapability(),
+                    SelectLocalImageGenerationBackendUseCase(),
+                ),
+            ),
+            FakeImageGenerationPort(),
+        ),
+        GenerateVideoUseCase(
+            ResolveMediaModelTypeUseCase(),
+            ResolveAssignedMediaProviderUseCase(
+                FakeDefaultModelRepository(),
+                FakeMediaProviderRepository(),
+            ),
+            FakeVideoGenerationPort(),
+        ),
+        GenerateMusicUseCase(
+            FakeDefaultModelRepository(),
+            FakeMediaProviderRepository(),
+            FakeMusicGenerationPort(),
+        ),
         ResolveMediaModelTypeUseCase(),
         ResolveAssignedImageGenerationTargetUseCase(
             FakeDefaultModelRepository(),
@@ -542,36 +570,9 @@ class FakeGenerateMediaUseCase : GenerateMediaUseCase(
                 SelectLocalImageGenerationBackendUseCase(),
             ),
         ),
-        FakeImageGenerationPort(),
-    ),
-    GenerateVideoUseCase(
-        ResolveMediaModelTypeUseCase(),
-        ResolveAssignedMediaProviderUseCase(
-            FakeDefaultModelRepository(),
-            FakeMediaProviderRepository(),
-        ),
-        FakeVideoGenerationPort(),
-    ),
-    GenerateMusicUseCase(
-        FakeDefaultModelRepository(),
-        FakeMediaProviderRepository(),
-        FakeMusicGenerationPort(),
-    ),
-    ResolveMediaModelTypeUseCase(),
-    ResolveAssignedImageGenerationTargetUseCase(
-        FakeDefaultModelRepository(),
-        FakeMediaProviderRepository(),
-        LocalStableDiffusionTargetResolver(
-            FakeLocalModelRepository(),
-            FakeUtilityModelFile(),
-            FakeGpuCapability(),
-            FakeLocalImageGenerationCapability(),
-            SelectLocalImageGenerationBackendUseCase(),
-        ),
-    ),
-    FakeStudioRepository(),
-    TestClock(),
-) {
+        FakeStudioRepository(),
+        TestClock(),
+    ) {
     val requests = mutableListOf<MediaGenerationRequest>()
     var result: Result<List<GeneratedMediaAsset>> = Result.success(emptyList())
     var failure: Throwable? = null

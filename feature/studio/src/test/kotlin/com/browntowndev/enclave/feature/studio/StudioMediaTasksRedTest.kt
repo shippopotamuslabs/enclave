@@ -7,6 +7,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeShareMediaPort
+import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
+import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -19,30 +29,20 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
-import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
-import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioMediaActionsCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioModelOverrideCoordinator
-import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPlaybackCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPromptCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioRemoteCapabilitiesCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioSpeechCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
+import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -297,8 +297,13 @@ class StudioMediaTasksRedTest {
             StudioMediaActionsCoordinator(shareMediaPort, studioRepository, generationCoordinator)
         val uiSelectionRepository = FakeUiSelectionRepository()
         return MultimodalViewModel(
-            observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-            getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
+            observeDefaultModelAssignments =
+                com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(
+                    defaultModelRepository,
+                ),
+            getMediaProviders =
+                com.browntowndev.enclave.application.usecase.studio
+                    .GetMediaProvidersUseCase(mediaProviderRepository),
             getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
             generationCoordinator = generationCoordinator,
             albumSelectionCoordinator = albumSelectionCoordinator,
@@ -309,8 +314,14 @@ class StudioMediaTasksRedTest {
             remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
             promptCoordinator = promptCoordinator,
             mediaActionsCoordinator = mediaActionsCoordinator,
-            getSelectedStudioMediaType = com.browntowndev.enclave.domain.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
-                    setSelectedStudioMediaType = com.browntowndev.enclave.domain.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+            getSelectedStudioMediaType =
+                com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
+                    uiSelectionRepository,
+                ),
+            setSelectedStudioMediaType =
+                com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
+                    uiSelectionRepository,
+                ),
             overrideCoordinator = StudioModelOverrideCoordinator(),
             resolvedModelCoordinator =
                 StudioResolvedModelCoordinator(

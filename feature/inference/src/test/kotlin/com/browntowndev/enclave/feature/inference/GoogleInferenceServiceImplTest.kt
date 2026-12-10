@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -16,8 +18,6 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
 import com.google.genai.types.Content
 import com.google.genai.types.Part
@@ -267,11 +267,12 @@ class GoogleInferenceServiceImplTest {
                 allowToolCall = false,
                 onTextToken = {},
                 onThinkingToken = {},
-                options = GenerationOptions(
-                    reasoningBudget = 0,
-                    assistantMessageId = MessageId("msg_1"),
-                    chatId = ChatId("chat_1"),
-                ),
+                options =
+                    GenerationOptions(
+                        reasoningBudget = 0,
+                        assistantMessageId = MessageId("msg_1"),
+                        chatId = ChatId("chat_1"),
+                    ),
             )
 
             val telemetryCall = telemetrySupport.openAiCalls.single()
@@ -343,11 +344,12 @@ class GoogleInferenceServiceImplTest {
                 allowToolCall = false,
                 onTextToken = {},
                 onThinkingToken = {},
-                options = GenerationOptions(
-                    reasoningBudget = 0,
-                    assistantMessageId = MessageId("msg_1"),
-                    chatId = ChatId("chat_1"),
-                ),
+                options =
+                    GenerationOptions(
+                        reasoningBudget = 0,
+                        assistantMessageId = MessageId("msg_1"),
+                        chatId = ChatId("chat_1"),
+                    ),
             )
 
             // "Hello world" is 11 characters. 11 / 4 = 2.

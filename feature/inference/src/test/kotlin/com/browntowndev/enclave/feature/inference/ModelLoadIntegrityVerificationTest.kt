@@ -3,6 +3,9 @@ package com.browntowndev.enclave.feature.inference
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
@@ -18,9 +21,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -79,7 +79,12 @@ class ModelLoadIntegrityVerificationTest {
                     loggingPort = FakeLoggingPort(),
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
-                    files = AndroidLlamaInferenceFiles(contextWithExternalDir(externalDir), com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()),
+                    files =
+                        AndroidLlamaInferenceFiles(
+                            contextWithExternalDir(externalDir),
+                            com.browntowndev.enclave.core.testing
+                                .FakeCryptoManagerPort(),
+                        ),
                     modelType = ModelType.FAST,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
@@ -137,7 +142,12 @@ class ModelLoadIntegrityVerificationTest {
                     loggingPort = FakeLoggingPort(),
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
-                    files = AndroidLlamaInferenceFiles(contextWithExternalDir(externalDir), com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()),
+                    files =
+                        AndroidLlamaInferenceFiles(
+                            contextWithExternalDir(externalDir),
+                            com.browntowndev.enclave.core.testing
+                                .FakeCryptoManagerPort(),
+                        ),
                     modelType = ModelType.VISION,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),

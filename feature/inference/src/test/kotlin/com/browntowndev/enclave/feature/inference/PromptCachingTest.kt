@@ -1,21 +1,22 @@
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK retained only for third-party SDK surfaces (OpenAI and Anthropic Java SDKs); owned ports use hand-written fakes.
+
 package com.browntowndev.enclave.feature.inference
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.services.blocking.MessageService
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse
 import com.google.genai.types.Content
 import com.openai.client.OpenAIClient
@@ -866,7 +867,10 @@ class PromptCachingTest {
                 capturedParams.add(invocation.args[0] as MessageCreateParams)
                 streamResponse
             }
-            every { streamResponse.stream() } answers { java.util.stream.Stream.of(anthropicMessageStopEvent()) }
+            every { streamResponse.stream() } answers {
+                java.util.stream.Stream
+                    .of(anthropicMessageStopEvent())
+            }
             every { streamResponse.close() } returns Unit
 
             val sidecar = """State ledger JSON: {"key":"value"}"""
@@ -899,8 +903,16 @@ class PromptCachingTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            fun anthropicUserText(params: MessageCreateParams, index: Int): String =
-                params.messages()[index].content().asBlockParams()[0].asText().text()
+            fun anthropicUserText(
+                params: MessageCreateParams,
+                index: Int,
+            ): String =
+                params
+                    .messages()[index]
+                    .content()
+                    .asBlockParams()[0]
+                    .asText()
+                    .text()
 
             val hop1 = capturedParams.first()
             val hop1UserText = anthropicUserText(hop1, 0)
@@ -941,7 +953,10 @@ class PromptCachingTest {
                 capturedParams.add(invocation.args[0] as MessageCreateParams)
                 streamResponse
             }
-            every { streamResponse.stream() } answers { java.util.stream.Stream.of(anthropicMessageStopEvent()) }
+            every { streamResponse.stream() } answers {
+                java.util.stream.Stream
+                    .of(anthropicMessageStopEvent())
+            }
             every { streamResponse.close() } returns Unit
 
             val sidecar = "Volatile sidecar content"
@@ -994,8 +1009,17 @@ class PromptCachingTest {
                 1,
                 requireNotNull(service.appendOnlyContextForTests()).frozenSidecarsForWireReplay().size,
             )
-            fun anthropicUserText(params: MessageCreateParams, index: Int): String =
-                params.messages()[index].content().asBlockParams()[0].asText().text()
+
+            fun anthropicUserText(
+                params: MessageCreateParams,
+                index: Int,
+            ): String =
+                params
+                    .messages()[index]
+                    .content()
+                    .asBlockParams()[0]
+                    .asText()
+                    .text()
 
             val hop2 = capturedParams[1]
             val hop2FrozenText = anthropicUserText(hop2, 0)
@@ -1072,8 +1096,13 @@ class PromptCachingTest {
             )
 
             val hop2Contents = sdkClient.generateRequests.last().contents
-            fun contentTextAt(contents: List<Content>, index: Int): String? =
-                contents.getOrNull(index)
+
+            fun contentTextAt(
+                contents: List<Content>,
+                index: Int,
+            ): String? =
+                contents
+                    .getOrNull(index)
                     ?.parts()
                     ?.orElse(null)
                     ?.firstOrNull()
@@ -1153,8 +1182,13 @@ class PromptCachingTest {
                 requireNotNull(service.appendOnlyContextForTests()).frozenSidecarsForWireReplay().size,
             )
             val hop2Contents = sdkClient.generateRequests.last().contents
-            fun contentTextAt(contents: List<Content>, index: Int): String? =
-                contents.getOrNull(index)
+
+            fun contentTextAt(
+                contents: List<Content>,
+                index: Int,
+            ): String? =
+                contents
+                    .getOrNull(index)
                     ?.parts()
                     ?.orElse(null)
                     ?.firstOrNull()
@@ -1187,7 +1221,10 @@ class PromptCachingTest {
                 capturedParams.add(invocation.args[0] as MessageCreateParams)
                 streamResponse
             }
-            every { streamResponse.stream() } answers { java.util.stream.Stream.of(anthropicMessageStopEvent()) }
+            every { streamResponse.stream() } answers {
+                java.util.stream.Stream
+                    .of(anthropicMessageStopEvent())
+            }
             every { streamResponse.close() } returns Unit
 
             val frozenSidecar = "FROZEN_A"
@@ -1220,8 +1257,16 @@ class PromptCachingTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            fun anthropicUserText(params: MessageCreateParams, index: Int): String =
-                params.messages()[index].content().asBlockParams()[0].asText().text()
+            fun anthropicUserText(
+                params: MessageCreateParams,
+                index: Int,
+            ): String =
+                params
+                    .messages()[index]
+                    .content()
+                    .asBlockParams()[0]
+                    .asText()
+                    .text()
 
             val hop2 = capturedParams[1]
             val hop2FrozenText = anthropicUserText(hop2, 0)

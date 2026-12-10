@@ -13,6 +13,8 @@ import com.anthropic.models.messages.RawMessageStartEvent
 import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.models.messages.Usage
 import com.anthropic.services.blocking.MessageService
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -22,8 +24,6 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
 import io.mockk.every
 import io.mockk.mockk
@@ -80,11 +80,12 @@ class AnthropicCacheTokenCaptureTest {
         runTest {
             val startUsage = usage(cacheCreation = 0L, cacheRead = 0L)
             val deltaUsage = deltaUsage(cacheCreation = 500L, cacheRead = 3000L)
-            val stream = streamOf(
-                messageStartEvent(startUsage),
-                deltaStreamEvent(deltaUsage),
-                anthropicMessageStopEvent(),
-            )
+            val stream =
+                streamOf(
+                    messageStartEvent(startUsage),
+                    deltaStreamEvent(deltaUsage),
+                    anthropicMessageStopEvent(),
+                )
             val service = createService(stream)
 
             val result = completeTurn(service)
@@ -98,11 +99,12 @@ class AnthropicCacheTokenCaptureTest {
         runTest {
             val startUsage = usage(cacheCreation = 400L, cacheRead = 2000L)
             val deltaUsage = deltaUsage(cacheCreation = null, cacheRead = null)
-            val stream = streamOf(
-                messageStartEvent(startUsage),
-                deltaStreamEvent(deltaUsage),
-                anthropicMessageStopEvent(),
-            )
+            val stream =
+                streamOf(
+                    messageStartEvent(startUsage),
+                    deltaStreamEvent(deltaUsage),
+                    anthropicMessageStopEvent(),
+                )
             val service = createService(stream)
 
             val result = completeTurn(service)
@@ -116,11 +118,12 @@ class AnthropicCacheTokenCaptureTest {
         runTest {
             val startUsage = usage(cacheCreation = 400L, cacheRead = 2000L)
             val deltaUsage = deltaUsage(cacheCreation = 0L, cacheRead = 0L)
-            val stream = streamOf(
-                messageStartEvent(startUsage),
-                deltaStreamEvent(deltaUsage),
-                anthropicMessageStopEvent(),
-            )
+            val stream =
+                streamOf(
+                    messageStartEvent(startUsage),
+                    deltaStreamEvent(deltaUsage),
+                    anthropicMessageStopEvent(),
+                )
             val service = createService(stream)
 
             val result = completeTurn(service)
@@ -140,11 +143,16 @@ class AnthropicCacheTokenCaptureTest {
             allowToolCall = false,
             onTextToken = {},
             onThinkingToken = {},
-            options = GenerationOptions(
-                reasoningBudget = 0,
-                assistantMessageId = com.browntowndev.enclave.domain.model.chat.MessageId("msg_1"),
-                chatId = com.browntowndev.enclave.domain.model.chat.ChatId("chat_1"),
-            ),
+            options =
+                GenerationOptions(
+                    reasoningBudget = 0,
+                    assistantMessageId =
+                        com.browntowndev.enclave.domain.model.chat
+                            .MessageId("msg_1"),
+                    chatId =
+                        com.browntowndev.enclave.domain.model.chat
+                            .ChatId("chat_1"),
+                ),
         )
 
     private fun createService(stream: Stream<RawMessageStreamEvent>): AnthropicInferenceServiceImpl {
@@ -175,7 +183,9 @@ class AnthropicCacheTokenCaptureTest {
         telemetrySupport.anthropicTelemetryBuilder = { call ->
             val cc = call.context
             TurnTelemetry(
-                id = com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId("test"),
+                id =
+                    com.browntowndev.enclave.domain.model.telemetry
+                        .TurnTelemetryId("test"),
                 messageId = cc.messageId,
                 chatId = cc.chatId,
                 sequenceIndex = cc.sequenceIndex,
@@ -273,6 +283,5 @@ class AnthropicCacheTokenCaptureTest {
         return event
     }
 
-    private fun streamOf(vararg events: RawMessageStreamEvent): Stream<RawMessageStreamEvent> =
-        Stream.of(*events)
+    private fun streamOf(vararg events: RawMessageStreamEvent): Stream<RawMessageStreamEvent> = Stream.of(*events)
 }

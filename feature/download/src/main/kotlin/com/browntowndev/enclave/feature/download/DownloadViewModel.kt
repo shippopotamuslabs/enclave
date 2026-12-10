@@ -3,13 +3,13 @@ package com.browntowndev.enclave.feature.download
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
+import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
-import com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase
-import com.browntowndev.enclave.domain.usecase.download.ParseDownloadProgressUseCase
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
+import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.port.download.ModelDownloadOrchestratorPort
@@ -54,8 +54,9 @@ class DownloadViewModel
                 .mapNotNull { asset ->
                     // Prefer the asset's own label: variant-substituted assets (e.g. the SD1.5
                     // CPU zip) carry a corrected name that the utilityType default would hide.
-                    val name = asset.metadata.displayName.takeIf { it.isNotBlank() }
-                        ?: asset.metadata.utilityType?.displayName()
+                    val name =
+                        asset.metadata.displayName.takeIf { it.isNotBlank() }
+                            ?: asset.metadata.utilityType?.displayName()
                     name?.let { asset.metadata.sha256 to it }
                 }.toMap()
 

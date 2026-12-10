@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -18,9 +21,6 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -440,32 +440,33 @@ class LlamaInferenceServiceImplTest {
                 flowOf(GenerationEvent.Completed("Assistant text"))
             val service = createService(ModelType.FAST)
 
-            val sessionMessages = listOf(
-                // 1. SystemPrompt
-                AgentLoopMessage(id = "s1", role = Role.SYSTEM, content = "System Prompt Content", metadataJson = "null"),
-                // 2. UserText
-                AgentLoopMessage(id = "u1", role = Role.USER, content = "User Content", metadataJson = "null"),
-                // 3. CompactSummary
-                AgentLoopMessage(id = "compact-summary-001", role = Role.ASSISTANT, content = "Summary Content", metadataJson = "null"),
-                // 4. EngineInternal
-                AgentLoopMessage(
-                    id = "budget",
-                    role = Role.ASSISTANT,
-                    content = "<system_context>Tool budget: 1/35 used.</system_context>",
-                    metadataJson = """{"agent_tool_budget":true}""",
-                ),
-                // 5. ToolResult (mapped via ToolEnvelopeParserPort)
-                AgentLoopMessage(
-                    id = "t1",
-                    role = Role.USER,
-                    content = """{"result":"ok"}""",
-                    metadataJson = """{"call_id":"call_1"}""",
-                ),
-                // 6. AssistantText
-                AgentLoopMessage(id = "a1", role = Role.ASSISTANT, content = "Assistant Content", metadataJson = "null"),
-                // 7. Null/blank assistant -> fallback to fallback message
-                AgentLoopMessage(id = "a2", role = Role.ASSISTANT, content = "  ", metadataJson = "null")
-            )
+            val sessionMessages =
+                listOf(
+                    // 1. SystemPrompt
+                    AgentLoopMessage(id = "s1", role = Role.SYSTEM, content = "System Prompt Content", metadataJson = "null"),
+                    // 2. UserText
+                    AgentLoopMessage(id = "u1", role = Role.USER, content = "User Content", metadataJson = "null"),
+                    // 3. CompactSummary
+                    AgentLoopMessage(id = "compact-summary-001", role = Role.ASSISTANT, content = "Summary Content", metadataJson = "null"),
+                    // 4. EngineInternal
+                    AgentLoopMessage(
+                        id = "budget",
+                        role = Role.ASSISTANT,
+                        content = "<system_context>Tool budget: 1/35 used.</system_context>",
+                        metadataJson = """{"agent_tool_budget":true}""",
+                    ),
+                    // 5. ToolResult (mapped via ToolEnvelopeParserPort)
+                    AgentLoopMessage(
+                        id = "t1",
+                        role = Role.USER,
+                        content = """{"result":"ok"}""",
+                        metadataJson = """{"call_id":"call_1"}""",
+                    ),
+                    // 6. AssistantText
+                    AgentLoopMessage(id = "a1", role = Role.ASSISTANT, content = "Assistant Content", metadataJson = "null"),
+                    // 7. Null/blank assistant -> fallback to fallback message
+                    AgentLoopMessage(id = "a2", role = Role.ASSISTANT, content = "  ", metadataJson = "null"),
+                )
 
             service.completeSingleTurn(
                 sessionMessages = sessionMessages,
@@ -563,6 +564,8 @@ class LlamaInferenceServiceImplTest {
             modelType = modelType,
             toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
             toolStreamGatePort = FakeToolStreamGatePort(),
-            modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
+            modelIntegrityVerifier =
+                com.browntowndev.enclave.core.testing
+                    .FakeModelFileIntegrityVerifier(),
         )
 }

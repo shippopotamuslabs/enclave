@@ -1,8 +1,11 @@
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK retained only for the OpenAI Java SDK surface (third-party SDK boundary).
+
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
@@ -10,8 +13,6 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse
 import com.openai.client.OpenAIClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
@@ -146,14 +147,22 @@ class XaiPromptCacheToolAndSessionStabilityTest {
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"turn":1}""")
+                        message
+                            .asUser()
+                            .content()
+                            .asText()
+                            .contains("""State ledger JSON: {"turn":1}""")
                 },
                 "same-chat frozen sidecars must replay because xAI caches the real messages[] prefix",
             )
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"turn":2}""")
+                        message
+                            .asUser()
+                            .content()
+                            .asText()
+                            .contains("""State ledger JSON: {"turn":2}""")
                 },
             )
         }
@@ -191,14 +200,22 @@ class XaiPromptCacheToolAndSessionStabilityTest {
             assertTrue(
                 wire.none { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"chat":1}""")
+                        message
+                            .asUser()
+                            .content()
+                            .asText()
+                            .contains("""State ledger JSON: {"chat":1}""")
                 },
                 "frozen sidecars must not leak between x-grok-conv-id values",
             )
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"chat":2}""")
+                        message
+                            .asUser()
+                            .content()
+                            .asText()
+                            .contains("""State ledger JSON: {"chat":2}""")
                 },
             )
         }
@@ -258,7 +275,11 @@ class XaiPromptCacheToolAndSessionStabilityTest {
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"turn":1}""")
+                        message
+                            .asUser()
+                            .content()
+                            .asText()
+                            .contains("""State ledger JSON: {"turn":1}""")
                 },
                 "frozen sidecars must still replay after cross-turn rehydrate without budget row",
             )
@@ -328,7 +349,11 @@ class XaiPromptCacheToolAndSessionStabilityTest {
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"turn":1}""")
+                        message
+                            .asUser()
+                            .content()
+                            .asText()
+                            .contains("""State ledger JSON: {"turn":1}""")
                 },
                 "frozen turn:1 sidecar must replay after cross-turn rehydrate prefix drift",
             )

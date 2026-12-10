@@ -9,11 +9,11 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncListeningUseCase
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -43,8 +43,10 @@ class InitialSyncWorkerTest {
         val config =
             Configuration
                 .Builder()
-                .setTaskExecutor(androidx.work.impl.utils.SynchronousExecutor())
-                .setExecutor(Executor { })
+                .setTaskExecutor(
+                    androidx.work.impl.utils
+                        .SynchronousExecutor(),
+                ).setExecutor(Executor { })
                 .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)

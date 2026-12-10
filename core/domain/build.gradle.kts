@@ -67,6 +67,8 @@ dependencies {
     testImplementation(libs.kotlin.reflect)
     testImplementation(libs.turbine)
     testImplementation(project(":core:testing"))
+    testImplementation(project(":core:application"))
+    testImplementation(testFixtures(project(":core:application")))
 
     // TestFixtures dependencies
     testFixturesApi(libs.junit.jupiter)

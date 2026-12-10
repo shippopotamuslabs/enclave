@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
@@ -15,8 +17,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -206,6 +206,7 @@ class RustAgentEngineAdapterTest {
             message: String,
             throwable: Throwable?,
         ) {}
+
         override fun recordExceptionalFailure(
             tag: String,
             message: String,

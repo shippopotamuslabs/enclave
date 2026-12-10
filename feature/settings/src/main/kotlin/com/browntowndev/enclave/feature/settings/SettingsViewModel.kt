@@ -2,6 +2,13 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
+import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -13,22 +20,15 @@ import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
-import com.browntowndev.enclave.domain.usecase.settings.ObserveEmbeddingProgressUseCase
-import com.browntowndev.enclave.domain.theme.ObserveThemePreferencesUseCase
-import com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase
-import com.browntowndev.enclave.domain.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.domain.theme.SetThemeFamilyUseCase
 import com.browntowndev.enclave.domain.theme.ThemeFamily
-import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -164,10 +164,10 @@ internal class SettingsViewModel
             ) { state, family ->
                 state.copy(home = state.home.copy(themeFamily = family))
             }.stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly,
-                    initialValue = SettingsUiState(),
-                )
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = SettingsUiState(),
+            )
 
         init {
             localModelsDelegate.observeActiveLocalModels(viewModelScope, localModelAssetsFlow, _localModelsState)
@@ -384,18 +384,15 @@ internal class SettingsViewModel
 
         fun onShowTtsProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowTtsProvidersSheet(_ttsState, show)
 
-        fun onShowLiveVoiceProvidersSheet(show: Boolean) =
-            apiProvidersDelegate.onShowLiveVoiceProvidersSheet(_liveVoiceState, show)
+        fun onShowLiveVoiceProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowLiveVoiceProvidersSheet(_liveVoiceState, show)
 
         fun onFetchTtsModels() = apiProvidersDelegate.onFetchTtsModels(viewModelScope, TAG, _ttsState, _currentApiKey)
 
-        fun onFetchLiveVoiceModels() =
-            apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, TAG, _liveVoiceState, _currentApiKey)
+        fun onFetchLiveVoiceModels() = apiProvidersDelegate.onFetchLiveVoiceModels(viewModelScope, TAG, _liveVoiceState, _currentApiKey)
 
         fun onStartCreateTtsProviderAsset() = apiProvidersDelegate.onStartCreateTtsProviderAsset(_ttsState)
 
-        fun onStartCreateLiveVoiceProviderAsset() =
-            apiProvidersDelegate.onStartCreateLiveVoiceProviderAsset(_liveVoiceState)
+        fun onStartCreateLiveVoiceProviderAsset() = apiProvidersDelegate.onStartCreateLiveVoiceProviderAsset(_liveVoiceState)
 
         fun onTtsAssetFieldChange(asset: TtsProviderAssetUi) =
             apiProvidersDelegate.onTtsAssetFieldChange(

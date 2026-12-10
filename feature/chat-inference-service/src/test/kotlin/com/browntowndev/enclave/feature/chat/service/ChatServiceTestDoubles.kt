@@ -1,6 +1,10 @@
 package com.browntowndev.enclave.feature.chat.service
 
 import android.content.ContextWrapper
+import com.browntowndev.enclave.application.usecase.chat.DirectChatInferenceExecutor
+import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -19,10 +23,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.usecase.chat.DirectChatInferenceExecutor
-import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -116,7 +116,16 @@ class FakeDirectChatInferenceExecutor :
         backgroundInferenceEnabled: Boolean,
     ): Flow<MessageGenerationState> {
         executeCalls +=
-            RecordedExecuteCall(prompt, userMessageId, assistantMessageId, chatId, userHasImage, modelType, null, backgroundInferenceEnabled)
+            RecordedExecuteCall(
+                prompt,
+                userMessageId,
+                assistantMessageId,
+                chatId,
+                userHasImage,
+                modelType,
+                null,
+                backgroundInferenceEnabled,
+            )
         return emptyFlow()
     }
 
@@ -131,7 +140,16 @@ class FakeDirectChatInferenceExecutor :
         backgroundInferenceEnabled: Boolean,
     ): Flow<MessageGenerationState> {
         executeCalls +=
-            RecordedExecuteCall(prompt, userMessageId, assistantMessageId, chatId, userHasImage, null, modelOverride, backgroundInferenceEnabled)
+            RecordedExecuteCall(
+                prompt,
+                userMessageId,
+                assistantMessageId,
+                chatId,
+                userHasImage,
+                null,
+                modelOverride,
+                backgroundInferenceEnabled,
+            )
         return emptyFlow()
     }
 
@@ -159,7 +177,16 @@ class FakeChatInferenceServiceExecutor(
         backgroundInferenceEnabled: Boolean,
     ): Flow<MessageGenerationState> {
         executeCalls +=
-            RecordedExecuteCall(prompt, userMessageId, assistantMessageId, chatId, userHasImage, modelType, null, backgroundInferenceEnabled)
+            RecordedExecuteCall(
+                prompt,
+                userMessageId,
+                assistantMessageId,
+                chatId,
+                userHasImage,
+                modelType,
+                null,
+                backgroundInferenceEnabled,
+            )
         return emptyFlow()
     }
 
@@ -174,7 +201,16 @@ class FakeChatInferenceServiceExecutor(
         backgroundInferenceEnabled: Boolean,
     ): Flow<MessageGenerationState> {
         executeCalls +=
-            RecordedExecuteCall(prompt, userMessageId, assistantMessageId, chatId, userHasImage, null, modelOverride, backgroundInferenceEnabled)
+            RecordedExecuteCall(
+                prompt,
+                userMessageId,
+                assistantMessageId,
+                chatId,
+                userHasImage,
+                null,
+                modelOverride,
+                backgroundInferenceEnabled,
+            )
         return emptyFlow()
     }
 

@@ -7,6 +7,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.annotation.VisibleForTesting
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -17,11 +20,8 @@ import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.PipelineStateRepository
-import com.browntowndev.enclave.domain.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.domain.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.feature.inference.InferenceEventBus
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -437,8 +437,7 @@ class InferenceService : Service() {
     }
 
     @VisibleForTesting
-    internal fun createCancelPendingIntent(): PendingIntent =
-        CouncilPipelineNotifications.createCancelPendingIntent(this)
+    internal fun createCancelPendingIntent(): PendingIntent = CouncilPipelineNotifications.createCancelPendingIntent(this)
 
     @VisibleForTesting
     internal fun createProgressNotification(

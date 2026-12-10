@@ -1,21 +1,12 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.usecase.byok.FetchOpenRouterModelEndpointsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ApiPresetDraft
-import com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraftSaveResult
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveApiPresetUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveApiProviderDraftUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -26,7 +17,6 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import com.browntowndev.enclave.core.logging.LoggingPort
 import org.junit.jupiter.api.extension.ExtendWith
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,7 +26,9 @@ class ByokProvidersCoordinatorTest {
     private val deletionHelper =
         SettingsDeletionHelper(FakeSettingsDeletionUseCases(), ReassignmentOptionUiMapper(), FakeViewModelErrorHandler())
     private val errorHandler = FakeViewModelErrorHandler()
-    private val loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort()
+    private val loggingPort =
+        com.browntowndev.enclave.core.testing
+            .FakeLoggingPort()
 
     private lateinit var coordinator: ByokProvidersCoordinator
 
@@ -212,13 +204,48 @@ class ByokProvidersCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(1, saveApiPreset.calls.size)
-            assertEquals(true, saveApiPreset.calls.single().draft.maxTokensDisabled)
-            assertEquals(true, saveApiPreset.calls.single().draft.temperatureDisabled)
-            assertEquals(true, saveApiPreset.calls.single().draft.topPDisabled)
-            assertEquals(false, saveApiPreset.calls.single().draft.topKDisabled)
-            assertEquals(false, saveApiPreset.calls.single().draft.minPDisabled)
-            assertEquals(true, saveApiPreset.calls.single().draft.frequencyPenaltyDisabled)
-            assertEquals(false, saveApiPreset.calls.single().draft.presencePenaltyDisabled)
+            assertEquals(
+                true,
+                saveApiPreset.calls
+                    .single()
+                    .draft.maxTokensDisabled,
+            )
+            assertEquals(
+                true,
+                saveApiPreset.calls
+                    .single()
+                    .draft.temperatureDisabled,
+            )
+            assertEquals(
+                true,
+                saveApiPreset.calls
+                    .single()
+                    .draft.topPDisabled,
+            )
+            assertEquals(
+                false,
+                saveApiPreset.calls
+                    .single()
+                    .draft.topKDisabled,
+            )
+            assertEquals(
+                false,
+                saveApiPreset.calls
+                    .single()
+                    .draft.minPDisabled,
+            )
+            assertEquals(
+                true,
+                saveApiPreset.calls
+                    .single()
+                    .draft.frequencyPenaltyDisabled,
+            )
+            assertEquals(
+                false,
+                saveApiPreset.calls
+                    .single()
+                    .draft.presencePenaltyDisabled,
+            )
         }
 
     @Test

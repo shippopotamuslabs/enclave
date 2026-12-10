@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.domain.port.inference
 
+import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.memory.Memory
-import com.browntowndev.enclave.domain.usecase.chat.ToolCallStrategy
 
 /**
  * Port for composing system prompts with tool contracts and memory context.

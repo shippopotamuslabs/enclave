@@ -4,7 +4,6 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.port.media.ShareMediaPort
 import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
@@ -24,30 +23,55 @@ import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GalleryViewModelTest {
+    fun galleryViewModel() =
+        GalleryViewModel(
+            observeStudioAlbums =
+                com.browntowndev.enclave.application.usecase.studio
+                    .ObserveStudioAlbumsUseCase(repository),
+            observeStudioMedia =
+                com.browntowndev.enclave.application.usecase.studio
+                    .ObserveStudioMediaUseCase(repository),
+            shareStudioMedia =
+                com.browntowndev.enclave.application.usecase.studio
+                    .ShareStudioMediaUseCase(shareMediaPort),
+            observeDefaultModelAssignments =
+                com.browntowndev.enclave.application.usecase.studio
+                    .ObserveDefaultModelAssignmentsUseCase(
+                        defaultModelRepository,
+                    ),
+            createStudioAlbum =
+                com.browntowndev.enclave.application.usecase.studio
+                    .CreateStudioAlbumUseCase(repository),
+            renameStudioAlbum =
+                com.browntowndev.enclave.application.usecase.studio
+                    .RenameStudioAlbumUseCase(repository),
+            deleteStudioMedia =
+                com.browntowndev.enclave.application.usecase.studio
+                    .DeleteStudioMediaUseCase(repository),
+            deleteStudioAlbum =
+                com.browntowndev.enclave.application.usecase.studio
+                    .DeleteStudioAlbumUseCase(repository),
+            moveStudioMediaToAlbum =
+                com.browntowndev.enclave.application.usecase.studio
+                    .MoveStudioMediaToAlbumUseCase(repository),
+        )
 
-            fun galleryViewModel() =
-                GalleryViewModel(
-                    observeStudioAlbums = com.browntowndev.enclave.domain.usecase.studio.ObserveStudioAlbumsUseCase(repository),
-                    observeStudioMedia = com.browntowndev.enclave.domain.usecase.studio.ObserveStudioMediaUseCase(repository),
-                    shareStudioMedia = com.browntowndev.enclave.domain.usecase.studio.ShareStudioMediaUseCase(shareMediaPort),
-                    observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-                    createStudioAlbum = com.browntowndev.enclave.domain.usecase.studio.CreateStudioAlbumUseCase(repository),
-                    renameStudioAlbum = com.browntowndev.enclave.domain.usecase.studio.RenameStudioAlbumUseCase(repository),
-                    deleteStudioMedia = com.browntowndev.enclave.domain.usecase.studio.DeleteStudioMediaUseCase(repository),
-                    deleteStudioAlbum = com.browntowndev.enclave.domain.usecase.studio.DeleteStudioAlbumUseCase(repository),
-                    moveStudioMediaToAlbum = com.browntowndev.enclave.domain.usecase.studio.MoveStudioMediaToAlbumUseCase(repository),
-                )
     private val repository = FakeStudioRepository()
     private val sharedMedia = mutableListOf<Pair<List<String>, String>>()
     private val shareMediaPort =
         object : ShareMediaPort {
-            override fun shareMedia(uris: List<String>, mimeType: String) {
+            override fun shareMedia(
+                uris: List<String>,
+                mimeType: String,
+            ) {
                 sharedMedia += uris to mimeType
             }
 
             override fun shareDocumentBytes(items: List<com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput>) = Unit
         }
-    private val defaultModelRepository = com.browntowndev.enclave.core.testing.FakeDefaultModelRepository()
+    private val defaultModelRepository =
+        com.browntowndev.enclave.core.testing
+            .FakeDefaultModelRepository()
 
     @BeforeEach
     fun setup() {
@@ -412,9 +436,7 @@ private class FakeStudioRepository : StudioRepositoryPort {
 
     override fun clearGenerationProgress() {}
 
-    override fun reportActiveGeneration(
-        generation: com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration,
-    ): Boolean = true
+    override fun reportActiveGeneration(generation: com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration): Boolean = true
 
     override fun hasActiveGeneration(): Boolean = false
 

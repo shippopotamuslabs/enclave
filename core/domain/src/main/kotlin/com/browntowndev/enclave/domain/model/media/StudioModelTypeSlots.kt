@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /** The [MediaCapability] of the slot this [ModelType] represents. */
-internal val ModelType.studioCapability: MediaCapability
+val ModelType.studioCapability: MediaCapability
     get() =
         when (this) {
             ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT -> MediaCapability.IMAGE
@@ -16,7 +16,7 @@ internal val ModelType.studioCapability: MediaCapability
         }
 
 /** The [MediaTask] a Studio slot requires of a media provider, or null when no task filter applies. */
-internal fun ModelType.studioRequiredMediaTask(): MediaTask? =
+fun ModelType.studioRequiredMediaTask(): MediaTask? =
     when (this) {
         ModelType.IMAGE_GENERATION -> MediaTask.TEXT_TO_IMAGE
         ModelType.IMAGE_EDIT -> MediaTask.EDIT_IMAGE

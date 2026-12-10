@@ -1,0 +1,14 @@
+package com.browntowndev.enclave.application.usecase.settings
+
+import com.browntowndev.enclave.domain.port.repository.SettingsRepository
+import javax.inject.Inject
+
+open class UpdateHapticResponseUseCase
+    @Inject
+    constructor(
+        private val settingsRepository: SettingsRepository,
+    ) {
+        open suspend operator fun invoke(enabled: Boolean) {
+            settingsRepository.updateHapticResponse(enabled)
+        }
+    }

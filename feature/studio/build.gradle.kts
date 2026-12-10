@@ -35,6 +35,7 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(project(":core:data"))
     implementation(project(":core:ui"))
     implementation(project(":feature:studio-generation-service"))

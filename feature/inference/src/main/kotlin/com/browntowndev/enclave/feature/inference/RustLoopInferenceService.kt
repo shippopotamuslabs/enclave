@@ -1,6 +1,12 @@
 package com.browntowndev.enclave.feature.inference
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
-
+import com.browntowndev.enclave.application.usecase.chat.InferencePromptContentBuilder
+import com.browntowndev.enclave.application.usecase.chat.RetrievalHintActivation
+import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
+import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
+import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -11,8 +17,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTier
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.domain.model.inference.AgentLoopWireKeys
-import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilities
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
@@ -21,44 +25,38 @@ import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.UtilityOnnxRuntimeRequirements
+import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.UtilityOnnxRuntimeRequirements
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
-import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.CommittedInferenceTranscriptPort
+import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.domain.port.inference.NoopMonotonicToolActivationPort
+import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
-import com.browntowndev.enclave.domain.usecase.chat.InferencePromptContentBuilder
-import com.browntowndev.enclave.domain.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.port.inference.NoopMonotonicToolActivationPort
-import com.browntowndev.enclave.domain.usecase.chat.RetrievalHintActivation
-import com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry
-import com.browntowndev.enclave.domain.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummaryModelUseCase
-import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.MediaResultParser
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.feature.inference.appendonly.ContextSidecarCompaction
@@ -91,6 +89,7 @@ import javax.inject.Provider
 private const val TAG = "RustLoopInferenceService"
 private const val DEFAULT_CONTEXT_WINDOW = 128_000
 private const val HIGH_CONTEXT_WINDOW_THRESHOLD = 128_000
+
 /** Matches agent_core [`DEFAULT_TOOL_OUTPUT_TTL_TURNS`]. */
 private const val CONTEXT_REFERENCE_TTL_TURNS = 2
 private const val CONTEXT_REFERENCE_POLICY_PREAMBLE =
@@ -894,7 +893,11 @@ class RustLoopInferenceService(
         if (toolName != ToolDefinition.START_ARTIFACT.name) return emptyList()
         val status =
             runCatching {
-                Json.parseToJsonElement(resultJson).jsonObject["status"]?.jsonPrimitive?.content
+                Json
+                    .parseToJsonElement(resultJson)
+                    .jsonObject["status"]
+                    ?.jsonPrimitive
+                    ?.content
             }.getOrNull()
         if (status != "success") return emptyList()
         return listOf(
@@ -967,7 +970,9 @@ class RustLoopInferenceService(
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (@Suppress("SwallowedException") e: ContextReferenceNotFoundException) {
+        } catch (
+            @Suppress("SwallowedException") e: ContextReferenceNotFoundException,
+        ) {
             loggingPort.debug(TAG, "read_context_reference missing id=$referenceId")
             return AgentToolResult(
                 callId = call.callId,

@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.core.testing
 
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
-import com.browntowndev.enclave.domain.usecase.byok.FetchApiProviderModelDetailUseCase
-import com.browntowndev.enclave.domain.usecase.byok.FetchApiProviderModelsUseCase
 
 /** Recording [FetchApiProviderModelsUseCase] fake (ENC-28). Returns [result] verbatim. */
 class FakeFetchApiProviderModelsUseCase(

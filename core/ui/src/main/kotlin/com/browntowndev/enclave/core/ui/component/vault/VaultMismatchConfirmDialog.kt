@@ -21,7 +21,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 
 /**
- * Confirmation dialog the user must accept before [com.browntowndev.enclave.domain.usecase
+ * Confirmation dialog the user must accept before [com.browntowndev.enclave.application.usecase
  * .security.AdoptCloudVaultUseCase] runs. The adopter is destructive — it wipes all local Room
  * data — so silent execution is forbidden.
  *

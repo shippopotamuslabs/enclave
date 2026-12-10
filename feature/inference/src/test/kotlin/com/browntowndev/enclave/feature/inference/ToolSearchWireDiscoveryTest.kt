@@ -1,5 +1,13 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
+import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferenceTranscriptStore
+import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
@@ -16,23 +24,13 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
+import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.domain.usecase.chat.InMemoryCommittedInferenceTranscriptStore
-import com.browntowndev.enclave.domain.usecase.chat.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.domain.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
-import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
@@ -146,7 +144,11 @@ class ToolSearchWireDiscoveryTest {
                         ),
                 ).toList()
 
-            val registered = inner.toolsPerInvocation.single().map { it.name }.sorted()
+            val registered =
+                inner.toolsPerInvocation
+                    .single()
+                    .map { it.name }
+                    .sorted()
             assertEquals(listOf("tool_discovery_tool", "web_extract", "web_search"), registered)
             assertFalse(registered.contains("append_blocks"))
         }
@@ -460,6 +462,7 @@ class ToolSearchWireDiscoveryTest {
             message: String,
             throwable: Throwable?,
         ) = Unit
+
         override fun recordExceptionalFailure(
             tag: String,
             message: String,

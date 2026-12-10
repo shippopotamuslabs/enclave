@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
@@ -134,9 +134,8 @@ internal class SettingsApiProvidersDelegate
         fun onStartCreateTtsProviderAsset(ttsState: MutableStateFlow<TtsProvidersTransientState>) =
             ttsCoordinator.onStartCreateTtsProviderAsset(ttsState)
 
-        fun onStartCreateLiveVoiceProviderAsset(
-            liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>,
-        ) = liveVoiceCoordinator.onStartCreateLiveVoiceProviderAsset(liveVoiceState)
+        fun onStartCreateLiveVoiceProviderAsset(liveVoiceState: MutableStateFlow<LiveVoiceProvidersTransientState>) =
+            liveVoiceCoordinator.onStartCreateLiveVoiceProviderAsset(liveVoiceState)
 
         fun onTtsAssetFieldChange(
             scope: CoroutineScope,

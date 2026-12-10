@@ -1,10 +1,11 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -16,20 +17,11 @@ import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.domain.port.auth.AuthState
+import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
-import java.math.BigDecimal
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMediaUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -41,6 +33,7 @@ import org.junit.Test
 import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.math.BigDecimal
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -135,7 +128,12 @@ class SettingsMediaTasksRedTest {
             advanceUntilIdle()
 
             assertEquals(1, saveMediaProviderUseCase.calls.size)
-            assertEquals(setOf(MediaTask.EDIT_IMAGE), saveMediaProviderUseCase.calls.single().first.tasks)
+            assertEquals(
+                setOf(MediaTask.EDIT_IMAGE),
+                saveMediaProviderUseCase.calls
+                    .single()
+                    .first.tasks,
+            )
             assertEquals(null, saveMediaProviderUseCase.calls.single().second)
         }
 
@@ -463,7 +461,9 @@ class SettingsMediaTasksRedTest {
         )
         assertEquals(
             "Requires Snapdragon 8 Gen 3+ with QNN.",
-            assembled.localModelsSheet.modelPacks.single().disabledReason,
+            assembled.localModelsSheet.modelPacks
+                .single()
+                .disabledReason,
         )
     }
 
@@ -519,7 +519,8 @@ class SettingsMediaTasksRedTest {
             apiProviderUseCases = FakeSettingsApiProviderUseCases(),
             mediaUseCases = mediaUseCases,
             fetchApiProviderModelDetailUseCase =
-                com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase(),
+                com.browntowndev.enclave.core.testing
+                    .FakeFetchApiProviderModelDetailUseCase(),
             errorHandler = errorHandler,
         )
     }

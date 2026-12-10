@@ -1,12 +1,28 @@
 package com.browntowndev.enclave.presentation
 
+import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
+import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
+import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
+import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
+import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
+import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
+import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
+import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
 import com.browntowndev.enclave.core.testing.FakeInstalledAppVersionPort
+import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
 import com.browntowndev.enclave.core.testing.FakeUpdateCheckPreferencesPort
 import com.browntowndev.enclave.core.testing.FakeUpdateMetadataPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
@@ -19,7 +35,6 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.port.auth.AuthState
 import com.browntowndev.enclave.domain.port.auth.UserProfile
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
 import com.browntowndev.enclave.domain.port.repository.SyncOrchestrator
@@ -28,21 +43,6 @@ import com.browntowndev.enclave.domain.port.security.BiometricPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
-import com.browntowndev.enclave.domain.usecase.FakeSettingsRepository
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.domain.usecase.download.InitializeModelsUseCase
-import com.browntowndev.enclave.domain.usecase.security.DecryptBiometricDekUseCase
-import com.browntowndev.enclave.domain.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.domain.usecase.security.GetBiometricEncryptCipherUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncListeningUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.domain.usecase.security.StoreBiometricDekUseCase
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome
-import com.browntowndev.enclave.domain.usecase.security.VaultSessionInteractor
-import com.browntowndev.enclave.domain.usecase.update.CheckForAppUpdateUseCase
-import com.browntowndev.enclave.domain.usecase.update.DismissAppUpdateUseCase
 import com.browntowndev.enclave.testing.FakeAdoptCloudVaultUseCase
 import com.browntowndev.enclave.testing.FakeBiometricCipherPort
 import com.browntowndev.enclave.testing.FakeBootstrapCloudVaultFromLocalUseCase
@@ -53,9 +53,7 @@ import com.browntowndev.enclave.testing.FakeLoggingPort
 import com.browntowndev.enclave.testing.FakeStartCloudSyncListeningUseCase
 import com.browntowndev.enclave.testing.FakeUnlockVaultUseCase
 import com.browntowndev.enclave.testing.FakeViewModelErrorHandler
-import javax.crypto.Cipher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -71,6 +69,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.extension.RegisterExtension
+import javax.crypto.Cipher
 
 /**
  * ENC-28: collaborators are :core:testing fakes and recording use-case fakes
@@ -132,12 +131,12 @@ class MainViewModelTest {
         cloudSync: CloudSyncPort = cloudSyncPort,
         vaultMetadata: VaultMetadataPort = vaultMetadataPort,
         biometric: BiometricPort = biometricPort,
-        createVault: com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase = createVaultUseCase,
+        createVault: com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase = createVaultUseCase,
         unlockVault: UnlockVaultUseCase = unlockVaultUseCase,
-        detectReconciliation: com.browntowndev.enclave.domain.usecase.security.DetectVaultReconciliationStateUseCase =
+        detectReconciliation: com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase =
             detectVaultReconciliationStateUseCase,
-        adoptCloud: com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase = adoptCloudVaultUseCase,
-        bootstrapCloud: com.browntowndev.enclave.domain.usecase.security.BootstrapCloudVaultFromLocalUseCase =
+        adoptCloud: com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase = adoptCloudVaultUseCase,
+        bootstrapCloud: com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase =
             bootstrapCloudVaultFromLocalUseCase,
         logging: LoggingPort = loggingPort,
         errHandler: ViewModelErrorHandler = errorHandler,
@@ -370,7 +369,12 @@ class MainViewModelTest {
             assertEquals(1, initializeModelsUseCase.callCount)
             assertEquals(1, createVaultUseCase.calls.size)
             assertEquals("password", createVaultUseCase.calls.single().first)
-            assertTrue(createVaultUseCase.calls.single().second.contentEquals(generatedSalt))
+            assertTrue(
+                createVaultUseCase.calls
+                    .single()
+                    .second
+                    .contentEquals(generatedSalt),
+            )
             assertEquals(0, unlockVaultUseCase.callCount)
             val state = viewModel.startupState.value as AppStartupState.Ready
             assertFalse(state.isVaultLocked)
@@ -526,9 +530,19 @@ class MainViewModelTest {
             assertEquals(1, cloudSyncPort.getVerificationDataCallCount)
             assertEquals(0, vaultMetadataPort.getVerificationDataCallCount)
             assertEquals(1, cryptoManager.decryptCalls.size)
-            assertTrue(cryptoManager.decryptCalls.single().first.contentEquals(ciphertextBytes))
+            assertTrue(
+                cryptoManager.decryptCalls
+                    .single()
+                    .first
+                    .contentEquals(ciphertextBytes),
+            )
             // ENC-356 slice D: verification is attempted with the bound AAD context first.
-            assertTrue(cryptoManager.decryptCalls.single().second.contentEquals(VaultAadContexts.vaultVerification))
+            assertTrue(
+                cryptoManager.decryptCalls
+                    .single()
+                    .second
+                    .contentEquals(VaultAadContexts.vaultVerification),
+            )
             assertEquals(listOf(false), startCloudSyncListeningUseCase.calls)
         }
 

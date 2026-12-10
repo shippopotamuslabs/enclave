@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
+import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
+import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -7,21 +10,18 @@ import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
-import com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort
-import com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.domain.usecase.chat.ToolCallStrategy
-import com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.feature.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.feature.inference.conversation.ConversationSignatureCache
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtNativeToolsets
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtToolCallLoop
-import com.browntowndev.enclave.feature.inference.conversation.LiteRtTurnSnapshot
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtToolContext
-import com.browntowndev.enclave.feature.inference.conversation.SystemPromptTemplates
+import com.browntowndev.enclave.feature.inference.conversation.LiteRtTurnSnapshot
 import com.browntowndev.enclave.feature.inference.conversation.NoopAgentPolicyPort
+import com.browntowndev.enclave.feature.inference.conversation.SystemPromptTemplates
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue

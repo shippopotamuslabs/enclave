@@ -5,9 +5,9 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncListeningUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncResult
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -45,20 +45,21 @@ class InitialSyncWorker
                 val uploadLocalFirst = inputData.getBoolean(KEY_UPLOAD_LOCAL_FIRST, true)
                 loggingPort.debug(TAG, "Starting initial sync worker, uploadLocalFirst=$uploadLocalFirst")
 
-                when (val syncResult =
-                    startCloudSyncListeningUseCase(
-                        uploadLocalFirst = uploadLocalFirst,
-                        onProgress = { progress ->
-                            setProgress(
-                                workDataOf(
-                                    KEY_PROGRESS_FRACTION to (progress.progressFraction ?: -1f),
-                                    KEY_PROGRESS_STATUS to progress.status,
-                                    KEY_APPLIED_COUNT to progress.appliedCount,
-                                    KEY_TOTAL_ESTIMATE to (progress.totalEstimate ?: -1L),
-                                ),
-                            )
-                        },
-                    )
+                when (
+                    val syncResult =
+                        startCloudSyncListeningUseCase(
+                            uploadLocalFirst = uploadLocalFirst,
+                            onProgress = { progress ->
+                                setProgress(
+                                    workDataOf(
+                                        KEY_PROGRESS_FRACTION to (progress.progressFraction ?: -1f),
+                                        KEY_PROGRESS_STATUS to progress.status,
+                                        KEY_APPLIED_COUNT to progress.appliedCount,
+                                        KEY_TOTAL_ESTIMATE to (progress.totalEstimate ?: -1L),
+                                    ),
+                                )
+                            },
+                        )
                 ) {
                     is StartCloudSyncResult.Started -> {
                         loggingPort.info(TAG, "Initial sync completed successfully")

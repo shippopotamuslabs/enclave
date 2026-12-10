@@ -9,13 +9,13 @@ import com.anthropic.models.messages.ContentBlockParam
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.services.blocking.MessageService
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -135,10 +135,22 @@ class AnthropicInferenceServiceImplCachePrefixTest {
             val params2 = harness.capturedParams[1]
 
             assertTrue(
-                params1.system().get().asTextBlockParams().single().cacheControl().isPresent,
+                params1
+                    .system()
+                    .get()
+                    .asTextBlockParams()
+                    .single()
+                    .cacheControl()
+                    .isPresent,
             )
             assertTrue(
-                params2.system().get().asTextBlockParams().single().cacheControl().isPresent,
+                params2
+                    .system()
+                    .get()
+                    .asTextBlockParams()
+                    .single()
+                    .cacheControl()
+                    .isPresent,
             )
 
             assertTrue(textBlock(params1, 0).cacheControl().isPresent)
@@ -305,18 +317,25 @@ class AnthropicInferenceServiceImplCachePrefixTest {
             AgentLoopMessage(id = "a2", role = Role.ASSISTANT, content = "Reply Turn 2"),
         )
 
-    private fun userText(params: MessageCreateParams, index: Int): String =
-        textBlock(params, index).text()
+    private fun userText(
+        params: MessageCreateParams,
+        index: Int,
+    ): String = textBlock(params, index).text()
 
-    private fun textBlock(params: MessageCreateParams, index: Int) =
-        params.messages()[index]
-            .content()
-            .asBlockParams()
-            .single()
-            .asText()
+    private fun textBlock(
+        params: MessageCreateParams,
+        index: Int,
+    ) = params
+        .messages()[index]
+        .content()
+        .asBlockParams()
+        .single()
+        .asText()
 
-    private fun userBlocks(params: MessageCreateParams, index: Int): List<ContentBlockParam> =
-        params.messages()[index].content().asBlockParams()
+    private fun userBlocks(
+        params: MessageCreateParams,
+        index: Int,
+    ): List<ContentBlockParam> = params.messages()[index].content().asBlockParams()
 
     private fun extractSidecarUuid(text: String): String {
         val match =

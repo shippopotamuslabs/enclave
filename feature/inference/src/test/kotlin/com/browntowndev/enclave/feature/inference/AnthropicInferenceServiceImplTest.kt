@@ -12,15 +12,15 @@ import com.anthropic.models.messages.RawContentBlockDeltaEvent
 import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.models.messages.TextDelta
 import com.anthropic.services.blocking.MessageService
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.InferenceNetworkException
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -189,7 +189,14 @@ class AnthropicInferenceServiceImplTest {
 
             val params = paramsSlot.captured
             assertTrue(params.thinking().isPresent)
-            assertTrue(params.maxTokens() > params.thinking().get().asEnabled().budgetTokens())
+            assertTrue(
+                params.maxTokens() >
+                    params
+                        .thinking()
+                        .get()
+                        .asEnabled()
+                        .budgetTokens(),
+            )
         }
 
     private fun createService(): AnthropicInferenceServiceImpl =
@@ -202,9 +209,7 @@ class AnthropicInferenceServiceImplTest {
             toolStreamGatePort = FakeToolStreamGatePort(),
         )
 
-    private fun mockStreamEvent(
-        contentBlockDelta: Optional<RawContentBlockDeltaEvent> = Optional.empty(),
-    ): RawMessageStreamEvent {
+    private fun mockStreamEvent(contentBlockDelta: Optional<RawContentBlockDeltaEvent> = Optional.empty()): RawMessageStreamEvent {
         val event = mockk<RawMessageStreamEvent>()
         every { event.contentBlockDelta() } returns contentBlockDelta
         every { event.messageStart() } returns Optional.empty()

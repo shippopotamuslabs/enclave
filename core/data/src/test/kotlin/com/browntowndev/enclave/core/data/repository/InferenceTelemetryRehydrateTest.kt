@@ -1,6 +1,9 @@
 package com.browntowndev.enclave.core.data.repository
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemetryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import com.browntowndev.enclave.core.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.MessageEntity
@@ -8,9 +11,6 @@ import com.browntowndev.enclave.core.data.local.messageDao
 import com.browntowndev.enclave.core.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveChatTelemetryUseCase
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveMessageTelemetryUseCase
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals

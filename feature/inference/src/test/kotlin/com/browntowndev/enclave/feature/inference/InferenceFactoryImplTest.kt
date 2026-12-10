@@ -3,6 +3,10 @@
 package com.browntowndev.enclave.feature.inference
 
 import com.anthropic.client.AnthropicClient
+import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.application.usecase.inference.InferenceType
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
@@ -26,10 +30,6 @@ import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.usecase.chat.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.domain.usecase.inference.InferenceType
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager
 import com.google.genai.Client
 import com.openai.client.OpenAIClient
@@ -421,12 +421,14 @@ class InferenceFactoryImplTest {
                 DefaultModelAssignment(
                     modelType = ModelType.FAST,
                     apiConfigId = ApiModelConfigurationId("7"),
-                ))
+                ),
+            )
             defaultModelRepository.seed(
                 DefaultModelAssignment(
                     modelType = ModelType.THINKING,
                     apiConfigId = ApiModelConfigurationId("7"),
-                ))
+                ),
+            )
             apiModelRepository.seedConfigurations(listOf(config))
             apiModelRepository.seedCredentials(listOf(credentials))
             apiKeyProvider.saveApiKey("alias", "secret")
@@ -574,13 +576,16 @@ class InferenceFactoryImplTest {
         runTest {
             val configId = ApiModelConfigurationId("fal-raw-config")
             val credsId = ApiCredentialsId("fal-raw-creds")
-            apiModelRepository.seedConfigurations(listOf(
-                apiModelConfiguration(
-                    id = configId,
-                    apiCredentialsId = credsId,
-                    modelId = "fal-ai/flux-pro/kontext",
-                    displayName = "FAL preset",
-                )))
+            apiModelRepository.seedConfigurations(
+                listOf(
+                    apiModelConfiguration(
+                        id = configId,
+                        apiCredentialsId = credsId,
+                        modelId = "fal-ai/flux-pro/kontext",
+                        displayName = "FAL preset",
+                    ),
+                ),
+            )
             apiModelRepository.seedCredentials(listOf(apiCredentials(id = credsId, provider = ApiProvider.FAL)))
             apiKeyProvider.saveApiKey("alias", "secret")
 
@@ -624,19 +629,25 @@ class InferenceFactoryImplTest {
         runTest {
             val configId = ApiModelConfigurationId("deepseek-config")
             val credsId = ApiCredentialsId("deepseek-creds")
-            apiModelRepository.seedConfigurations(listOf(
-                apiModelConfiguration(
-                    id = configId,
-                    apiCredentialsId = credsId,
-                    modelId = "deepseek-chat",
-                    displayName = "DeepSeek preset",
-                )))
-            apiModelRepository.seedCredentials(listOf(
-                apiCredentials(
-                    id = credsId,
-                    provider = ApiProvider.DEEPSEEK,
-                    baseUrl = null,
-                )))
+            apiModelRepository.seedConfigurations(
+                listOf(
+                    apiModelConfiguration(
+                        id = configId,
+                        apiCredentialsId = credsId,
+                        modelId = "deepseek-chat",
+                        displayName = "DeepSeek preset",
+                    ),
+                ),
+            )
+            apiModelRepository.seedCredentials(
+                listOf(
+                    apiCredentials(
+                        id = credsId,
+                        provider = ApiProvider.DEEPSEEK,
+                        baseUrl = null,
+                    ),
+                ),
+            )
             apiKeyProvider.saveApiKey("alias", "ds-secret")
 
             val service = factory.withRawApiServiceForConfig(configId) { it }
@@ -649,19 +660,25 @@ class InferenceFactoryImplTest {
         runTest {
             val configId = ApiModelConfigurationId("deepseek-config-2")
             val credsId = ApiCredentialsId("deepseek-creds-2")
-            apiModelRepository.seedConfigurations(listOf(
-                apiModelConfiguration(
-                    id = configId,
-                    apiCredentialsId = credsId,
-                    modelId = "deepseek-chat",
-                    displayName = "DeepSeek preset",
-                )))
-            apiModelRepository.seedCredentials(listOf(
-                apiCredentials(
-                    id = credsId,
-                    provider = ApiProvider.DEEPSEEK,
-                    baseUrl = "   ",
-                )))
+            apiModelRepository.seedConfigurations(
+                listOf(
+                    apiModelConfiguration(
+                        id = configId,
+                        apiCredentialsId = credsId,
+                        modelId = "deepseek-chat",
+                        displayName = "DeepSeek preset",
+                    ),
+                ),
+            )
+            apiModelRepository.seedCredentials(
+                listOf(
+                    apiCredentials(
+                        id = credsId,
+                        provider = ApiProvider.DEEPSEEK,
+                        baseUrl = "   ",
+                    ),
+                ),
+            )
             apiKeyProvider.saveApiKey("alias", "ds-secret")
 
             factory.withRawApiServiceForConfig(configId) { it }
@@ -836,23 +853,29 @@ class InferenceFactoryImplTest {
                 apiConfigId = apiConfigId,
             ),
         )
-        apiModelRepository.seedConfigurations(listOf(
-            apiModelConfiguration(
-                id = apiConfigId,
-                apiCredentialsId = apiCredentialsId,
-                modelId = modelId,
-                displayName = "${provider.name} preset",
-            )))
-        apiModelRepository.seedCredentials(listOf(
-            apiCredentials(
-                id = apiCredentialsId,
-                provider = provider,
-                baseUrl =
-                    when (provider) {
-                        ApiProvider.OPENAI -> "https://api.openai.com/v1"
-                        else -> provider.defaultBaseUrl()
-                    },
-            )))
+        apiModelRepository.seedConfigurations(
+            listOf(
+                apiModelConfiguration(
+                    id = apiConfigId,
+                    apiCredentialsId = apiCredentialsId,
+                    modelId = modelId,
+                    displayName = "${provider.name} preset",
+                ),
+            ),
+        )
+        apiModelRepository.seedCredentials(
+            listOf(
+                apiCredentials(
+                    id = apiCredentialsId,
+                    provider = provider,
+                    baseUrl =
+                        when (provider) {
+                            ApiProvider.OPENAI -> "https://api.openai.com/v1"
+                            else -> provider.defaultBaseUrl()
+                        },
+                ),
+            ),
+        )
         apiKeyProvider.saveApiKey("alias", "secret")
         return factory.withInferenceService(modelType) { it }
     }

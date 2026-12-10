@@ -3,25 +3,25 @@
 
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
+import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
+import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
-import com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.domain.usecase.chat.ToolCallStrategy
-import com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.feature.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.feature.inference.conversation.ConversationSignatureCache
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtNativeToolsets
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtToolCallLoop
-import com.browntowndev.enclave.feature.inference.conversation.LiteRtTurnSnapshot
 import com.browntowndev.enclave.feature.inference.conversation.LiteRtToolContext
+import com.browntowndev.enclave.feature.inference.conversation.LiteRtTurnSnapshot
 import com.browntowndev.enclave.feature.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.feature.inference.conversation.SystemPromptTemplates
 import io.mockk.mockk
@@ -117,7 +117,8 @@ class ToolSearchLiteRtDiscoveryTest {
     @Test
     fun `LiteRT exposes canonical discovery tool name and capability parameter`() {
         val method =
-            LiteRtNativeToolsets.LocalSearchToolsToolset::class.members
+            LiteRtNativeToolsets.LocalSearchToolsToolset::class
+                .members
                 .single { it.name == "tool_discovery_tool" }
         val javaMethod =
             LiteRtNativeToolsets.LocalSearchToolsToolset::class.java.declaredMethods
@@ -165,7 +166,9 @@ class ToolSearchLiteRtDiscoveryTest {
             signatureCache.currentSignature =
                 com.browntowndev.enclave.feature.inference.conversation.ConversationSignature(
                     modelType = ModelType.FAST,
-                    configId = com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId("cfg"),
+                    configId =
+                        com.browntowndev.enclave.domain.model.config
+                            .LocalModelConfigurationId("cfg"),
                     thinkingEnabled = false,
                     systemPrompt = "sys",
                     temperature = 0.7,
@@ -197,7 +200,8 @@ class ToolSearchLiteRtDiscoveryTest {
 
             assertEquals(conversation, signatureCache.conversation)
             verify(exactly = 0) { conversation.close() }
-            org.junit.jupiter.api.Assertions.assertNull(signatureCache.currentSignature)
+            org.junit.jupiter.api.Assertions
+                .assertNull(signatureCache.currentSignature)
         }
 
     private fun createToolContext(): LiteRtToolContext =

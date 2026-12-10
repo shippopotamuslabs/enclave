@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.usecase.settings.ModelDeletionTarget
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLocalModelUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -167,8 +167,8 @@ internal class SettingsLocalModelsDelegate
             )
         }
 
-        private fun LocalModelConfigUi.toDomain(): com.browntowndev.enclave.domain.usecase.settings.LocalModelPresetDraft =
-            com.browntowndev.enclave.domain.usecase.settings.LocalModelPresetDraft(
+        private fun LocalModelConfigUi.toDomain(): com.browntowndev.enclave.application.usecase.settings.LocalModelPresetDraft =
+            com.browntowndev.enclave.application.usecase.settings.LocalModelPresetDraft(
                 id = id,
                 displayName = displayName,
                 maxTokens = maxTokens,

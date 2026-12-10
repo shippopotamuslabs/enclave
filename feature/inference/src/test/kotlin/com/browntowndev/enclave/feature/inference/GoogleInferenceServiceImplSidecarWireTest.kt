@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.google.genai.types.Content
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -94,7 +94,11 @@ class GoogleInferenceServiceImplSidecarWireTest {
                     ),
             )
 
-            val parts = harness.contents.last().parts().get()
+            val parts =
+                harness.contents
+                    .last()
+                    .parts()
+                    .get()
             assertEquals(2, parts.size)
 
             val text = parts[0].text().get()
@@ -224,12 +228,25 @@ class GoogleInferenceServiceImplSidecarWireTest {
     }
 
     private fun tailFirstTextPart(contents: List<Content>): String =
-        contents.last().parts().get()[0].text().get()
+        contents
+            .last()
+            .parts()
+            .get()[0]
+            .text()
+            .get()
 
     private fun firstTextPart(content: Content): String =
-        content.parts().get().first { it.text().isPresent }.text().get()
+        content
+            .parts()
+            .get()
+            .first { it.text().isPresent }
+            .text()
+            .get()
 
-    private fun findContentStartingWith(contents: List<Content>, prefix: String): Content =
+    private fun findContentStartingWith(
+        contents: List<Content>,
+        prefix: String,
+    ): Content =
         contents.first { content ->
             content.parts().get().any { part ->
                 part.text().orElse("").startsWith(prefix)

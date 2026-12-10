@@ -2,11 +2,16 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
+import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.SubmitPromptRequest
+import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
+import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceUserErrorMapper
-import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
@@ -19,14 +24,8 @@ import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
 import com.browntowndev.enclave.domain.port.repository.ChatRepository
-import com.browntowndev.enclave.domain.usecase.chat.ChatTurnTiming
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.domain.usecase.chat.SubmitPromptRequest
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
-import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
-import com.browntowndev.enclave.feature.chat.ChatModeUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -96,129 +95,132 @@ open class InferenceOrchestrator
             sendJob?.cancel()
             sendJob =
                 scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    TAG,
-                    "Failed to send message",
-                    "Could not send message. Please try again.",
-                ),
-            ) {
-                val settings = settingsUseCases.getSettings().first()
+                    errorHandler.coroutineExceptionHandler(
+                        TAG,
+                        "Failed to send message",
+                        "Could not send message. Please try again.",
+                    ),
+                ) {
+                    val settings = settingsUseCases.getSettings().first()
 
-                if (input.isNotBlank() || selectedImageUris.isNotEmpty() || fileAttachments.isNotEmpty()) {
-                    val chatIdForMessage: ChatId? = _currentChatId.value ?: initialChatId
-                    val assistantMessageId = MessageId(UUID.randomUUID().toString())
+                    if (input.isNotBlank() || selectedImageUris.isNotEmpty() || fileAttachments.isNotEmpty()) {
+                        val chatIdForMessage: ChatId? = _currentChatId.value ?: initialChatId
+                        val assistantMessageId = MessageId(UUID.randomUUID().toString())
 
-                    val domainMessage =
-                        Message(
-                            id = MessageId(UUID.randomUUID().toString()),
-                            chatId = chatIdForMessage,
-                            content =
-                                Content(
-                                    text = input,
-                                    imageUris = selectedImageUris,
-                                    fileAttachments = fileAttachments,
-                                ),
-                            role = Role.USER,
-                            messageState = MessageState.COMPLETE,
-                            createdAt = System.currentTimeMillis(),
-                        )
-
-                    _optimisticUserMessage.value = domainMessage
-                    onInputCleared()
-
-                    val userResult =
-                        try {
-                            chatUseCases.submitPrompt(
-                                SubmitPromptRequest(
-                                    message = domainMessage,
-                                    assistantMessageId = assistantMessageId,
-                                ),
+                        val domainMessage =
+                            Message(
+                                id = MessageId(UUID.randomUUID().toString()),
+                                chatId = chatIdForMessage,
+                                content =
+                                    Content(
+                                        text = input,
+                                        imageUris = selectedImageUris,
+                                        fileAttachments = fileAttachments,
+                                    ),
+                                role = Role.USER,
+                                messageState = MessageState.COMPLETE,
+                                createdAt = System.currentTimeMillis(),
                             )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            _optimisticUserMessage.value = null
-                            errorHandler.handleError(
-                                tag = TAG,
-                                message = "Failed to send message",
-                                throwable = e,
-                                userMessage = "Could not send message. Please try again.",
-                            )
-                            return@launch
-                        }
 
-                    _currentChatId.value = userResult.chatId
-                    savedStateHandle["chatId"] = userResult.chatId.value
+                        _optimisticUserMessage.value = domainMessage
+                        onInputCleared()
 
-                    val persistedUserMessage =
-                        domainMessage.copy(
-                            id = userResult.userMessageId,
-                            chatId = userResult.chatId,
-                            createdAt = userResult.userMessageCreatedAtMillis,
-                        )
-                    _optimisticUserMessage.value = persistedUserMessage
-
-                    delay(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS.milliseconds)
-
-                    val turnKey =
-                        ActiveChatTurnKey(
-                            chatId = userResult.chatId,
-                            assistantMessageId = assistantMessageId,
-                        )
-                    _acknowledgedTurnKeys.updateAcknowledgedTurnKeys("sendMessage-unack") { keys ->
-                        keys - turnKey
-                    }
-                    _requestedTurnKey.value = turnKey
-
-                    inferenceJob =
-                        applicationScope.launch(
-                            errorHandler.coroutineExceptionHandler(
-                                TAG,
-                                "Inference failed",
-                                "Failed to generate response. Please try again.",
-                            ),
-                        ) {
-                            var compactionFailureReported = false
-                            var hasCompletedResponse = false
-                            chatUseCases
-                                .generateChatResponse(
-                                    prompt = input,
-                                    userMessageId = userResult.userMessageId,
-                                    assistantMessageId = assistantMessageId,
-                                    chatId = userResult.chatId,
-                                    responseMode = responseMode,
-                                    backgroundInferenceEnabled = settings.backgroundInferenceEnabled,
-                                ).catch { cause ->
-                                    val userMessage =
-                                        if (cause is ActiveModelConfigurationDecryptException) {
-                                            cause.message
-                                                ?: ActiveModelConfigurationDecryptException.USER_MESSAGE
-                                        } else {
-                                            "Failed to generate response. Please try again."
-                                        }
-                                    errorHandler.handleError(TAG, "Inference failed", cause, userMessage)
-                                }.collect { accumulatedMessages ->
-                                    if (!compactionFailureReported && accumulatedMessages.hasCompactionFailure()) {
-                                        compactionFailureReported = true
-                                        _promptTooLargeFailures.send(PromptTooLargeFailure(prompt = input))
-                                    }
-                                    hasCompletedResponse =
-                                        accumulatedMessages.messages.values.any { it.isComplete }
-                                }
-
-                            // When background inference is enabled, the flow returns immediately
-                            // after starting the service. The actual response is published via
-                            // the snapshot port — observe it for the completed message.
-                            if (!hasCompletedResponse && settings.backgroundInferenceEnabled) {
-                                activeChatTurnSnapshotPort.observe(turnKey)
-                                    .firstOrNull { snapshot ->
-                                        snapshot?.messages?.values
-                                            ?.any { it.isComplete } == true
-                                    }
+                        val userResult =
+                            try {
+                                chatUseCases.submitPrompt(
+                                    SubmitPromptRequest(
+                                        message = domainMessage,
+                                        assistantMessageId = assistantMessageId,
+                                    ),
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                _optimisticUserMessage.value = null
+                                errorHandler.handleError(
+                                    tag = TAG,
+                                    message = "Failed to send message",
+                                    throwable = e,
+                                    userMessage = "Could not send message. Please try again.",
+                                )
+                                return@launch
                             }
+
+                        _currentChatId.value = userResult.chatId
+                        savedStateHandle["chatId"] = userResult.chatId.value
+
+                        val persistedUserMessage =
+                            domainMessage.copy(
+                                id = userResult.userMessageId,
+                                chatId = userResult.chatId,
+                                createdAt = userResult.userMessageCreatedAtMillis,
+                            )
+                        _optimisticUserMessage.value = persistedUserMessage
+
+                        delay(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS.milliseconds)
+
+                        val turnKey =
+                            ActiveChatTurnKey(
+                                chatId = userResult.chatId,
+                                assistantMessageId = assistantMessageId,
+                            )
+                        _acknowledgedTurnKeys.updateAcknowledgedTurnKeys("sendMessage-unack") { keys ->
+                            keys - turnKey
                         }
+                        _requestedTurnKey.value = turnKey
+
+                        inferenceJob =
+                            applicationScope.launch(
+                                errorHandler.coroutineExceptionHandler(
+                                    TAG,
+                                    "Inference failed",
+                                    "Failed to generate response. Please try again.",
+                                ),
+                            ) {
+                                var compactionFailureReported = false
+                                var hasCompletedResponse = false
+                                chatUseCases
+                                    .generateChatResponse(
+                                        prompt = input,
+                                        userMessageId = userResult.userMessageId,
+                                        assistantMessageId = assistantMessageId,
+                                        chatId = userResult.chatId,
+                                        responseMode = responseMode,
+                                        backgroundInferenceEnabled = settings.backgroundInferenceEnabled,
+                                    ).catch { cause ->
+                                        val userMessage =
+                                            if (cause is ActiveModelConfigurationDecryptException) {
+                                                cause.message
+                                                    ?: ActiveModelConfigurationDecryptException.USER_MESSAGE
+                                            } else {
+                                                "Failed to generate response. Please try again."
+                                            }
+                                        errorHandler.handleError(TAG, "Inference failed", cause, userMessage)
+                                    }.collect { accumulatedMessages ->
+                                        if (!compactionFailureReported && accumulatedMessages.hasCompactionFailure()) {
+                                            compactionFailureReported = true
+                                            _promptTooLargeFailures.send(PromptTooLargeFailure(prompt = input))
+                                        }
+                                        hasCompletedResponse =
+                                            accumulatedMessages.messages.values.any { it.isComplete }
+                                    }
+
+                                // When background inference is enabled, the flow returns immediately
+                                // after starting the service. The actual response is published via
+                                // the snapshot port — observe it for the completed message.
+                                if (!hasCompletedResponse && settings.backgroundInferenceEnabled) {
+                                    activeChatTurnSnapshotPort
+                                        .observe(turnKey)
+                                        .firstOrNull { snapshot ->
+                                            snapshot
+                                                ?.messages
+                                                ?.values
+                                                ?.any { it.isComplete } == true
+                                        }
+                                }
+                            }
+                    }
                 }
-            }
         }
 
         fun stopInference(

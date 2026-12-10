@@ -4,6 +4,12 @@ import android.app.Application
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
@@ -14,12 +20,6 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.settings.GetLiveVoiceProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetTtsProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ResolveAssignedModelSelectionUseCase
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -69,10 +69,12 @@ class TtsPlaybackControllerTest {
             ResolveAssignedModelSelectionUseCase(
                 GetDefaultModelsUseCaseImpl(defaultModelRepository),
                 GetLocalModelAssetsUseCaseImpl(
-                    com.browntowndev.enclave.core.testing.FakeLocalModelRepository(),
+                    com.browntowndev.enclave.core.testing
+                        .FakeLocalModelRepository(),
                 ),
                 GetApiModelAssetsUseCaseImpl(
-                    com.browntowndev.enclave.core.testing.FakeApiModelRepository(),
+                    com.browntowndev.enclave.core.testing
+                        .FakeApiModelRepository(),
                 ),
                 GetTtsProvidersUseCase(FakeTtsProviderRepository(listOf(ttsAsset))),
                 GetLiveVoiceProvidersUseCase(FakeLiveVoiceProviderRepository()),

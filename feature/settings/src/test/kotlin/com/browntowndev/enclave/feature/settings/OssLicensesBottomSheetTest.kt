@@ -1,37 +1,15 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesRepository
+import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
+import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.application.usecase.settings.*
+import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.domain.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.domain.theme.ObserveThemePreferencesUseCase
-import com.browntowndev.enclave.domain.theme.SetThemeFamilyUseCase
-
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesRepository
 import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
-import com.browntowndev.enclave.domain.port.repository.EmbeddingProgressPort
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
 import com.browntowndev.enclave.domain.port.repository.SettingsData
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCase
-import com.browntowndev.enclave.domain.usecase.media.DeleteMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetMediaProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelUseCase
-import com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.DetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.domain.usecase.settings.*
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAuthUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCasesImpl
-import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -67,9 +45,15 @@ class OssLicensesBottomSheetTest {
                     createVaultUseCase = FakeCreateVaultUseCase(),
                     unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
                     startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(),
-                    cryptoManager = com.browntowndev.enclave.core.testing.FakeCryptoManagerPort(),
-                    vaultMetadataPort = com.browntowndev.enclave.core.testing.FakeVaultMetadataPort(),
-                    cloudSyncPort = com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                    cryptoManager =
+                        com.browntowndev.enclave.core.testing
+                            .FakeCryptoManagerPort(),
+                    vaultMetadataPort =
+                        com.browntowndev.enclave.core.testing
+                            .FakeVaultMetadataPort(),
+                    cloudSyncPort =
+                        com.browntowndev.enclave.core.testing
+                            .FakeCloudSyncPort(),
                 )
             sheetVisibility = MutableStateFlow(SheetVisibilityState())
         }
@@ -216,56 +200,57 @@ class OssLicensesBottomSheetTest {
         @Test
         fun `OssLicenses contains all mandatory attributed libraries`() {
             val names = OssLicenses.entries.map { it.name }.toSet()
-            val expected = setOf(
-                "Android Jetpack Activity",
-                "Android Jetpack Biometric",
-                "Android Jetpack Compose",
-                "Android Jetpack Core KTX",
-                "Android Jetpack Core SplashScreen",
-                "Android Jetpack Credentials",
-                "Android Jetpack DataStore Preferences",
-                "Android Jetpack Hilt Navigation Compose",
-                "Android Jetpack Hilt Work",
-                "Android Jetpack Lifecycle",
-                "Android Jetpack Media3",
-                "Android Jetpack Navigation Compose",
-                "Android Jetpack Room",
-                "Android Jetpack WorkManager",
-                "Anthropic Java SDK",
-                "Coil 3",
-                "CommonMark Java",
-                "Enclave diffusion engine",
-                "Firebase Android SDK",
-                "Google GenAI SDK",
-                "Google Identity (googleid)",
-                "gRPC",
-                "Haze",
-                "Hilt (Dagger)",
-                "javax.inject",
-                "JNA (Java Native Access)",
-                "jtokkit",
-                "Kotlin",
-                "kotlinx-serialization",
-                "LiteRT (TFLite)",
-                "llama.cpp",
-                "markdown-parser & markdown-renderer",
-                "Model: Gemma 4 E4B",
-                "Model: Jamba Reasoning 3B",
-                "Model: MiniCPM-V-4.6",
-                "Model: Qwen 3.5 2B",
-                "Model: Sentence Transformers (all-MiniLM-L6-v2)",
-                "Model: Stable Diffusion 1.5",
-                "Model: Stable Diffusion 1.5 NPU pack",
-                "Model: Stable Diffusion XL NPU pack",
-                "Model: Whisper (ggml-base.en)",
-                "OkHttp",
-                "OpenAI Java SDK",
-                "Qualcomm AI Runtime (QNN)",
-                "stb_image_write",
-                "Telephoto",
-                "uniffi-kotlin-runtime",
-                "whisper.cpp",
-            )
+            val expected =
+                setOf(
+                    "Android Jetpack Activity",
+                    "Android Jetpack Biometric",
+                    "Android Jetpack Compose",
+                    "Android Jetpack Core KTX",
+                    "Android Jetpack Core SplashScreen",
+                    "Android Jetpack Credentials",
+                    "Android Jetpack DataStore Preferences",
+                    "Android Jetpack Hilt Navigation Compose",
+                    "Android Jetpack Hilt Work",
+                    "Android Jetpack Lifecycle",
+                    "Android Jetpack Media3",
+                    "Android Jetpack Navigation Compose",
+                    "Android Jetpack Room",
+                    "Android Jetpack WorkManager",
+                    "Anthropic Java SDK",
+                    "Coil 3",
+                    "CommonMark Java",
+                    "Enclave diffusion engine",
+                    "Firebase Android SDK",
+                    "Google GenAI SDK",
+                    "Google Identity (googleid)",
+                    "gRPC",
+                    "Haze",
+                    "Hilt (Dagger)",
+                    "javax.inject",
+                    "JNA (Java Native Access)",
+                    "jtokkit",
+                    "Kotlin",
+                    "kotlinx-serialization",
+                    "LiteRT (TFLite)",
+                    "llama.cpp",
+                    "markdown-parser & markdown-renderer",
+                    "Model: Gemma 4 E4B",
+                    "Model: Jamba Reasoning 3B",
+                    "Model: MiniCPM-V-4.6",
+                    "Model: Qwen 3.5 2B",
+                    "Model: Sentence Transformers (all-MiniLM-L6-v2)",
+                    "Model: Stable Diffusion 1.5",
+                    "Model: Stable Diffusion 1.5 NPU pack",
+                    "Model: Stable Diffusion XL NPU pack",
+                    "Model: Whisper (ggml-base.en)",
+                    "OkHttp",
+                    "OpenAI Java SDK",
+                    "Qualcomm AI Runtime (QNN)",
+                    "stb_image_write",
+                    "Telephoto",
+                    "uniffi-kotlin-runtime",
+                    "whisper.cpp",
+                )
             val missing = expected - names
             assertTrue(missing.isEmpty(), "OssLicenses is missing required attributions: $missing")
             val unregistered = names - expected
@@ -388,7 +373,9 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val getDefaultModelsUseCase = FakeGetDefaultModelsUseCase()
     val getTtsProvidersUseCase = FakeGetTtsProvidersUseCase()
     val getMediaProvidersUseCase = FakeGetMediaProvidersUseCase()
-    val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesRepository()
+    val memoriesRepository =
+        com.browntowndev.enclave.core.testing
+            .FakeMemoriesRepository()
     val getAuthStateUseCase = FakeGetAuthStateUseCase()
     val updateSearchProviderUseCase = FakeUpdateSearchProviderUseCase()
     val saveExaApiKeyUseCase = FakeSaveExaApiKeyUseCase()
@@ -482,20 +469,29 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 ),
         )
 
-    val embeddingProgressPort = com.browntowndev.enclave.core.testing.FakeEmbeddingProgressPort()
+    val embeddingProgressPort =
+        com.browntowndev.enclave.core.testing
+            .FakeEmbeddingProgressPort()
 
     val observeDownloadWorkUseCase =
-        com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase(
-            com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort(),
+        com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
+            com.browntowndev.enclave.core.testing.download
+                .FakeDownloadWorkObserverPort(),
         )
 
     val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
     val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
     val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
     val createVaultUseCase = FakeCreateVaultUseCase()
-    val cryptoManager = com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()
-    val vaultMetadataPort = com.browntowndev.enclave.core.testing.FakeVaultMetadataPort()
-    val cloudSyncPort = com.browntowndev.enclave.core.testing.FakeCloudSyncPort()
+    val cryptoManager =
+        com.browntowndev.enclave.core.testing
+            .FakeCryptoManagerPort()
+    val vaultMetadataPort =
+        com.browntowndev.enclave.core.testing
+            .FakeVaultMetadataPort()
+    val cloudSyncPort =
+        com.browntowndev.enclave.core.testing
+            .FakeCloudSyncPort()
 
     val generalDelegate =
         SettingsGeneralDelegate(
@@ -559,15 +555,23 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         searchDelegate =
             SettingsSearchDelegate(
                 settingsUseCases.preferences,
-                com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                com.browntowndev.enclave.core.testing
+                    .FakeCloudSyncPort(),
                 errorHandler,
             ),
         assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler),
         deletionHelper = deletionHelper,
         errorHandler = errorHandler,
-        observeEmbeddingProgress = com.browntowndev.enclave.domain.usecase.settings.ObserveEmbeddingProgressUseCase(embeddingProgressPort),
-        observeDownloadWorkUseCase = com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesRepository()),
-                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesRepository()),
+        observeEmbeddingProgress =
+            com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase(
+                embeddingProgressPort,
+            ),
+        observeDownloadWorkUseCase =
+            com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
+                com.browntowndev.enclave.core.testing.download
+                    .FakeDownloadWorkObserverPort(),
+            ),
+        observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesRepository()),
+        setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesRepository()),
     )
 }

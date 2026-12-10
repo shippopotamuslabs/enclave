@@ -1,34 +1,29 @@
 package com.browntowndev.enclave.feature.onboarding
 
-import com.browntowndev.enclave.domain.usecase.onboarding.CompleteOnboardingUseCase
-import com.browntowndev.enclave.domain.usecase.onboarding.ConfirmAgeUseCase
-import com.browntowndev.enclave.domain.usecase.onboarding.SetAutomaticErrorTrackingUseCase
-
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
+import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
+import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
+import com.browntowndev.enclave.application.usecase.usecase.FakeBulkAssignApiProviderUseCase
+import com.browntowndev.enclave.application.usecase.usecase.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
-import com.browntowndev.enclave.domain.usecase.onboarding.BulkAssignApiProviderUseCase
-import com.browntowndev.enclave.domain.usecase.FakeSettingsRepository
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.onboarding.ResolveOnboardingFlowModeUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveTtsProviderUseCase
-import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
-import com.browntowndev.enclave.domain.usecase.usecase.FakeLoggingPort
+import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -569,14 +564,20 @@ class OnboardingViewModelTest {
                     fakeTtsRepository.savedCalls,
                 )
                 assertEquals(1, fakeMediaRepository.savedCalls.size)
-                assertEquals(mediaDraft.id, fakeMediaRepository.savedCalls.single().first.id.value)
+                assertEquals(
+                    mediaDraft.id,
+                    fakeMediaRepository.savedCalls
+                        .single()
+                        .first.id.value,
+                )
                 assertEquals("media-key", fakeMediaRepository.savedCalls.single().second)
 
                 assertTrue(fakeSettingsRepository.onboardingCompleted)
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
                 assertEquals(ModelChoice.API, event.modelChoice)
-                val expectedSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
-                    ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
+                val expectedSlots =
+                    BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
+                        ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
                 assertEquals(expectedSlots, event.apiSlots)
                 cancelAndIgnoreRemainingEvents()
             }

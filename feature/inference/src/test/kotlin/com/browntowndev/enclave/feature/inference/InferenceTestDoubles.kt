@@ -2,9 +2,10 @@ package com.browntowndev.enclave.feature.inference
 
 import com.anthropic.client.AnthropicClient
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
-import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
+import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.feature.inference.fal.FalOutputSchemaResolver
 import com.browntowndev.enclave.feature.inference.fal.FalService
@@ -14,7 +15,6 @@ import com.browntowndev.enclave.feature.inference.telemetry.ProviderCostEstimato
 import com.browntowndev.enclave.feature.inference.telemetry.ProviderTelemetryNormalizer
 import com.browntowndev.enclave.feature.inference.telemetry.SavedApiModelPricingEstimator
 import com.browntowndev.enclave.feature.inference.telemetry.TelemetryClientBuildProvider
-import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.google.genai.Client
 import com.google.genai.types.Content
 import com.google.genai.types.GenerateContentConfig
@@ -138,7 +138,12 @@ open class FakeFalService : FalService(OkHttpClient()) {
     val cancelCalls = mutableListOf<String>()
     val downloadBytesCalls = mutableListOf<String>()
 
-    override fun runSync(apiKey: String, modelId: String, body: JsonObject, baseUrl: String?): JsonObject {
+    override fun runSync(
+        apiKey: String,
+        modelId: String,
+        body: JsonObject,
+        baseUrl: String?,
+    ): JsonObject {
         runSyncCalls += modelId
         failure?.let { throw it }
         return runSyncResult ?: error("FakeFalService.runSyncResult not set")
@@ -155,34 +160,52 @@ open class FakeFalService : FalService(OkHttpClient()) {
         return submitQueueResult
     }
 
-    override fun awaitStatusStream(apiKey: String, statusUrl: String): JsonObject {
+    override fun awaitStatusStream(
+        apiKey: String,
+        statusUrl: String,
+    ): JsonObject {
         failure?.let { throw it }
         return awaitStatusStreamResult ?: error("FakeFalService.awaitStatusStreamResult not set")
     }
 
-    override fun status(apiKey: String, statusUrl: String): JsonObject {
+    override fun status(
+        apiKey: String,
+        statusUrl: String,
+    ): JsonObject {
         statusCalls += statusUrl
         failure?.let { throw it }
         return statusResult ?: error("FakeFalService.statusResult not set")
     }
 
-    override fun result(apiKey: String, responseUrl: String): JsonObject {
+    override fun result(
+        apiKey: String,
+        responseUrl: String,
+    ): JsonObject {
         resultCalls += responseUrl
         failure?.let { throw it }
         return resultResult ?: error("FakeFalService.resultResult not set")
     }
 
-    override fun cancel(apiKey: String, statusUrl: String) {
+    override fun cancel(
+        apiKey: String,
+        statusUrl: String,
+    ) {
         cancelCalls += statusUrl
     }
 
-    override fun downloadBytes(url: String, apiKey: String?): ByteArray {
+    override fun downloadBytes(
+        url: String,
+        apiKey: String?,
+    ): ByteArray {
         downloadBytesCalls += url
         failure?.let { throw it }
         return downloadBytesResult
     }
 
-    override fun resolveMediaBytes(url: String, apiKey: String?): ByteArray = resolveMediaBytesResult
+    override fun resolveMediaBytes(
+        url: String,
+        apiKey: String?,
+    ): ByteArray = resolveMediaBytesResult
 
     var mediaUrlsOverride: List<String>? = null
     var primaryMediaUrlsOverride: List<String>? = null
@@ -209,7 +232,11 @@ class FakeFalOutputSchemaResolver : FalOutputSchemaResolver(FakeApiModelCatalogP
     var schema: ModelGenerationOutputSchema? = null
     val resolveCalls = mutableListOf<String>()
 
-    override suspend fun resolve(modelId: String, apiKey: String, baseUrl: String?): ModelGenerationOutputSchema? {
+    override suspend fun resolve(
+        modelId: String,
+        apiKey: String,
+        baseUrl: String?,
+    ): ModelGenerationOutputSchema? {
         resolveCalls += modelId
         return schema
     }
@@ -432,7 +459,11 @@ class FakeAnthropicClientProviderPort : AnthropicClientProviderPort {
 
     val getClientRequests = mutableListOf<GetClientRequest>()
 
-    override fun getClient(apiKey: String, baseUrl: String?, headers: Map<String, String>): AnthropicClient {
+    override fun getClient(
+        apiKey: String,
+        baseUrl: String?,
+        headers: Map<String, String>,
+    ): AnthropicClient {
         getClientCalls++
         getClientRequests += GetClientRequest(apiKey, baseUrl, headers)
         return client
@@ -466,19 +497,19 @@ class FakeGoogleGenAiClientProviderPort : GoogleGenAiClientProviderPort {
 }
 
 /** Fake inference lock (same semantics as the feature/chat fake). */
-class FakeInferenceLockManager : com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager {
+class FakeInferenceLockManager : com.browntowndev.enclave.application.usecase.inference.InferenceLockManager {
     override val isInferenceBlocked = kotlinx.coroutines.flow.MutableStateFlow(false)
     var acquireResult = true
-    val acquiredTypes = mutableListOf<com.browntowndev.enclave.domain.usecase.inference.InferenceType>()
-    val releasedTypes = mutableListOf<com.browntowndev.enclave.domain.usecase.inference.InferenceType>()
+    val acquiredTypes = mutableListOf<com.browntowndev.enclave.application.usecase.inference.InferenceType>()
+    val releasedTypes = mutableListOf<com.browntowndev.enclave.application.usecase.inference.InferenceType>()
     var forceReleaseCount = 0
 
-    override fun acquireLock(inferenceType: com.browntowndev.enclave.domain.usecase.inference.InferenceType): Boolean {
+    override fun acquireLock(inferenceType: com.browntowndev.enclave.application.usecase.inference.InferenceType): Boolean {
         acquiredTypes += inferenceType
         return acquireResult
     }
 
-    override fun releaseLock(inferenceType: com.browntowndev.enclave.domain.usecase.inference.InferenceType) {
+    override fun releaseLock(inferenceType: com.browntowndev.enclave.application.usecase.inference.InferenceType) {
         releasedTypes += inferenceType
     }
 
@@ -496,8 +527,7 @@ class FakeLlamaChatSessionManager(
 ) : com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager(engineFake)
 
 /** Fake device-environment repository. */
-class FakeDeviceEnvironmentRepositoryPort :
-    com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort {
+class FakeDeviceEnvironmentRepositoryPort : com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort {
     var wifiConnected = true
     var storageAvailable = true
     var networkAvailable = true
@@ -514,11 +544,10 @@ class FakeDeviceEnvironmentRepositoryPort :
 }
 
 /**
- * Subclass fake for the open [com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase]:
+ * Subclass fake for the open [com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase]:
  * returns [resultOverride] when set, otherwise runs the real parser.
  */
-class FakeProcessThinkingTokensUseCase :
-    com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase() {
+class FakeProcessThinkingTokensUseCase : com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase() {
     var resultOverride: ThinkingState? = null
     var invocationCount = 0
 
@@ -565,7 +594,10 @@ class FakeLiteRtConversation : LiteRtConversation {
     val sendMessageCalls = mutableListOf<Pair<String, GenerationOptions?>>()
     var cancelProcessCount = 0
 
-    override fun sendMessageAsync(message: String, options: GenerationOptions?): kotlinx.coroutines.flow.Flow<ConversationResponse> {
+    override fun sendMessageAsync(
+        message: String,
+        options: GenerationOptions?,
+    ): kotlinx.coroutines.flow.Flow<ConversationResponse> {
         sentMessages += message
         sendMessageCalls += message to options
         return responseFlow
@@ -727,9 +759,10 @@ class FakeToolExecutionEventPort : com.browntowndev.enclave.domain.port.inferenc
  * Delegating fake over [com.browntowndev.enclave.core.testing.FakeDefaultModelRepository]
  * that can fail getDefault with [getDefaultFailure] (e.g. an IOException).
  */
-class FakeFailingDefaultModelRepository :
-    com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort {
-    private val delegate = com.browntowndev.enclave.core.testing.FakeDefaultModelRepository()
+class FakeFailingDefaultModelRepository : com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort {
+    private val delegate =
+        com.browntowndev.enclave.core.testing
+            .FakeDefaultModelRepository()
     var getDefaultFailure: Throwable? = null
 
     fun seed(assignment: com.browntowndev.enclave.domain.model.config.DefaultModelAssignment) {
@@ -770,16 +803,13 @@ class FakeUtilityModelFilePort : com.browntowndev.enclave.domain.port.repository
     var localModelPath: String? = null
     val resolveCalls = mutableListOf<com.browntowndev.enclave.domain.model.config.UtilityType>()
 
-    override suspend fun resolveUtilityModelPath(
-        utilityType: com.browntowndev.enclave.domain.model.config.UtilityType,
-    ): String? {
+    override suspend fun resolveUtilityModelPath(utilityType: com.browntowndev.enclave.domain.model.config.UtilityType): String? {
         resolveCalls += utilityType
         return utilityPaths[utilityType]
     }
 
-    override suspend fun resolveLocalModelPath(
-        metadata: com.browntowndev.enclave.domain.model.config.LocalModelMetadata,
-    ): String? = localModelPath
+    override suspend fun resolveLocalModelPath(metadata: com.browntowndev.enclave.domain.model.config.LocalModelMetadata): String? =
+        localModelPath
 }
 
 /**
@@ -848,7 +878,10 @@ class RecordingWebSocket : okhttp3.WebSocket {
     var cancelCount = 0
 
     override fun request(): okhttp3.Request =
-        okhttp3.Request.Builder().url("https://localhost/").build()
+        okhttp3.Request
+            .Builder()
+            .url("https://localhost/")
+            .build()
 
     override fun queueSize(): Long = 0L
 
@@ -859,7 +892,10 @@ class RecordingWebSocket : okhttp3.WebSocket {
 
     override fun send(bytes: okio.ByteString): Boolean = sendResult
 
-    override fun close(code: Int, reason: String?): Boolean {
+    override fun close(
+        code: Int,
+        reason: String?,
+    ): Boolean {
         closeCount++
         return true
     }

@@ -1,16 +1,16 @@
 package com.browntowndev.enclave.feature.inference.conversation
 
+import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
+import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCatalogJson
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.port.inference.AgentPolicyPort
 import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.domain.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.feature.inference.LocalToolResultPolicy
 import kotlinx.coroutines.CancellationException
@@ -226,7 +226,9 @@ internal class LiteRtToolCallLoop(
 }
 
 internal class ConversationCancellationGate {
-    private val currentRequestId = java.util.concurrent.atomic.AtomicInteger(0)
+    private val currentRequestId =
+        java.util.concurrent.atomic
+            .AtomicInteger(0)
 
     @Volatile
     var isCurrentGenerationCancelled: Boolean = false
@@ -262,6 +264,5 @@ internal class ConversationCancellationGate {
         cancellationEpoch.incrementAndGet()
     }
 
-    fun isRequestActive(requestId: Int): Boolean =
-        currentRequestId.get() == requestId && !isCurrentGenerationCancelled
+    fun isRequestActive(requestId: Int): Boolean = currentRequestId.get() == requestId && !isCurrentGenerationCancelled
 }

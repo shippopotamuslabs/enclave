@@ -14,6 +14,8 @@ import com.anthropic.models.messages.RawMessageStartEvent
 import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.models.messages.Usage
 import com.anthropic.services.blocking.MessageService
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -23,8 +25,6 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
 import io.mockk.every
 import io.mockk.mockk
@@ -46,18 +46,19 @@ class AnthropicReasoningTokenCaptureTest {
     private val loggingPort = FakeLoggingPort()
 
     @Test
-    fun `messageStart top-level reasoning_tokens flows into telemetry`() = runTest {
-        val usage =
-            usage(
-                additionalProperties = mapOf("reasoning_tokens" to JsonValue.from(128)),
-            )
-        val stream = streamOf(messageStartEvent(usage), anthropicMessageStopEvent())
-        val service = createService(stream)
+    fun `messageStart top-level reasoning_tokens flows into telemetry`() =
+        runTest {
+            val usage =
+                usage(
+                    additionalProperties = mapOf("reasoning_tokens" to JsonValue.from(128)),
+                )
+            val stream = streamOf(messageStartEvent(usage), anthropicMessageStopEvent())
+            val service = createService(stream)
 
-        val result = completeTurn(service)
+            val result = completeTurn(service)
 
-        assertEquals(128, result.telemetry?.reasoningTokens)
-    }
+            assertEquals(128, result.telemetry?.reasoningTokens)
+        }
 
     @Test
     fun `messageStart nested completion_tokens_details reasoning_tokens flows into telemetry`() =
@@ -79,22 +80,23 @@ class AnthropicReasoningTokenCaptureTest {
         }
 
     @Test
-    fun `messageDelta reasoning_tokens overrides messageStart value`() = runTest {
-        val startUsage = usage(additionalProperties = mapOf("reasoning_tokens" to JsonValue.from(100)))
-        val deltaUsage =
-            deltaUsage(additionalProperties = mapOf("reasoning_tokens" to JsonValue.from(999)))
-        val stream =
-            streamOf(
-                messageStartEvent(startUsage),
-                deltaStreamEvent(deltaUsage),
-                anthropicMessageStopEvent(),
-            )
-        val service = createService(stream)
+    fun `messageDelta reasoning_tokens overrides messageStart value`() =
+        runTest {
+            val startUsage = usage(additionalProperties = mapOf("reasoning_tokens" to JsonValue.from(100)))
+            val deltaUsage =
+                deltaUsage(additionalProperties = mapOf("reasoning_tokens" to JsonValue.from(999)))
+            val stream =
+                streamOf(
+                    messageStartEvent(startUsage),
+                    deltaStreamEvent(deltaUsage),
+                    anthropicMessageStopEvent(),
+                )
+            val service = createService(stream)
 
-        val result = completeTurn(service)
+            val result = completeTurn(service)
 
-        assertEquals(999, result.telemetry?.reasoningTokens)
-    }
+            assertEquals(999, result.telemetry?.reasoningTokens)
+        }
 
     @Test
     fun `standard Anthropic response with no reasoning fields yields null reasoning tokens`() =
@@ -125,8 +127,12 @@ class AnthropicReasoningTokenCaptureTest {
             options =
                 GenerationOptions(
                     reasoningBudget = 0,
-                    assistantMessageId = com.browntowndev.enclave.domain.model.chat.MessageId("msg_1"),
-                    chatId = com.browntowndev.enclave.domain.model.chat.ChatId("chat_1"),
+                    assistantMessageId =
+                        com.browntowndev.enclave.domain.model.chat
+                            .MessageId("msg_1"),
+                    chatId =
+                        com.browntowndev.enclave.domain.model.chat
+                            .ChatId("chat_1"),
                 ),
         )
 
@@ -158,7 +164,9 @@ class AnthropicReasoningTokenCaptureTest {
         telemetrySupport.anthropicTelemetryBuilder = { call ->
             val cc = call.context
             TurnTelemetry(
-                id = com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId("test"),
+                id =
+                    com.browntowndev.enclave.domain.model.telemetry
+                        .TurnTelemetryId("test"),
                 messageId = cc.messageId,
                 chatId = cc.chatId,
                 sequenceIndex = cc.sequenceIndex,
@@ -253,6 +261,5 @@ class AnthropicReasoningTokenCaptureTest {
         return event
     }
 
-    private fun streamOf(vararg events: RawMessageStreamEvent): Stream<RawMessageStreamEvent> =
-        Stream.of(*events)
+    private fun streamOf(vararg events: RawMessageStreamEvent): Stream<RawMessageStreamEvent> = Stream.of(*events)
 }

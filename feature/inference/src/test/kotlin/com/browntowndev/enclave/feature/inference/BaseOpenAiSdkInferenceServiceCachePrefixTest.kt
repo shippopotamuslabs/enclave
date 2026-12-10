@@ -1,20 +1,21 @@
 @file:Suppress("ForbiddenMockKInTests")
 
 // MockK retained only for the OpenAI Java SDK surface (third-party SDK boundary).
+
 package com.browntowndev.enclave.feature.inference
 
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.config.OpenRouterDataCollectionPolicy
 import com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse
 import com.openai.client.OpenAIClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
@@ -261,94 +262,97 @@ class BaseOpenAiSdkInferenceServiceCachePrefixTest {
         openRouterRouting: OpenRouterRoutingConfiguration? = null,
     ): BaseOpenAiSdkInferenceService {
         return when (provider) {
-            "XAI" -> object : XaiInferenceServiceImpl(
-                client = mockk<OpenAIClient>(),
-                modelId = modelId,
-                modelType = ModelType.FAST,
-                loggingPort = loggingPort,
-                toolStreamGatePort = FakeToolStreamGatePort(),
-            ) {
-                override val tag: String = "TestBaseOpenAiSdkService"
+            "XAI" ->
+                object : XaiInferenceServiceImpl(
+                    client = mockk<OpenAIClient>(),
+                    modelId = modelId,
+                    modelType = ModelType.FAST,
+                    loggingPort = loggingPort,
+                    toolStreamGatePort = FakeToolStreamGatePort(),
+                ) {
+                    override val tag: String = "TestBaseOpenAiSdkService"
 
-                override suspend fun streamChatCompletions(
-                    params: ChatCompletionCreateParams,
-                    chatId: ChatId?,
-                    userMessageId: MessageId?,
-                    assistantMessageId: MessageId?,
-                    emitEvent: suspend (InferenceEvent) -> Unit,
-                ): StreamedOpenAiResponse {
-                    capturedParams.add(params)
-                    return StreamedOpenAiResponse(
-                        emittedAny = true,
-                        functionCalls = emptyList(),
-                        responseId = "resp_1",
-                        providerToolCallIds = emptyList(),
-                        providerToolItemIds = emptyList(),
-                        assistantMessageText = "mock-response",
-                    )
+                    override suspend fun streamChatCompletions(
+                        params: ChatCompletionCreateParams,
+                        chatId: ChatId?,
+                        userMessageId: MessageId?,
+                        assistantMessageId: MessageId?,
+                        emitEvent: suspend (InferenceEvent) -> Unit,
+                    ): StreamedOpenAiResponse {
+                        capturedParams.add(params)
+                        return StreamedOpenAiResponse(
+                            emittedAny = true,
+                            functionCalls = emptyList(),
+                            responseId = "resp_1",
+                            providerToolCallIds = emptyList(),
+                            providerToolItemIds = emptyList(),
+                            assistantMessageText = "mock-response",
+                        )
+                    }
                 }
-            }
-            "OPENROUTER" -> object : OpenRouterInferenceServiceImpl(
-                client = mockk<OpenAIClient>(),
-                modelId = modelId,
-                modelType = ModelType.FAST,
-                openRouterRouting = openRouterRouting ?: com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration(),
-                loggingPort = loggingPort,
-                toolStreamGatePort = FakeToolStreamGatePort(),
-            ) {
-                override val tag: String = "TestBaseOpenAiSdkService"
+            "OPENROUTER" ->
+                object : OpenRouterInferenceServiceImpl(
+                    client = mockk<OpenAIClient>(),
+                    modelId = modelId,
+                    modelType = ModelType.FAST,
+                    openRouterRouting =
+                        openRouterRouting ?: com.browntowndev.enclave.domain.model.config
+                            .OpenRouterRoutingConfiguration(),
+                    loggingPort = loggingPort,
+                    toolStreamGatePort = FakeToolStreamGatePort(),
+                ) {
+                    override val tag: String = "TestBaseOpenAiSdkService"
 
-                override suspend fun streamChatCompletions(
-                    params: ChatCompletionCreateParams,
-                    chatId: ChatId?,
-                    userMessageId: MessageId?,
-                    assistantMessageId: MessageId?,
-                    emitEvent: suspend (InferenceEvent) -> Unit,
-                ): StreamedOpenAiResponse {
-                    capturedParams.add(params)
-                    return StreamedOpenAiResponse(
-                        emittedAny = true,
-                        functionCalls = emptyList(),
-                        responseId = "resp_1",
-                        providerToolCallIds = emptyList(),
-                        providerToolItemIds = emptyList(),
-                        assistantMessageText = "mock-response",
-                    )
+                    override suspend fun streamChatCompletions(
+                        params: ChatCompletionCreateParams,
+                        chatId: ChatId?,
+                        userMessageId: MessageId?,
+                        assistantMessageId: MessageId?,
+                        emitEvent: suspend (InferenceEvent) -> Unit,
+                    ): StreamedOpenAiResponse {
+                        capturedParams.add(params)
+                        return StreamedOpenAiResponse(
+                            emittedAny = true,
+                            functionCalls = emptyList(),
+                            responseId = "resp_1",
+                            providerToolCallIds = emptyList(),
+                            providerToolItemIds = emptyList(),
+                            assistantMessageText = "mock-response",
+                        )
+                    }
                 }
-            }
-            else -> object : BaseOpenAiSdkInferenceService(
-                client = mockk<OpenAIClient>(),
-                modelId = modelId,
-                provider = provider,
-                modelType = ModelType.FAST,
-                openRouterRouting = openRouterRouting,
-                loggingPort = loggingPort,
-                toolStreamGatePort = FakeToolStreamGatePort(),
-            ) {
-                override val tag: String = "TestBaseOpenAiSdkService"
+            else ->
+                object : BaseOpenAiSdkInferenceService(
+                    client = mockk<OpenAIClient>(),
+                    modelId = modelId,
+                    provider = provider,
+                    modelType = ModelType.FAST,
+                    openRouterRouting = openRouterRouting,
+                    loggingPort = loggingPort,
+                    toolStreamGatePort = FakeToolStreamGatePort(),
+                ) {
+                    override val tag: String = "TestBaseOpenAiSdkService"
 
-                override suspend fun streamChatCompletions(
-                    params: ChatCompletionCreateParams,
-                    chatId: ChatId?,
-                    userMessageId: MessageId?,
-                    assistantMessageId: MessageId?,
-                    emitEvent: suspend (InferenceEvent) -> Unit,
-                ): StreamedOpenAiResponse {
-                    capturedParams.add(params)
-                    return StreamedOpenAiResponse(
-                        emittedAny = true,
-                        functionCalls = emptyList(),
-                        responseId = "resp_1",
-                        providerToolCallIds = emptyList(),
-                        providerToolItemIds = emptyList(),
-                        assistantMessageText = "mock-response",
-                    )
+                    override suspend fun streamChatCompletions(
+                        params: ChatCompletionCreateParams,
+                        chatId: ChatId?,
+                        userMessageId: MessageId?,
+                        assistantMessageId: MessageId?,
+                        emitEvent: suspend (InferenceEvent) -> Unit,
+                    ): StreamedOpenAiResponse {
+                        capturedParams.add(params)
+                        return StreamedOpenAiResponse(
+                            emittedAny = true,
+                            functionCalls = emptyList(),
+                            responseId = "resp_1",
+                            providerToolCallIds = emptyList(),
+                            providerToolItemIds = emptyList(),
+                            assistantMessageText = "mock-response",
+                        )
+                    }
                 }
-            }
         }
     }
-
-
 
     private fun ChatCompletionMessageParam.toComparisonString(): String =
         when {
