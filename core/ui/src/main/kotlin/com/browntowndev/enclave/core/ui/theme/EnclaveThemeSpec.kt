@@ -37,7 +37,32 @@ data class EnclaveShapes(
     val mediumCorner: Dp,
     val largeCorner: Dp,
     val extraLargeCorner: Dp,
+    /** Button press morph (ENC-137, Button Shape Gospel §8.6) as one coherent spec value. */
+    val buttonPressMorph: EnclaveButtonPressMorph,
 )
+
+/**
+ * Button press morph (ENC-137): resting corner, pressed corner, and press
+ * scale travel together. Tonal currently rests square (medium corner, pill
+ * pending ratification) and presses to 0.96 scale with corners unchanged.
+ * Neo: [noMorph] — equal corners and 1.0f scale, so no morph renders.
+ */
+@Immutable
+data class EnclaveButtonPressMorph(
+    val restCorner: Dp,
+    val pressedCorner: Dp,
+    val pressScale: Float,
+) {
+    companion object {
+        /** No-morph press: rest and pressed corners equal, scale 1.0f (Neo). */
+        fun noMorph(corner: Dp): EnclaveButtonPressMorph =
+            EnclaveButtonPressMorph(
+                restCorner = corner,
+                pressedCorner = corner,
+                pressScale = 1.0f,
+            )
+    }
+}
 
 /**
  * Surface border policy carried by the spec (ENC-39, UI_DESIGN_SPEC §1.4.4):
@@ -166,6 +191,12 @@ internal fun tonalShapes(): EnclaveShapes {
         mediumCorner = mediumCorner,
         largeCorner = ShippopotamusShapeScale.large,
         extraLargeCorner = ShippopotamusShapeScale.extraLarge,
+        buttonPressMorph =
+            EnclaveButtonPressMorph(
+                restCorner = mediumCorner,
+                pressedCorner = mediumCorner,
+                pressScale = ShippopotamusButtonPressedScale,
+            ),
     )
 }
 
@@ -178,6 +209,7 @@ internal fun neoBrutalistShapes(): EnclaveShapes {
         mediumCorner = mediumCorner,
         largeCorner = EnclaveNeoTokens.cornerRadius,
         extraLargeCorner = EnclaveNeoTokens.cornerRadius,
+        buttonPressMorph = EnclaveButtonPressMorph.noMorph(mediumCorner),
     )
 }
 

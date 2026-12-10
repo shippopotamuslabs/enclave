@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.ui.component.enclave
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,19 +21,22 @@ fun EnclaveSecondaryButton(
     enabled: Boolean = true,
 ) {
     val borderColor = enclaveBorderColor()
+    val press = rememberEnclaveButtonPressState()
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .enclaveSurface(
+                .enclaveButtonPress(
+                    press = press,
                     backgroundColor = MaterialTheme.colorScheme.surface,
                     borderColor = borderColor,
                     withShadow = enabled,
                     shadowColor = enclaveShadowColor(),
                     shadowOffset = enclaveButtonShadowOffset(),
-                ).clickable(enabled = enabled, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                    enabled = enabled,
+                    onClick = onClick,
+                ).padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

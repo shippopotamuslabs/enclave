@@ -84,6 +84,43 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
+    fun tonalButtonPressMorph_squareRestPressedAndScaleMatchTokensBothModes() {
+        // ENC-137: shipped square Tonal geometry retained pending Sean's
+        // ratification of the pill default; pill token stays unwired.
+        for (dark in listOf(true, false)) {
+            val morph = TonalSpec.resolve(dark = dark).shapes.buttonPressMorph
+            assertEquals(
+                EnclaveButtonPressMorph(
+                    restCorner = ShippopotamusShapeScale.medium,
+                    pressedCorner = ShippopotamusShapeScale.medium,
+                    pressScale = ShippopotamusButtonPressedScale,
+                ),
+                morph,
+            )
+            assertEquals(ShippopotamusShapeScale.medium, morph.restCorner)
+            assertEquals(12.dp, morph.restCorner)
+            assertEquals(12.dp, morph.pressedCorner)
+            assertEquals(
+                RoundedCornerShape(ShippopotamusShapeScale.medium),
+                RoundedCornerShape(morph.pressedCorner),
+            )
+            assertEquals(0.96f, morph.pressScale, 0.001f)
+        }
+    }
+
+    @Test
+    fun neoButtonPressMorph_equalCornerRadiusAndNoPressScaleBothModes() {
+        // ENC-137: Neo geometry unchanged — no morph, no press scale.
+        for (dark in listOf(true, false)) {
+            val morph = NeoBrutalistSpec.resolve(dark = dark).shapes.buttonPressMorph
+            assertEquals(EnclaveButtonPressMorph.noMorph(EnclaveNeoTokens.cornerRadius), morph)
+            assertEquals(EnclaveNeoTokens.cornerRadius, morph.restCorner)
+            assertEquals(EnclaveNeoTokens.cornerRadius, morph.pressedCorner)
+            assertEquals(1.0f, morph.pressScale, 0.001f)
+        }
+    }
+
+    @Test
     fun tonalSurfacePolicy_borderlessDefaultOutlinedOneDpBorderSubtle() {
         val dark = TonalSpec.resolve(dark = true)
         val light = TonalSpec.resolve(dark = false)
