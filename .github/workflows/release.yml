@@ -42,9 +42,11 @@ jobs:
   # Emulator soak note: the release-APK soak lives in ci.yml's
   # schedule-only nightly-soak job (emulator tests are nightly-only),
   # sharing ./.github/actions/emulator-avd-setup with
-  # nightly-soak (nightly-emulator-tests was cut in ENC-568). This workflow intentionally has no
-  # emulator/AVD job; certification here is certify-ref + Room
-  # upgrade-path tests + assemble-release-gate equivalent below.
+  # nightly-soak (nightly-emulator-tests was cut in ENC-568). This
+  # workflow intentionally has no emulator/AVD job and no
+  # certification jobs (ENC-584): the green main CI run that
+  # advanced `verified` (§5) is the proof, so this workflow goes
+  # straight to the signed assemble below.
   # certify-ref (ENC-506, contracts/AGENTFLOW.md §10): refuse dispatch
   # unless the dispatched sha is at or behind `verified`. Emergency
   # fixes land on main through the normal tier rules, verified
@@ -74,47 +76,6 @@ jobs:
             exit 1
           fi
 
-  # Room upgrade-path certification: every prior release schema with a
-  # non-destructive migration path (2, 3, 4) to current (5), plus the
-  # stepwise migration tests. See EnclaveDatabaseMigrationTest (ENC-506).
-  certification-tests:
-    name: certification-tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: [certify-ref]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/fetch-submodules
-      - uses: ./.github/actions/android-setup
-      - uses: ./.github/actions/gradle-cache
-      - name: Room upgrade-path tests
-        run: ./gradlew :core:data:testSlowDebugUnitTest --tests "com.browntowndev.enclave.core.data.local.EnclaveDatabaseMigrationTest"
-
-  # assemble-release-gate mirror (ephemeral signing) so certification
-  # proves the release variant builds before the signed release job.
-  certification-assemble:
-    name: certification-assemble
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    needs: [certify-ref]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/fetch-submodules
-      - uses: ./.github/actions/android-setup
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/pinned-ndk
-      - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
-        run: ./scripts/fetch-native-deps.sh
-      - uses: ./.github/actions/ephemeral-keystore
-      - name: Assemble release (ephemeral signing)
-        # Mirror ci.yml assemble-release-gate (ENC-519) via the shared
-        # composite: 2g metaspace for R8 and the Crashlytics
-        # mapping-upload exclusion (ephemeral environments hang on
-        # the upload task; the signed job below keeps the full task).
-        uses: ./.github/actions/ephemeral-release-assemble
-        with:
-          gradle_target: ":app:assembleRelease"
-
   # The single signed release path (ENC-248; the duplicate ci.yml
   # manual signed job was deleted in ENC-551): same checkout,
   # fetch-submodules, android-setup, Gradle cache, NDK/CMake,
@@ -124,7 +85,7 @@ jobs:
     name: release
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: [certify-ref, certification-tests, certification-assemble]
+    needs: [certify-ref]
     if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/verified')
     steps:
       - uses: actions/checkout@v4

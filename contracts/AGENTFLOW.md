@@ -379,11 +379,15 @@ commits by operator rule. After ENC-506:
 - `release.yml` refuses dispatch unless the dispatched ref (main or
   verified) is at or behind `verified`. A dispatch from an
   unverified commit fails with a clear message.
-- Certification jobs run before packaging: Room upgrade-path tests
-  extended to every prior release schema → current, and
-  assemble-release-gate. The emulator soak pass runs in the
-  scheduled nightly workflow on `main` (emulator tests are
-  nightly-only, AGENTS.md §4), not in the release workflow.
+- No certification jobs run in the release workflow (ENC-584): it
+  goes straight to keystore materialization, the signed assemble,
+  packaging, and signature verification. The proof for the released
+  commit is the green push-to-`main` CI run that advanced
+  `verified` past it (§5) — building and testing the same commit
+  again inside the release run proved nothing new. The emulator
+  soak pass runs in the scheduled nightly workflow on `main`
+  (emulator tests are nightly-only, AGENTS.md §4), not in the
+  release workflow.
 - Promotion stays manual and Sean's (AGENTS.md §3.6 sideload model;
   no Play lane). Emergency fixes land on `main` through the normal
   tier rules, `verified` advances past them once the suite is green,
