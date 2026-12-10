@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,9 +94,8 @@ fun ModelConfigurationScreen(
             )
         },
     ) { padding ->
-        val colorScheme = MaterialTheme.colorScheme
-        val shimmerBaseColor = colorScheme.onSurface.copy(alpha = 0.05f)
-        val shimmerHighlightColor = colorScheme.onSurface.copy(alpha = 0.15f)
+        val shimmerBaseColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.05f)
+        val shimmerHighlightColor = EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.15f)
 
         val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
         val shimmerProgress =

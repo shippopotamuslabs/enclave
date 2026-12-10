@@ -9,7 +9,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.vault.VaultMismatchConfirmDialog
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 import com.browntowndev.enclave.feature.settings.components.UnlockVaultScreen
 import com.browntowndev.enclave.presentation.security.BiometricPromptCoordinator
@@ -76,7 +76,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background),
+                            .background(EnclaveThemeAccessor.colors.surfaceBase),
                 ) {
                     when (val currentState = state) {
                         is AppStartupState.Loading -> {

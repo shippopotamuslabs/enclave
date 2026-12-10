@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -23,7 +22,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.onboarding.ApiProviderUi
 import com.browntowndev.enclave.feature.onboarding.DiscoveredApiModelUi
 
@@ -57,7 +57,7 @@ fun ApiProviderConfigureBottomSheet(
             onDismiss = onDismiss,
         )
         Column(
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -88,8 +88,8 @@ fun ApiProviderConfigureBottomSheet(
             discoveryError?.let {
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.error,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -105,8 +105,8 @@ fun ApiProviderConfigureBottomSheet(
             if (discoveredModels.isNotEmpty()) {
                 Text(
                     text = "SELECT MODEL",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground,
+                    style = EnclaveThemeAccessor.spec.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                 )
 
                 EnclavePanel(modifier = Modifier.fillMaxWidth()) {
@@ -119,24 +119,24 @@ fun ApiProviderConfigureBottomSheet(
                     ) {
                         discoveredModels.forEach { model ->
                             val isSelected = selectedModelId == model.id
-                            val bgSelected = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            val bgSelected = EnclaveThemeAccessor.colors.accent.copy(alpha = 0.12f)
                             Row(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
                                         .enclaveSurface(
-                                            backgroundColor = if (isSelected) bgSelected else MaterialTheme.colorScheme.surface,
-                                            borderColor = if (isSelected) MaterialTheme.colorScheme.primary else borderColor,
+                                            backgroundColor = if (isSelected) bgSelected else EnclaveThemeAccessor.colors.surfaceRaised,
+                                            borderColor = if (isSelected) EnclaveThemeAccessor.colors.accent else borderColor,
                                         ).clickable { onModelSelected(model.id) }
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                             ) {
                                 Text(
                                     text = model.id,
                                     style =
-                                        MaterialTheme.typography.bodyLarge.copy(
+                                        EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         ),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isSelected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.textPrimary,
                                 )
                             }
                         }

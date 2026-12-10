@@ -23,7 +23,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.onboarding.ApiProviderUi
 import com.browntowndev.enclave.feature.onboarding.MediaProviderDraftUi
 import com.browntowndev.enclave.feature.onboarding.MediaTypeUi
@@ -52,7 +52,7 @@ fun MediaConfigureBottomSheet(
             onDismiss = onDismiss,
         )
         Column(
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
             modifier = Modifier.fillMaxWidth(),
         ) {
             ExposedDropdownMenuBox(

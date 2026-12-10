@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +22,7 @@ import com.browntowndev.enclave.core.ui.component.UniversalInputBar
 import com.browntowndev.enclave.core.ui.component.UniversalPromptTextField
 import com.browntowndev.enclave.core.ui.component.UniversalVoiceTrailingAction
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 @Suppress("LongParameterList")
@@ -153,9 +153,9 @@ internal fun ReferenceImageAction(
             icon = if (hasReferenceImage) Icons.Default.Edit else Icons.Default.AddPhotoAlternate,
             contentDescription = "Reference image",
             iconTint = if (isEnabled) {
-                MaterialTheme.colorScheme.primary
+                EnclaveThemeAccessor.colors.accent
             } else {
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f)
             },
             withShadow = isEnabled,
         )

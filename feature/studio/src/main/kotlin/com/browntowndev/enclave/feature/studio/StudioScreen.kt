@@ -17,7 +17,6 @@ import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
@@ -34,7 +33,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.studio.components.StudioOptionsBottomSheet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -300,9 +300,9 @@ private fun StudioTopBar(
             if (selectedCount > 0) {
                 Text(
                     text = "$selectedCount Selected",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = EnclaveThemeAccessor.spec.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                 )
             } else {
                 val chevronRotation by animateFloatAsState(
@@ -316,29 +316,29 @@ private fun StudioTopBar(
                     ) {
                         Text(
                             text = mediaType.displayName,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = EnclaveThemeAccessor.spec.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = EnclaveThemeAccessor.colors.textPrimary,
                         )
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
                             contentDescription = "Change media type",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = EnclaveThemeAccessor.colors.textMuted,
                             modifier = Modifier.rotate(chevronRotation),
                         )
                     }
                     activeModelDisplayName?.takeIf { it.isNotBlank() }?.let { modelName ->
                         Text(
                             text = modelName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                            color = EnclaveThemeAccessor.colors.textMuted,
                         )
                     }
                 }
             }
         }
         if (selectedCount > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.rowSpacing)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
                 EnclaveIconButton(
                     onClick = onShareClick,
                     icon = Icons.Default.Share,

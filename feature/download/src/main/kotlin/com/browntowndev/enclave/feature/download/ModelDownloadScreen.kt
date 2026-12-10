@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
@@ -76,6 +75,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.util.FeatureFlags
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
@@ -219,7 +219,7 @@ fun ModelDownloadScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
         bottomBar = {
             DownloadControls(
                 status = downloadState.status,
@@ -293,7 +293,7 @@ private fun Context.findActivity(): Activity? {
 }
 
 @Composable
-private fun DownloadHeader(
+internal fun DownloadHeader(
     status: DownloadStatus,
     progress: () -> Float,
     postProcessProgress: Float?,
@@ -311,7 +311,7 @@ private fun DownloadHeader(
             imageVector = Icons.Default.CloudDownload,
             contentDescription = "Download status",
             modifier = Modifier.size(64.dp),
-            tint = MaterialTheme.colorScheme.primary,
+            tint = EnclaveThemeAccessor.colors.accent,
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -328,7 +328,7 @@ private fun DownloadHeader(
                     DownloadStatus.ERROR -> "Download Error"
                     else -> "Crew"
                 },
-            style = MaterialTheme.typography.headlineSmall,
+            style = EnclaveThemeAccessor.spec.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
 
@@ -348,8 +348,8 @@ private fun DownloadHeader(
                     Modifier
                         .fillMaxWidth()
                         .height(12.dp)
-                        .clip(RoundedCornerShape(50)),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        .clip(EnclaveThemeAccessor.shapes.pillShape),
+                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
             )
         } else {
             val animatedProgress by animateFloatAsState(
@@ -364,8 +364,8 @@ private fun DownloadHeader(
                     Modifier
                         .fillMaxWidth()
                         .height(12.dp)
-                        .clip(RoundedCornerShape(50)),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        .clip(EnclaveThemeAccessor.shapes.pillShape),
+                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
                 strokeCap = StrokeCap.Butt,
             )
         }
@@ -382,15 +382,15 @@ private fun DownloadHeader(
         ) {
             Text(
                 text = "$modelsComplete of $modelsTotal models",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
 
             Text(
                 text = "${(headerProgress * 100).toInt()}%",
-                style = MaterialTheme.typography.bodyMedium,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = EnclaveThemeAccessor.colors.accent,
             )
         }
 
@@ -404,22 +404,22 @@ private fun DownloadHeader(
                 speedMBs?.let {
                     Text(
                         text = String.format(Locale.US, "%.1f MB/s", it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
                 if (speedMBs != null && eta != null) {
                     Text(
                         text = " • ",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
                 eta?.let {
                     Text(
                         text = "ETA: $it",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
             }
@@ -442,8 +442,8 @@ private fun FileProgressList(
         ) {
             Text(
                 text = "Waiting for model configuration...",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
                 textAlign = TextAlign.Center,
             )
         }
@@ -468,7 +468,7 @@ private fun FileProgressList(
 }
 
 @Composable
-private fun FileProgressItem(
+internal fun FileProgressItem(
     file: FileProgressUiModel,
     progress: () -> Float,
     downloadStatus: DownloadStatus,
@@ -526,7 +526,7 @@ private fun FileProgressItemHeader(
             contentDescription = fileProgressContentDescription(file.status, isPostProcessing),
             tint =
                 if (isPostProcessing) {
-                    MaterialTheme.colorScheme.primary
+                    EnclaveThemeAccessor.colors.accent
                 } else {
                     statusColor
                 },
@@ -537,7 +537,7 @@ private fun FileProgressItemHeader(
 
         Text(
             text = file.displayName,
-            style = MaterialTheme.typography.bodyMedium,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -547,14 +547,14 @@ private fun FileProgressItemHeader(
         if (isPostProcessing) {
             ShimmerText(
                 text = "Processing...",
-                baseColor = MaterialTheme.colorScheme.primary,
-                highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                style = MaterialTheme.typography.bodySmall,
+                baseColor = EnclaveThemeAccessor.colors.accent,
+                highlightColor = EnclaveThemeAccessor.colors.accent.copy(alpha = 0.35f),
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
             )
         } else {
             Text(
                 text = fileProgressHeaderLabel(file),
-                style = MaterialTheme.typography.bodySmall,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
                 color = statusColor,
             )
         }
@@ -569,9 +569,9 @@ private fun FileProgressPostProcessingSection(
     Spacer(modifier = Modifier.height(8.dp))
     ShimmerText(
         text = "Unzipping...",
-        baseColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        highlightColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-        style = MaterialTheme.typography.bodySmall,
+        baseColor = EnclaveThemeAccessor.colors.textMuted,
+        highlightColor = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.35f),
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
     )
     postProcessProgress?.let { extractedProgress ->
         Spacer(modifier = Modifier.height(8.dp))
@@ -585,16 +585,16 @@ private fun FileProgressPostProcessingSection(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(50)),
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    .clip(EnclaveThemeAccessor.shapes.pillShape),
+            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
             strokeCap = StrokeCap.Butt,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text =
                 "${formatBytes((file.totalBytes * extractedProgress).toLong())} / ${formatBytes(file.totalBytes)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
     }
 }
@@ -615,8 +615,8 @@ private fun FileProgressDownloadSection(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "Download failed. Use Retry below or check your connection.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.error,
         )
     }
 
@@ -634,8 +634,8 @@ private fun FileProgressDownloadSection(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(50)),
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    .clip(EnclaveThemeAccessor.shapes.pillShape),
+            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
             strokeCap = StrokeCap.Butt,
         )
 
@@ -643,8 +643,8 @@ private fun FileProgressDownloadSection(
 
         Text(
             text = "${formatBytes(file.bytesDownloaded)} / ${formatBytes(file.totalBytes)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
     }
 }
@@ -652,11 +652,11 @@ private fun FileProgressDownloadSection(
 @Composable
 private fun fileProgressStatusColor(status: FileStatus): Color =
     when (status) {
-        FileStatus.COMPLETE -> MaterialTheme.colorScheme.primary
-        FileStatus.FAILED -> MaterialTheme.colorScheme.error
-        FileStatus.DOWNLOADING -> MaterialTheme.colorScheme.primary
-        FileStatus.PAUSED -> MaterialTheme.colorScheme.surfaceVariant
-        FileStatus.QUEUED -> MaterialTheme.colorScheme.outline
+        FileStatus.COMPLETE -> EnclaveThemeAccessor.colors.accent
+        FileStatus.FAILED -> EnclaveThemeAccessor.colors.error
+        FileStatus.DOWNLOADING -> EnclaveThemeAccessor.colors.accent
+        FileStatus.PAUSED -> EnclaveThemeAccessor.colors.surfaceSunken
+        FileStatus.QUEUED -> EnclaveThemeAccessor.colors.borderSubtle
     }
 
 private fun fileProgressIcon(
@@ -731,7 +731,7 @@ private fun DownloadControls(
         ) {
             Text(
                 text = "Download on Wi-Fi only",
-                style = MaterialTheme.typography.bodyMedium,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             )
             Spacer(modifier = Modifier.width(8.dp))
             Switch(
@@ -819,7 +819,7 @@ private fun DownloadControls(
 }
 
 @Composable
-private fun ErrorBanner(
+internal fun ErrorBanner(
     message: String,
     onRetry: () -> Unit,
 ) {
@@ -836,13 +836,13 @@ private fun ErrorBanner(
             Icon(
                 imageVector = Icons.Default.Error,
                 contentDescription = "Error",
-                tint = MaterialTheme.colorScheme.error,
+                tint = EnclaveThemeAccessor.colors.error,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodySmall,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
             )
@@ -852,7 +852,7 @@ private fun ErrorBanner(
 }
 
 @Composable
-private fun BackgroundNotice(hasPermission: Boolean) {
+internal fun BackgroundNotice(hasPermission: Boolean) {
     Row(
         modifier =
             Modifier
@@ -867,9 +867,9 @@ private fun BackgroundNotice(hasPermission: Boolean) {
             modifier = Modifier.size(20.dp),
             tint =
                 if (hasPermission) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    EnclaveThemeAccessor.colors.textMuted
                 } else {
-                    MaterialTheme.colorScheme.error
+                    EnclaveThemeAccessor.colors.error
                 },
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -880,12 +880,12 @@ private fun BackgroundNotice(hasPermission: Boolean) {
                 } else {
                     "Enable notifications for background download progress"
                 },
-            style = MaterialTheme.typography.bodySmall,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
             color =
                 if (hasPermission) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    EnclaveThemeAccessor.colors.textMuted
                 } else {
-                    MaterialTheme.colorScheme.error
+                    EnclaveThemeAccessor.colors.error
                 },
         )
     }
@@ -906,7 +906,7 @@ private fun NotificationPermissionRationaleDialog(
             Icon(
                 imageVector = Icons.Default.CloudDownload,
                 contentDescription = "Notifications",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = EnclaveThemeAccessor.colors.accent,
             )
         },
         title = {
@@ -1248,7 +1248,7 @@ private fun PreviewFileProgressItems() {
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Downloading", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Downloading", style = EnclaveThemeAccessor.spec.typography.titleMedium, fontWeight = FontWeight.Bold)
             FileProgressItem(
                 file =
                     FileProgressUiModel(
@@ -1265,7 +1265,7 @@ private fun PreviewFileProgressItems() {
                 postProcessProgress = null,
             )
 
-            Text("Complete", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Complete", style = EnclaveThemeAccessor.spec.typography.titleMedium, fontWeight = FontWeight.Bold)
             FileProgressItem(
                 file =
                     FileProgressUiModel(
@@ -1348,10 +1348,10 @@ private fun PreviewBackgroundNotice() {
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("With Permission", style = MaterialTheme.typography.titleMedium)
+            Text("With Permission", style = EnclaveThemeAccessor.spec.typography.titleMedium)
             BackgroundNotice(hasPermission = true)
             HorizontalDivider()
-            Text("Without Permission", style = MaterialTheme.typography.titleMedium)
+            Text("Without Permission", style = EnclaveThemeAccessor.spec.typography.titleMedium)
             BackgroundNotice(hasPermission = false)
         }
     }
