@@ -132,8 +132,8 @@ existing `static-analysis`/`unit-tests` aggregator pattern
   accepted on ENC-501. Until the flip record names (a) or (b), the
   pre-flip pull-request requirement remains the server-side
   enforcement and no Tier 0/1 direct landing is permitted.
-- **Quarantined tests** (§7) leave the land gate but keep running in
-  the post-merge suite on `main`.
+- **Quarantined tests** are defined in §7 (single definition:
+  excluded from land-gate legs, run as a non-blocking sidecar).
 
 The ruleset flip (ENC-501) is a deliberate, ordered step: snapshot
 first, prove `land-gate` green under the old rules, then remove the
@@ -180,8 +180,8 @@ land at any hour.
   CodeQL is a separate workflow, so advancement observes it across
   workflows: it triggers on completion of either workflow, re-checks
   via the API that both the CI and CodeQL runs for the sha concluded
-  success (or the CI failure is wholly attributed to quarantined
-  tests, §7), and only then moves the ref. Whichever finishes second
+  success (or the §7 quarantine carve-out applies), and only then
+  moves the ref. Whichever finishes second
   advances it.
 - Ruleset on `verified`: CI-app pushes only, no force-push, no
   deletion.
@@ -196,17 +196,15 @@ land at any hour.
   must therefore treat the whole `verified..main` range as the
   candidate set, not a single landing.
 - `verified` is the release input (§10) and the bisect base (§6).
-  It does not advance on a red run, except that failures wholly
-  attributed to quarantined tests (§7) neither block advancement nor
-  count as red for this purpose; they are reported against their
-  fix tickets instead.
+  It does not advance on a red run, subject to the §7 quarantine
+  carve-out.
 
 ## 6. Main-red
 
 On failure of the push-to-`main` suite (ENC-504). Only
 completed-and-failed push runs trigger this; runs cancelled because
-a newer push superseded them are not failures (§5). Failures wholly
-attributed to quarantined tests (§7) do not trigger main-red either.
+a newer push superseded them are not failures (§5). The §7
+quarantine carve-out applies here too.
 
 1. Bisect the failed push range against `verified` and identify the
    offending commit. If no single commit is isolated — a
@@ -235,13 +233,17 @@ invisible either (ENC-498).
 - A quarantine list file in the repo
   (`.github/agentflow-quarantine.json`, parsed as JSON) names each
   quarantined test; every entry names its fix ticket.
-- Listed tests are excluded from the land gate (PR legs) and keep
-  running in the post-merge suite on `main`. A listed test failing
-  on `main` is attributed to its quarantine entry by the quarantine
-  gate: such failures neither block `verified` advancement (§5) nor
-  trigger main-red (§6), and are reported against the entry's fix
-  ticket instead. Any non-quarantined failure in the same run is a
-  real failure under §§5–6.
+- Listed tests are excluded from land-gate legs on every event
+  (ENC-528). The `quarantine-tests` CI job runs them separately as
+  a non-blocking sidecar (`run_quarantined.py`) and attributes any
+  failures to their entries and fix tickets in the job log, so they
+  stay visible post-merge without reddening main, blocking
+  `verified` advancement (§5), or triggering main-red (§6). The
+  main-red quarantine guard remains as a backstop for a
+  wholly-quarantined leg failure (e.g. exclusion-pattern drift)
+  and reports those to the fix tickets on Linear. Any
+  non-quarantined failure in the same run is a real failure under
+  §§5–6.
 - Each listed test has a named fix ticket. Listing or unlisting a
   test is a harness change and therefore Tier 2 (§2).
 - The pre-AgentFlow baseline (median time-to-land, CI wall time per
