@@ -186,6 +186,47 @@ def exported_changes(diff_text):
     return exported_files, composable_files
 
 
+def parse_diff_statuses(diff_text):
+    """{path: 'A'|'M'|'D'|'R'} from a unified diff.
+
+    Sections come from `diff --git a/<old> b/<new>` headers;
+    `new file mode` marks additions and `deleted file mode`
+    deletions. A `+++ b/<path>` header with no preceding
+    diff --git header is a fabricated added-file block (gland's
+    working-tree untracked synthesis) and counts as 'A'. Files
+    with no status information default to 'M' at call sites.
+    """
+    statuses = {}
+    current = None
+    for line in diff_text.splitlines():
+        m = DIFF_GIT_RE.match(line)
+        if m:
+            current = m.group(2)
+            statuses[current] = "M"
+            continue
+        if line.startswith("new file mode"):
+            if current:
+                statuses[current] = "A"
+            continue
+        if line.startswith("deleted file mode"):
+            if current:
+                statuses[current] = "D"
+            continue
+        if line.startswith(("rename from ", "rename to ")):
+            if current:
+                statuses[current] = "R"
+            continue
+        if line.startswith("+++ b/"):
+            path = line[6:].strip()
+            if path not in statuses:
+                statuses[path] = "A"
+                current = path
+            continue
+        if line.startswith("+++ /dev/null"):
+            continue
+    return statuses
+
+
 def classify(files, diff_text, config):
     """Return (tier:int, reasons:list[str])."""
     tier = 0
@@ -210,8 +251,15 @@ def classify(files, diff_text, config):
         f for f in files
         if f.endswith(".kt") and "/src/main/" in f and not _matches(f, goldens)
     ]
+    statuses = parse_diff_statuses(diff_text)
     for f in files:
-        if _matches(f, harness):
+        # Status-aware core/testing exception (ENC-531): purely
+        # additive changes (new fake files) are not harness Tier 2;
+        # they classify by the normal exported-symbol rules below.
+        # Modifications/deletions of existing fixtures stay Tier 2.
+        is_testing_add = (
+            f.startswith("core/testing/") and statuses.get(f) == "A")
+        if _matches(f, harness) and not is_testing_add:
             bump(2, f"harness path: {f}")
         elif _matches(f, tier2):
             bump(2, f"tier2 path: {f}")

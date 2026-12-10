@@ -59,7 +59,11 @@ the classifier, not an ownership construct.
 | **2** | Room migrations/schema; `firestore.rules`/`storage.rules`; `functions/` auth and key handling; BYOK/credential code; UniFFI generated bindings, agent_core public API, or submodule pin bumps; anything in the harness set; `release.yml` | PR only. The landing wrapper refuses a direct push and routes the change to a PR. |
 
 The **harness set** is every path where an agent would be editing its
-own grading machinery. The exact set lives solely in the data file
+own grading machinery, with one status-aware exception: purely
+additive changes under `core/testing/` (new fake files, nothing
+modified or deleted) are not harness Tier 2 and classify by the
+normal rules below (typically Tier 1); modifying or deleting
+existing `core/testing/` fixtures stays Tier 2 (ENC-531). The exact set lives solely in the data file
 (`.github/agentflow.yml`, ENC-500), which is the single source of
 truth for the exact path sets per tier and is itself Tier 2 by
 construction; this contract states the criterion only and does not

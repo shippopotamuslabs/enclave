@@ -340,9 +340,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TIER: ${{ steps.classify.outputs.tier }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if ! printf '%s' "$TIER" | grep -Eq '^[012]$'; then
             echo "::warning::no valid tier output ($TIER); skipping tier label"
+            exit 0
+          fi
+          CURRENT_HEAD=$(gh pr view "$PR_NUMBER" --repo "${{ github.repository }}" --json headRefOid --jq .headRefOid)
+          if [ "$CURRENT_HEAD" != "$HEAD_SHA" ]; then
+            echo "::warning::stale tier run for $HEAD_SHA (PR head is $CURRENT_HEAD); skipping label"
+            exit 0
+          fi
+          CURRENT_LABELS=$(gh pr view "$PR_NUMBER" --repo "${{ github.repository }}" --json labels --jq '[.labels[].name | select(test("^tier-[012]$"))] | join(",")')
+          if [ "$CURRENT_LABELS" = "tier-$TIER" ]; then
+            echo "tier label already correct (tier-$TIER); no-op"
             exit 0
           fi
           gh label create "tier-$TIER" --force --repo "${{ github.repository }}" >/dev/null 2>&1 || true

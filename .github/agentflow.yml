@@ -26,6 +26,10 @@ harness_paths:
   - "detekt-rules/**"
   - "config/**"
   - "gradle/libs.versions.toml"
+  # core/testing/** is harness EXCEPT purely additive changes (new
+  # fake files): the classifier's status-aware exception (ENC-531)
+  # tiers those by the normal rules (typically Tier 1). Modifying
+  # or deleting existing fixtures stays Tier 2 via this entry.
   - "core/testing/**"
   - "scripts/gland"
   - "scripts/build-agent-bindings.sh"
