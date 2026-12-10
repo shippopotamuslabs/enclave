@@ -12,7 +12,11 @@ AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508). Amended for
 ENC-532 at explicit user direction (2026-12-10, parent design
 CHOMP-84): the §8 Position B text and the §9 outcome row below
 supersede ENC-505/CHOMP-82 (Contract Waiver scoped to the ENC-532
-§8/§9 amendment).
+§8/§9 amendment). Amended for ENC-554 at explicit user direction
+(2026-12-10, ENC-546 item 7): the quarantined-test Gradle sidecar
+runs nightly in its own schedule-only job, while the
+`quarantine-tests` generator tests and `--check` stay on PR/push
+(Contract Waiver scoped to the ENC-554 §7 amendment).
 
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
@@ -238,9 +242,10 @@ invisible either (ENC-498).
   (`.github/agentflow-quarantine.json`, parsed as JSON) names each
   quarantined test; every entry names its fix ticket.
 - Listed tests are excluded from land-gate legs on every event
-  (ENC-528). The `quarantine-tests` CI job runs them separately as
-  a non-blocking sidecar (`run_quarantined.py`) and attributes any
-  failures to their entries and fix tickets in the job log, so they
+  (ENC-528). The schedule-only `quarantine-sidecar` CI job runs
+  them nightly as a non-blocking sidecar (`run_quarantined.py`,
+  ENC-554) and attributes any failures to their entries and fix
+  tickets in the job log, so they
   stay visible post-merge without reddening main, blocking
   `verified` advancement (§5), or triggering main-red (§6). The
   main-red quarantine guard remains as a backstop for a
