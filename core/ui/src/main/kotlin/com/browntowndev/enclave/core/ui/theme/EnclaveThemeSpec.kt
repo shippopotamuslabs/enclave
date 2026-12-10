@@ -28,6 +28,13 @@ data class EnclaveColors(
     val error: Color,
     val onError: Color,
     /**
+     * Semantic success accent (ENC-436, UI_DESIGN_SPEC §1.4.1): the
+     * re-download Complete affordance in the local-models sheet. Tonal
+     * reads the Gospel palette Success roles; Neo carries the former
+     * `SuccessGreen` value verbatim.
+     */
+    val success: Color,
+    /**
      * Fullscreen media stage (ENC-427, UI_DESIGN_SPEC §1.4.1 sanctioned
      * media exception): true black in both families and both modes — the
      * letterbox the media itself sits on, never a canvas color.
