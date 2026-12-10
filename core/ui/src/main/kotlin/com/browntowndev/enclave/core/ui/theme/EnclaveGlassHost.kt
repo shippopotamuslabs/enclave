@@ -61,4 +61,11 @@ fun EnclaveGlassHost(content: @Composable () -> Unit) {
 data class GlassChromePadding(
     val active: Boolean,
     val top: Dp,
+    /**
+     * Measured bottom-bar height in bottom-overlay mode (ENC-441), the
+     * mirror of [top]: the scaffold's `calculateBottomPadding()` while a
+     * glazed bottom bar overlays the content, else 0.dp (the scaffold then
+     * applies the in-flow bottom padding itself).
+     */
+    val bottom: Dp = 0.dp,
 )
