@@ -189,5 +189,27 @@ class DeriveTestCmdTest(unittest.TestCase):
             self.assertIn('--tests "com.example.BetaTest"', cmd)
 
 
+
+
+class RevertTest(unittest.TestCase):
+    def test_revert_commit_excludes_untracked_intermediates(self):
+        import argparse, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init_repo(td)
+            _commit(repo, {"f.txt": "one\n"}, "base (ENC-900)")
+            bad = _commit(repo, {"f.txt": "two\n"}, "bad landing (ENC-901)")
+            with open(os.path.join(repo, "offender.json"), "w") as fh:
+                fh.write("{}\n")
+            args = argparse.Namespace(repo=repo, sha=bad, range_base="",
+                                      branch="", message="revert it")
+            self.assertEqual(mr.cmd_revert(args), 0)
+            files = _git(repo, "show", "--name-only", "--format=",
+                         "HEAD").stdout.split()
+            self.assertEqual(files, ["f.txt"])
+            self.assertTrue(os.path.exists(os.path.join(repo, "offender.json")))
+            status = _git(repo, "status", "--porcelain").stdout
+            self.assertIn("?? offender.json", status)
+
+
 if __name__ == "__main__":
     unittest.main()

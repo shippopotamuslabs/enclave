@@ -373,7 +373,10 @@ def cmd_revert(args):
         _abort_revert(args, start_head)
         print(f"revert conflict for {target}; aborting", file=sys.stderr)
         return 4
-    _git(args.repo, "add", "-A")
+    # Stage tracked changes only: untracked intermediates (e.g. a
+    # bisect offender.json in the repo root) must never be swept
+    # into the revert commit.
+    _git(args.repo, "add", "-u")
     cres = _git(args.repo, "commit", "-m", args.message, check=False)
     if cres.returncode != 0:
         _abort_revert(args, start_head)
