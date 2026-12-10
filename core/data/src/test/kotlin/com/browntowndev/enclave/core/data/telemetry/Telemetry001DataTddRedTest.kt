@@ -20,6 +20,7 @@ import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGe
 import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.UploadTelemetryUseCase
 import com.browntowndev.enclave.core.data.DataModule
 import com.browntowndev.enclave.core.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
@@ -34,6 +35,7 @@ import com.browntowndev.enclave.core.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtelEmitter
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClientImpl
+import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryUploadAdapter
 import com.browntowndev.enclave.core.data.repository.CompositeToolExecutor
 import com.browntowndev.enclave.core.data.repository.ExaSearchRepository
 import com.browntowndev.enclave.core.data.repository.ExtractToolExecutorImpl
@@ -506,11 +508,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        FakeEntitlementPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     loggingPort,
-                    FakeEntitlementPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -545,11 +548,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        FakeEntitlementPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     loggingPort,
-                    FakeEntitlementPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             worker.doWork()
             assertEquals(listOf(pending.map { it.id }), dao.markUploadedCalls)
@@ -575,11 +579,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        FakeEntitlementPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     loggingPort,
-                    FakeEntitlementPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -603,11 +608,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        FakeEntitlementPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     loggingPort,
-                    FakeEntitlementPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -1355,11 +1361,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort()),
+                        FakeEntitlementPort(EntitlementState.NotEntitled),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     FakeLoggingPort(),
-                    FakeEntitlementPort(EntitlementState.NotEntitled),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -1441,11 +1448,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort()),
+                        FakeEntitlementPort(EntitlementState.Entitled()),
+                        FakeAutomaticErrorTrackingGate(enabled = false),
+                    ),
                     FakeLoggingPort(),
-                    FakeEntitlementPort(EntitlementState.Entitled()),
-                    FakeAutomaticErrorTrackingGate(enabled = false),
                 )
             val result = worker.doWork()
             assertEquals(
