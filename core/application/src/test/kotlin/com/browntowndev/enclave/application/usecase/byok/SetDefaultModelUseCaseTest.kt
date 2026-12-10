@@ -3,8 +3,8 @@ package com.browntowndev.enclave.application.usecase.byok
 import com.browntowndev.enclave.application.usecase.FakeDefaultModelRepository
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
-import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.domain.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability

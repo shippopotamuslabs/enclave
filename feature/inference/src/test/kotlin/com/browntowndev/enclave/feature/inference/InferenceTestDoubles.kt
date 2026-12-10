@@ -466,19 +466,19 @@ class FakeGoogleGenAiClientProviderPort : GoogleGenAiClientProviderPort {
 }
 
 /** Fake inference lock (same semantics as the feature/chat fake). */
-class FakeInferenceLockManager : com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager {
+class FakeInferenceLockManager : com.browntowndev.enclave.application.usecase.inference.InferenceLockManager {
     override val isInferenceBlocked = kotlinx.coroutines.flow.MutableStateFlow(false)
     var acquireResult = true
-    val acquiredTypes = mutableListOf<com.browntowndev.enclave.domain.usecase.inference.InferenceType>()
-    val releasedTypes = mutableListOf<com.browntowndev.enclave.domain.usecase.inference.InferenceType>()
+    val acquiredTypes = mutableListOf<com.browntowndev.enclave.application.usecase.inference.InferenceType>()
+    val releasedTypes = mutableListOf<com.browntowndev.enclave.application.usecase.inference.InferenceType>()
     var forceReleaseCount = 0
 
-    override fun acquireLock(inferenceType: com.browntowndev.enclave.domain.usecase.inference.InferenceType): Boolean {
+    override fun acquireLock(inferenceType: com.browntowndev.enclave.application.usecase.inference.InferenceType): Boolean {
         acquiredTypes += inferenceType
         return acquireResult
     }
 
-    override fun releaseLock(inferenceType: com.browntowndev.enclave.domain.usecase.inference.InferenceType) {
+    override fun releaseLock(inferenceType: com.browntowndev.enclave.application.usecase.inference.InferenceType) {
         releasedTypes += inferenceType
     }
 

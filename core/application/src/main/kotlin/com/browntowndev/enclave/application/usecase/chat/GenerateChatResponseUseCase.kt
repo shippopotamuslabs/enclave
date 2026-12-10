@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride

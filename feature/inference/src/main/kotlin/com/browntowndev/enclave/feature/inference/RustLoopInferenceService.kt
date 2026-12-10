@@ -56,8 +56,8 @@ import com.browntowndev.enclave.domain.port.inference.NoopMonotonicToolActivatio
 import com.browntowndev.enclave.application.usecase.chat.RetrievalHintActivation
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
-import com.browntowndev.enclave.domain.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.MediaResultParser
 import com.browntowndev.enclave.domain.util.WebSearchResultParser

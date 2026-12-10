@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.byok
 
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
-import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId

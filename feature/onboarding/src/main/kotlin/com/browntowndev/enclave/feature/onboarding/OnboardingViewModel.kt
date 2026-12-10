@@ -9,7 +9,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardin
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest

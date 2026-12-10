@@ -43,9 +43,9 @@ import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.InferenceType
-import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.InferenceType
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport

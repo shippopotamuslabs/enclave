@@ -45,7 +45,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressP
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -119,10 +119,10 @@ class ChatInferenceService : Service() {
     lateinit var mediaProviderRepository: com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
 
     @Inject
-    lateinit var mediaToolDefinitionFactory: com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory
+    lateinit var mediaToolDefinitionFactory: com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 
     @Inject
-    lateinit var getProviderCapabilitiesUseCase: com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
+    lateinit var getProviderCapabilitiesUseCase: com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 
     @Inject
     lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister

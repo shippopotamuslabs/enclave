@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat.di
 
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManagerImpl
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

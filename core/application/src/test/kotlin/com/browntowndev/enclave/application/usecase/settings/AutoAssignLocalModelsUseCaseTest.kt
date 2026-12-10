@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetMediaProvidersUseCase
+import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository

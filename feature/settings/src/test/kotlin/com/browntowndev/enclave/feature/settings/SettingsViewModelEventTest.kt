@@ -17,7 +17,7 @@ import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.usecase.byok.*
-import com.browntowndev.enclave.domain.usecase.media.*
+import com.browntowndev.enclave.application.usecase.media.*
 import com.browntowndev.enclave.application.usecase.modelconfig.*
 import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
 import com.browntowndev.enclave.application.usecase.settings.*

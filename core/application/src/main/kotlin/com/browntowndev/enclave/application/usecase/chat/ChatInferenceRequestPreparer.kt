@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory
+import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -216,7 +216,7 @@ class ChatInferenceRequestPreparer(
                         } else if (intentDecision.activateSearchX || requiresXSearch) {
                             try {
                                 val deriveUseCase =
-                                    com.browntowndev.enclave.domain.usecase.inference
+                                    com.browntowndev.enclave.application.usecase.inference
                                         .DeriveXSearchParamsFromPromptUseCase()
                                 val deriveResult = deriveUseCase(prompt)
                                 val params = deriveResult.params

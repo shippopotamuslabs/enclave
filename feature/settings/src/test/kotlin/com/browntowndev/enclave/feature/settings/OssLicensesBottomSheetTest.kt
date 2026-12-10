@@ -18,9 +18,9 @@ import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
-import com.browntowndev.enclave.domain.usecase.media.DeleteMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetMediaProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.DeleteMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
+import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
 import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase

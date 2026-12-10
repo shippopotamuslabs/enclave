@@ -9,8 +9,8 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest
-import com.browntowndev.enclave.domain.usecase.inference.RegisterAllowedExtractUrlsUseCase
-import com.browntowndev.enclave.domain.usecase.inference.RequestOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
+import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
