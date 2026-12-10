@@ -85,6 +85,14 @@ existing `static-analysis`/`unit-tests` aggregator pattern
   separate workflow jobs and separate required checks, not needs of
   `land-gate`. Required checks on `main` for the PR path are
   `pr-title`, `land-gate`, and `chomp-review`.
+- **Tier 0/1 PR path (opened anyway):** the trusted blast-radius
+  classifier runs first (ci.yml `blast-radius`, chomp.yml `classify`,
+  both extracting classifier+config from the base sha). On a Tier 0/1
+  verdict the remaining PR checks are skipped — land-gate legs and
+  the blocking Chomp review — and `land-gate` passes by exemption:
+  the same gate semantics as landing directly. Any classification
+  failure verdicts Tier 2 (full gate), never a waiver. Push-to-`main`
+  always runs the full suite regardless of tier.
 - **Tier 0/1 direct-push path:** there is no PR, so no required check
   evaluates. Direct pushes are governed by the landing wrapper (§4)
   before the push and by the full post-merge suite (§5) after it.
