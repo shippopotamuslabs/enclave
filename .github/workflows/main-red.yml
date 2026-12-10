@@ -77,7 +77,11 @@ jobs:
 
       # Quarantine attribution (contracts/AGENTFLOW.md sections 5-7):
       # wholly-quarantined failures are reported on their fix tickets
-      # and are a no-op for bisect/revert/ticket.
+      # and are a no-op for bisect/revert/ticket. Backstop only since
+      # ENC-528: legs exclude quarantined tests on every event and
+      # the quarantine-tests sidecar attributes them in the job log,
+      # so this fires only if a wholly-quarantined failure somehow
+      # still reds a leg (e.g. exclusion-pattern drift).
       - name: Quarantine attribution guard
         id: quarantine
         run: |
