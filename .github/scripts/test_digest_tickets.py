@@ -63,5 +63,52 @@ class ParseTest(unittest.TestCase):
         self.assertFalse(dt.is_duplicate_ticket("unrelated ticket body", parsed))
 
 
+
+
+class PostDigestCommentTest(unittest.TestCase):
+    def test_select_marker_first_match(self):
+        comments = [{"id": 1, "body": "hello"},
+                    {"id": 2, "body": "<!-- chomp:digest range=x --> body"},
+                    {"id": 3, "body": "chomp:digest again"}]
+        self.assertEqual(dt.select_marker_comment(comments)["id"], 2)
+        self.assertIsNone(dt.select_marker_comment([{"id": 1, "body": "x"}]))
+
+    def test_post_updates_existing(self):
+        calls = []
+
+        def fake(method, url, token, payload=None):
+            calls.append((method, url, payload))
+            if method == "GET":
+                return [{"id": 42, "body": "old <!-- chomp:digest -->"}]
+            return {}
+
+        orig = dt._api_request
+        dt._api_request = fake
+        try:
+            action = dt.post_digest_comment(164, "new body", "tok", "o/r")
+        finally:
+            dt._api_request = orig
+        self.assertEqual(action, "updated")
+        self.assertEqual(calls[-1][0], "PATCH")
+        self.assertIn("/issues/comments/42", calls[-1][1])
+
+    def test_post_creates_when_absent(self):
+        calls = []
+
+        def fake(method, url, token, payload=None):
+            calls.append((method, url, payload))
+            return [] if method == "GET" else {}
+
+        orig = dt._api_request
+        dt._api_request = fake
+        try:
+            action = dt.post_digest_comment(164, "new body", "tok", "o/r")
+        finally:
+            dt._api_request = orig
+        self.assertEqual(action, "created")
+        self.assertEqual(calls[-1][0], "POST")
+        self.assertIn("/issues/164/comments", calls[-1][1])
+
+
 if __name__ == "__main__":
     unittest.main()
