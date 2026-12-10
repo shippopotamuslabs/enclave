@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.domain.search
 
 import com.browntowndev.enclave.domain.model.inference.ToolMatchMethod
-import com.browntowndev.enclave.domain.usecase.chat.ToolSearchTestFixtures
+import com.browntowndev.enclave.application.usecase.chat.ToolSearchTestFixtures
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

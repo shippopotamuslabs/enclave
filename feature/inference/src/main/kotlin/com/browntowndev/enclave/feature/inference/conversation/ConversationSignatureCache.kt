@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
-import com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.feature.inference.ConversationImpl
 import com.browntowndev.enclave.feature.inference.LiteRtConversation
 import com.google.ai.edge.litertlm.Conversation

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.history
 
-import com.browntowndev.enclave.domain.usecase.chat.GetAllChatsUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetAllChatsUseCase
 import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

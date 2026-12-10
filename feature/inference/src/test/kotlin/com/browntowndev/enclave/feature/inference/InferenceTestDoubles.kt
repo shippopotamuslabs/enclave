@@ -514,11 +514,11 @@ class FakeDeviceEnvironmentRepositoryPort :
 }
 
 /**
- * Subclass fake for the open [com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase]:
+ * Subclass fake for the open [com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase]:
  * returns [resultOverride] when set, otherwise runs the real parser.
  */
 class FakeProcessThinkingTokensUseCase :
-    com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase() {
+    com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase() {
     var resultOverride: ThinkingState? = null
     var invocationCount = 0
 

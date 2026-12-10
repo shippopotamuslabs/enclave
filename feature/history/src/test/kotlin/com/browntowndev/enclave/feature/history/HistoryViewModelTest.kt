@@ -10,11 +10,11 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.usecase.chat.DeleteChatUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetAllChatsUseCase
-import com.browntowndev.enclave.domain.usecase.chat.RenameChatUseCase
-import com.browntowndev.enclave.domain.usecase.chat.SearchChatsUseCase
-import com.browntowndev.enclave.domain.usecase.chat.TogglePinChatUseCase
+import com.browntowndev.enclave.application.usecase.chat.DeleteChatUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetAllChatsUseCase
+import com.browntowndev.enclave.application.usecase.chat.RenameChatUseCase
+import com.browntowndev.enclave.application.usecase.chat.SearchChatsUseCase
+import com.browntowndev.enclave.application.usecase.chat.TogglePinChatUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch

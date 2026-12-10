@@ -1,16 +1,16 @@
 package com.browntowndev.enclave.application.usecase.share
 
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.domain.usecase.chat.CreateAssistantPlaceholderUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GenerateChatResponseUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GenerateChatTitleUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetChatCapablePresetsUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetChatUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ListenToSpeechUseCase
-import com.browntowndev.enclave.domain.usecase.chat.MergeDbMessagesWithOptimisticUseCase
-import com.browntowndev.enclave.domain.usecase.chat.MergeMessagesUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ProcessFileAttachmentUseCase
-import com.browntowndev.enclave.domain.usecase.chat.SubmitPromptUseCase
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.CreateAssistantPlaceholderUseCase
+import com.browntowndev.enclave.application.usecase.chat.GenerateChatResponseUseCase
+import com.browntowndev.enclave.application.usecase.chat.GenerateChatTitleUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetChatCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetChatUseCase
+import com.browntowndev.enclave.application.usecase.chat.ListenToSpeechUseCase
+import com.browntowndev.enclave.application.usecase.chat.MergeDbMessagesWithOptimisticUseCase
+import com.browntowndev.enclave.application.usecase.chat.MergeMessagesUseCase
+import com.browntowndev.enclave.application.usecase.chat.ProcessFileAttachmentUseCase
+import com.browntowndev.enclave.application.usecase.chat.SubmitPromptUseCase
 import com.browntowndev.enclave.core.testing.FakeShareRepository
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content

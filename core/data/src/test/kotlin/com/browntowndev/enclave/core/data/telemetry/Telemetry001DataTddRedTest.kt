@@ -81,7 +81,7 @@ import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
-import com.browntowndev.enclave.domain.usecase.chat.AnalyzeImageUseCase
+import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.domain.usecase.inference.BuildXQueryUseCase
 import com.browntowndev.enclave.domain.usecase.media.GenerateImageUseCase
 import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase

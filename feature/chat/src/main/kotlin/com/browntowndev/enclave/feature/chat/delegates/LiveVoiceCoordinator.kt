@@ -21,8 +21,8 @@ import com.browntowndev.enclave.domain.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.domain.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.domain.port.media.VoiceChatAudioRoutePort
-import com.browntowndev.enclave.domain.usecase.chat.LiveVoiceSessionUseCase
-import com.browntowndev.enclave.domain.usecase.chat.PersistVoiceTurnUseCase
+import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionUseCase
+import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
 import com.browntowndev.enclave.domain.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.domain.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.domain.usecase.inference.RequestOutboundToolConfirmationUseCase

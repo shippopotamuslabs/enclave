@@ -34,7 +34,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.port.docgen.DocumentValidationPort
-import com.browntowndev.enclave.domain.usecase.chat.AnalyzeImageUseCase
+import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.domain.usecase.inference.BuildXQueryUseCase
 import com.browntowndev.enclave.domain.usecase.media.GenerateImageUseCase
 import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase

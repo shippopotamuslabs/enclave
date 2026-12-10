@@ -17,9 +17,9 @@ import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPo
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.usecase.chat.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
+import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
 import com.browntowndev.enclave.feature.inference.conversation.ConversationCancellationGate
