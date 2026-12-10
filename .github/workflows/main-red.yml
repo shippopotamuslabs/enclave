@@ -6,6 +6,13 @@ name: Main Red
 # conflict), file a Linear ticket with trace + bisect + revert link,
 # and reopen the landed ticket to In Progress. Remaining clean
 # commits stay on main; `verified` advances past them once green.
+#
+# Cancellation guard (ENC-504/ENC-502): only completed-and-failed
+# push runs trigger this workflow. Runs cancelled by the ci.yml
+# main-push concurrency rule (superseded by a newer push) complete
+# with conclusion `cancelled`, not `failure` — they are not
+# failures and must never spawn a bisect/revert/ticket cycle. The
+# job condition below is the guard; do not widen it to cancelled.
 
 on:
   workflow_run:
@@ -25,6 +32,8 @@ jobs:
   main-red:
     name: main-red
     runs-on: ubuntu-latest
+    # Guard: completed-and-failed main pushes only (see header).
+    # `cancelled` conclusions from superseded push runs skip this job.
     if: >-
       ${{
         github.event.workflow_run.conclusion == 'failure' &&
