@@ -27,10 +27,10 @@
 #   RELEASE_STORE_PASSWORD  \
 #   RELEASE_KEY_ALIAS        > read by app/build.gradle.kts via
 #   RELEASE_KEY_PASSWORD    /  local.properties (written by the jobs below)
-#   TENSOR_APP_ID           \
-#   TENSOR_APP_PRIVATE_KEY   > GitHub App credentials CI still mints for
-#                           /  fetch-submodules (sibling repos are public and
-#                              anonymous HTTPS works; see that action)
+#   (No GitHub App token is minted for fetch-submodules anymore:
+#   sibling repos are public and fetched anonymously at pinned SHAs;
+#   see that action. TENSOR_APP_* secrets remain only for the
+#   verified/main-red push jobs in their own workflows.)
 #
 # Trigger model:
 #   - PR targeting the default branch                  -> pull_request: [main]
@@ -226,7 +226,7 @@ jobs:
   # ---------------------------------------------------------------------
   # Shared Gradle job prelude (repeated per job; Actions has no YAML
   # anchors/extends):
-  #   checkout -> app token -> fetch-submodules -> android-setup -> cache
+  #   checkout -> fetch-submodules -> android-setup -> cache
   # An earlier shared setup only injected google-services.json because
   # the Katana workspace persisted submodule checkouts between runs;
   # GitHub-hosted runners are ephemeral, so the submodule fetch is
@@ -269,16 +269,7 @@ jobs:
     if: github.event_name == 'schedule'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Write CI test init script (base only, no quarantine excludes)
@@ -389,16 +380,7 @@ jobs:
     if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: detekt
@@ -420,16 +402,7 @@ jobs:
     if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: lint
@@ -451,16 +424,7 @@ jobs:
     if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: ktlint
@@ -553,26 +517,14 @@ jobs:
             ndk: true
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       # Only the native leg configures modules with externalNativeBuild;
       # gradle.properties pins NDK 27.0.11718014 globally and
       # llama-android overrides to 28.2.13676358.
-      - name: Install pinned NDKs + CMake (native leg only)
+      - uses: ./.github/actions/pinned-ndk
         if: matrix.ndk
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "ndk;27.0.11718014" "ndk;28.2.13676358" "cmake;3.22.1"
       # CI-only test configuration, kept in the workflow so module build
       # files stay free of runner-specific concerns:
       # - Heap, fork count, and how many Test tasks may run at once are Gradle
@@ -714,16 +666,7 @@ jobs:
     continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Validate screenshot goldens
@@ -749,16 +692,7 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Re-record screenshot goldens
@@ -790,16 +724,8 @@ jobs:
       ) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
         with:
-          token: ${{ steps.app-token.outputs.token }}
           whisper-android: "false"
           agent-core: "true"
           docgen-core: "true"
@@ -855,16 +781,8 @@ jobs:
       ) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
         with:
-          token: ${{ steps.app-token.outputs.token }}
           agent-core: "true"
           docgen-core: "true"
       - uses: ./.github/actions/android-setup
@@ -874,10 +792,10 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: "aarch64-linux-android"
-      - name: Install NDK 27.0.11718014 (bindings script pin)
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "ndk;27.0.11718014"
+      - uses: ./.github/actions/pinned-ndk
+        with:
+          ndk_versions: "27.0.11718014"
+          cmake_version: ""
       - name: Build agent bindings and assemble :core:agent
         run: |
           chmod +x scripts/build-agent-bindings.sh
@@ -981,22 +899,10 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
-      - name: Install pinned NDKs + CMake
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "ndk;27.0.11718014" "ndk;28.2.13676358" "cmake;3.22.1"
+      - uses: ./.github/actions/pinned-ndk
       - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
         run: ./scripts/fetch-native-deps.sh
       - name: Assemble debug
@@ -1023,16 +929,7 @@ jobs:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk
@@ -1063,22 +960,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
-      - name: Install pinned NDKs + CMake
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "ndk;27.0.11718014" "ndk;28.2.13676358" "cmake;3.22.1"
+      - uses: ./.github/actions/pinned-ndk
       - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
         run: ./scripts/fetch-native-deps.sh
       - name: Materialize release keystore + local.properties (strict)
@@ -1119,16 +1004,7 @@ jobs:
       ANDROID_AVD_HOME: ${{ github.workspace }}/../ci-home/android-home/avd
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/emulator-avd-setup
@@ -1171,16 +1047,7 @@ jobs:
       ANDROID_AVD_HOME: ${{ github.workspace }}/../ci-home/android-home/avd
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk

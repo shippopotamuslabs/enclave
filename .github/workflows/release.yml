@@ -13,10 +13,8 @@
 #   RELEASE_STORE_PASSWORD  \
 #   RELEASE_KEY_ALIAS        > read by app/build.gradle.kts via
 #   RELEASE_KEY_PASSWORD    /  local.properties (written by the job below)
-#   TENSOR_APP_ID           \
-#   TENSOR_APP_PRIVATE_KEY  > GitHub App credentials the release job still
-#                           /  mints for fetch-submodules (sibling repos are
-#                              public; see that action)
+#   (No GitHub App token is minted for fetch-submodules: sibling
+#   repos are public and fetched anonymously at pinned SHAs.)
 name: Release
 
 "on":
@@ -86,16 +84,7 @@ jobs:
     needs: [certify-ref]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Room upgrade-path tests
@@ -110,16 +99,7 @@ jobs:
     needs: [certify-ref]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk
@@ -142,7 +122,7 @@ jobs:
           retention-days: 1
 
   # Mirror of the ci.yml assemble-release job (ENC-248): same checkout,
-  # app-token, fetch-submodules, android-setup, Gradle cache, NDK/CMake,
+  # fetch-submodules, android-setup, Gradle cache, NDK/CMake,
   # and strict keystore materialization. The build differs only in the
   # -PversionCode/-PversionName overrides (sideload build).
   release:
@@ -156,16 +136,7 @@ jobs:
         with:
           # PR-title harvest needs full tag history for the previous v* tag.
           fetch-depth: 0
-      - uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "whisper-android,agent_core"
       - uses: ./.github/actions/fetch-submodules
-        with:
-          token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk

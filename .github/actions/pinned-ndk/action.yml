@@ -6,7 +6,7 @@ inputs:
     required: false
     default: "27.0.11718014 28.2.13676358"
   cmake_version:
-    description: "CMake version"
+    description: "CMake version (empty = skip CMake install, e.g. cargo-only jobs)"
     required: false
     default: "3.22.1"
 runs:
@@ -19,4 +19,4 @@ runs:
       run: |
         export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
         for v in $NDK_VERSIONS; do sdkmanager "ndk;$v"; done
-        sdkmanager "cmake;$CMAKE_VERSION"
+        if [ -n "$CMAKE_VERSION" ]; then sdkmanager "cmake;$CMAKE_VERSION"; fi

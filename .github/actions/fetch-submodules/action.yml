@@ -1,45 +1,32 @@
 # Materialize the third_party submodules CI actually consumes.
 #
-# Why this composite instead of `actions/checkout` with `submodules: true`:
-# CI jobs selectively fetch whisper-android and/or agent_core (inputs below).
-# The clones below use absolute public HTTPS URLs under
-# github.com/shippopotamuslabs (the same org/repos `.gitmodules` resolves
-# to via relative sibling paths today; ENC-322 makes those `.gitmodules`
-# entries absolute):
+# Shallow pinned fetch (ENC-549, ENC-546 item 9): every repo below is
+# fetched with a depth-1 fetch of the exact commit recorded as a
+# gitlink in the superproject (or, for whisper-android's nested
+# whisper.cpp, the gitlink recorded inside whisper-android at its
+# pinned commit). GitHub serves reachable commits by SHA, so
+# `git fetch --depth 1 origin <sha>` lands the pinned tree without
+# cloning full history. Verified locally for all four pins.
 #
+# Repos (all public, anonymous HTTPS — no app token is minted for
+# fetching anymore; sibling repos are public on GitHub):
 #   https://github.com/shippopotamuslabs/whisper-android.git
 #   https://github.com/shippopotamuslabs/agent_core.git
+#   https://github.com/shippopotamuslabs/docgen_core.git
+#   https://github.com/ggml-org/whisper.cpp (public upstream)
 #
-# Pins:
-#   whisper-android  gitlink 32682cbcc71b206970fb964b5000d75361465ad5
-#   agent_core       recorded gitlink from `git ls-tree HEAD` (repaired by ENC-283)
-#   docgen_core      recorded gitlink, fetched via `git submodule update --init`
-#
-# whisper.cpp needs no workaround: its `.gitmodules` URL is the public
-# upstream (ggml-org/whisper.cpp) and its pin is fetched via
-# `git submodule update --init`.
-#
-# third_party/docgen_core is fetched ONLY by the Rust jobs (docgen-core
-# input): no Gradle build compiles it, but the root Cargo.toml workspace
-# lists it as a member, and cargo workspace resolution fails (exit 101)
-# when any member's manifest is missing. Any job that runs cargo against
-# the workspace — build-agent-bindings.sh, `cargo test` in agent_core —
-# therefore needs docgen_core's manifest on disk (ENC-461).
-#
-# The token input is optional. Sibling repos are public on GitHub, so
-# anonymous HTTPS clones succeed. Callers may still pass a GitHub App
-# installation token (TENSOR_APP_ID / TENSOR_APP_PRIVATE_KEY) when they
-# want authenticated clones.
+# third_party/docgen_core is fetched ONLY by the Rust jobs
+# (docgen-core input): no Gradle build compiles it, but the root
+# Cargo.toml workspace lists it as a member, and cargo workspace
+# resolution fails (exit 101) when any member's manifest is missing.
+# Any job that runs cargo against the workspace therefore needs
+# docgen_core's manifest on disk.
 name: fetch-submodules
-description: Fetch whisper-android / agent_core / whisper.cpp / docgen_core at recorded pins
+description: Shallow-fetch whisper-android / agent_core / whisper.cpp / docgen_core at recorded pins
 
 inputs:
-  token:
-    description: Optional token for authenticated sibling clones (empty = anonymous public HTTPS)
-    required: false
-    default: ""
   whisper-android:
-    description: Fetch third_party/whisper-android (+ whisper.cpp pins)
+    description: Fetch third_party/whisper-android (+ whisper.cpp pins, superproject and nested)
     required: false
     default: "true"
   agent-core:
@@ -54,41 +41,39 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: whisper.cpp (public upstream)
-      if: inputs.whisper-android == 'true'
-      shell: bash
-      run: git submodule update --init third_party/whisper.cpp
-
-    - name: whisper-android (public GitHub, recorded gitlink)
-      if: inputs.whisper-android == 'true'
+    - name: Shallow-fetch pinned submodules
       shell: bash
       env:
-        SUBMODULE_TOKEN: ${{ inputs.token }}
+        FETCH_WHISPER: ${{ inputs.whisper-android }}
+        FETCH_AGENT_CORE: ${{ inputs.agent-core }}
+        FETCH_DOCGEN_CORE: ${{ inputs.docgen-core }}
       run: |
-        rm -rf third_party/whisper-android
-        if [ -n "$SUBMODULE_TOKEN" ]; then AUTH="x-access-token:${SUBMODULE_TOKEN}@"; else AUTH=""; fi
-        git clone --quiet "https://${AUTH}github.com/shippopotamuslabs/whisper-android.git" third_party/whisper-android
-        git -C third_party/whisper-android checkout --quiet 32682cbcc71b206970fb964b5000d75361465ad5
-        # whisper-android carries its own whisper.cpp submodule (public).
-        git -C third_party/whisper-android submodule update --init third_party/whisper.cpp
-
-    - name: agent_core (public GitHub, at the pin recorded in the superproject)
-      if: inputs.agent-core == 'true'
-      shell: bash
-      env:
-        SUBMODULE_TOKEN: ${{ inputs.token }}
-      run: |
-        rm -rf third_party/agent_core
-        if [ -n "$SUBMODULE_TOKEN" ]; then AUTH="x-access-token:${SUBMODULE_TOKEN}@"; else AUTH=""; fi
-        git clone --quiet "https://${AUTH}github.com/shippopotamuslabs/agent_core.git" third_party/agent_core
-        PIN=$(git ls-tree HEAD third_party/agent_core | awk '{print $3}')
-        git -C third_party/agent_core checkout --quiet "$PIN"
-
-    # docgen_core's `.gitmodules` URL is the absolute public sibling repo,
-    # so the whisper.cpp shape applies: submodule update at the recorded
-    # gitlink, no token needed (the Rust jobs' app token is scoped to
-    # whisper-android/agent_core and cannot clone this repo).
-    - name: docgen_core (public GitHub, recorded gitlink)
-      if: inputs.docgen-core == 'true'
-      shell: bash
-      run: git submodule update --init third_party/docgen_core
+        set -euo pipefail
+        pin_of() { git ls-tree HEAD "$1" | awk '{print $3}'; }
+        fetch_pinned() {
+          # $1=url $2=dest $3=sha — depth-1 fetch by SHA, detached at the pin.
+          rm -rf "$2"
+          git init -q "$2"
+          git -C "$2" remote add origin "$1"
+          git -C "$2" fetch -q --depth 1 origin "$3"
+          git -C "$2" checkout -q FETCH_HEAD
+        }
+        if [ "$FETCH_WHISPER" = "true" ]; then
+          fetch_pinned "https://github.com/ggml-org/whisper.cpp" \
+            third_party/whisper.cpp "$(pin_of third_party/whisper.cpp)"
+          fetch_pinned "https://github.com/shippopotamuslabs/whisper-android.git" \
+            third_party/whisper-android "$(pin_of third_party/whisper-android)"
+          # whisper-android carries its own whisper.cpp submodule at its
+          # own recorded pin (distinct from the superproject pin above).
+          nested_pin=$(git -C third_party/whisper-android ls-tree HEAD third_party/whisper.cpp | awk '{print $3}')
+          fetch_pinned "https://github.com/ggml-org/whisper.cpp" \
+            third_party/whisper-android/third_party/whisper.cpp "$nested_pin"
+        fi
+        if [ "$FETCH_AGENT_CORE" = "true" ]; then
+          fetch_pinned "https://github.com/shippopotamuslabs/agent_core.git" \
+            third_party/agent_core "$(pin_of third_party/agent_core)"
+        fi
+        if [ "$FETCH_DOCGEN_CORE" = "true" ]; then
+          fetch_pinned "https://github.com/shippopotamuslabs/docgen_core.git" \
+            third_party/docgen_core "$(pin_of third_party/docgen_core)"
+        fi
