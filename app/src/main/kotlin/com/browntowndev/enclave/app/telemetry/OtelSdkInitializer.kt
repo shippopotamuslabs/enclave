@@ -5,10 +5,10 @@ import com.browntowndev.enclave.core.data.FirebaseAvailability
 import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseIdTokenCache
 import com.browntowndev.enclave.core.data.remote.telemetry.otlpProxyBaseUrl
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.EntitlementPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
-import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.FirebaseApp
 import dagger.hilt.android.qualifiers.ApplicationContext

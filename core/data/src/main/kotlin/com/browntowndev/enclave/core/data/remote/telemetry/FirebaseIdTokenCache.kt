@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.data.remote.telemetry
 
-import com.browntowndev.enclave.domain.port.inference.LoggingPort
-import com.browntowndev.enclave.domain.qualifier.InternalTelemetryLogging
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
