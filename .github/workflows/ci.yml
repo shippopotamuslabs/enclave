@@ -805,6 +805,7 @@ jobs:
   assemble-debug:
     name: assemble-debug
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
@@ -851,6 +852,10 @@ jobs:
   assemble-release-gate:
     name: assemble-release-gate
     runs-on: ubuntu-latest
+    # ENC-519: assembleRelease hangs after task failure (Crashlytics
+    # mapping upload) until GitHub's 6h default timeout, stalling the
+    # push queue. Cap at 45 min; root-cause fix is tracked in ENC-519.
+    timeout-minutes: 45
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
@@ -885,8 +890,19 @@ jobs:
           mkdir -p .keystore
           keytool -genkeypair -keystore .keystore/enclave_keystore.jks -storepass ci-ephemeral -keypass ci-ephemeral -alias ci -keyalg RSA -keysize 2048 -validity 365 -dname "CN=CI Ephemeral"
           printf 'RELEASE_STORE_PASSWORD=ci-ephemeral\nRELEASE_KEY_ALIAS=ci\nRELEASE_KEY_PASSWORD=ci-ephemeral\n' > local.properties
+      # ENC-519: the Crashlytics mapping-upload task fails in the
+      # ephemeral gate environment (post-flavor-removal it is the
+      # unsuffixed uploadCrashlyticsMappingFileRelease, and the build
+      # then hangs instead of exiting). The gate only proves the
+      # release variant compiles/links/R8s, so exclude the upload;
+      # the signed manual release job above keeps the full task.
+      # NOTE: R8 OOMs on the repo-default 768m metaspace in CI
+      # (OutOfMemoryError: Metaspace in minifyReleaseWithR8, ENC-519);
+      # give the daemon 2g metaspace for this job only.
       - name: Assemble release (ephemeral signing)
-        run: ./gradlew assembleRelease
+        run: >-
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8"
+          assembleRelease -x :app:uploadCrashlyticsMappingFileRelease
 
   # assemble-release (stage package) — signed release APK,
   # MANUAL on main only, for personal sideload. Never uploaded anywhere;
