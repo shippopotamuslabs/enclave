@@ -252,7 +252,13 @@ internal fun NavGraphBuilder.profileBuilderMainRoute(onBack: () -> Unit) {
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) {
-        ProfileBuilderRoute(onBack = onBack)
+        // Glass host for the profile-builder detail route (ENC-438,
+        // ENC-431..437 precedent): one shared HazeState for the glazed
+        // back header and step indicator; the Neo family ignores it
+        // (glass disabled in spec).
+        EnclaveGlassHost {
+            ProfileBuilderRoute(onBack = onBack)
+        }
     }
 }
 

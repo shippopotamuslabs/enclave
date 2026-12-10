@@ -32,12 +32,15 @@ internal fun FileImportStep(
         modifier =
             Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(vertical = 16.dp),
     ) {
         EnclaveSectionHeader(text = "Import conversation exports")
         Text(
-            "Select your exported .zip file(s) from OpenAI, Anthropic, Google, or xAI. " +
-                "Data stays on your device — only API calls leave it.",
+            text =
+                "Select your exported .zip file(s) from OpenAI, Anthropic, Google, or xAI. " +
+                    "Data stays on your device — only API calls leave it.",
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
         Spacer(Modifier.height(12.dp))
 
@@ -62,6 +65,7 @@ internal fun FileImportStep(
             Text(
                 text = "Selected files:",
                 style = EnclaveThemeAccessor.spec.typography.labelMedium,
+                color = EnclaveThemeAccessor.colors.textPrimary,
                 fontWeight = FontWeight.Bold,
             )
             LazyColumn(modifier = Modifier.weight(1f)) {
@@ -69,6 +73,7 @@ internal fun FileImportStep(
                     Text(
                         text = "• ${name.substringAfterLast('/').substringAfterLast(':')}",
                         style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textPrimary,
                         modifier = Modifier.padding(vertical = 2.dp),
                     )
                 }

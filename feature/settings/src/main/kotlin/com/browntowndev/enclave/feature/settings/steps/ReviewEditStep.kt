@@ -17,6 +17,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 internal fun ReviewEditStep(
@@ -30,10 +31,14 @@ internal fun ReviewEditStep(
         modifier =
             Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(vertical = 16.dp),
     ) {
         EnclaveSectionHeader(text = "Review your profile")
-        Text("Edit the profile before saving. It will be injected at the start of every new conversation.")
+        Text(
+            text = "Edit the profile before saving. It will be injected at the start of every new conversation.",
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
         Spacer(Modifier.height(12.dp))
 
         EnclaveOutlinedTextField(
