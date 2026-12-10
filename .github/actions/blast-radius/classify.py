@@ -239,6 +239,7 @@ def classify(files, diff_text, config):
         tier = max(tier, level)
 
     harness = config.get("harness_paths", [])
+    harness_exempt = config.get("harness_exempt_paths", [])
     tier2 = config.get("tier2_paths", [])
     goldens = config.get("golden_paths", [])
     sub_tier2 = config.get("submodule_tier2_paths", [])
@@ -259,13 +260,13 @@ def classify(files, diff_text, config):
         # Modifications/deletions of existing fixtures stay Tier 2.
         is_testing_add = (
             f.startswith("core/testing/") and statuses.get(f) == "A")
-        # This-contract exception (ENC-587): contracts/AGENTFLOW.md
-        # itself is not harness Tier 2. Amendments to the landing
-        # contract classify like any other change (typically Tier 0
-        # for a wording/process amendment); every other contracts/**
-        # path stays harness Tier 2.
-        is_agentflow_contract = f == "contracts/AGENTFLOW.md"
-        if _matches(f, harness) and not is_testing_add and not is_agentflow_contract:
+        # Harness-exempt exact paths from the data file (ENC-587):
+        # contracts/AGENTFLOW.md itself is not harness Tier 2, so
+        # amendments to the landing contract classify like any
+        # other change (typically Tier 0 for a wording/process
+        # amendment); every other contracts/** path stays Tier 2.
+        is_harness_exempt = _matches(f, harness_exempt)
+        if _matches(f, harness) and not is_testing_add and not is_harness_exempt:
             bump(2, f"harness path: {f}")
         elif _matches(f, tier2):
             bump(2, f"tier2 path: {f}")

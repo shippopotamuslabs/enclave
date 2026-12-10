@@ -105,8 +105,13 @@ class ClassifyTest(unittest.TestCase):
 
     def test_agentflow_contract_is_tier0(self):
         # ENC-587: amendments to the landing contract itself classify
-        # like other docs; other contract paths stay Tier 2.
+        # like other docs; other contract paths stay Tier 2. The
+        # exemption is data-driven: without the exempt entry the
+        # same path tiers 2 again.
         self.assertEqual(self.tier(["contracts/AGENTFLOW.md"]), 0)
+        cfg = dict(CONFIG)
+        cfg.pop("harness_exempt_paths", None)
+        self.assertEqual(cl.classify(["contracts/AGENTFLOW.md"], "", cfg)[0], 2)
 
     def test_other_contracts_is_tier2(self):
         self.assertEqual(self.tier(["contracts/DATA_LAYER_RULES.md"]), 2)

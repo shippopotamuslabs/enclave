@@ -100,7 +100,7 @@ every other path under `contracts/` stays harness Tier 2. The
 exact set lives in the data file
 (`.github/agentflow.yml`, ENC-500), which is the single source of
 truth for the exact path sets per tier and is itself Tier 2 by
-construction, plus the classifier's exact-path exception for this
+construction, including the exact-path harness exemption for this
 file just stated; this contract states the criterion only and does
 not duplicate the list.
 
