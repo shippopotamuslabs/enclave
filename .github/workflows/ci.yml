@@ -1037,26 +1037,11 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/android-setup
-      - name: Restore Gradle dependency cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .ci-gradle-home/caches/modules-2
-            .ci-gradle-home/wrapper
-          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-deps-
-      - name: Install pinned NDKs + CMake
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "ndk;27.0.11718014" "ndk;28.2.13676358" "cmake;3.22.1"
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/pinned-ndk
       - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
         run: ./scripts/fetch-native-deps.sh
-      - name: Ephemeral CI keystore
-        run: |
-          mkdir -p .keystore
-          keytool -genkeypair -keystore .keystore/enclave_keystore.jks -storepass ci-ephemeral -keypass ci-ephemeral -alias ci -keyalg RSA -keysize 2048 -validity 365 -dname "CN=CI Ephemeral"
-          printf 'RELEASE_STORE_PASSWORD=ci-ephemeral\nRELEASE_KEY_ALIAS=ci\nRELEASE_KEY_PASSWORD=ci-ephemeral\n' > local.properties
+      - uses: ./.github/actions/ephemeral-keystore
       # ENC-519: the Crashlytics mapping-upload task fails in the
       # ephemeral gate environment (post-flavor-removal it is the
       # unsuffixed uploadCrashlyticsMappingFileRelease, and the build
@@ -1164,17 +1149,7 @@ jobs:
           key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: |
             ${{ runner.os }}-gradle-deps-
-      - name: Enable KVM (GitHub-hosted runners only)
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Create AVD
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          sdkmanager "platform-tools" "platforms;android-35" "system-images;android-35;google_apis;x86_64" "emulator"
-          echo "no" | avdmanager create avd -n ci-test -k "system-images;android-35;google_apis;x86_64" --device "pixel_7" --force
-          test -f "$ANDROID_AVD_HOME/ci-test.ini" || (echo "AVD 'ci-test' was not created under $ANDROID_AVD_HOME" && exit 1)
+      - uses: ./.github/actions/emulator-avd-setup
       - name: Boot emulator and run device tests
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
@@ -1198,6 +1173,59 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # nightly-soak (ENC-506): emulator soak of the ephemeral release APK
+  # on the scheduled nightly workflow only (emulator tests are
+  # nightly-only per AGENTS.md section 4; the release workflow itself
+  # must not boot an emulator). Builds the release variant with an
+  # ephemeral keystore, installs it, launches the app, and requires
+  # the process alive with no fatal crash after a short dwell.
+  nightly-soak:
+    name: nightly-soak
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    continue-on-error: true
+    timeout-minutes: 90
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/../ci-home/android-home/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/create-github-app-token@v2
+        id: app-token
+        with:
+          app-id: ${{ secrets.TENSOR_APP_ID }}
+          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
+          owner: shippopotamuslabs
+          repositories: "whisper-android,agent_core"
+      - uses: ./.github/actions/fetch-submodules
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: ./.github/actions/android-setup
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/pinned-ndk
+      - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
+        run: ./scripts/fetch-native-deps.sh
+      - uses: ./.github/actions/ephemeral-keystore
+      - name: Assemble release (ephemeral signing)
+        run: ./gradlew :app:assembleRelease
+      - uses: ./.github/actions/emulator-avd-setup
+      - name: Boot emulator and soak the release APK
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          test -c /dev/kvm || (echo "ERROR: /dev/kvm is not available on this runner; the nightly soak job requires a KVM-capable runner."; ls -la /dev/kvm* 2>/dev/null || true; exit 1)
+          "$ANDROID_HOME/emulator/emulator" -avd ci-test -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -wipe-data &
+          timeout 1200 bash -c 'adb wait-for-device; while [[ -z $(adb shell getprop sys.boot_completed | tr -d "\r") ]]; do sleep 5; done'
+          APK="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
+          test -n "$APK"
+          adb install "$APK"
+          adb shell am start -W -n com.browntowndev.enclave/com.browntowndev.enclave.presentation.MainActivity
+          sleep 30
+          adb shell pidof com.browntowndev.enclave
+          if adb logcat -d | grep -q "FATAL EXCEPTION"; then
+            echo "::error::fatal exception during nightly soak" >&2
+            adb logcat -d | grep -A 20 "FATAL EXCEPTION" || true
+            exit 1
+          fi
+          echo "nightly soak pass: process alive, no fatal exception"
   # ---------------------------------------------------------------------
   # Forge review: not included, same as the Stratum port. GitHub
   # validates every `uses:` reusable-workflow reference at parse time,
