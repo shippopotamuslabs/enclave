@@ -29,13 +29,13 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.domain.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.domain.port.inference.NoopOnDeviceInferenceCancellationPort
-import com.browntowndev.enclave.domain.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.domain.usecase.chat.ChatHistoryRehydrator
-import com.browntowndev.enclave.domain.usecase.chat.ChatInferenceRequestPreparer
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
+import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManagerImpl
 import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory

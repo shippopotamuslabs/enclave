@@ -14,9 +14,9 @@ import com.browntowndev.enclave.domain.port.repository.ChatRepository
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
-import com.browntowndev.enclave.domain.usecase.chat.StageImageAttachmentUseCase
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
+import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
 import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase
@@ -202,9 +202,9 @@ object ChatViewModelTestSupport {
                     savedStateHandle = savedStateHandle,
                     inferenceLockManager = inferenceLockManager,
                     modelDisplayNamesUseCase = modelDisplayNamesUseCase,
-                    clearActiveChatTurnSnapshot = com.browntowndev.enclave.domain.usecase.chat.ClearActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
-                    observeActiveChatTurnSnapshot = com.browntowndev.enclave.domain.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
-                    markWebSearchSourcesExtracted = com.browntowndev.enclave.domain.usecase.chat.MarkWebSearchSourcesExtractedUseCase(activeChatTurnSnapshotPort),
+                    clearActiveChatTurnSnapshot = com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
+                    observeActiveChatTurnSnapshot = com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
+                    markWebSearchSourcesExtracted = com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase(activeChatTurnSnapshotPort),
                     errorHandler = errorHandler,
                     loggingPort = loggingPort,
                     observeChatStudioMedia = com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase(studioRepository),
@@ -220,8 +220,8 @@ object ChatViewModelTestSupport {
                     chatMessageUiMapper = chatMessageUiMapper,
                     photoAttachmentPolicyResolver = photoAttachmentPolicyResolver,
                     liveVoiceCoordinator = liveVoiceCoordinator,
-                    getSelectedChatMode = com.browntowndev.enclave.domain.usecase.chat.GetSelectedChatModeUseCase(uiSelectionRepository),
-                    setSelectedChatMode = com.browntowndev.enclave.domain.usecase.chat.SetSelectedChatModeUseCase(uiSelectionRepository),
+                    getSelectedChatMode = com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase(uiSelectionRepository),
+                    setSelectedChatMode = com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase(uiSelectionRepository),
                     localModelAssetUiMapper = LocalModelAssetUiMapper(),
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     observeOutboundToolConfirmation = ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),

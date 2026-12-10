@@ -20,8 +20,8 @@ import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.PipelineStateRepository
-import com.browntowndev.enclave.domain.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.domain.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.feature.inference.InferenceEventBus
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException

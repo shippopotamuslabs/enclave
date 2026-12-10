@@ -38,8 +38,8 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.domain.usecase.chat.InMemoryCommittedInferenceTranscriptStore
-import com.browntowndev.enclave.domain.usecase.chat.RollingSummarizer
+import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferenceTranscriptStore
+import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.domain.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.feature.inference.conversation.ConversationCancellationGate
@@ -193,7 +193,7 @@ class RustLoopInferenceServiceTest {
                     agentPolicyPort = NoopAgentPolicyPort,
                     cancellationGate = cancellationGate,
                     searchToolsHostCoordinator =
-                        com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator(
+                        com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
                             embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
                         ),
                 )
@@ -207,7 +207,7 @@ class RustLoopInferenceServiceTest {
                 )
             cache.toolCatalog = disclosureCatalog
             cache.toolActivationRegistry =
-                com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry(
+                com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry(
                     onActiveNamesUpdated = { names -> cache.activeToolNames = names },
                 )
             cache.toolActivationRegistry.seedTurn(listOf("tool_discovery_tool", "web_search", "web_extract"))

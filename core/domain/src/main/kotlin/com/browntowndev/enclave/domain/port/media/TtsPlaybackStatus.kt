@@ -3,7 +3,7 @@ package com.browntowndev.enclave.domain.port.media
 /**
  * Sealed class representing the status of a TTS playback session driven by Media3.
  *
- * This mirrors [com.browntowndev.enclave.domain.usecase.chat.StreamingPlaybackStatus]
+ * This mirrors [com.browntowndev.enclave.application.usecase.chat.StreamingPlaybackStatus]
  * but is the domain-level abstraction that the TtsPlaybackControllerPort emits,
  * decoupling feature:chat from the specific playback engine.
  */

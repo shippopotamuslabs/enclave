@@ -41,10 +41,10 @@ import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
 import com.browntowndev.enclave.domain.port.repository.MessageRepository
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
-import com.browntowndev.enclave.domain.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.domain.usecase.chat.ChatGenerationProgressSession
-import com.browntowndev.enclave.domain.usecase.chat.ChatHistoryRehydrator
-import com.browntowndev.enclave.domain.usecase.chat.ChatInferenceRequestPreparer
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
+import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException

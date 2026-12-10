@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase
 
-import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test

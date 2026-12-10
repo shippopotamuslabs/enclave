@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.share
 
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat

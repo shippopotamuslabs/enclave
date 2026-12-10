@@ -2,7 +2,6 @@ package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.usecase.chat.SearchToolPromptComposer
 
 /**
  * Centralized context-window budgeting for preflight history trimming and tool loops.
@@ -10,6 +9,7 @@ import com.browntowndev.enclave.domain.usecase.chat.SearchToolPromptComposer
 object ContextWindowPlanner {
     /** Local agent-loop sessions below this use compact static prompts. */
     const val SMALL_CONTEXT_AGENT_LOOP_THRESHOLD = 32_000
+
     /** Llama.cpp sessions at or above this use FIXED_KV Rust policy; below use SMALL_CONTEXT. */
     const val LOCAL_FIXED_KV_CONTEXT_THRESHOLD = 12_000
 
@@ -59,7 +59,7 @@ object ContextWindowPlanner {
         val reasoningReserve = options.reasoningBudget.coerceAtLeast(0)
         val discoveryInstructionTokens =
             if (options.toolCatalog.isNotEmpty()) {
-                tokenCounter.countTokens(SearchToolPromptComposer.TOOL_DISCOVERY_INSTRUCTION_TEXT, modelId)
+                tokenCounter.countTokens(ToolDiscoveryInstruction.TEXT, modelId)
             } else {
                 0
             }
