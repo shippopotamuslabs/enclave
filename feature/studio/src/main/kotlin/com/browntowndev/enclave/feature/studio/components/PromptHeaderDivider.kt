@@ -57,7 +57,8 @@ fun PromptHeaderDivider(
     val updateExpanded = onExpandedChange ?: { value -> localIsExpanded = value }
     val clipboardManager = LocalClipboardManager.current
     val borderColor = enclaveBorderColor()
-    val glassEnabled = EnclaveThemeAccessor.glass.enabled && hazeState != null
+    val glass = EnclaveThemeAccessor.glass
+    val glassEnabled = glass.enabled && hazeState != null
     val headerBackground =
         when {
             glassEnabled -> Color.Transparent
@@ -70,7 +71,7 @@ fun PromptHeaderDivider(
             modifier
                 .zIndex(1f)
                 .fillMaxWidth()
-                .then(if (glassEnabled) Modifier.enclaveGlassEffect(hazeState) else Modifier)
+                .enclaveGlassEffect(hazeState, glass.topBar)
                 .then(
                     when {
                         omitTopBorder -> {

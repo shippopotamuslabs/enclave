@@ -6,11 +6,9 @@ import androidx.compose.ui.graphics.Color
 object NeoBrutalistSpec {
     fun resolve(dark: Boolean): EnclaveThemeSpec = if (dark) darkSpec() else lightSpec()
 
-    private fun darkSpec(): EnclaveThemeSpec =
-        EnclaveThemeSpec(
-            id = EnclaveThemeId.NeoBrutalist,
-            dark = true,
-            colors = EnclaveColors(
+    private fun darkSpec(): EnclaveThemeSpec {
+        val colors =
+            EnclaveColors(
                 accent = PeachAccent,
                 onAccent = Color.Black,
                 accentMuted = PeachVariant,
@@ -23,7 +21,11 @@ object NeoBrutalistSpec {
                 textMuted = DarkOnSurfaceVariant,
                 error = ErrorRed,
                 onError = OnErrorWhite,
-            ),
+            )
+        return EnclaveThemeSpec(
+            id = EnclaveThemeId.NeoBrutalist,
+            dark = true,
+            colors = colors,
             shapes = neoBrutalistShapes(),
             elevations = EnclaveElevations(
                 cardShadowOffset = EnclaveNeoTokens.buttonShadowOffsetDark,
@@ -31,16 +33,15 @@ object NeoBrutalistSpec {
                 useHardShadow = true,
                 hardShadowColor = DarkNeoShadow,
             ),
-            glass = opaqueGlass(),
+            glass = opaqueGlass(colors),
             typography = neoTypography(),
             surfacePolicy = neoSurfacePolicy(),
         )
+    }
 
-    private fun lightSpec(): EnclaveThemeSpec =
-        EnclaveThemeSpec(
-            id = EnclaveThemeId.NeoBrutalist,
-            dark = false,
-            colors = EnclaveColors(
+    private fun lightSpec(): EnclaveThemeSpec {
+        val colors =
+            EnclaveColors(
                 accent = PurpleLightPrimary,
                 onAccent = Color.White,
                 accentMuted = GoldVariant,
@@ -53,7 +54,11 @@ object NeoBrutalistSpec {
                 textMuted = LightOnBackground,
                 error = ErrorRed,
                 onError = OnErrorWhite,
-            ),
+            )
+        return EnclaveThemeSpec(
+            id = EnclaveThemeId.NeoBrutalist,
+            dark = false,
+            colors = colors,
             shapes = neoBrutalistShapes(),
             elevations = EnclaveElevations(
                 cardShadowOffset = EnclaveNeoTokens.buttonShadowOffsetLight,
@@ -61,8 +66,9 @@ object NeoBrutalistSpec {
                 useHardShadow = true,
                 hardShadowColor = LightNeoShadow,
             ),
-            glass = opaqueGlass(),
+            glass = opaqueGlass(colors),
             typography = neoTypography(),
             surfacePolicy = neoSurfacePolicy(),
         )
+    }
 }

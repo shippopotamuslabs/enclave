@@ -31,7 +31,7 @@ object TonalSpec {
                 useHardShadow = false,
                 hardShadowColor = Color.Transparent,
             ),
-            glass = tonalGlass(dark = dark),
+            glass = tonalGlass(colors),
             typography = tonalTypography(),
             surfacePolicy = tonalSurfacePolicy(),
         )
