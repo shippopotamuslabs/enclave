@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.data.remote.firestore
 
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope

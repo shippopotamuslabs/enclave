@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
-import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.feature.studio.GalleryAlbumUi
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
 import com.browntowndev.enclave.feature.studio.toUi

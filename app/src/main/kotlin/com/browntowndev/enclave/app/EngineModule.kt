@@ -4,7 +4,7 @@ import android.content.Context
 import android.os.Debug
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
-import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.update.InstalledAppVersionPort
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
@@ -17,9 +17,9 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.feature.inference.AndroidLlamaInferenceFiles
 import com.browntowndev.enclave.feature.inference.ConversationManager
 import com.browntowndev.enclave.feature.inference.ConversationManagerImpl

@@ -5,7 +5,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 

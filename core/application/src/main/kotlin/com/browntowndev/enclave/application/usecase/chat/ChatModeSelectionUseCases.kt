@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.Mode
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 

@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
 import javax.inject.Inject
 
 /**

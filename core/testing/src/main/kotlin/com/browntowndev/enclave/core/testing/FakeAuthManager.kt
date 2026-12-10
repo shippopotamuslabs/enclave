@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.auth.AuthManager
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 

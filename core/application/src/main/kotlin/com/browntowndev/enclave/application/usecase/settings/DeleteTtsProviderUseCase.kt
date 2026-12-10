@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.port.repository.TtsProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.TtsProviderRepositoryPort
 import javax.inject.Inject
 
 open class DeleteTtsProviderUseCase

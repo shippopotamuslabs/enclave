@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.application.usecase.security
 
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.domain.port.repository.CleanupRepository
-import com.browntowndev.enclave.domain.port.security.BiometricPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.repository.CleanupRepository
+import com.browntowndev.enclave.application.port.security.BiometricPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

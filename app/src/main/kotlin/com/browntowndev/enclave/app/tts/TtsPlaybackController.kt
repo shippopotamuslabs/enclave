@@ -14,7 +14,7 @@ import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackRegistryPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import com.browntowndev.enclave.application.port.media.toPlaybackRequest
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException

@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedMode
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
 import com.browntowndev.enclave.application.port.media.AudioPlayerPort
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import javax.inject.Inject
 
 class PlayTtsAudioUseCase

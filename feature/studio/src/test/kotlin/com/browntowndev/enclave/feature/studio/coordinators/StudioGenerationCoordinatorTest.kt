@@ -7,8 +7,8 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
-import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.feature.studio.ModerationEvent
 import com.browntowndev.enclave.feature.studio.VideoGenerationState
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher

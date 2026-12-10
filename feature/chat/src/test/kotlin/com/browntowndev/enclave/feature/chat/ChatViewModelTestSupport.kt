@@ -10,9 +10,9 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
@@ -62,7 +62,7 @@ object ChatViewModelTestSupport {
         cancelInferenceUseCase: CancelInferenceUseCase,
         inferenceLockManager: InferenceLockManager,
         modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
-        activeModelProvider: com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort,
+        activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
         loggingPort: LoggingPort = FakeLoggingPort(),
@@ -107,7 +107,7 @@ object ChatViewModelTestSupport {
         cancelInferenceUseCase: CancelInferenceUseCase,
         inferenceLockManager: InferenceLockManager,
         modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
-        activeModelProvider: com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort,
+        activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
         loggingPort: LoggingPort = FakeLoggingPort(),

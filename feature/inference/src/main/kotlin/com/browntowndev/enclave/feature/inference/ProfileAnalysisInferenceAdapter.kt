@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
 import javax.inject.Inject
 import javax.inject.Singleton
 

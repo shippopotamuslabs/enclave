@@ -11,7 +11,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.media.SpeechState
-import com.browntowndev.enclave.domain.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.feature.chat.delegates.ChatUiStateReducer
 import com.browntowndev.enclave.feature.chat.delegates.maybeAcknowledgeCompletedTurn
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper

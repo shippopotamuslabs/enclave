@@ -6,7 +6,7 @@ import androidx.work.WorkInfo
 import com.browntowndev.enclave.core.data.repository.DownloadWorkRepository
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.FileProgress
-import com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort
+import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

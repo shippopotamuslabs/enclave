@@ -52,8 +52,8 @@ import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
-import com.browntowndev.enclave.domain.port.repository.SettingsData
-import com.browntowndev.enclave.domain.port.repository.ShareRepositoryPort
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.ShareRepositoryPort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -775,12 +775,12 @@ class FakeChatSettingsUseCases(
 }
 
 /**
- * [com.browntowndev.enclave.domain.port.repository.UiSelectionRepository] wrapper that
+ * [com.browntowndev.enclave.application.port.repository.UiSelectionRepository] wrapper that
  * delegates to [FakeUiSelectionRepository] and records setChatMode calls (ENC-28).
  */
 class RecordingUiSelectionRepository(
     private val delegate: FakeUiSelectionRepository = FakeUiSelectionRepository(),
-) : com.browntowndev.enclave.domain.port.repository.UiSelectionRepository by delegate {
+) : com.browntowndev.enclave.application.port.repository.UiSelectionRepository by delegate {
     val setChatModeCalls = mutableListOf<com.browntowndev.enclave.domain.model.chat.Mode>()
 
     override suspend fun setChatMode(mode: com.browntowndev.enclave.domain.model.chat.Mode) {
@@ -798,7 +798,7 @@ class RecordingInferenceOrchestrator(
     settingsUseCases: SettingsUseCases,
     cancelInferenceUseCase: CancelInferenceUseCase,
     activeChatTurnSnapshotPort: com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort,
-    chatRepository: com.browntowndev.enclave.domain.port.repository.ChatRepository,
+    chatRepository: com.browntowndev.enclave.application.port.repository.ChatRepository,
     errorHandler: com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler,
     savedStateHandle: androidx.lifecycle.SavedStateHandle,
     pipelineExecutor: PipelineExecutorPort,

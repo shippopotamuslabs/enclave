@@ -18,7 +18,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals

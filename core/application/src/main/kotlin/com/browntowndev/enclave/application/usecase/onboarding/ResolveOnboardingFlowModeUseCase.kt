@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.onboarding
 
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
 import javax.inject.Inject
 
 /**

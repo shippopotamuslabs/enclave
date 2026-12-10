@@ -36,8 +36,8 @@ import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
+import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferenceTranscriptStore
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase

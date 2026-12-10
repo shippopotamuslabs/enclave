@@ -23,14 +23,14 @@
 package com.browntowndev.enclave.application.usecase.auth
 
 import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase
-import com.browntowndev.enclave.domain.port.auth.AuthManager
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.auth.UserProfile
-import com.browntowndev.enclave.domain.port.repository.CleanupRepository
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
-import com.browntowndev.enclave.domain.port.security.BiometricPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.repository.CleanupRepository
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.security.BiometricPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 

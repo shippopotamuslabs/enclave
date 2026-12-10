@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.browntowndev.enclave.domain.port.repository.ShareRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ShareRepositoryPort
 import kotlinx.coroutines.flow.first
 import java.net.URI
 import java.net.URLDecoder

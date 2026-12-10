@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageVisionAnalysis
 import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.MessageRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**

@@ -6,8 +6,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPolicy
 import com.browntowndev.enclave.domain.model.media.studioCapability
 import com.browntowndev.enclave.domain.model.media.studioRequiredMediaTask
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import javax.inject.Inject

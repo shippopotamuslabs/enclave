@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.download
 
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
-import com.browntowndev.enclave.domain.port.download.ModelPackVerifierPort
+import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import javax.inject.Inject
 
 class VerifyModelPackCompletenessUseCase

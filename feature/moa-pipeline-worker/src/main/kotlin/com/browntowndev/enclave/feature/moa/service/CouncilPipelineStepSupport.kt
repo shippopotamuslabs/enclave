@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.moa.service
 
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 
 internal object CouncilPipelineStepSupport {
     fun getModelTypeForStep(step: PipelineStep): ModelType =

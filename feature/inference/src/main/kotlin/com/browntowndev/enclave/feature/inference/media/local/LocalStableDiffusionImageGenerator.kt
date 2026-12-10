@@ -11,7 +11,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationMemoryPol
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import dagger.hilt.android.qualifiers.ApplicationContext

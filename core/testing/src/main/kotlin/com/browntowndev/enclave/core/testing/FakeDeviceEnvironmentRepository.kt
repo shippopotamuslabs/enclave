@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
 
 /** In-memory [DeviceEnvironmentRepositoryPort] fake (ENC-28): knob vars plus call recording. */
 class FakeDeviceEnvironmentRepository : DeviceEnvironmentRepositoryPort {

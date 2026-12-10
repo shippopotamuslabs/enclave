@@ -12,9 +12,9 @@ import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.ImageGenerationPort
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
-import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.feature.inference.media.local.LocalStableDiffusionImageGenerator
 import javax.inject.Inject
 

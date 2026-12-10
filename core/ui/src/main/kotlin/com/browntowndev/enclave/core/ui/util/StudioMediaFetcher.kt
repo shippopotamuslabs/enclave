@@ -9,14 +9,14 @@ import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import java.net.URLDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.Buffer
-import com.browntowndev.enclave.domain.port.security.decryptBytesLegacyFallback
+import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
 
 /**
  * A custom Coil [Fetcher] that handles transparent decryption of media assets

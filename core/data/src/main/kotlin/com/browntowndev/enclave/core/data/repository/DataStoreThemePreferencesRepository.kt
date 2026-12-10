@@ -7,7 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.domain.theme.ColorMode
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import com.browntowndev.enclave.domain.theme.ThemePreferences
-import com.browntowndev.enclave.domain.theme.ThemePreferencesRepository
+import com.browntowndev.enclave.application.port.repository.ThemePreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject

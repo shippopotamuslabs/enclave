@@ -7,9 +7,9 @@ import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.domain.port.download.QnnPackInstallProgressListener
-import com.browntowndev.enclave.domain.port.download.QnnPackInstallerPort
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.QnnPackInstallProgressListener
+import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext

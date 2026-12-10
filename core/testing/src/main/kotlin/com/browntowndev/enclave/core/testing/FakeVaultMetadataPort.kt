@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 
 /** In-memory [VaultMetadataPort] fake (ENC-28) with call recording. */
 class FakeVaultMetadataPort : VaultMetadataPort {

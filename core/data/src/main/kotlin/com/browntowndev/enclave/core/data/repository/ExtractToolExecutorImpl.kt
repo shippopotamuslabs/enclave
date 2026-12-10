@@ -9,10 +9,10 @@ import com.browntowndev.enclave.domain.model.inference.WebExtractParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
-import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.domain.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.SettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put

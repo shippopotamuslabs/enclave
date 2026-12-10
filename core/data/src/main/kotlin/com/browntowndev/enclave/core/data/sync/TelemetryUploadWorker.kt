@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.EntitlementPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.assisted.Assisted

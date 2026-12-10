@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.inference
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
-import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 

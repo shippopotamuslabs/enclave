@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.download
 
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.FileProgress
-import com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort
+import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
 import javax.inject.Inject
 
 class ParseDownloadProgressUseCase

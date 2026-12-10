@@ -497,7 +497,7 @@ class FakeLlamaChatSessionManager(
 
 /** Fake device-environment repository. */
 class FakeDeviceEnvironmentRepositoryPort :
-    com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort {
+    com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort {
     var wifiConnected = true
     var storageAvailable = true
     var networkAvailable = true
@@ -728,7 +728,7 @@ class FakeToolExecutionEventPort : com.browntowndev.enclave.application.port.inf
  * that can fail getDefault with [getDefaultFailure] (e.g. an IOException).
  */
 class FakeFailingDefaultModelRepository :
-    com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort {
+    com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort {
     private val delegate = com.browntowndev.enclave.core.testing.FakeDefaultModelRepository()
     var getDefaultFailure: Throwable? = null
 
@@ -764,8 +764,8 @@ class FakeFailingDefaultModelRepository :
     }
 }
 
-/** Fake [com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort] with per-type path knobs. */
-class FakeUtilityModelFilePort : com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort {
+/** Fake [com.browntowndev.enclave.application.port.repository.UtilityModelFilePort] with per-type path knobs. */
+class FakeUtilityModelFilePort : com.browntowndev.enclave.application.port.repository.UtilityModelFilePort {
     val utilityPaths = mutableMapOf<com.browntowndev.enclave.domain.model.config.UtilityType, String?>()
     var localModelPath: String? = null
     val resolveCalls = mutableListOf<com.browntowndev.enclave.domain.model.config.UtilityType>()

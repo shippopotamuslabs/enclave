@@ -25,7 +25,7 @@ import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseC
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.SpeechState
-import com.browntowndev.enclave.domain.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
@@ -444,7 +444,7 @@ class ChatViewModel
                     dbMessages = args[2] as List<Message>,
                     activeTurnSnapshotState = args[3] as ActiveTurnSnapshotState,
                     ttsPlayback = args[4] as TtsPlaybackState,
-                    studioMediaMap = args[5] as Map<String, com.browntowndev.enclave.domain.port.repository.StudioMediaAsset>,
+                    studioMediaMap = args[5] as Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>,
                     shareState = args[6] as ShareState,
                     isReadOnly = args[7] as Boolean,
                     sharedMessages = args[8] as List<Message>,
@@ -1008,7 +1008,7 @@ private data class ChatUiCombineInputs(
     val dbMessages: List<Message>,
     val activeTurnSnapshotState: ActiveTurnSnapshotState,
     val ttsPlayback: TtsPlaybackState,
-    val studioMediaMap: Map<String, com.browntowndev.enclave.domain.port.repository.StudioMediaAsset>,
+    val studioMediaMap: Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>,
     val shareState: ShareState,
     val isReadOnly: Boolean,
     val sharedMessages: List<Message>,

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.usecase.FakeStudioRepository
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach

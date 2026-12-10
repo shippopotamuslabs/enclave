@@ -12,7 +12,7 @@ import com.browntowndev.enclave.core.testing.FakeResolveOnboardingFlowModeUseCas
 import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId

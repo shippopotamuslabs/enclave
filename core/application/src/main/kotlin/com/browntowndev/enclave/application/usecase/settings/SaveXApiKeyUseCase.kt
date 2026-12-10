@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.domain.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsRepository
 import javax.inject.Inject
 
 open class SaveXApiKeyUseCase

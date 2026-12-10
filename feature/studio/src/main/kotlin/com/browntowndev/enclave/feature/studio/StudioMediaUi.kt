@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 
 @Immutable
 data class StudioMediaUi(

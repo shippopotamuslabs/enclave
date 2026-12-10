@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.util
 
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.domain.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.SettingsData
 
 /**
  * Whether search-related tools are configured (toggle on and API key present).

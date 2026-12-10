@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
 import javax.inject.Inject
 
 /** Deletes every studio media asset via [studioRepository]. */

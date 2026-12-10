@@ -12,7 +12,7 @@ import com.browntowndev.enclave.application.port.media.TtsMediaStream
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamFactoryPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackRegistryPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.io.IOException

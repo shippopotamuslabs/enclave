@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.browntowndev.enclave.domain.port.repository.ShareRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ShareRepositoryPort
 
 /** In-memory [ShareRepositoryPort] fake (ENC-28): records calls; results are test-controlled vars. */
 class FakeShareRepository : ShareRepositoryPort {

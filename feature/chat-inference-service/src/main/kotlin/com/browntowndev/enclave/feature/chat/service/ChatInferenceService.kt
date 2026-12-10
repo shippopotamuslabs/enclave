@@ -37,10 +37,10 @@ import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
-import com.browntowndev.enclave.domain.port.repository.MessageRepository
-import com.browntowndev.enclave.domain.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.SettingsRepository
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
@@ -113,10 +113,10 @@ class ChatInferenceService : Service() {
     lateinit var activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort
 
     @Inject
-    lateinit var defaultModelRepository: com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
+    lateinit var defaultModelRepository: com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
 
     @Inject
-    lateinit var mediaProviderRepository: com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
+    lateinit var mediaProviderRepository: com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
 
     @Inject
     lateinit var mediaToolDefinitionFactory: com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
@@ -143,7 +143,7 @@ class ChatInferenceService : Service() {
     lateinit var inferenceLockManager: InferenceLockManager
 
     @Inject
-    lateinit var allowedExtractUrlStore: com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
+    lateinit var allowedExtractUrlStore: com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 
     private lateinit var historyRehydrator: ChatHistoryRehydrator
     private lateinit var inferenceRequestPreparer: ChatInferenceRequestPreparer
@@ -196,7 +196,7 @@ class ChatInferenceService : Service() {
                     if (::allowedExtractUrlStore.isInitialized) {
                         allowedExtractUrlStore
                     } else {
-                        com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
+                        com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
                     },
             )
     }

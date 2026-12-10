@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.inference.titlegen
 
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.feature.inference.utilityonnx.Lfm2UtilityOnnxRunner
 import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityModelAssets
 import com.browntowndev.enclave.feature.inference.utilityonnx.UtilityOnnxLoadCoordinator

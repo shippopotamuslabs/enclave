@@ -10,8 +10,8 @@ import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisPort
 import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MemoriesRepository
 import com.browntowndev.enclave.application.usecase.profile.ClearProfileCorpusUseCase
 import com.browntowndev.enclave.application.usecase.profile.GetLatestProfileSynthesisUseCase
 import com.browntowndev.enclave.application.usecase.profile.ObserveApiModelConfigurationsUseCase

@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.data.security.AadContext
 import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.PipelineStateRepository
+import com.browntowndev.enclave.application.port.repository.PipelineStateRepository
 import com.browntowndev.enclave.domain.qualifier.PipelineDataStore
 import kotlinx.coroutines.flow.firstOrNull
 import javax.inject.Inject

@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCa
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 

@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
-import com.browntowndev.enclave.domain.port.download.DownloadWorkObserverPort
+import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPort
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase

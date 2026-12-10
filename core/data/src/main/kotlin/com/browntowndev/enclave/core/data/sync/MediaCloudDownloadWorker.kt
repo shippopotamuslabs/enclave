@@ -6,13 +6,13 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.core.data.security.AadContext
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.google.firebase.storage.FirebaseStorage
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.tasks.await
-import com.browntowndev.enclave.domain.port.security.decryptBytesLegacyFallback
+import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
 
 /**
  * Materializes cloud media on devices that synced metadata down but never had the bytes locally

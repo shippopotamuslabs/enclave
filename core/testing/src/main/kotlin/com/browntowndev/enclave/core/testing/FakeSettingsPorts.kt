@@ -12,11 +12,11 @@ import com.browntowndev.enclave.domain.model.telemetry.ChatTelemetrySummary
 import com.browntowndev.enclave.domain.model.telemetry.MessageTelemetrySummary
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.domain.port.download.DownloadWorkSchedulerPort
-import com.browntowndev.enclave.domain.port.download.ModelPackVerifierPort
-import com.browntowndev.enclave.domain.port.repository.InferenceTelemetryRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.LiveVoiceProviderRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
+import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
+import com.browntowndev.enclave.application.port.repository.InferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.flow.Flow

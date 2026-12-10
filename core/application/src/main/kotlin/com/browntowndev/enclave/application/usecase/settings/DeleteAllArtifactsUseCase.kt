@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.domain.port.repository.CleanupRepository
+import com.browntowndev.enclave.application.port.repository.CleanupRepository
 import javax.inject.Inject
 
 /** Deletes persisted artifacts/documents via [cleanupRepository]. */

@@ -758,7 +758,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val telemetryPort = FakeTelemetryEventPort()
             val settingsRepository =
                 FakeSettingsRepository(
-                    com.browntowndev.enclave.domain.port.repository.SettingsData(
+                    com.browntowndev.enclave.application.port.repository.SettingsData(
                         searchEnabled = true,
                         searchProvider = SearchProvider.TAVILY,
                     ),
@@ -795,7 +795,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val telemetryPort = FakeTelemetryEventPort()
             val settingsRepository =
                 FakeSettingsRepository(
-                    com.browntowndev.enclave.domain.port.repository.SettingsData(
+                    com.browntowndev.enclave.application.port.repository.SettingsData(
                         searchEnabled = true,
                         searchProvider = SearchProvider.TAVILY,
                     ),
@@ -1096,12 +1096,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     /** Extract executor whose [execute] result/failure is scripted per test. */
     private class ScriptedExtractToolExecutor(
         loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
-        settingsRepository: com.browntowndev.enclave.domain.port.repository.SettingsRepository,
+        settingsRepository: com.browntowndev.enclave.application.port.repository.SettingsRepository,
         tavilySearchRepository: TavilySearchRepository,
         exaSearchRepository: ExaSearchRepository,
         webSearchSourceDao: com.browntowndev.enclave.core.data.local.WebSearchSourceDao,
         eventBus: ToolExecutionEventBus,
-        extractedUrlTracker: com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort,
+        extractedUrlTracker: com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort,
     ) : ExtractToolExecutorImpl(
             loggingPort,
             settingsRepository,

@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.security
 
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject

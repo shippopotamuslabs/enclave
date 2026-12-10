@@ -25,7 +25,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
-import com.browntowndev.enclave.domain.port.security.BiometricCipherPort
+import com.browntowndev.enclave.application.port.security.BiometricCipherPort
 import com.browntowndev.enclave.application.usecase.download.CheckModelEligibilityUseCase
 import com.browntowndev.enclave.application.usecase.download.CheckModelsUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase

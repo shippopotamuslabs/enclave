@@ -1,5 +1,5 @@
 package com.browntowndev.enclave.application.usecase
-import com.browntowndev.enclave.domain.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import org.junit.jupiter.api.Assertions
 
 /**

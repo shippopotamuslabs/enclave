@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 
 /**
  * Byte-level encrypt/decrypt for [EncryptedMediaFileFormat] blobs (ENC-356 slice C).

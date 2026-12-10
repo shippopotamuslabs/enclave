@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.application.usecase.security
 
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
-import com.browntowndev.enclave.domain.port.security.unwrapDekWithFallback
+import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
+import com.browntowndev.enclave.application.port.security.unwrapDekWithFallback
 import javax.inject.Inject
 
 /**

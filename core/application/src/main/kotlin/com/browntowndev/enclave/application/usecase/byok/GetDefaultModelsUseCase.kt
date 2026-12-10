@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.byok
 
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
