@@ -223,13 +223,17 @@ invisible either (ENC-498).
 - A quarantine list file in the repo
   (`.github/agentflow-quarantine.json`, parsed as JSON) names each
   quarantined test; every entry names its fix ticket.
-- Listed tests are excluded from the land gate (PR legs) and keep
-  running in the post-merge suite on `main`. A listed test failing
-  on `main` is attributed to its quarantine entry by the quarantine
-  gate: such failures neither block `verified` advancement (§5) nor
-  trigger main-red (§6), and are reported against the entry's fix
-  ticket instead. Any non-quarantined failure in the same run is a
-  real failure under §§5–6.
+- Listed tests are excluded from land-gate legs on every event
+  (ENC-528). The `quarantine-tests` CI job runs them separately as
+  a non-blocking sidecar (`run_quarantined.py`) and attributes any
+  failures to their entries and fix tickets in the job log, so they
+  stay visible post-merge without reddening main, blocking
+  `verified` advancement (§5), or triggering main-red (§6). The
+  main-red quarantine guard remains as a backstop for a
+  wholly-quarantined leg failure (e.g. exclusion-pattern drift)
+  and reports those to the fix tickets on Linear. Any
+  non-quarantined failure in the same run is a real failure under
+  §§5–6.
 - Each listed test has a named fix ticket. Listing or unlisting a
   test is a harness change and therefore Tier 2 (§2).
 - The pre-AgentFlow baseline (median time-to-land, CI wall time per
