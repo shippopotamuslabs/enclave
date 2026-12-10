@@ -111,6 +111,7 @@ jobs:
       contents: read
       pull-requests: read
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' ) && (github.event.action != 'edited' || github.event.changes.base != null)
     outputs:
       ui: ${{ steps.filter.outputs.ui }}
@@ -284,6 +285,7 @@ jobs:
   blast-radius:
     name: blast-radius
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.event.action != 'edited' || github.event.changes.base != null)
     permissions:
       contents: read
@@ -362,6 +364,7 @@ jobs:
   detekt:
     name: detekt
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [blast-radius]
     if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
     steps:
@@ -392,6 +395,7 @@ jobs:
   lint:
     name: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [blast-radius]
     if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
     steps:
@@ -422,6 +426,7 @@ jobs:
   ktlint:
     name: ktlint
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [blast-radius]
     if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
     steps:
@@ -452,6 +457,7 @@ jobs:
   static-analysis:
     name: static-analysis
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [detekt, lint, blast-radius]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
@@ -481,6 +487,8 @@ jobs:
   unit-test-legs:
     name: unit-tests (${{ matrix.leg }})
     runs-on: ubuntu-latest
+    # 45 (not 30): core-data leg p90 25.9m in audit; revisit when sharded (ENC-546 item 13).
+    timeout-minutes: 45
     needs: [changes, blast-radius]
     if: >-
       ${{ !cancelled() && (github.event.action != 'edited' || github.event.changes.base != null) && (
@@ -647,6 +655,7 @@ jobs:
   unit-tests:
     name: unit-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [unit-test-legs, blast-radius]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
@@ -673,6 +682,7 @@ jobs:
   screenshot-tests:
     name: screenshot-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [changes, blast-radius]
     if: >-
       ${{ !cancelled() && (
@@ -714,6 +724,7 @@ jobs:
   screenshot-record:
     name: screenshot-record
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: github.event_name == 'workflow_dispatch' && inputs.record_screenshots
     continue-on-error: true
     steps:
@@ -749,6 +760,7 @@ jobs:
   rust-agent-core:
     name: rust-agent-core
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [changes, blast-radius]
     if: >-
       ${{ !cancelled() && (
@@ -813,6 +825,7 @@ jobs:
   core-agent-assemble:
     name: core-agent-assemble
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [changes, blast-radius]
     if: >-
       ${{ !cancelled() && (
@@ -858,6 +871,7 @@ jobs:
   functions-tests:
     name: functions-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [changes, blast-radius]
     if: >-
       ${{ !cancelled() && (
@@ -887,6 +901,7 @@ jobs:
   land-gate:
     name: land-gate
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [blast-radius, static-analysis, ktlint, unit-tests, screenshot-tests, functions-tests, rust-agent-core, core-agent-assemble]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
@@ -1019,6 +1034,7 @@ jobs:
   assemble-release:
     name: assemble-release
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4

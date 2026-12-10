@@ -24,6 +24,7 @@ jobs:
   advance-verified:
     name: advance-verified
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # No conclusion condition here: the gate step decides, including
     # the quarantined-failure carve-out for a failed CI run.
     if: >-

@@ -50,6 +50,7 @@ jobs:
   compute-range:
     name: compute-range
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       base: ${{ steps.range.outputs.base }}
       head: ${{ steps.range.outputs.head }}
