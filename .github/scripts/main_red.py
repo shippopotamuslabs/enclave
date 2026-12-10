@@ -7,11 +7,8 @@ Subcommands:
              collision (offender passes alone on base, fails in the
              range) returns mode "range", otherwise mode "single"
              for the first failing commit
-  revert   -- revert one commit (or a range with --range-base),
-             optionally on a fresh --branch for the PR fallback;
-             exit 4 on conflict
-  reland   -- after a range revert, cherry-pick range commits back
-             one at a time, keeping only those passing the test cmd
+  (Alert-only since ENC-566: the former revert/reland subcommands
+  were deleted; recovery is human fix-forward per AGENTFLOW §6.)
   report-quarantined -- comment quarantined failures on their fix
              tickets (contracts/AGENTFLOW.md §7)
   reopen   -- comment + reopen every landed ticket in offender.json
@@ -67,10 +64,10 @@ def _offender(sha, subject, mode, range_base, basis, confidence, landed_tickets)
     }
 
 
-def _heuristic_offender(commits, implicated_files, base=""):
+def _heuristic_offender(commits, implicated_files):
     """Heuristic single-offender fallback (bisect unavailable).
 
-    NEVER returns range mode: a whole-range revert is reserved for
+    NEVER returns range mode: a whole-range offender is reserved for
     a proven collision (bisect_range alone-on-base proof), per
     contracts/AGENTFLOW.md section 6.
     """
@@ -94,7 +91,7 @@ def _heuristic_offender(commits, implicated_files, base=""):
     c = commits[-1]
     return _offender(
         c["sha"], c["subject"], "single", "",
-        "no implicated-file match in range; reverting newest commit (unproven)",
+        "no implicated-file match in range; selecting newest commit as offender (unproven)",
         "unproven-newest",
         _ticket_keys([c["subject"]]))
 
@@ -119,15 +116,9 @@ def _emit_outputs(offender):
     gh = os.environ.get("GITHUB_OUTPUT")
     if not gh:
         return
-    lines = [
-        f"offender_sha={offender['sha']}",
-        f"offender_subject={offender['subject']}",
-        f"offender_mode={offender['mode']}",
-        f"offender_range_base={offender['range_base']}",
-        "landed_tickets=" + ",".join(offender["landed_tickets"]),
-    ]
-    if offender.get("test_cmd"):
-        lines.append(f"test_cmd={offender['test_cmd']}")
+    # Only offender_sha is consumed downstream (ticket step env);
+    # the full offender record lives in offender.json.
+    lines = [f"offender_sha={offender['sha']}"]
     with open(gh, "a", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -274,13 +265,13 @@ def bisect_range(repo, base, head, test_cmd, commits):
         if test_at(head, "head"):
             return _offender(
                 head, commits[-1]["subject"], "single", "",
-                "head passes derived test command; cannot isolate - reverting head (unproven)",
+                "head passes derived test command; cannot isolate - selecting head as offender (unproven)",
                 "unproven-head", _ticket_keys([commits[-1]["subject"]])), steps
         if base and base != EMPTY_TREE and not test_at(base, "base"):
             first = commits[0]
             return _offender(
                 first["sha"], first["subject"], "single", "",
-                "base (verified) also fails derived test command; cannot bisect - reverting first range commit (unproven)",
+                "base (verified) also fails derived test command; cannot bisect - selecting first range commit as offender (unproven)",
                 "unproven-first", _ticket_keys([first["subject"]])), steps
         lo, hi = -1, len(commits) - 1  # lo: known-good index (-1 = base), hi: known-bad
         while hi - lo > 1:
@@ -323,7 +314,7 @@ def cmd_bisect(args):
     if test_cmd:
         offender, steps = bisect_range(args.repo, base, args.head, test_cmd, commits)
     else:
-        offender = _heuristic_offender(commits, implicated, base=base)
+        offender = _heuristic_offender(commits, implicated)
         offender["basis"] = "bisect unavailable (no derived test cmd); heuristic: " + offender["basis"]
         steps = []
     offender.update({
@@ -338,91 +329,6 @@ def cmd_bisect(args):
             json.dump(offender, fh, indent=2)
     print(json.dumps(offender, indent=2))
     _emit_outputs(offender)
-    return 0
-
-
-def _abort_revert(args, start_head):
-    """Abort an in-progress revert and restore the starting tree.
-
-    With --branch, also return to start_head and drop the branch
-    created for the PR-fallback revert.
-    """
-    _git(args.repo, "revert", "--abort", check=False)
-    _git(args.repo, "reset", "--hard", "HEAD", check=False)
-    if args.branch:
-        _git(args.repo, "checkout", "-f", start_head, "--quiet", check=False)
-        _git(args.repo, "branch", "-D", args.branch, check=False)
-
-
-def cmd_revert(args):
-    """Revert --sha (or --range-base..--sha) and commit. Exit 4 = conflict.
-
-    With --branch, the revert is committed on a fresh branch from
-    HEAD (the workflow's PR fallback); the branch is removed again
-    on conflict.
-    """
-    start_head = _git(args.repo, "rev-parse", "HEAD", check=False).stdout.strip()
-    if args.branch:
-        res = _git(args.repo, "checkout", "-b", args.branch, check=False)
-        if res.returncode != 0:
-            print(f"cannot create branch {args.branch}", file=sys.stderr)
-            return 4
-    target = f"{args.range_base}..{args.sha}" if args.range_base else args.sha
-    res = _git(args.repo, "revert", "--no-commit", target, check=False)
-    if res.returncode != 0:
-        _abort_revert(args, start_head)
-        print(f"revert conflict for {target}; aborting", file=sys.stderr)
-        return 4
-    # Stage tracked changes only: untracked intermediates (e.g. a
-    # bisect offender.json in the repo root) must never be swept
-    # into the revert commit.
-    _git(args.repo, "add", "-u")
-    cres = _git(args.repo, "commit", "-m", args.message, check=False)
-    if cres.returncode != 0:
-        _abort_revert(args, start_head)
-        print(f"revert commit failed for {target}; aborting", file=sys.stderr)
-        return 4
-    sha = _git(args.repo, "rev-parse", "HEAD").stdout.strip()
-    print(f"revert_sha={sha}")
-    gh_output = os.environ.get("GITHUB_OUTPUT")
-    if gh_output:
-        with open(gh_output, "a", encoding="utf-8") as fh:
-            fh.write(f"revert_sha={sha}\n")
-    return 0
-
-
-def cmd_reland(args):
-    """Re-land range commits one at a time after a range revert."""
-    commits = range_commits(args.repo, args.range_base, args.head)
-    test_cmd = args.test_cmd or ""
-    if not test_cmd and args.log_file:
-        with open(args.log_file, encoding="utf-8", errors="replace") as fh:
-            test_cmd, _ = derive_test_cmd(args.repo, fh.read())
-    relanded, skipped = [], []
-    for c in commits:
-        cp = _git(args.repo, "cherry-pick", c["sha"], check=False)
-        if cp.returncode != 0:
-            _git(args.repo, "cherry-pick", "--abort", check=False)
-            skipped.append({"sha": c["sha"], "reason": "cherry-pick conflict"})
-            continue
-        if test_cmd:
-            res = subprocess.run(test_cmd, shell=True, cwd=args.repo,
-                                 capture_output=True, text=True)
-            if res.returncode != 0:
-                _git(args.repo, "reset", "--hard", "HEAD~1", check=False)
-                skipped.append({"sha": c["sha"], "reason": "test command fails"})
-                continue
-        relanded.append(c["sha"])
-    result = {"relanded": relanded, "skipped": skipped, "test_cmd": test_cmd}
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            json.dump(result, fh, indent=2)
-    print(json.dumps(result, indent=2))
-    gh_output = os.environ.get("GITHUB_OUTPUT")
-    if gh_output:
-        with open(gh_output, "a", encoding="utf-8") as fh:
-            fh.write(f"relanded_count={len(relanded)}\n")
-            fh.write("relanded=" + ",".join(relanded) + "\n")
     return 0
 
 
@@ -485,22 +391,6 @@ def main(argv=None):
     p.add_argument("--out", default="")
     p.set_defaults(func=cmd_bisect)
 
-    p = sub.add_parser("revert")
-    p.add_argument("--repo", default=".")
-    p.add_argument("--sha", required=True)
-    p.add_argument("--range-base", default="")
-    p.add_argument("--branch", default="")
-    p.add_argument("--message", required=True)
-    p.set_defaults(func=cmd_revert)
-
-    p = sub.add_parser("reland")
-    p.add_argument("--repo", default=".")
-    p.add_argument("--range-base", required=True)
-    p.add_argument("--head", required=True)
-    p.add_argument("--test-cmd", default="")
-    p.add_argument("--log-file", default="")
-    p.add_argument("--out", default="")
-    p.set_defaults(func=cmd_reland)
 
     p = sub.add_parser("report-quarantined")
     p.add_argument("--log-file", required=True)
