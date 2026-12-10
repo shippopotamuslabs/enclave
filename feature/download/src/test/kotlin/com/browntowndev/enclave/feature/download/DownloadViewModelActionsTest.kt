@@ -73,7 +73,7 @@ class DownloadViewModelActionsTest {
                 ),
             parseDownloadProgress =
                 com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(
-                    object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
+                    object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
                         override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) =
                             null
                     },

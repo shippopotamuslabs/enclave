@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.app.tts
 
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRegistryPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRequest
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.port.media.TtsPlaybackRegistryPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow

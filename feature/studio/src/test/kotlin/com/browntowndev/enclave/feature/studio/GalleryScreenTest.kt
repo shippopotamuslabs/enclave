@@ -11,7 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import org.junit.Rule
 import org.junit.Test
 import org.junit.jupiter.api.Tag

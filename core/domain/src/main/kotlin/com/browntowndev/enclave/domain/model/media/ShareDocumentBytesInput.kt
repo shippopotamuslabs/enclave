@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.domain.model.media
 
 /**
- * A generated document to share via [com.browntowndev.enclave.domain.port.media.ShareMediaPort.shareDocumentBytes].
+ * A generated document to share via [com.browntowndev.enclave.application.port.media.ShareMediaPort.shareDocumentBytes].
  * Implementations stage bytes to cache and grant read URIs (e.g. FileProvider).
  */
 data class ShareDocumentBytesInput(

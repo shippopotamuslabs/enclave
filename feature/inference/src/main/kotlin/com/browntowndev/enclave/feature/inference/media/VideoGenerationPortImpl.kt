@@ -5,9 +5,9 @@ import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.VisualGenerationSettings
-import com.browntowndev.enclave.domain.port.media.VideoGenerationPort
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.media.VideoGenerationPort
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import javax.inject.Inject
 
 class VideoGenerationPortImpl

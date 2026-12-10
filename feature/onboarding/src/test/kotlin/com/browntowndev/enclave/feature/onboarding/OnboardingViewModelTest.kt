@@ -23,7 +23,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest

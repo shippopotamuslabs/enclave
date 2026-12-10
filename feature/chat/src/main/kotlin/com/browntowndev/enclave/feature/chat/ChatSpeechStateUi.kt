@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
 import androidx.compose.runtime.Immutable
-import com.browntowndev.enclave.domain.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.SpeechState
 
 /** Presentation mirror of domain [SpeechState] for chat composables. */
 @Immutable

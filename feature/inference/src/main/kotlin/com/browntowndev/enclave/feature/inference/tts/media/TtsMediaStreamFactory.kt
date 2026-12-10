@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.inference.tts.media
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.port.media.TtsMediaStreamFactoryPort
-import com.browntowndev.enclave.domain.port.media.TtsMediaStreamServicePort
+import com.browntowndev.enclave.application.port.media.TtsMediaStreamFactoryPort
+import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
 import com.browntowndev.enclave.feature.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.feature.inference.GoogleGenAiClientProviderPort
 import com.browntowndev.enclave.feature.inference.OpenAiClientProviderPort

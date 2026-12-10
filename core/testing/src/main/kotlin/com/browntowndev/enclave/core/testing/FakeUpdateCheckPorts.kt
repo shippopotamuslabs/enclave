@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.update.LatestRelease
-import com.browntowndev.enclave.domain.port.update.InstalledAppVersionPort
-import com.browntowndev.enclave.domain.port.update.UpdateCheckPreferencesPort
-import com.browntowndev.enclave.domain.port.update.UpdateMetadataPort
+import com.browntowndev.enclave.application.port.update.InstalledAppVersionPort
+import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
+import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 
 /** In-memory [UpdateMetadataPort] fake with a fetch counter (ENC-250). */
 class FakeUpdateMetadataPort(

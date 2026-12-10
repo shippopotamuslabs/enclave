@@ -19,9 +19,9 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.PipelineStateRepository
+import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.PipelineStateRepository
 import com.browntowndev.enclave.feature.inference.InferenceEventBus
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException

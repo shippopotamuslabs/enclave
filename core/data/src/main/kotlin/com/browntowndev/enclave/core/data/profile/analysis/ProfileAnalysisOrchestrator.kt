@@ -12,8 +12,8 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.ProfileAnalysisTools
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.profile.ProfileAnalysisInferencePort
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
+import com.browntowndev.enclave.application.port.repository.MemoriesRepository
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

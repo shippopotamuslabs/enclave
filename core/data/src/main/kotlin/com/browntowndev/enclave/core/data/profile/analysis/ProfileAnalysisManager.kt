@@ -13,10 +13,10 @@ import com.browntowndev.enclave.core.data.local.ProfileFindingsDao
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
-import com.browntowndev.enclave.domain.port.profile.ConversationCorpusScorerPort
-import com.browntowndev.enclave.domain.port.profile.ProfileAnalysisPort
-import com.browntowndev.enclave.domain.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.profile.ConversationCorpusScorerPort
+import com.browntowndev.enclave.application.port.profile.ProfileAnalysisPort
+import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
+import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow

@@ -8,7 +8,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 
 /**
- * Parses [append_blocks] tool JSON returned by [com.browntowndev.enclave.domain.port.inference.ToolExecutorPort].
+ * Parses [append_blocks] tool JSON returned by [com.browntowndev.enclave.application.port.inference.ToolExecutorPort].
  *
  * Providers sometimes deliver the payload as a **JSON string** (double-encoded) at the root. The
  * [fullDocument] field may be either a nested JSON object or a **string** containing serialized JSON

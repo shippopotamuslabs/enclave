@@ -9,28 +9,28 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.ChatInferenceExecutorPort
-import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
-import com.browntowndev.enclave.domain.port.inference.NoopOnDeviceInferenceCancellationPort
-import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.port.inference.OnDeviceInferenceCancellationPort
-import com.browntowndev.enclave.domain.port.inference.PromptComposerPort
-import com.browntowndev.enclave.domain.port.inference.SearchIntentClassifierPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
-import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
-import com.browntowndev.enclave.domain.port.repository.MessageRepository
-import com.browntowndev.enclave.domain.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutorPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.NoopOnDeviceInferenceCancellationPort
+import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
+import com.browntowndev.enclave.application.port.inference.PromptComposerPort
+import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -55,8 +55,8 @@ open class DirectChatInferenceExecutor
         private val memoriesRepository: MemoriesRepository,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val promptComposer: PromptComposerPort,
-        private val defaultModelRepository: com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort,
-        private val mediaProviderRepository: com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort,
+        private val defaultModelRepository: com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort,
+        private val mediaProviderRepository: com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort,
         private val mediaToolDefinitionFactory: com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory,
         private val getProviderCapabilitiesUseCase: com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase,
         private val searchIntentClassifier: SearchIntentClassifierPort,

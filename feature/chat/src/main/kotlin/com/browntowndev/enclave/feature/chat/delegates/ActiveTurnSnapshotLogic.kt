@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 
 internal data class RetainedTurnCandidate(
     val chatId: ChatId?,

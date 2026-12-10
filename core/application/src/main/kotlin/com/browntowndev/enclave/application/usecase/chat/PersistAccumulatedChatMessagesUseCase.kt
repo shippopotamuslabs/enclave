@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
-import com.browntowndev.enclave.domain.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.MessageRepository
 
 internal class PersistAccumulatedChatMessagesUseCase(
     private val chatRepository: ChatRepository,

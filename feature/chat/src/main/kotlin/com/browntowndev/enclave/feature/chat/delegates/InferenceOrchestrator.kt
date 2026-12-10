@@ -20,10 +20,10 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
-import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
+import com.browntowndev.enclave.application.port.repository.ChatRepository
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.feature.chat.BuildConfig
 import kotlinx.coroutines.CancellationException

@@ -5,8 +5,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
-import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
-import com.browntowndev.enclave.domain.port.repository.PipelineStateRepository
+import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
+import com.browntowndev.enclave.application.port.repository.PipelineStateRepository
 import com.browntowndev.enclave.feature.inference.InferenceEventBus
 import com.browntowndev.enclave.feature.moa.service.InferenceServiceStarter
 import kotlinx.coroutines.flow.Flow

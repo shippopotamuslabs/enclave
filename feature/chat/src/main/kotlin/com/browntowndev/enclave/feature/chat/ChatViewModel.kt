@@ -30,10 +30,10 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.media.SpeechState
-import com.browntowndev.enclave.domain.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
@@ -445,7 +445,7 @@ class ChatViewModel
                     dbMessages = args[2] as List<Message>,
                     activeTurnSnapshotState = args[3] as ActiveTurnSnapshotState,
                     ttsPlayback = args[4] as TtsPlaybackState,
-                    studioMediaMap = args[5] as Map<String, com.browntowndev.enclave.domain.port.repository.StudioMediaAsset>,
+                    studioMediaMap = args[5] as Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>,
                     shareState = args[6] as ShareState,
                     isReadOnly = args[7] as Boolean,
                     sharedMessages = args[8] as List<Message>,
@@ -1012,7 +1012,7 @@ private data class ChatUiCombineInputs(
     val dbMessages: List<Message>,
     val activeTurnSnapshotState: ActiveTurnSnapshotState,
     val ttsPlayback: TtsPlaybackState,
-    val studioMediaMap: Map<String, com.browntowndev.enclave.domain.port.repository.StudioMediaAsset>,
+    val studioMediaMap: Map<String, com.browntowndev.enclave.application.port.repository.StudioMediaAsset>,
     val shareState: ShareState,
     val isReadOnly: Boolean,
     val sharedMessages: List<Message>,

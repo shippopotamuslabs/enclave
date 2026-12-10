@@ -13,7 +13,7 @@ import com.browntowndev.enclave.application.usecase.studio.RenameStudioAlbumUseC
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted

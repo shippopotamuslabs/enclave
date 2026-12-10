@@ -3,9 +3,9 @@ package com.browntowndev.enclave.application.usecase.security
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow

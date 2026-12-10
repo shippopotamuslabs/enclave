@@ -20,8 +20,8 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKi
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.domain.port.download.HashingPort
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.HashingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow

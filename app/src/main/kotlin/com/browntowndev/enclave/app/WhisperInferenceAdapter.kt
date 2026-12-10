@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.app
 
-import com.browntowndev.enclave.domain.port.inference.WhisperInferencePort
+import com.browntowndev.enclave.application.port.inference.WhisperInferencePort
 import com.shippopotamus.whisper.WhisperEngine
 
 /**

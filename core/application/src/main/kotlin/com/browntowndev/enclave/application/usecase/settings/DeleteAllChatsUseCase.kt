@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatRepository
 import javax.inject.Inject
 
 /** Deletes every chat tracked by [chatRepository]. */

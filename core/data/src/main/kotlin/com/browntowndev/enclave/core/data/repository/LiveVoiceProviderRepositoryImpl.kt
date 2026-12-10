@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepairApplie
 import com.browntowndev.enclave.core.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.port.repository.LiveVoiceProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderRepositoryPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.transform
 import java.util.UUID

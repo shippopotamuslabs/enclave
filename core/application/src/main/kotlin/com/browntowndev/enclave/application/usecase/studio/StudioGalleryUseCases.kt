@@ -3,13 +3,13 @@ package com.browntowndev.enclave.application.usecase.studio
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.port.media.ShareMediaPort
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.StudioAlbumAsset
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.media.ShareMediaPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 

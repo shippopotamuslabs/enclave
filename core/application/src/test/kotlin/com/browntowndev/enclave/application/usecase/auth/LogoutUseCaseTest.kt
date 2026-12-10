@@ -133,7 +133,7 @@ class LogoutUseCaseTest {
         runTest {
             authManager.signOutResult = Result.success(Unit)
             val failingCleanup =
-                object : com.browntowndev.enclave.domain.port.repository.CleanupRepository {
+                object : com.browntowndev.enclave.application.port.repository.CleanupRepository {
                     var calls = 0
 
                     override suspend fun clearAllData() {

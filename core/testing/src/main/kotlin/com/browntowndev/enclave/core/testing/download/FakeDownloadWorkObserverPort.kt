@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.testing.download
 
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
-import com.browntowndev.enclave.domain.port.download.DownloadWorkObserverPort
+import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow

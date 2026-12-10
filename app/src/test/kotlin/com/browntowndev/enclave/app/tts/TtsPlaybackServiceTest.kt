@@ -11,10 +11,10 @@ import androidx.media3.session.MediaSession
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.port.media.TtsMediaStreamFactoryPort
-import com.browntowndev.enclave.domain.port.media.TtsMediaStreamServicePort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRequest
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.port.media.TtsMediaStreamFactoryPort
+import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest

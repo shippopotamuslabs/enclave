@@ -16,7 +16,7 @@ import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatRepository
 
 internal class ChatGenerationAccumulatorManager(
     private val mode: Mode,

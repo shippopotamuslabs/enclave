@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.data.security.DecryptFailedException
 import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.data.security.EncryptionLockedException
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
-import com.browntowndev.enclave.domain.port.media.ImageAttachmentStoragePort
+import com.browntowndev.enclave.application.port.media.ImageAttachmentStoragePort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

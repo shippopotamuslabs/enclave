@@ -192,7 +192,7 @@ class MultimediaGenerationServiceTest {
     @Test
     fun `E-STU-04 start proceeds when coordinator already claimed active generation`() {
         studioRepository.activeGenerationState.value =
-            com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration(
+            com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration(
                 id = "claimed",
                 prompt = "other",
                 mediaType = MediaCapability.IMAGE,

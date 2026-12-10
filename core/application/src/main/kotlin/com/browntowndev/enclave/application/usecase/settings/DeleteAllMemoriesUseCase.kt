@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesRepository
 import javax.inject.Inject
 
 /** Deletes every memory row tracked by [memoriesRepository]. */

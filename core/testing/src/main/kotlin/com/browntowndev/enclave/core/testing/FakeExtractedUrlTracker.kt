@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 
 /** In-memory [ExtractedUrlTrackerPort] fake (ENC-28). */
 class FakeExtractedUrlTracker : ExtractedUrlTrackerPort {

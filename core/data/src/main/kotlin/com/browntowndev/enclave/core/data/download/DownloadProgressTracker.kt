@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 

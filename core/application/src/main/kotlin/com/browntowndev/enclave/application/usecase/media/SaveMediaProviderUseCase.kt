@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
 import javax.inject.Inject
 
 /**

@@ -2,8 +2,8 @@ package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
 import com.openai.client.OpenAIClient
 

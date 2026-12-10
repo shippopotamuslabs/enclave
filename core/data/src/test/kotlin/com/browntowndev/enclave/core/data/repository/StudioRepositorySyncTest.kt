@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.data.security.CryptoManagerImpl
 import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach

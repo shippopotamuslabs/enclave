@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDe
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 
 /** Recording [FetchApiProviderModelsUseCase] fake (ENC-28). Returns [result] verbatim. */
 class FakeFetchApiProviderModelsUseCase(

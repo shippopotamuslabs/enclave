@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.moa.service
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import kotlinx.coroutines.CancellationException
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.feature.inference.InferenceEventBus
 
 internal object CouncilPipelineInferenceEventMapper {

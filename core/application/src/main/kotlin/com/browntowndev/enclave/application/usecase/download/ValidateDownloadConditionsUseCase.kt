@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.DownloadCheckResult
-import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
 import javax.inject.Inject
 
 class ValidateDownloadConditionsUseCase

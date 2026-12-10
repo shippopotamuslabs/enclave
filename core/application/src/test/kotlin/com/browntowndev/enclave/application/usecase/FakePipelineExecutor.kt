@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
+import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 

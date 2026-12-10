@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import javax.inject.Inject
 
 /**

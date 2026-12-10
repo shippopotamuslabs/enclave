@@ -24,12 +24,12 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.ProducerScope
@@ -383,7 +383,7 @@ class ToolSearchWireDiscoveryTest {
                     ToolExecutionResult(request.toolName, """{"ok":true}""")
             },
         embeddingEnginePort: EmbeddingEnginePort = Bm25OnlyEmbeddingEnginePort,
-        monotonicToolActivation: com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort =
+        monotonicToolActivation: com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort =
             InMemoryMonotonicToolActivationStore(),
     ): RustLoopInferenceService =
         RustLoopInferenceService(

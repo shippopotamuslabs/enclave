@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
-import com.browntowndev.enclave.domain.port.repository.LiveVoiceProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderRepositoryPort
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 

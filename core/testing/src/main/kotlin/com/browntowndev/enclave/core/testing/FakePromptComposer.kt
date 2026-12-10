@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.memory.Memory
-import com.browntowndev.enclave.domain.port.inference.PromptComposerPort
+import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 
 /** [PromptComposerPort] fake (ENC-28): returns the base prompt unchanged and records calls. */
 class FakePromptComposer : PromptComposerPort {

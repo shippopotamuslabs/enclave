@@ -22,14 +22,14 @@ import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
+import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
@@ -62,7 +62,7 @@ object ChatViewModelTestSupport {
         cancelInferenceUseCase: CancelInferenceUseCase,
         inferenceLockManager: InferenceLockManager,
         modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
-        activeModelProvider: com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort,
+        activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
         loggingPort: LoggingPort = FakeLoggingPort(),
@@ -107,7 +107,7 @@ object ChatViewModelTestSupport {
         cancelInferenceUseCase: CancelInferenceUseCase,
         inferenceLockManager: InferenceLockManager,
         modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
-        activeModelProvider: com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort,
+        activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
         loggingPort: LoggingPort = FakeLoggingPort(),

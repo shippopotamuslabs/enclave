@@ -91,7 +91,7 @@ import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -759,7 +759,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val telemetryPort = FakeTelemetryEventPort()
             val settingsRepository =
                 FakeSettingsRepository(
-                    com.browntowndev.enclave.domain.port.repository.SettingsData(
+                    com.browntowndev.enclave.application.port.repository.SettingsData(
                         searchEnabled = true,
                         searchProvider = SearchProvider.TAVILY,
                     ),
@@ -796,7 +796,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val telemetryPort = FakeTelemetryEventPort()
             val settingsRepository =
                 FakeSettingsRepository(
-                    com.browntowndev.enclave.domain.port.repository.SettingsData(
+                    com.browntowndev.enclave.application.port.repository.SettingsData(
                         searchEnabled = true,
                         searchProvider = SearchProvider.TAVILY,
                     ),
@@ -1098,12 +1098,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     /** Extract executor whose [execute] result/failure is scripted per test. */
     private class ScriptedExtractToolExecutor(
         loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
-        settingsRepository: com.browntowndev.enclave.domain.port.repository.SettingsRepository,
+        settingsRepository: com.browntowndev.enclave.application.port.repository.SettingsRepository,
         tavilySearchRepository: TavilySearchRepository,
         exaSearchRepository: ExaSearchRepository,
         webSearchSourceDao: com.browntowndev.enclave.core.data.local.WebSearchSourceDao,
         eventBus: ToolExecutionEventBus,
-        extractedUrlTracker: com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort,
+        extractedUrlTracker: com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort,
     ) : ExtractToolExecutorImpl(
             loggingPort,
             settingsRepository,
@@ -1400,7 +1400,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         val workManager = holdingWorkManager()
         var optedIn = true
         val toggleableGate =
-            object : com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate {
+            object : com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate {
                 override fun isAutomaticErrorTrackingEnabled(): Boolean = optedIn
             }
         val scheduler =

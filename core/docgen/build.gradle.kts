@@ -26,6 +26,7 @@ android {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(libs.uniffi.kotlin.runtime) {
         exclude(group = "net.java.dev.jna", module = "jna")
     }

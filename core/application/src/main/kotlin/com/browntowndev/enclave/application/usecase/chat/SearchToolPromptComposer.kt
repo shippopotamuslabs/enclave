@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.port.inference.PromptComposerPort
+import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
 import javax.inject.Inject
 

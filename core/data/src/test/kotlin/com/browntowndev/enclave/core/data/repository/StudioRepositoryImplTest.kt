@@ -16,9 +16,9 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
-import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.domain.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -540,7 +540,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             studioMediaDao.entities[existingEntity.id] = existingEntity
 
             repository.updateMedia(
-                com.browntowndev.enclave.domain.port.repository.StudioMediaAsset(
+                com.browntowndev.enclave.application.port.repository.StudioMediaAsset(
                     id = "media-uploaded",
                     prompt = "updated prompt",
                     localUri = "file:///data/files/photo.jpg",
@@ -561,7 +561,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     fun `updateMedia uses PENDING_UPLOAD syncStatus when entity has never been uploaded`() =
         runTest {
             repository.updateMedia(
-                com.browntowndev.enclave.domain.port.repository.StudioMediaAsset(
+                com.browntowndev.enclave.application.port.repository.StudioMediaAsset(
                     id = "media-new",
                     prompt = "brand new",
                     localUri = "file:///data/files/new.jpg",
@@ -580,7 +580,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     fun `updateMedia maps DEFAULT_GALLERY_ALBUM_ID to null albumId`() =
         runTest {
             repository.updateMedia(
-                com.browntowndev.enclave.domain.port.repository.StudioMediaAsset(
+                com.browntowndev.enclave.application.port.repository.StudioMediaAsset(
                     id = "media-1",
                     prompt = "test",
                     localUri = "file:///data/files/test.jpg",

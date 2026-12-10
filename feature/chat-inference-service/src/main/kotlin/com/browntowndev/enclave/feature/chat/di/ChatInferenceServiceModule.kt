@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.chat.di
 
-import com.browntowndev.enclave.domain.port.inference.ChatInferenceExecutorPort
+import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutorPort
 import com.browntowndev.enclave.feature.chat.service.ChatInferenceExecutorRouter
 import dagger.Binds
 import dagger.Module

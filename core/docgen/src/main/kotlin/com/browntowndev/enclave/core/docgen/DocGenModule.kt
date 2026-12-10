@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.docgen
 
-import com.browntowndev.enclave.domain.port.cloud.CloudDocumentExtractorPort
-import com.browntowndev.enclave.domain.port.docgen.DocumentGeneratorPort
-import com.browntowndev.enclave.domain.port.docgen.DocumentValidationPort
+import com.browntowndev.enclave.application.port.cloud.CloudDocumentExtractorPort
+import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
+import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

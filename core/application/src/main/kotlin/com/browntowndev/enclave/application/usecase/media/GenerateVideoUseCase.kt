@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.media
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
-import com.browntowndev.enclave.domain.port.media.VideoGenerationPort
+import com.browntowndev.enclave.application.port.media.VideoGenerationPort
 import javax.inject.Inject
 
 /**

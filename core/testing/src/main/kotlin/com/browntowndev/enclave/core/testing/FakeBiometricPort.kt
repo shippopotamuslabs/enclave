@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.security.BiometricPort
+import com.browntowndev.enclave.application.port.security.BiometricPort
 
 /** In-memory [BiometricPort] fake (ENC-28). */
 class FakeBiometricPort : BiometricPort {

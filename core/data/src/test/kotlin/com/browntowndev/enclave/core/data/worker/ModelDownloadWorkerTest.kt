@@ -13,9 +13,9 @@ import com.browntowndev.enclave.core.data.download.DownloadWorkKeys
 import com.browntowndev.enclave.core.data.download.ModelDownloadWorker
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
-import com.browntowndev.enclave.domain.port.download.FileDownloaderPort
-import com.browntowndev.enclave.domain.port.download.ModelUrlProviderPort
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.FileDownloaderPort
+import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue

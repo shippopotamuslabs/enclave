@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.data.sync
 
-import com.browntowndev.enclave.domain.port.repository.EmbeddingProgressPort
+import com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

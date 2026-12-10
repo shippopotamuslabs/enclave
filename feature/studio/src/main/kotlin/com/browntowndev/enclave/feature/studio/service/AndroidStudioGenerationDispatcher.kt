@@ -6,7 +6,7 @@ import android.content.Intent
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
-import com.browntowndev.enclave.domain.port.media.StudioGenerationDispatcherPort
+import com.browntowndev.enclave.application.port.media.StudioGenerationDispatcherPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 

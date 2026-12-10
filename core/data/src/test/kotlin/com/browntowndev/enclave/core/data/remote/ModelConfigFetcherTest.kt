@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.config.RemoteModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
-import com.browntowndev.enclave.domain.port.repository.ModelConfigFetcherPort
+import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue

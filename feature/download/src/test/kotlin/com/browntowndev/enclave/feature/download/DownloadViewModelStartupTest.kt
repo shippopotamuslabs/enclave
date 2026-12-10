@@ -65,8 +65,8 @@ class DownloadViewModelStartupTest {
     private var workObserver =
         com.browntowndev.enclave.core.testing.download
             .FakeDownloadWorkObserverPort()
-    private var progressParserPort: com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort =
-        object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
+    private var progressParserPort: com.browntowndev.enclave.application.port.download.DownloadProgressParserPort =
+        object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
             override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
         }
 
@@ -150,7 +150,7 @@ class DownloadViewModelStartupTest {
                         ),
                     parseDownloadProgress =
                         com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(
-                            object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
+                            object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
                                 override fun parseProgress(
                                     currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>,
                                 ) = null
@@ -191,7 +191,7 @@ class DownloadViewModelStartupTest {
                     ),
                 )
             progressParserPort =
-                object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
+                object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
                     override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) =
                         downloadingUpdate
                 }

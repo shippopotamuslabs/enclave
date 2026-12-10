@@ -5,8 +5,8 @@ import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.browntowndev.enclave.core.ui.util.EncryptedLocalMediaFetcher
 import com.browntowndev.enclave.core.ui.util.StudioMediaFetcher
-import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileCipher
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

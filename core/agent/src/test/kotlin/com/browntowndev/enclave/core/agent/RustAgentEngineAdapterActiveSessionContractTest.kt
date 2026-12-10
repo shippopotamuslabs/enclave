@@ -13,7 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
-import com.browntowndev.enclave.domain.port.inference.AgentManualCompactRequest
+import com.browntowndev.enclave.application.port.inference.AgentManualCompactRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.toList

@@ -25,7 +25,7 @@ import com.browntowndev.enclave.core.ui.component.vault.toVaultAuthUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.update.LatestRelease
-import com.browntowndev.enclave.domain.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.presentation.navigation.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException

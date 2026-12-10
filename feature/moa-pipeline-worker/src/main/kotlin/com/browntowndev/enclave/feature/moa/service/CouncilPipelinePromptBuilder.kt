@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.moa.service
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 
 internal object CouncilPipelinePromptBuilder {
     private const val CHARS_PER_TOKEN = 3.5

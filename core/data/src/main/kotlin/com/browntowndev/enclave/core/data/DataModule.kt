@@ -121,63 +121,63 @@ import com.browntowndev.enclave.core.data.security.SensitiveRoomRepairSink
 import com.browntowndev.enclave.core.data.security.SensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.data.sync.SyncOrchestratorImpl
-import com.browntowndev.enclave.domain.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.auth.AuthManager
 import com.browntowndev.enclave.core.data.entitlement.FirebaseEntitlementPort
-import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.domain.port.device.SnapdragonTierPort
-import com.browntowndev.enclave.domain.port.repository.EntitlementPort
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
-import com.browntowndev.enclave.domain.port.download.FileDownloaderPort
-import com.browntowndev.enclave.domain.port.download.HashingPort
-import com.browntowndev.enclave.domain.port.download.ModelDownloadOrchestratorPort
-import com.browntowndev.enclave.domain.port.download.ModelFileScannerPort
-import com.browntowndev.enclave.domain.port.download.ModelPackVerifierPort
-import com.browntowndev.enclave.domain.port.download.ModelUrlProviderPort
-import com.browntowndev.enclave.domain.port.download.QnnPackInstallerPort
-import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.device.SnapdragonTierPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.FileDownloaderPort
+import com.browntowndev.enclave.application.port.download.HashingPort
+import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
+import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
+import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
+import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
+import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.media.AudioCapturePort
-import com.browntowndev.enclave.domain.port.media.AudioPlayerPort
-import com.browntowndev.enclave.domain.port.media.ImageAttachmentStoragePort
-import com.browntowndev.enclave.domain.port.media.SaveBinaryToDownloadsPort
-import com.browntowndev.enclave.domain.port.media.ShareMediaPort
-import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
-import com.browntowndev.enclave.domain.port.media.VoiceChatAudioRoutePort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.domain.port.repository.InferenceTelemetryRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.LiveVoiceProviderRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
-import com.browntowndev.enclave.domain.port.repository.MessageRepository
-import com.browntowndev.enclave.domain.port.repository.ModelConfigFetcherPort
-import com.browntowndev.enclave.domain.port.repository.ModelConfigProvider
-import com.browntowndev.enclave.domain.port.repository.PipelineStateRepository
-import com.browntowndev.enclave.domain.port.repository.SettingsRepository
-import com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort
-import com.browntowndev.enclave.domain.port.download.DownloadWorkObserverPort
-import com.browntowndev.enclave.domain.theme.ThemePreferencesRepository
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.SyncOrchestrator
-import com.browntowndev.enclave.domain.port.repository.TransactionProvider
-import com.browntowndev.enclave.domain.port.repository.TtsProviderRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
-import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
-import com.browntowndev.enclave.domain.port.update.UpdateCheckPreferencesPort
-import com.browntowndev.enclave.domain.port.update.UpdateMetadataPort
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.media.AudioCapturePort
+import com.browntowndev.enclave.application.port.media.AudioPlayerPort
+import com.browntowndev.enclave.application.port.media.ImageAttachmentStoragePort
+import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
+import com.browntowndev.enclave.application.port.media.ShareMediaPort
+import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
+import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.InferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
+import com.browntowndev.enclave.application.port.repository.ModelConfigProvider
+import com.browntowndev.enclave.application.port.repository.PipelineStateRepository
+import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
+import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPort
+import com.browntowndev.enclave.application.port.repository.ThemePreferencesRepository
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.TtsProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
+import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
@@ -556,19 +556,19 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindBiometricPort(
         impl: com.browntowndev.enclave.core.data.security.AndroidBiometricManager,
-    ): com.browntowndev.enclave.domain.port.security.BiometricPort
+    ): com.browntowndev.enclave.application.port.security.BiometricPort
 
     @Binds
     @Singleton
     abstract fun bindBiometricCipherPort(
         impl: com.browntowndev.enclave.core.data.security.AndroidBiometricManager,
-    ): com.browntowndev.enclave.domain.port.security.BiometricCipherPort
+    ): com.browntowndev.enclave.application.port.security.BiometricCipherPort
 
     @Binds
     @Singleton
     abstract fun bindCleanupRepository(
         impl: com.browntowndev.enclave.core.data.repository.CleanupRepositoryImpl,
-    ): com.browntowndev.enclave.domain.port.repository.CleanupRepository
+    ): com.browntowndev.enclave.application.port.repository.CleanupRepository
 
     @Binds
     @Singleton
@@ -594,19 +594,19 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindAllowedExtractUrlStore(
         impl: AllowedExtractUrlStore,
-    ): com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
+    ): com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 
     @Binds
     @Singleton
     abstract fun bindOutboundToolConfirmationPort(
         impl: OutboundToolConfirmationCoordinator,
-    ): com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
+    ): com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 
     @Binds
     @Singleton
     abstract fun bindModelFileIntegrityVerifier(
         impl: ModelFileIntegrityVerifierImpl,
-    ): com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
+    ): com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 
     @Binds
     @Singleton
@@ -620,7 +620,7 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindFileAttachmentPort(
         impl: com.browntowndev.enclave.core.data.media.AndroidFileAttachmentPort,
-    ): com.browntowndev.enclave.domain.port.media.FileAttachmentPort
+    ): com.browntowndev.enclave.application.port.media.FileAttachmentPort
 
     @Binds
     @Singleton
@@ -748,7 +748,7 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindMediaSaver(
         impl: com.browntowndev.enclave.core.data.media.AndroidMediaSaver,
-    ): com.browntowndev.enclave.domain.port.media.MediaSaverPort
+    ): com.browntowndev.enclave.application.port.media.MediaSaverPort
 
     @Binds
     @Singleton
@@ -762,7 +762,7 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindShareRepository(
         impl: com.browntowndev.enclave.core.data.repository.FirestoreShareRepository,
-    ): com.browntowndev.enclave.domain.port.repository.ShareRepositoryPort
+    ): com.browntowndev.enclave.application.port.repository.ShareRepositoryPort
 
     @Binds
     @Singleton
@@ -772,7 +772,7 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindCryptoManager(
         impl: com.browntowndev.enclave.core.data.security.CryptoManagerImpl,
-    ): com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+    ): com.browntowndev.enclave.application.port.security.CryptoManagerPort
 
     @Binds
     @Singleton
@@ -794,7 +794,7 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindEmbeddingProgressPort(
         impl: com.browntowndev.enclave.core.data.sync.EmbeddingProgressManager,
-    ): com.browntowndev.enclave.domain.port.repository.EmbeddingProgressPort
+    ): com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort
 
     @Binds
     @Singleton
@@ -809,7 +809,7 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindExternalFilesDirectory(
         impl: AndroidExternalFilesDirectory,
-    ): com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
+    ): com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 
     @Binds
     @Singleton
@@ -819,25 +819,25 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindProfileExportStorage(
         impl: com.browntowndev.enclave.core.data.profile.AndroidProfileExportStorage,
-    ): com.browntowndev.enclave.domain.port.profile.ProfileExportStoragePort
+    ): com.browntowndev.enclave.application.port.profile.ProfileExportStoragePort
 
     @Binds
     @Singleton
     abstract fun bindProfileExportIngestionPort(
         impl: com.browntowndev.enclave.core.data.profile.ProfileExportIngestionService,
-    ): com.browntowndev.enclave.domain.port.profile.ProfileExportIngestionPort
+    ): com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
 
     @Binds
     @Singleton
     abstract fun bindConversationCorpusScorerPort(
         impl: com.browntowndev.enclave.core.data.profile.ProfileCorpusScorerImpl,
-    ): com.browntowndev.enclave.domain.port.profile.ConversationCorpusScorerPort
+    ): com.browntowndev.enclave.application.port.profile.ConversationCorpusScorerPort
 
     @Binds
     @Singleton
     abstract fun bindProfileAnalysisPort(
         impl: com.browntowndev.enclave.core.data.profile.analysis.ProfileAnalysisManager,
-    ): com.browntowndev.enclave.domain.port.profile.ProfileAnalysisPort
+    ): com.browntowndev.enclave.application.port.profile.ProfileAnalysisPort
 
     @Binds
     @Singleton

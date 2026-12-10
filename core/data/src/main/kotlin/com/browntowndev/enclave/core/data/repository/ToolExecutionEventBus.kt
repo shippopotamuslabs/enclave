@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
-import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow

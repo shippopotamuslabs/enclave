@@ -2,11 +2,11 @@ package com.browntowndev.enclave.feature.studio
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.port.media.ShareMediaPort
-import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.domain.port.repository.StudioAlbumAsset
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.media.ShareMediaPort
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -426,7 +426,7 @@ private class FakeStudioRepository : StudioRepositoryPort {
 
     override fun observeGenerationProgress(): Flow<com.browntowndev.enclave.domain.model.media.ImageGenerationProgress?> = flowOf(null)
 
-    override fun observeActiveGeneration(): Flow<com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration?> = flowOf(null)
+    override fun observeActiveGeneration(): Flow<com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration?> = flowOf(null)
 
     override suspend fun reportGenerationError(message: String?) {}
 
@@ -436,7 +436,7 @@ private class FakeStudioRepository : StudioRepositoryPort {
 
     override fun clearGenerationProgress() {}
 
-    override fun reportActiveGeneration(generation: com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration): Boolean = true
+    override fun reportActiveGeneration(generation: com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration): Boolean = true
 
     override fun hasActiveGeneration(): Boolean = false
 

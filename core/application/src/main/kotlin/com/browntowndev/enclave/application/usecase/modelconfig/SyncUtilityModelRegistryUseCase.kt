@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.modelconfig
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
-import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
 import javax.inject.Inject
 
 class SyncUtilityModelRegistryUseCase

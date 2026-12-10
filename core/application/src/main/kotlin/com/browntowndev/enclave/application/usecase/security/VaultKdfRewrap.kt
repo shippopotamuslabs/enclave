@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.application.usecase.security
 
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.port.security.encodeSalt
-import com.browntowndev.enclave.domain.port.security.parseSalt
-import com.browntowndev.enclave.domain.port.security.unwrapDekWithFallback
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.security.encodeSalt
+import com.browntowndev.enclave.application.port.security.parseSalt
+import com.browntowndev.enclave.application.port.security.unwrapDekWithFallback
 
 /**
  * ENC-356 slice D KDF upgrade: after a successful unlock whose stored parameters are not yet

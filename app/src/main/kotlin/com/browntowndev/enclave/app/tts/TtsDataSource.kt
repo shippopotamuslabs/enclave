@@ -8,11 +8,11 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.media.TtsMediaStream
-import com.browntowndev.enclave.domain.port.media.TtsMediaStreamFactoryPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRegistryPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRequest
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.media.TtsMediaStream
+import com.browntowndev.enclave.application.port.media.TtsMediaStreamFactoryPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackRegistryPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
@@ -27,7 +27,7 @@ import javax.inject.Inject
  * 1. Parses the requestId from the URI path
  * 2. Looks up the [TtsPlaybackRequest] in the registry
  * 3. Obtains the API key for the provider
- * 4. Creates a [TtsMediaStreamServicePort][com.browntowndev.enclave.domain.port.media.TtsMediaStreamServicePort] through the factory
+ * 4. Creates a [TtsMediaStreamServicePort][com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort] through the factory
  * 5. Opens the stream and feeds bytes to ExoPlayer
  *
  * Note: [runBlocking] is used in [open] because this method is called by ExoPlayer

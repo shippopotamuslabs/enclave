@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
+import com.browntowndev.enclave.application.port.repository.ChatRepository
 import javax.inject.Inject
 
 /**

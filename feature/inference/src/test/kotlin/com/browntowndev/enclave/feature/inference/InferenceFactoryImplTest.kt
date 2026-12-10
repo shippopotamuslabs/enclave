@@ -26,10 +26,10 @@ import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfigurati
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager
 import com.google.genai.Client
 import com.openai.client.OpenAIClient
@@ -846,7 +846,7 @@ class InferenceFactoryImplTest {
         apiConfigId: ApiModelConfigurationId,
         apiCredentialsId: ApiCredentialsId,
         modelId: String,
-    ): com.browntowndev.enclave.domain.port.inference.LlmInferencePort {
+    ): com.browntowndev.enclave.application.port.inference.LlmInferencePort {
         defaultModelRepository.seed(
             DefaultModelAssignment(
                 modelType = modelType,

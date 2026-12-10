@@ -16,8 +16,8 @@ import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
-import com.browntowndev.enclave.domain.port.download.FileDownloaderPort
-import com.browntowndev.enclave.domain.port.download.ModelUrlProviderPort
+import com.browntowndev.enclave.application.port.download.FileDownloaderPort
+import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject

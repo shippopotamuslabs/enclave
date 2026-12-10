@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.security
 
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import javax.inject.Inject
 
 /**

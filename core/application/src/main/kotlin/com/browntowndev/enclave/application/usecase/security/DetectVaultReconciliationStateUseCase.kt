@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.port.security.parseSalt
-import com.browntowndev.enclave.domain.port.security.unwrapDekWithFallback
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.port.security.parseSalt
+import com.browntowndev.enclave.application.port.security.unwrapDekWithFallback
 import javax.inject.Inject
 
 /**

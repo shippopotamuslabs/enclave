@@ -14,14 +14,14 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
-import com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.domain.port.inference.LlmInferencePort
-import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -227,13 +227,13 @@ class RustLoopInferenceServiceTaintGuardTest {
         override fun sendPrompt(
             prompt: String,
             closeConversation: Boolean,
-        ) = flowOf<com.browntowndev.enclave.domain.port.inference.InferenceEvent>()
+        ) = flowOf<com.browntowndev.enclave.application.port.inference.InferenceEvent>()
 
         override fun sendPrompt(
             prompt: String,
             options: GenerationOptions,
             closeConversation: Boolean,
-        ) = flowOf<com.browntowndev.enclave.domain.port.inference.InferenceEvent>()
+        ) = flowOf<com.browntowndev.enclave.application.port.inference.InferenceEvent>()
 
         override suspend fun setHistory(messages: List<com.browntowndev.enclave.domain.model.chat.ChatMessage>) = Unit
 
@@ -246,7 +246,7 @@ class RustLoopInferenceServiceTaintGuardTest {
             onTextToken: suspend (String) -> Unit,
             onThinkingToken: suspend (String) -> Unit,
             options: GenerationOptions,
-            onLifecycleEvent: suspend (com.browntowndev.enclave.domain.port.inference.InferenceEvent) -> Unit,
+            onLifecycleEvent: suspend (com.browntowndev.enclave.application.port.inference.InferenceEvent) -> Unit,
         ) = throw UnsupportedOperationException()
 
         override suspend fun closeSession() = Unit

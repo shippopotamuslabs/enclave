@@ -11,7 +11,7 @@ import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
-import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
+import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 
 internal class ApiCredentialsSyncHandler(
     private val ctx: FirestoreSyncContext,

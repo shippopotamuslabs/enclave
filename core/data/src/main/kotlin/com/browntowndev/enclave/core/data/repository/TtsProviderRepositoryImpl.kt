@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepairApplie
 import com.browntowndev.enclave.core.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.port.repository.TtsProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.TtsProviderRepositoryPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.transform
 import java.util.UUID

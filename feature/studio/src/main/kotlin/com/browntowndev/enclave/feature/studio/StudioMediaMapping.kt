@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 
 internal fun StudioMediaUi.toAsset(): StudioMediaAsset =
     StudioMediaAsset(

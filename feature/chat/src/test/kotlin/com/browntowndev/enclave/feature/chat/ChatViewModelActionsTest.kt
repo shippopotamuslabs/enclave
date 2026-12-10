@@ -20,7 +20,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.feature.chat.R
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -256,7 +256,7 @@ class ChatViewModelActionsTest {
             runCurrent()
 
             val metadata =
-                com.browntowndev.enclave.domain.port.media
+                com.browntowndev.enclave.application.port.media
                     .FileAttachmentMetadata("test.txt", "text/plain", "content")
             chatUseCases.processFileAttachmentUseCase.result = metadata
             chatViewModel.onFileSelected("content://file")
@@ -689,9 +689,9 @@ class ChatViewModelActionsTest {
     fun `pendingOutboundToolConfirmation exposes request and resolves approve or deny`() =
         runTest {
             val confirmationPort =
-                object : com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort {
+                object : com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort {
                     val flow =
-                        MutableStateFlow<com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest?>(null)
+                        MutableStateFlow<com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest?>(null)
                     override val pendingRequest = flow
                     val resolvedDecisions = mutableListOf<Pair<String, Boolean>>()
 
@@ -735,7 +735,7 @@ class ChatViewModelActionsTest {
             assertNull(harness.viewModel.pendingOutboundToolConfirmation.value)
 
             confirmationPort.flow.value =
-                com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest(
+                com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest(
                     requestId = "req-1",
                     chatId = ChatId("c1"),
                     toolName = "web_extract",

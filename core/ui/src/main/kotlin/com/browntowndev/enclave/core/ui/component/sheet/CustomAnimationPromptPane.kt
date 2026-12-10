@@ -32,7 +32,7 @@ import com.browntowndev.enclave.core.ui.component.StandardTrailingAction
 import com.browntowndev.enclave.core.ui.component.UniversalInputBar
 import com.browntowndev.enclave.core.ui.component.UniversalPromptTextField
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.domain.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.SpeechState
 import kotlinx.coroutines.delay
 
 const val CUSTOM_ANIMATION_PROMPT_PANE_TAG = "custom-animation-prompt-pane"
