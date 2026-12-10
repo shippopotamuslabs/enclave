@@ -4,8 +4,8 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMediaUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -149,14 +149,14 @@ class MediaProvidersCoordinatorTest {
                 )
 
             val mockScope =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                     provider = ApiProvider.FAL,
                     baseUrl = "",
                     credentialAlias = "alias",
                 )
 
             apiProviderUseCases.discoverApiModels.result =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult(
                     models = discoveredModels,
                     scope = mockScope,
                 )
@@ -213,10 +213,10 @@ class MediaProvidersCoordinatorTest {
                 )
 
             apiProviderUseCases.discoverApiModels.result =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult(
                     models = discoveredModels,
                     scope =
-                        com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                        com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                             provider = ApiProvider.FAL,
                             baseUrl = "",
                             credentialAlias = "alias",

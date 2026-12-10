@@ -2,14 +2,14 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAccountUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAllArtifactsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAllChatsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAllMediaUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAllMemoriesUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsDataControlsUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
-import com.browntowndev.enclave.domain.usecase.settings.UpdateAutomaticErrorTrackingEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAccountUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAllArtifactsUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAllChatsUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAllMediaUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAllMemoriesUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.application.usecase.settings.UpdateAutomaticErrorTrackingEnabledUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle

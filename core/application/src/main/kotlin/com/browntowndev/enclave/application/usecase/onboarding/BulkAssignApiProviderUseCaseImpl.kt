@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.onboarding
 
-import com.browntowndev.enclave.domain.usecase.byok.SaveApiCredentialsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SaveApiModelConfigurationUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration

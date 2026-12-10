@@ -7,11 +7,11 @@ import com.browntowndev.enclave.domain.model.config.ApiModelPricingFormat
 import com.browntowndev.enclave.domain.model.config.ApiModelSavedPricing
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.ApiPresetDraft
-import com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.ModelDeletionTarget
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update

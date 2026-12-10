@@ -16,7 +16,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
-import com.browntowndev.enclave.domain.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 
 typealias TtsProviderAssetUi = com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 

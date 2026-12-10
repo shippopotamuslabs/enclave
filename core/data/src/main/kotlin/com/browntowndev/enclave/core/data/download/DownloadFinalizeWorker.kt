@@ -25,10 +25,10 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.ModelConfigFetcherPort
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SyncLocalModelRegistryUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SyncUtilityModelRegistryUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.serialization.decodeFromString

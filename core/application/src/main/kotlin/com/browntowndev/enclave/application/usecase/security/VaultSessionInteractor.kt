@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
+import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.port.repository.CloudSyncPort

@@ -12,8 +12,8 @@ import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
+import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase

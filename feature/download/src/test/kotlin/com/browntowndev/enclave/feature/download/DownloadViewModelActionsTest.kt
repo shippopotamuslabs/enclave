@@ -66,8 +66,8 @@ class DownloadViewModelActionsTest {
     ): DownloadViewModel =
         DownloadViewModel(
             modelDownloadOrchestrator = orchestrator,
-            observeDownloadWork = com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-            parseDownloadProgress = com.browntowndev.enclave.domain.usecase.download.ParseDownloadProgressUseCase(object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
+            observeDownloadWork = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
+            parseDownloadProgress = com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(object : com.browntowndev.enclave.domain.port.download.DownloadProgressParserPort {
                 override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
             }),
             errorHandler = errorHandler,

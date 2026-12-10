@@ -7,9 +7,9 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.domain.port.download.DownloadWorkObserverPort
-import com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelPackUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelUseCase
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf

@@ -5,8 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
-import com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase
-import com.browntowndev.enclave.domain.usecase.download.ParseDownloadProgressUseCase
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
+import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus

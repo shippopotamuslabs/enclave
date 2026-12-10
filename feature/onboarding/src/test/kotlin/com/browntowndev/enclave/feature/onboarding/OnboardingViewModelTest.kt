@@ -25,8 +25,8 @@ import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProv
 import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
 import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveTtsProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeLoggingPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi

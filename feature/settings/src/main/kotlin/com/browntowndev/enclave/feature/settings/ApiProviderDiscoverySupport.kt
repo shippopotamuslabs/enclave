@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
 
 internal fun resolveApiCredentialAlias(
     state: ApiProvidersTransientState,

@@ -26,13 +26,13 @@ import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LogoutUseCase
-import com.browntowndev.enclave.domain.usecase.byok.ClearDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
+import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.auth.LogoutUseCase
+import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.domain.usecase.media.DeleteMediaProviderUseCase
 import com.browntowndev.enclave.domain.usecase.media.GetMediaProvidersUseCase
 import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
@@ -46,13 +46,13 @@ import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelPackMember
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetModelPacksForSettingsUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
-import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetModelPacksForSettingsUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
+import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
 import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.settings.*
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCasesImpl
+import com.browntowndev.enclave.application.usecase.settings.*
+import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import org.junit.jupiter.api.DisplayName
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
@@ -343,8 +343,8 @@ class SettingsViewModelTest {
                 assignmentsDelegate = assignmentsDelegate,
                 deletionHelper = deletionHelper,
                 errorHandler = errorHandler,
-                observeEmbeddingProgress = com.browntowndev.enclave.domain.usecase.settings.ObserveEmbeddingProgressUseCase(embeddingProgressPort),
-                observeDownloadWorkUseCase = com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
+                observeEmbeddingProgress = com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase(embeddingProgressPort),
+                observeDownloadWorkUseCase = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesRepository()),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesRepository()),
             )
@@ -762,7 +762,7 @@ class SettingsViewModelTest {
                 )
             saveApiProviderDraftUseCase.result =
                 Result.success(
-                    com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraftSaveResult(
+                    com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult(
                         persistedAsset = persistedAsset,
                         createdPreset = null,
                     ),

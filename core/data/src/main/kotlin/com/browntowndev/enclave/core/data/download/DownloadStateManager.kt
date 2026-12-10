@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.data.download
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
-import com.browntowndev.enclave.domain.usecase.download.FileProgressInitResult
+import com.browntowndev.enclave.application.usecase.download.FileProgressInitResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 

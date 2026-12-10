@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import app.cash.turbine.test
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
-import com.browntowndev.enclave.domain.usecase.settings.GetLiveVoiceProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetTtsProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
 import com.browntowndev.enclave.core.testing.FakeAudioPlayer

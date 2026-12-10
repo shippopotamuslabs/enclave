@@ -1,0 +1,142 @@
+package com.browntowndev.enclave.application.usecase.settings
+
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCaseImpl
+import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
+import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
+import com.browntowndev.enclave.domain.usecase.media.GetMediaProvidersUseCase
+import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.domain.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
+import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeBiometricPort
+import com.browntowndev.enclave.core.testing.FakeCleanupRepository
+import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeGpuCapability
+import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
+import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
+import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
+import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
+import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/** Recording [AutoAssignLocalModelsUseCase] fake (ENC-28): counts invocations, does no assignment work. */
+private class FakeAutoAssignLocalModelsUseCase :
+    AutoAssignLocalModelsUseCase(
+        getLocalModelAssetsUseCase = GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository()),
+        getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(FakeDefaultModelRepository()),
+        setDefaultModelUseCase =
+            SetDefaultModelUseCaseImpl(
+                FakeDefaultModelRepository(),
+                FakeApiModelRepository(),
+                FakeLocalModelRepository(),
+                VerifyModelPackCompletenessUseCase(
+                    FakeModelPackVerifierPort(),
+                    ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+                ),
+                ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+                FakeGpuCapability(),
+                FakeLocalImageGenerationCapability(),
+                LocalStableDiffusionTargetResolver(
+                    FakeLocalModelRepository(),
+                    FakeUtilityModelFile(),
+                    FakeGpuCapability(),
+                    FakeLocalImageGenerationCapability(),
+                    SelectLocalImageGenerationBackendUseCase(),
+                ),
+            ),
+        getApiModelAssetsUseCase = GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
+        getTtsProvidersUseCase = GetTtsProvidersUseCase(FakeTtsProviderRepository()),
+        getMediaProvidersUseCase = GetMediaProvidersUseCase(FakeMediaProviderRepository()),
+        capabilityPort = FakeLocalImageGenerationCapability(),
+    ) {
+    var invokeCallCount = 0
+
+    override suspend fun invoke() {
+        invokeCallCount++
+    }
+}
+
+class DeleteAccountUseCaseTest {
+    private val cloudSyncPort = FakeCloudSyncPort()
+    private val authManager = FakeAuthManager()
+    private val cleanupRepository = FakeCleanupRepository()
+    private val cryptoManager = FakeCryptoManagerPort()
+    private val biometricPort = FakeBiometricPort()
+    private val vaultMetadataPort = FakeVaultMetadataPort()
+    private val autoAssignLocalModelsUseCase = FakeAutoAssignLocalModelsUseCase()
+    private val useCase =
+        DeleteAccountUseCase(
+            cloudSyncPort = cloudSyncPort,
+            authManager = authManager,
+            cleanupRepository = cleanupRepository,
+            cryptoManager = cryptoManager,
+            biometricPort = biometricPort,
+            vaultMetadataPort = vaultMetadataPort,
+            autoAssignLocalModelsUseCase = autoAssignLocalModelsUseCase,
+        )
+
+    @Test
+    fun `S8 cloud purge succeeds then signOut and full local teardown run`() =
+        runTest {
+            val result = useCase()
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, authManager.signOutCallCount)
+            assertEquals(1, cryptoManager.clearKeyCallCount)
+            assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), biometricPort.clearSecureValueCalls)
+            assertEquals(1, vaultMetadataPort.clearCallCount)
+            assertEquals(1, cloudSyncPort.count("stopListeningAndAwait"))
+            assertEquals(1, cleanupRepository.clearAllDataCallCount)
+            assertEquals(0, cleanupRepository.clearUserContentCallCount)
+            assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
+            assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)
+        }
+
+    @Test
+    fun `S9 signOut failure is returned after successful purge while still wiping local data`() =
+        runTest {
+            authManager.signOutResult = Result.failure(Exception("session expired"))
+
+            val result = useCase()
+
+            assertTrue(result.isFailure)
+            assertEquals("session expired", result.exceptionOrNull()?.message)
+            assertEquals(1, authManager.signOutCallCount)
+            assertEquals(1, cryptoManager.clearKeyCallCount)
+            assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), biometricPort.clearSecureValueCalls)
+            assertEquals(1, vaultMetadataPort.clearCallCount)
+            assertEquals(1, cleanupRepository.clearAllDataCallCount)
+            assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
+            assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)
+        }
+
+    @Test
+    fun `E5 cloud purge failure skips signOut and local wipe`() =
+        runTest {
+            cloudSyncPort.deleteUserAccountResult = Result.failure(Exception("network error"))
+
+            val result = useCase()
+
+            assertTrue(result.isFailure)
+            assertEquals("network error", result.exceptionOrNull()?.message)
+            assertEquals(0, authManager.signOutCallCount)
+            assertEquals(0, cryptoManager.clearKeyCallCount)
+            assertTrue(biometricPort.clearSecureValueCalls.isEmpty())
+            assertEquals(0, vaultMetadataPort.clearCallCount)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+            assertEquals(0, cloudSyncPort.count("clearLocalPersistence"))
+            assertEquals(0, autoAssignLocalModelsUseCase.invokeCallCount)
+        }
+}

@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.encodeSalt
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
+import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
 import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
 import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
@@ -18,8 +18,8 @@ import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListe
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAuthUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update

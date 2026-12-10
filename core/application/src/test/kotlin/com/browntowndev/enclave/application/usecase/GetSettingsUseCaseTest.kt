@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase
 
-import com.browntowndev.enclave.domain.usecase.settings.GetSettingsUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetSettingsUseCase
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import kotlinx.coroutines.flow.first

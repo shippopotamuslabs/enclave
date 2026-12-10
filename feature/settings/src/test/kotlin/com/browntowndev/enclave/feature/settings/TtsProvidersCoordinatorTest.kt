@@ -101,14 +101,14 @@ class TtsProvidersCoordinatorTest {
                 )
 
             val mockScope =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                     provider = ApiProvider.FAL,
                     baseUrl = "",
                     credentialAlias = "alias",
                 )
 
             apiProviderUseCases.discoverApiModels.result =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult(
                     models = discoveredModels,
                     scope = mockScope,
                 )
@@ -132,7 +132,7 @@ class TtsProvidersCoordinatorTest {
             // ElevenLabs no longer passes isFalTtsModelCandidate, so selectedModelId is null
             assertEquals(
                 listOf(
-                    com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest(
+                    com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest(
                         provider = ApiProvider.FAL,
                         currentApiKey = "api-key",
                         credentialAlias = "alias",
@@ -171,14 +171,14 @@ class TtsProvidersCoordinatorTest {
                 )
 
             val mockScope =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                     provider = ApiProvider.GOOGLE,
                     baseUrl = "",
                     credentialAlias = "alias",
                 )
 
             apiProviderUseCases.discoverApiModels.result =
-                com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult(
+                com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult(
                     models = discoveredModels,
                     scope = mockScope,
                 )
@@ -201,7 +201,7 @@ class TtsProvidersCoordinatorTest {
             // Verify selectedModelId was passed because it is a valid Google TTS candidate
             assertEquals(
                 listOf(
-                    com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest(
+                    com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest(
                         provider = ApiProvider.GOOGLE,
                         currentApiKey = "api-key",
                         credentialAlias = "alias",

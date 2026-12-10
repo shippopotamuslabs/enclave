@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 
 internal fun buildSettingsUiStateFactory(

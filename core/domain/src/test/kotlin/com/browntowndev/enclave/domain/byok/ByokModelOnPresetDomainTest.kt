@@ -5,8 +5,8 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.usecase.settings.ApiPresetDraft
-import com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull

@@ -16,12 +16,12 @@ import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.byok.*
+import com.browntowndev.enclave.application.usecase.byok.*
 import com.browntowndev.enclave.domain.usecase.media.*
-import com.browntowndev.enclave.domain.usecase.modelconfig.*
+import com.browntowndev.enclave.application.usecase.modelconfig.*
 import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.settings.*
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
+import com.browntowndev.enclave.application.usecase.settings.*
+import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -160,8 +160,8 @@ class SettingsViewModelEventTest {
                 assignmentsDelegate = assignmentsDelegate,
                 deletionHelper = deletionHelper,
                 errorHandler = errorHandler,
-                observeEmbeddingProgress = com.browntowndev.enclave.domain.usecase.settings.ObserveEmbeddingProgressUseCase(embeddingProgressPort),
-                observeDownloadWorkUseCase = com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
+                observeEmbeddingProgress = com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase(embeddingProgressPort),
+                observeDownloadWorkUseCase = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesRepository()),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesRepository()),
             )

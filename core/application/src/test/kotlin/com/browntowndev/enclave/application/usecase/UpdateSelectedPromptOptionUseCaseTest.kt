@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase
 
-import com.browntowndev.enclave.domain.usecase.settings.UpdateSelectedPromptOptionUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateSelectedPromptOptionUseCase
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*

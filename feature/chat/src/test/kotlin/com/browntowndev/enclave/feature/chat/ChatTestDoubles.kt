@@ -55,8 +55,8 @@ import com.browntowndev.enclave.domain.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.port.repository.ShareRepositoryPort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.chat.AssistantPlaceholderResult
 import com.browntowndev.enclave.application.usecase.chat.ChatCapablePresets
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
@@ -82,23 +82,23 @@ import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
 import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.domain.usecase.inference.InferenceType
-import com.browntowndev.enclave.domain.usecase.settings.GetLiveVoiceProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetSettingsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetTtsProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ResolvedAssignedModelSelection
-import com.browntowndev.enclave.domain.usecase.settings.ResolveAssignedModelSelectionUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAuthUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsDataControlsUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsDeletionUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLiveVoiceUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLocalModelUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMediaUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsTtsUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
+import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetSettingsUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.ResolvedAssignedModelSelection
+import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
 import com.browntowndev.enclave.domain.model.share.ShareOption
@@ -675,7 +675,7 @@ class FakeChatSetDefaultModelUseCase : SetDefaultModelUseCase {
 
 /** Recording clear-default fake for chat tests (ENC-28). */
 class FakeChatClearDefaultModelUseCase :
-    com.browntowndev.enclave.domain.usecase.byok.ClearDefaultModelUseCase(FakeDefaultModelRepository()) {
+    com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCase(FakeDefaultModelRepository()) {
     val calls = mutableListOf<ModelType>()
 
     override suspend fun invoke(modelType: ModelType) {
@@ -702,10 +702,10 @@ class FakeChatGetLiveVoiceProvidersUseCase : GetLiveVoiceProvidersUseCase(FakeLi
 class FakeResolveAssignedModelSelectionUseCase :
     ResolveAssignedModelSelectionUseCase(
         FakeChatGetDefaultModelsUseCase(),
-        com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(
+        com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(
             FakeLocalModelRepository(),
         ),
-        com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl(
+        com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl(
             FakeApiModelRepository(),
         ),
         FakeChatGetTtsProvidersUseCase(),
@@ -735,24 +735,24 @@ class FakeChatSettingsPreferencesUseCases(
 ) : SettingsPreferencesUseCases {
     private fun unused(): Nothing = throw UnsupportedOperationException("Not used by chat tests")
 
-    override val updateTheme: com.browntowndev.enclave.domain.usecase.settings.UpdateThemeUseCase get() = unused()
-    override val updateHapticResponse: com.browntowndev.enclave.domain.usecase.settings.UpdateHapticResponseUseCase get() = unused()
-    override val updateCustomizationEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateCustomizationEnabledUseCase get() = unused()
-    override val updateSelectedPromptOption: com.browntowndev.enclave.domain.usecase.settings.UpdateSelectedPromptOptionUseCase get() = unused()
-    override val updateCustomPromptText: com.browntowndev.enclave.domain.usecase.settings.UpdateCustomPromptTextUseCase get() = unused()
-    override val updateAllowMemories: com.browntowndev.enclave.domain.usecase.settings.UpdateAllowMemoriesUseCase get() = unused()
-    override val updateSearchEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateSearchEnabledUseCase get() = unused()
-    override val updateSearchProvider: com.browntowndev.enclave.domain.usecase.settings.UpdateSearchProviderUseCase get() = unused()
-    override val saveTavilyApiKey: com.browntowndev.enclave.domain.usecase.settings.SaveTavilyApiKeyUseCase get() = unused()
-    override val clearTavilyApiKey: com.browntowndev.enclave.domain.usecase.settings.ClearTavilyApiKeyUseCase get() = unused()
-    override val saveExaApiKey: com.browntowndev.enclave.domain.usecase.settings.SaveExaApiKeyUseCase get() = unused()
-    override val clearExaApiKey: com.browntowndev.enclave.domain.usecase.settings.ClearExaApiKeyUseCase get() = unused()
-    override val updateXSearchEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateXSearchEnabledUseCase get() = unused()
-    override val saveXApiKey: com.browntowndev.enclave.domain.usecase.settings.SaveXApiKeyUseCase get() = unused()
-    override val clearXApiKey: com.browntowndev.enclave.domain.usecase.settings.ClearXApiKeyUseCase get() = unused()
-    override val updateShowSearchProviderSwitchAlert: com.browntowndev.enclave.domain.usecase.settings.UpdateShowSearchProviderSwitchAlertUseCase get() = unused()
-    override val updateBackgroundInferenceEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateBackgroundInferenceEnabledUseCase get() = unused()
-    override val updateAutomaticErrorTrackingEnabled: com.browntowndev.enclave.domain.usecase.settings.UpdateAutomaticErrorTrackingEnabledUseCase get() = unused()
+    override val updateTheme: com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase get() = unused()
+    override val updateHapticResponse: com.browntowndev.enclave.application.usecase.settings.UpdateHapticResponseUseCase get() = unused()
+    override val updateCustomizationEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateCustomizationEnabledUseCase get() = unused()
+    override val updateSelectedPromptOption: com.browntowndev.enclave.application.usecase.settings.UpdateSelectedPromptOptionUseCase get() = unused()
+    override val updateCustomPromptText: com.browntowndev.enclave.application.usecase.settings.UpdateCustomPromptTextUseCase get() = unused()
+    override val updateAllowMemories: com.browntowndev.enclave.application.usecase.settings.UpdateAllowMemoriesUseCase get() = unused()
+    override val updateSearchEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateSearchEnabledUseCase get() = unused()
+    override val updateSearchProvider: com.browntowndev.enclave.application.usecase.settings.UpdateSearchProviderUseCase get() = unused()
+    override val saveTavilyApiKey: com.browntowndev.enclave.application.usecase.settings.SaveTavilyApiKeyUseCase get() = unused()
+    override val clearTavilyApiKey: com.browntowndev.enclave.application.usecase.settings.ClearTavilyApiKeyUseCase get() = unused()
+    override val saveExaApiKey: com.browntowndev.enclave.application.usecase.settings.SaveExaApiKeyUseCase get() = unused()
+    override val clearExaApiKey: com.browntowndev.enclave.application.usecase.settings.ClearExaApiKeyUseCase get() = unused()
+    override val updateXSearchEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase get() = unused()
+    override val saveXApiKey: com.browntowndev.enclave.application.usecase.settings.SaveXApiKeyUseCase get() = unused()
+    override val clearXApiKey: com.browntowndev.enclave.application.usecase.settings.ClearXApiKeyUseCase get() = unused()
+    override val updateShowSearchProviderSwitchAlert: com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchProviderSwitchAlertUseCase get() = unused()
+    override val updateBackgroundInferenceEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateBackgroundInferenceEnabledUseCase get() = unused()
+    override val updateAutomaticErrorTrackingEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateAutomaticErrorTrackingEnabledUseCase get() = unused()
 }
 
 /** [SettingsUseCases] umbrella fake for chat tests (ENC-28). */
@@ -760,7 +760,7 @@ class FakeChatSettingsUseCases(
     override val preferences: FakeChatSettingsPreferencesUseCases = FakeChatSettingsPreferencesUseCases(),
     override val assignments: FakeChatSettingsAssignmentUseCases = FakeChatSettingsAssignmentUseCases(),
     override val memories: SettingsMemoriesUseCases =
-        com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCasesImpl(FakeMemoriesRepository()),
+        com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl(FakeMemoriesRepository()),
 ) : SettingsUseCases {
     private fun unused(): Nothing = throw UnsupportedOperationException("Not used by chat tests")
 

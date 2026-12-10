@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfigurati
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
-import com.browntowndev.enclave.domain.usecase.settings.ReassignmentCandidate
+import com.browntowndev.enclave.application.usecase.settings.ReassignmentCandidate
 import javax.inject.Inject
 
 typealias ApiModelAssetUiMapper = com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper

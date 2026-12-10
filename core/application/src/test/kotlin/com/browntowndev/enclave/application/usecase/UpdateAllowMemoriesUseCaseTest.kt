@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase
 
-import com.browntowndev.enclave.domain.usecase.settings.UpdateAllowMemoriesUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateAllowMemoriesUseCase
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach

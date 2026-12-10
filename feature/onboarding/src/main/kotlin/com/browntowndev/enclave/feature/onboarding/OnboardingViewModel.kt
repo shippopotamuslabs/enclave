@@ -12,11 +12,11 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.MediaProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.SaveTtsProviderUseCase
-import com.browntowndev.enclave.domain.usecase.settings.TtsProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.MediaProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow

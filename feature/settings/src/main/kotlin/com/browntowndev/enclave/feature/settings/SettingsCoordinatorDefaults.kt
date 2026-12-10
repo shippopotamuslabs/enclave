@@ -2,15 +2,15 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.EmptySettingsLiveVoiceUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SaveApiPresetUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveApiProviderDraftUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLiveVoiceUseCases
-import com.browntowndev.enclave.domain.usecase.settings.TestApiProviderConnectionUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.EmptySettingsLiveVoiceUseCases
+import com.browntowndev.enclave.application.usecase.settings.SaveApiPresetUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveApiProviderDraftUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases
+import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -31,7 +31,7 @@ internal object UnwiredSettingsApiProviderUseCases : SettingsApiProviderUseCases
         get() = unwired("applyApiModelMetadataDefaults")
     override val testApiProviderConnection: TestApiProviderConnectionUseCase
         get() = unwired("testApiProviderConnection")
-    override val fetchOpenRouterModelEndpoints: com.browntowndev.enclave.domain.usecase.byok.FetchOpenRouterModelEndpointsUseCase
+    override val fetchOpenRouterModelEndpoints: com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
         get() = unwired("fetchOpenRouterModelEndpoints")
 }
 

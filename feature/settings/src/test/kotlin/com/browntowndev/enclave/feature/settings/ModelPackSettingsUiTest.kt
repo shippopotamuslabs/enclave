@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.domain.port.auth.AuthState
@@ -30,7 +30,7 @@ class ModelPackSettingsUiTest {
                 mediaProviderAssetUiMapper = MediaProviderAssetUiMapper(),
                 apiDiscoveryUiFilter = ApiDiscoveryUiFilter(),
                 applyApiModelMetadataDefaultsUseCase =
-                    com.browntowndev.enclave.domain.usecase.settings
+                    com.browntowndev.enclave.application.usecase.settings
                         .ApplyApiModelMetadataDefaultsUseCase(),
                 usageSpendUiMapper = UsageSpendUiMapper(),
                 modelPackUiMapper = ModelPackUiMapper(),

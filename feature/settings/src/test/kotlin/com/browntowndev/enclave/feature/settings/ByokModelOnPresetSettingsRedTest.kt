@@ -7,14 +7,14 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult
-import com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveApiProviderDraftUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.TestApiProviderConnectionUseCase
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveApiProviderDraftUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -185,7 +185,7 @@ class ByokModelOnPresetSettingsRedTest {
                 ApiModelDiscoveryResult(
                     models = emptyList(),
                     scope =
-                        com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(
+                        com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(
                             provider = ApiProvider.XAI,
                             baseUrl = "https://api.x.ai/v1",
                             credentialAlias = null,
@@ -220,7 +220,7 @@ class ByokModelOnPresetSettingsRedTest {
             val saveDraft = apiProviderUseCases.saveApiProviderDraft
             saveDraft.result =
                 Result.success(
-                    com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraftSaveResult(
+                    com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult(
                         persistedAsset =
                             com.browntowndev.enclave.domain.model.config.ApiModelAsset(
                                 credentials =
