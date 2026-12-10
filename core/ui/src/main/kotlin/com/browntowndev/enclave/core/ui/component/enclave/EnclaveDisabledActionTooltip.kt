@@ -19,7 +19,7 @@ private val LocalShowDisabledTooltip = compositionLocalOf<(() -> Unit)?> { null 
 
 /**
  * Wraps [content] with a persistent plain tooltip when disabled and [disabledReason] is non-blank.
- * Use [rememberNeoDisabledClick] inside [content] so taps on disabled controls show the tooltip.
+ * Use [rememberEnclaveDisabledClick] inside [content] so taps on disabled controls show the tooltip.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,7 +71,7 @@ fun EnclaveDisabledActionTooltip(
  * otherwise shows the disabled tooltip when one is configured.
  */
 @Composable
-fun rememberNeoDisabledClick(
+fun rememberEnclaveDisabledClick(
     enabled: Boolean,
     onEnabledClick: () -> Unit,
 ): () -> Unit {

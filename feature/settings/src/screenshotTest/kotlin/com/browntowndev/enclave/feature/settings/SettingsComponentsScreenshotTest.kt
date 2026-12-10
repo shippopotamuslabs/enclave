@@ -82,6 +82,69 @@ private fun SettingsProviderCardSample() {
 }
 
 @PreviewTest
+@Preview(name = "SettingsAssignmentRow Tonal Light", showBackground = true)
+@Composable
+fun SettingsAssignmentRowTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        SettingsAssignmentRowSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsAssignmentRow Tonal Dark", showBackground = true)
+@Composable
+fun SettingsAssignmentRowTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        SettingsAssignmentRowSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsAssignmentRow Neo Light", showBackground = true)
+@Composable
+fun SettingsAssignmentRowNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        SettingsAssignmentRowSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsAssignmentRow Neo Dark", showBackground = true)
+@Composable
+fun SettingsAssignmentRowNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        SettingsAssignmentRowSample()
+    }
+}
+
+@Composable
+private fun SettingsAssignmentRowSample() {
+    CompositionLocalProvider(
+        LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SettingsAssignmentRow(
+                displayLabel = "General Chat",
+                presetName = "Gemma 3n",
+                providerName = "Local",
+                modelName = "gemma-3n-it.gguf",
+                isMultimodal = true,
+                modelTypeDescription = "Multimodal model",
+                onEditClick = {},
+            )
+            SettingsAssignmentRowSkeleton(
+                progressState = remember { mutableStateOf(0.5f) },
+                baseColor = Color.LightGray,
+                highlightColor = Color.Gray,
+            )
+        }
+    }
+}
+
+@PreviewTest
 @Preview(name = "SettingsModelCard Tonal Light", showBackground = true)
 @Composable
 fun SettingsModelCardTonalLightPreview() {
