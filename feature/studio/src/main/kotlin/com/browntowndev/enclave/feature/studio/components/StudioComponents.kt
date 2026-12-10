@@ -59,14 +59,14 @@ import com.browntowndev.enclave.feature.studio.StudioCapablePresetsUi
 import com.browntowndev.enclave.feature.studio.StudioGenerationSettingsUi
 import com.browntowndev.enclave.feature.studio.StudioImageSettingsUi
 import com.browntowndev.enclave.feature.studio.StudioMediaTypeUi
-import com.browntowndev.enclave.feature.studio.StudioMusicSettingsUi
-import com.browntowndev.enclave.feature.studio.StudioQualityUi
-import com.browntowndev.enclave.feature.studio.StudioTemplateUi
-import com.browntowndev.enclave.feature.studio.StudioVideoSettingsUi
 import com.browntowndev.enclave.feature.studio.StudioModelOptionUi
+import com.browntowndev.enclave.feature.studio.StudioMusicSettingsUi
 import com.browntowndev.enclave.feature.studio.StudioOverrideKind
+import com.browntowndev.enclave.feature.studio.StudioQualityUi
 import com.browntowndev.enclave.feature.studio.StudioSheetView
+import com.browntowndev.enclave.feature.studio.StudioTemplateUi
 import com.browntowndev.enclave.feature.studio.StudioUiState
+import com.browntowndev.enclave.feature.studio.StudioVideoSettingsUi
 import kotlin.math.roundToInt
 
 @Composable
@@ -81,7 +81,7 @@ fun StudioTemplateRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(horizontal = 4.dp),
     ) {
-        items(templates) { template ->
+        items(templates, key = { template -> template.id }) { template ->
             TemplateChip(
                 template = template,
                 isSelected = template.id == selectedTemplateId,
@@ -356,7 +356,7 @@ private fun StudioAspectRatioShimmer(modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(5) {
+        items(5, key = { index -> "template-skeleton-$index" }) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -983,8 +983,7 @@ private fun Img2ImgDenoiseSetting(
     onUpdateSettings: (StudioImageSettingsUi) -> Unit,
 ) {
     val denoiseRange =
-        StudioImageSettingsUi.MIN_IMG2IMG_DENOISE_STRENGTH..
-            StudioImageSettingsUi.MAX_IMG2IMG_DENOISE_STRENGTH
+        StudioImageSettingsUi.MIN_IMG2IMG_DENOISE_STRENGTH..StudioImageSettingsUi.MAX_IMG2IMG_DENOISE_STRENGTH
     val value = settings.img2ImgDenoiseStrength.coerceIn(denoiseRange)
     val valueLabel = "${(value * 100).roundToInt()}%"
 
@@ -1104,7 +1103,7 @@ fun AspectRatioSelector(
         contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(options) { ratio ->
+        items(options, key = { ratio -> ratio }) { ratio ->
             val isSelected = selected == ratio
             val ratioValue =
                 when (ratio) {
