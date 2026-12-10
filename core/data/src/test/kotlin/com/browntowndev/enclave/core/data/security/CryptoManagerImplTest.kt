@@ -13,8 +13,8 @@ import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultFromStoredMetadataUseCase
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
 import kotlinx.coroutines.test.runTest
 import java.security.SecureRandom
 import java.util.Base64

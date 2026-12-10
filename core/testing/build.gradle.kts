@@ -34,6 +34,7 @@ android {
 dependencies {
     api(project(":core:logging"))
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(project(":core:ui"))
     api(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

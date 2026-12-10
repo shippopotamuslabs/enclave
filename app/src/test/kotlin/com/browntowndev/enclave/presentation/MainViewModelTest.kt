@@ -28,21 +28,21 @@ import com.browntowndev.enclave.domain.port.security.BiometricPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
-import com.browntowndev.enclave.domain.usecase.FakeSettingsRepository
+import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
 import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.domain.usecase.download.InitializeModelsUseCase
-import com.browntowndev.enclave.domain.usecase.security.DecryptBiometricDekUseCase
-import com.browntowndev.enclave.domain.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.domain.usecase.security.GetBiometricEncryptCipherUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncListeningUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.domain.usecase.security.StoreBiometricDekUseCase
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome
-import com.browntowndev.enclave.domain.usecase.security.VaultSessionInteractor
-import com.browntowndev.enclave.domain.usecase.update.CheckForAppUpdateUseCase
-import com.browntowndev.enclave.domain.usecase.update.DismissAppUpdateUseCase
+import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
+import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
+import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
+import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
+import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
 import com.browntowndev.enclave.testing.FakeAdoptCloudVaultUseCase
 import com.browntowndev.enclave.testing.FakeBiometricCipherPort
 import com.browntowndev.enclave.testing.FakeBootstrapCloudVaultFromLocalUseCase
@@ -132,12 +132,12 @@ class MainViewModelTest {
         cloudSync: CloudSyncPort = cloudSyncPort,
         vaultMetadata: VaultMetadataPort = vaultMetadataPort,
         biometric: BiometricPort = biometricPort,
-        createVault: com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase = createVaultUseCase,
+        createVault: com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase = createVaultUseCase,
         unlockVault: UnlockVaultUseCase = unlockVaultUseCase,
-        detectReconciliation: com.browntowndev.enclave.domain.usecase.security.DetectVaultReconciliationStateUseCase =
+        detectReconciliation: com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase =
             detectVaultReconciliationStateUseCase,
-        adoptCloud: com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase = adoptCloudVaultUseCase,
-        bootstrapCloud: com.browntowndev.enclave.domain.usecase.security.BootstrapCloudVaultFromLocalUseCase =
+        adoptCloud: com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase = adoptCloudVaultUseCase,
+        bootstrapCloud: com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase =
             bootstrapCloudVaultFromLocalUseCase,
         logging: LoggingPort = loggingPort,
         errHandler: ViewModelErrorHandler = errorHandler,

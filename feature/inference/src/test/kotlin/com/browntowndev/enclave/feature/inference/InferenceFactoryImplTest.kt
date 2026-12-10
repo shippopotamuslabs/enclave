@@ -28,8 +28,8 @@ import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.domain.usecase.chat.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.domain.usecase.inference.InferenceType
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager
 import com.google.genai.Client
 import com.openai.client.OpenAIClient

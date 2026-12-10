@@ -16,8 +16,8 @@ import com.browntowndev.enclave.domain.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.openai.StreamedOpenAiResponse
 import com.openai.client.OpenAIClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams

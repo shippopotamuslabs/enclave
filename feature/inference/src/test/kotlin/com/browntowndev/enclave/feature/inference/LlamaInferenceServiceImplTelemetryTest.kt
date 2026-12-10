@@ -19,8 +19,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySummaryBuilder
 import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking

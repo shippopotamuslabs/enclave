@@ -5,10 +5,10 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.DetectVaultReconciliationStateUseCase
+import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
+import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
 import com.browntowndev.enclave.domain.usecase.settings.SettingsAuthUseCases
 import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
 import kotlinx.coroutines.CoroutineExceptionHandler

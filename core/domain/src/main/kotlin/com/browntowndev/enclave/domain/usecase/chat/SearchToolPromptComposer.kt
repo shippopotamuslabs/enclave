@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.usecase.chat
 
+import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
+
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.memory.Memory

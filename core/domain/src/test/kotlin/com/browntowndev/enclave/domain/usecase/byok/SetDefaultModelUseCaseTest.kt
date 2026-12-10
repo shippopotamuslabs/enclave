@@ -29,7 +29,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilit
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import com.browntowndev.enclave.domain.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
-import com.browntowndev.enclave.domain.usecase.FakeDefaultModelRepository
+import com.browntowndev.enclave.application.usecase.FakeDefaultModelRepository
 import com.browntowndev.enclave.domain.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.domain.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver

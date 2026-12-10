@@ -145,8 +145,8 @@ class MultimodalViewModelOverrideTest {
 
         viewModel =
             MultimodalViewModel(
-                observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-                getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
+                observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
+                getMediaProviders = com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
                 getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
                 generationCoordinator = generationCoordinator,
                 albumSelectionCoordinator = albumSelectionCoordinator,
@@ -157,8 +157,8 @@ class MultimodalViewModelOverrideTest {
                 remoteCapabilitiesCoordinator = StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase),
                 promptCoordinator = promptCoordinator,
                 mediaActionsCoordinator = mediaActionsCoordinator,
-                getSelectedStudioMediaType = com.browntowndev.enclave.domain.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
-                    setSelectedStudioMediaType = com.browntowndev.enclave.domain.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+                getSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+                    setSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
                 overrideCoordinator = overrideCoordinator,
                 resolvedModelCoordinator =
                     StudioResolvedModelCoordinator(

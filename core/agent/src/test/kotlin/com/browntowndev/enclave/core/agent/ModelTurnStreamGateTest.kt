@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolStreamGateFinish
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateHandle
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGatePushResult
 import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test

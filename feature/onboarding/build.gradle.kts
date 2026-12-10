@@ -37,6 +37,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(project(":core:ui"))
 
     // AndroidX Core
@@ -67,6 +68,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlin.reflect)
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:application")))
     testImplementation(project(":core:testing"))
     // Shared staged-sheet screenshot harness (ENC-444, ENC-440).
     screenshotTestImplementation(testFixtures(project(":core:ui")))

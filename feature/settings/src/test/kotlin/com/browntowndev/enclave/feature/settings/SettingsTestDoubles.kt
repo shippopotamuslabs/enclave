@@ -73,14 +73,14 @@ import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.usecase.modelconfig.ObserveActiveUtilityModelsUseCase
 import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelPackUseCase
 import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelUseCase
-import com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.DetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncListeningUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultFromStoredMetadataUseCase
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
+import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult
@@ -131,7 +131,7 @@ import com.browntowndev.enclave.domain.usecase.settings.UpdateSelectedPromptOpti
 import com.browntowndev.enclave.domain.usecase.settings.UpdateShowSearchProviderSwitchAlertUseCase
 import com.browntowndev.enclave.domain.usecase.settings.UpdateThemeUseCase
 import com.browntowndev.enclave.domain.usecase.settings.UpdateXSearchEnabledUseCase
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -917,13 +917,13 @@ class FakeUnlockVaultFromStoredMetadataUseCase(
 class FakeDetectVaultReconciliationStateUseCase(
     private val events: MutableList<String>? = null,
 ) : DetectVaultReconciliationStateUseCase(FakeCryptoManagerPort(), FakeVaultMetadataPort(), FakeCloudSyncPort()) {
-    var result: Result<com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome> =
-        Result.success(com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome.NoCloudVault)
+    var result: Result<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome> =
+        Result.success(com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.NoCloudVault)
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(
         password: String,
-    ): Result<com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome> {
+    ): Result<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome> {
         calls += password
         events?.add("detect")
         return result
@@ -940,11 +940,11 @@ class FakeAdoptCloudVaultUseCase :
         FakeCloudSyncPort(),
     ) {
     val calls =
-        mutableListOf<com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber>()
+        mutableListOf<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber>()
     var result: Result<Unit> = Result.success(Unit)
 
     override suspend fun invoke(
-        payload: com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber,
+        payload: com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber,
     ): Result<Unit> {
         calls += payload
         return result

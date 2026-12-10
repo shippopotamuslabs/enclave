@@ -10,9 +10,9 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
-import com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
 import com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.domain.usecase.chat.ToolCallStrategy
+import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.feature.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.feature.inference.conversation.ConversationSignatureCache

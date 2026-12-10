@@ -28,7 +28,7 @@ import com.browntowndev.enclave.domain.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.usecase.inference.ResolveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.domain.usecase.studio.ObserveChatStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
 import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.domain.usecase.chat.MergeDbMessagesWithOptimisticUseCase

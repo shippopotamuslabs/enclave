@@ -15,7 +15,7 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.usecase.FakeUtilityModelRepository
+import com.browntowndev.enclave.application.usecase.FakeUtilityModelRepository
 import com.browntowndev.enclave.domain.usecase.byok.DeleteApiCredentialsUseCase
 import com.browntowndev.enclave.domain.usecase.byok.DeleteApiModelConfigurationUseCase
 import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase

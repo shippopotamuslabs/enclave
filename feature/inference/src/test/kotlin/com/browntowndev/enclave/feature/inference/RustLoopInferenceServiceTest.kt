@@ -194,7 +194,7 @@ class RustLoopInferenceServiceTest {
                     cancellationGate = cancellationGate,
                     searchToolsHostCoordinator =
                         com.browntowndev.enclave.domain.usecase.chat.SearchToolsHostCoordinator(
-                            embeddingEngine = com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort,
+                            embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
                         ),
                 )
 
@@ -211,7 +211,7 @@ class RustLoopInferenceServiceTest {
                     onActiveNamesUpdated = { names -> cache.activeToolNames = names },
                 )
             cache.toolActivationRegistry.seedTurn(listOf("tool_discovery_tool", "web_search", "web_extract"))
-            cache.toolCallStrategy = com.browntowndev.enclave.domain.usecase.chat.ToolCallStrategy.LITE_RT_NATIVE
+            cache.toolCallStrategy = com.browntowndev.enclave.domain.model.inference.ToolCallStrategy.LITE_RT_NATIVE
             service
                 .sendPrompt(
                     prompt = "disclose",
@@ -2050,7 +2050,7 @@ class RustLoopInferenceServiceTest {
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
             committedInferenceTranscripts = committedInferenceTranscripts,
             deviceEnvironmentRepository = deviceEnvironmentRepository,
-            embeddingEnginePort = com.browntowndev.enclave.domain.port.inference.Bm25OnlyEmbeddingEnginePort,
+            embeddingEnginePort = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
         )

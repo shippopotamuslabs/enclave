@@ -2,7 +2,7 @@ package com.browntowndev.enclave.domain.usecase.settings
 
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.usecase.FakeChatRepository
+import com.browntowndev.enclave.application.usecase.FakeChatRepository
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach

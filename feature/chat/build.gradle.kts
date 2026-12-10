@@ -39,6 +39,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(project(":core:data"))
     implementation(project(":core:ui"))
 
@@ -89,6 +90,7 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(project(":core:testing"))
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:application")))
     testImplementation(libs.turbine)
     // Glass-pair screenshot goldens register a haze source (ENC-419);
     // :core:ui keeps haze as implementation-only.

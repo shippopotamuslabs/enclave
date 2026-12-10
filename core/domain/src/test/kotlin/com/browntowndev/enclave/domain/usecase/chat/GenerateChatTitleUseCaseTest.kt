@@ -3,7 +3,7 @@ package com.browntowndev.enclave.domain.usecase.chat
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
-import com.browntowndev.enclave.domain.usecase.FakeChatRepository
+import com.browntowndev.enclave.application.usecase.FakeChatRepository
 import com.browntowndev.enclave.testing.FakeLoggingPort
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest

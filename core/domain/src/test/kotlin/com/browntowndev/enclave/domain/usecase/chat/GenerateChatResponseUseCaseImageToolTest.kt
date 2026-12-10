@@ -33,10 +33,10 @@ import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
 import com.browntowndev.enclave.domain.port.repository.MessageRepository
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.port.repository.SettingsRepository
-import com.browntowndev.enclave.domain.usecase.FakeInferenceFactory
-import com.browntowndev.enclave.domain.usecase.FakeInferenceLockManager
-import com.browntowndev.enclave.domain.usecase.FakeInferenceService
-import com.browntowndev.enclave.domain.usecase.FakePipelineExecutor
+import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
+import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
+import com.browntowndev.enclave.application.usecase.FakeInferenceService
+import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.domain.usecase.media.MediaToolDefinitionFactory
 import kotlinx.coroutines.flow.toList

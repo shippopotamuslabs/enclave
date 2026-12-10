@@ -2,7 +2,7 @@ package com.browntowndev.enclave.domain.usecase.settings
 
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.usecase.FakeMemoriesRepository
+import com.browntowndev.enclave.application.usecase.FakeMemoriesRepository
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach

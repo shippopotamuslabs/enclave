@@ -14,13 +14,13 @@ import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.usecase.settings.ObserveEmbeddingProgressUseCase
-import com.browntowndev.enclave.domain.theme.ObserveThemePreferencesUseCase
+import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
 import com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase
-import com.browntowndev.enclave.domain.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.domain.theme.SetThemeFamilyUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow

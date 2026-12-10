@@ -35,6 +35,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(libs.kotlin.reflect)
 
     // AndroidX Core
@@ -80,6 +81,7 @@ dependencies {
     testImplementation(libs.robolectric.junit.platform)
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.26.0")
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:application")))
     testRuntimeOnly(libs.junit.vintage.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

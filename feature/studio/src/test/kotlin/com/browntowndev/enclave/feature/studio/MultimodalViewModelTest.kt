@@ -206,8 +206,8 @@ class MultimodalViewModelTest {
         val mediaActionsCoordinator =
             StudioMediaActionsCoordinator(shareMediaPort, studioRepository, generationCoordinator)
         return MultimodalViewModel(
-            observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-            getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
+            observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
+            getMediaProviders = com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
             getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
             generationCoordinator = generationCoordinator,
             albumSelectionCoordinator = albumSelectionCoordinator,
@@ -218,8 +218,8 @@ class MultimodalViewModelTest {
             remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
             promptCoordinator = promptCoordinator,
             mediaActionsCoordinator = mediaActionsCoordinator,
-            getSelectedStudioMediaType = com.browntowndev.enclave.domain.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
-                    setSelectedStudioMediaType = com.browntowndev.enclave.domain.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+            getSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+                    setSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
             overrideCoordinator = StudioModelOverrideCoordinator(),
             resolvedModelCoordinator =
                 StudioResolvedModelCoordinator(
@@ -275,8 +275,8 @@ class MultimodalViewModelTest {
         runTest {
             viewModel =
                 MultimodalViewModel(
-                    observeDefaultModelAssignments = com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-                    getMediaProviders = com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
+                    observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
+                    getMediaProviders = com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
                     getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
                     generationCoordinator = generationCoordinator,
                     albumSelectionCoordinator = albumSelectionCoordinator,
@@ -287,8 +287,8 @@ class MultimodalViewModelTest {
                     remoteCapabilitiesCoordinator = StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase),
                     promptCoordinator = StudioPromptCoordinator(generationCoordinator, studioRepository),
                     mediaActionsCoordinator = StudioMediaActionsCoordinator(shareMediaPort, studioRepository, generationCoordinator),
-                    getSelectedStudioMediaType = com.browntowndev.enclave.domain.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
-                    setSelectedStudioMediaType = com.browntowndev.enclave.domain.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+                    getSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+                    setSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
                     overrideCoordinator = StudioModelOverrideCoordinator(),
                     resolvedModelCoordinator =
                         StudioResolvedModelCoordinator(

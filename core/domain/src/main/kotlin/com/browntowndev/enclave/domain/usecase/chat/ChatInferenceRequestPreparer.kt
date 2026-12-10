@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.usecase.chat
 
+import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
+
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role

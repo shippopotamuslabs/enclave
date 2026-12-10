@@ -45,6 +45,7 @@ include(":local-image-gen-android")
 
 // Core modules
 include(":core:domain")
+include(":core:application")
 include(":core:data")
 include(":core:ui")
 include(":core:logging")

@@ -55,6 +55,7 @@ ksp {
 dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(project(":core:docgen"))
     implementation(platform(libs.firebase.bom))
 
@@ -140,6 +141,7 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.androidx.work.testing)
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:application")))
     testImplementation(project(":core:testing"))
 
     // JUnit 5 Engine for test discovery

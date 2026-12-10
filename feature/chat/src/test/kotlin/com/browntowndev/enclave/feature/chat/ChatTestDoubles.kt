@@ -54,7 +54,7 @@ import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.domain.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.port.repository.ShareRepositoryPort
-import com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase
+import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.domain.usecase.chat.AssistantPlaceholderResult
@@ -99,8 +99,8 @@ import com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCases
 import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.domain.usecase.settings.SettingsTtsUseCases
 import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
-import com.browntowndev.enclave.domain.usecase.share.ImportSharedChatUseCase
-import com.browntowndev.enclave.domain.usecase.share.ShareChatUseCase
+import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
+import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.domain.port.media.SpeechState
@@ -621,9 +621,9 @@ class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatRepository()
     }
 }
 
-/** Real [com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase] over dummy ports (ENC-28). */
-fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase =
-    com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase(
+/** Real [com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase] over dummy ports (ENC-28). */
+fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase =
+    com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase(
         documentGeneratorPort = FakeDocumentGeneratorPort,
         shareMediaPort = com.browntowndev.enclave.core.testing.FakeShareMediaPort(),
         saveBinaryToDownloadsPort =
@@ -634,7 +634,7 @@ fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.domain.usecas
 
 /** Flow-backed [GetSettingsUseCase] fake for chat tests (ENC-28). */
 class FakeChatGetSettingsUseCase :
-    GetSettingsUseCase(com.browntowndev.enclave.domain.usecase.FakeSettingsRepository()) {
+    GetSettingsUseCase(com.browntowndev.enclave.application.usecase.FakeSettingsRepository()) {
     var flow: Flow<SettingsData> = MutableStateFlow(SettingsData())
 
     override fun invoke(): Flow<SettingsData> = flow

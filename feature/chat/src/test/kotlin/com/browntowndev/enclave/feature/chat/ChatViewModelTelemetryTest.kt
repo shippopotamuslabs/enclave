@@ -16,9 +16,9 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.domain.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveMessageTelemetryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.feature.chat.stats.ChatTelemetryUiMapper
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState

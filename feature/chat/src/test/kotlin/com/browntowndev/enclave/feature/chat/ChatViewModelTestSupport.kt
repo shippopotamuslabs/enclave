@@ -13,7 +13,7 @@ import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.domain.port.repository.ChatRepository
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
-import com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase
+import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.domain.usecase.chat.StageImageAttachmentUseCase
@@ -22,11 +22,11 @@ import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
-import com.browntowndev.enclave.domain.usecase.share.ImportSharedChatUseCase
-import com.browntowndev.enclave.domain.usecase.share.ShareChatUseCase
-import com.browntowndev.enclave.domain.telemetry.FakeInferenceTelemetryRepositoryPort
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveChatTelemetryUseCase
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveMessageTelemetryUseCase
+import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
+import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemetryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
@@ -207,7 +207,7 @@ object ChatViewModelTestSupport {
                     markWebSearchSourcesExtracted = com.browntowndev.enclave.domain.usecase.chat.MarkWebSearchSourcesExtractedUseCase(activeChatTurnSnapshotPort),
                     errorHandler = errorHandler,
                     loggingPort = loggingPort,
-                    observeChatStudioMedia = com.browntowndev.enclave.domain.usecase.studio.ObserveChatStudioMediaUseCase(studioRepository),
+                    observeChatStudioMedia = com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase(studioRepository),
                     inferenceOrchestrator = inferenceOrchestrator,
                     chatInputCoordinator = chatInputCoordinator,
                     speechInputCoordinator = speechInputCoordinator,

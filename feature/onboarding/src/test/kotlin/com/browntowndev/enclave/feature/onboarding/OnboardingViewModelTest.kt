@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.onboarding
 
-import com.browntowndev.enclave.domain.usecase.onboarding.CompleteOnboardingUseCase
-import com.browntowndev.enclave.domain.usecase.onboarding.ConfirmAgeUseCase
-import com.browntowndev.enclave.domain.usecase.onboarding.SetAutomaticErrorTrackingUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
@@ -21,10 +21,10 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
-import com.browntowndev.enclave.domain.usecase.onboarding.BulkAssignApiProviderUseCase
-import com.browntowndev.enclave.domain.usecase.FakeSettingsRepository
+import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
+import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
 import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.onboarding.ResolveOnboardingFlowModeUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.domain.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase

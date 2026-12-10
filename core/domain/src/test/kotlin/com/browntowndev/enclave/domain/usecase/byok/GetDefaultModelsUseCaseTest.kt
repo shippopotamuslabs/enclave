@@ -3,7 +3,7 @@ package com.browntowndev.enclave.domain.usecase.byok
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.usecase.FakeDefaultModelRepository
+import com.browntowndev.enclave.application.usecase.FakeDefaultModelRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals

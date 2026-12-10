@@ -3,9 +3,9 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesRepository
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.domain.theme.ObserveThemePreferencesUseCase
-import com.browntowndev.enclave.domain.theme.SetThemeFamilyUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
+import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -50,10 +50,10 @@ import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUs
 import com.browntowndev.enclave.domain.usecase.modelconfig.GetModelPacksForSettingsUseCase
 import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelUseCase
-import com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
 import com.browntowndev.enclave.domain.usecase.settings.*
 import com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCasesImpl
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import org.junit.jupiter.api.DisplayName
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.CoroutineExceptionHandler

@@ -13,7 +13,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.usecase.byok.SaveApiCredentialsUseCase
 import com.browntowndev.enclave.domain.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.onboarding.BulkAssignApiProviderUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult
 import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope

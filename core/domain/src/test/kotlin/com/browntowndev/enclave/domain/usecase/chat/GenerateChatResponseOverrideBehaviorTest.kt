@@ -18,8 +18,8 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.domain.usecase.FakeInferenceLockManager
-import com.browntowndev.enclave.domain.usecase.FakePipelineExecutor
+import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
+import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals

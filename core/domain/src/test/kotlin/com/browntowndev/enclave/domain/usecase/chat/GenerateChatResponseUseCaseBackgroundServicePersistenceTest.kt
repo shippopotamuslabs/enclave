@@ -25,8 +25,8 @@ import com.browntowndev.enclave.domain.port.inference.ChatInferenceExecutorPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.ChatRepository
 import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.domain.usecase.FakeInferenceLockManager
-import com.browntowndev.enclave.domain.usecase.FakePipelineExecutor
+import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
+import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow

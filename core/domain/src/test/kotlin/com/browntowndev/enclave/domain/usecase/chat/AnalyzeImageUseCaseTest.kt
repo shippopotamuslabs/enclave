@@ -3,8 +3,8 @@ package com.browntowndev.enclave.domain.usecase.chat
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.usecase.FakeInferenceFactory
-import com.browntowndev.enclave.domain.usecase.FakeInferenceService
+import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
+import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
