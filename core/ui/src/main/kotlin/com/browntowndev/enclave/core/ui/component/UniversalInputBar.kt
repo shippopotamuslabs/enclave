@@ -88,9 +88,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.isActiveVoiceInput
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
-import com.browntowndev.enclave.domain.port.media.SpeechState
-import com.browntowndev.enclave.domain.port.media.isActiveVoiceInput
 
 /**
  * A universal container for input bars (Chat, Studio, etc.).

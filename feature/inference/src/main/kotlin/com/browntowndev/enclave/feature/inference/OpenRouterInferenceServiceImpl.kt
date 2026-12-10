@@ -4,8 +4,8 @@ import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfigurati
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.feature.inference.telemetry.PromptCacheDiagnosticsContext
 import com.openai.client.OpenAIClient

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference.conversation
 
-import com.browntowndev.enclave.domain.port.inference.AgentPolicyPort
-import com.browntowndev.enclave.domain.port.inference.AgentPolicyRepairResult
+import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
+import com.browntowndev.enclave.application.port.inference.AgentPolicyRepairResult
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.Json as KJson

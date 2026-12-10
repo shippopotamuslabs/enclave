@@ -1,17 +1,11 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.usecase.byok.ClearDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteLiveVoiceProviderUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLiveVoiceUseCases
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -64,7 +58,7 @@ class LiveVoiceProvidersCoordinatorTest {
             coordinator.onStartCreateLiveVoiceProviderAsset(liveVoiceState)
 
             assertNull(liveVoiceState.value.selectedAsset)
-            assertEquals(ApiProvider.GOOGLE, liveVoiceState.value.assetDraft?.provider)
+            assertEquals(ApiProvider.GOOGLE.toAssignmentUi(), liveVoiceState.value.assetDraft?.provider)
         }
 
     @Test

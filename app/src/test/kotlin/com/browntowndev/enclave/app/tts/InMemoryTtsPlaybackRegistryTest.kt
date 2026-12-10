@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.app.tts
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRequest
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals

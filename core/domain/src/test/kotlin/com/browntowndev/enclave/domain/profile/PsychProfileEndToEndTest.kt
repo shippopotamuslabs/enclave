@@ -3,7 +3,7 @@ package com.browntowndev.enclave.domain.profile
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
-import com.browntowndev.enclave.domain.usecase.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.application.usecase.chat.SearchToolPromptComposer
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

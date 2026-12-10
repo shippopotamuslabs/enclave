@@ -37,7 +37,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
-    implementation(project(":core:data"))
+    implementation(project(":core:application"))
     implementation(project(":core:ui"))
     implementation(libs.androidx.compose.foundation)
 

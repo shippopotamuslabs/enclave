@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.domain.model.inference
 
-import com.browntowndev.enclave.domain.usecase.chat.ToolCallStrategy
+import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject

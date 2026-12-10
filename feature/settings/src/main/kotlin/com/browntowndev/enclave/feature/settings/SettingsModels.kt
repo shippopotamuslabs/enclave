@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -8,15 +10,12 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.ModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
-import com.browntowndev.enclave.domain.usecase.settings.ModelDeletionTarget
 
 typealias TtsProviderAssetUi = com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 
@@ -107,6 +106,7 @@ data class SettingsUiState(
     val assignments: ModelAssignmentsUiState = ModelAssignmentsUiState(),
     val deletion: DeletionFlowUiState = DeletionFlowUiState(),
     val vaultReauthSheet: VaultReauthSheetState = VaultReauthSheetState.Hidden,
+    val currentApiKey: String = "",
 )
 
 /**
@@ -575,7 +575,7 @@ object MockSettingsData {
     val localModels =
         listOf(
             LocalModelAssetUi(
-                metadataId = LocalModelId("1"),
+                metadataId = "1",
                 huggingFaceModelName = "meta-llama/Meta-Llama-3-8B-Instruct",
                 friendlyName = "Meta Llama 3 8B Instruct",
                 providerName = "meta-llama",
@@ -585,20 +585,20 @@ object MockSettingsData {
                 configurations =
                     listOf(
                         LocalModelConfigUi(
-                            id = LocalModelConfigurationId("cfg-1"),
-                            localModelId = LocalModelId("1"),
+                            id = "cfg-1",
+                            localModelId = "1",
                             displayName = "Default",
                             temperature = 0.7,
                         ),
                         LocalModelConfigUi(
-                            id = LocalModelConfigurationId("cfg-2"),
-                            localModelId = LocalModelId("1"),
+                            id = "cfg-2",
+                            localModelId = "1",
                             displayName = "Creative",
                             temperature = 1.2,
                         ),
                         LocalModelConfigUi(
-                            id = LocalModelConfigurationId("cfg-3"),
-                            localModelId = LocalModelId("1"),
+                            id = "cfg-3",
+                            localModelId = "1",
                             displayName = "Precise",
                             temperature = 0.1,
                         ),
@@ -606,7 +606,7 @@ object MockSettingsData {
                 isMultimodal = true,
             ),
             LocalModelAssetUi(
-                metadataId = LocalModelId("2"),
+                metadataId = "2",
                 huggingFaceModelName = "google/gemma-2-9b-it",
                 friendlyName = "gemma 2 9b it",
                 providerName = "google",
@@ -616,8 +616,8 @@ object MockSettingsData {
                 configurations =
                     listOf(
                         LocalModelConfigUi(
-                            id = LocalModelConfigurationId("cfg-4"),
-                            localModelId = LocalModelId("2"),
+                            id = "cfg-4",
+                            localModelId = "2",
                             displayName = "Standard",
                             temperature = 0.8,
                         ),
@@ -628,24 +628,24 @@ object MockSettingsData {
     val apiModels =
         listOf(
             ApiModelAssetUi(
-                credentialsId = ApiCredentialsId("1"),
+                credentialsId = "1",
                 displayName = "GPT-4o",
-                provider = ApiProvider.OPENAI,
+                provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI,
                 baseUrl = null,
                 credentialAlias = "OpenAI Primary",
                 configurations =
                     listOf(
                         ApiModelConfigUi(
-                            id = ApiModelConfigurationId("cfg-1"),
-                            credentialsId = ApiCredentialsId("1"),
+                            id = "cfg-1",
+                            credentialsId = "1",
                             modelId = "gpt-4o",
                             isMultimodal = true,
                             displayName = "Balanced",
                             temperature = 0.7,
                         ),
                         ApiModelConfigUi(
-                            id = ApiModelConfigurationId("cfg-2"),
-                            credentialsId = ApiCredentialsId("1"),
+                            id = "cfg-2",
+                            credentialsId = "1",
                             modelId = "gpt-4o",
                             isMultimodal = true,
                             displayName = "Creative",
@@ -654,16 +654,16 @@ object MockSettingsData {
                     ),
             ),
             ApiModelAssetUi(
-                credentialsId = ApiCredentialsId("2"),
+                credentialsId = "2",
                 displayName = "Claude 3.5 Sonnet",
-                provider = ApiProvider.ANTHROPIC,
+                provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.ANTHROPIC,
                 baseUrl = null,
                 credentialAlias = "Anthropic Work",
                 configurations =
                     listOf(
                         ApiModelConfigUi(
-                            id = ApiModelConfigurationId("cfg-3"),
-                            credentialsId = ApiCredentialsId("2"),
+                            id = "cfg-3",
+                            credentialsId = "2",
                             modelId = "claude-3-5-sonnet-20240620",
                             isMultimodal = true,
                             displayName = "Standard",
@@ -672,21 +672,21 @@ object MockSettingsData {
                     ),
             ),
             ApiModelAssetUi(
-                credentialsId = ApiCredentialsId("3"),
+                credentialsId = "3",
                 displayName = "OpenRouter GPT-5.2",
-                provider = ApiProvider.OPENROUTER,
+                provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENROUTER,
                 baseUrl = ApiProvider.OPENROUTER.defaultBaseUrl(),
                 credentialAlias = "OpenRouter",
                 configurations =
                     listOf(
                         ApiModelConfigUi(
-                            id = ApiModelConfigurationId("cfg-4"),
-                            credentialsId = ApiCredentialsId("3"),
+                            id = "cfg-4",
+                            credentialsId = "3",
                             modelId = "openai/gpt-5.2",
                             isMultimodal = true,
                             displayName = "Reliability",
                             temperature = 0.3,
-                            openRouterRouting = OpenRouterRoutingConfiguration(),
+                            openRouterRouting = OpenRouterRoutingConfigurationUi(),
                         ),
                     ),
             ),
@@ -741,11 +741,9 @@ object MockSettingsData {
                     assets =
                         listOf(
                             TtsProviderAssetUi(
-                                id =
-                                    com.browntowndev.enclave.domain.model.config
-                                        .TtsProviderId("tts-1"),
+                                id = "tts-1",
                                 displayName = "Default OpenAI TTS",
-                                provider = ApiProvider.OPENAI,
+                                provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI,
                                 voiceName = "alloy",
                             ),
                         ),
@@ -755,11 +753,9 @@ object MockSettingsData {
                     assets =
                         listOf(
                             LiveVoiceProviderAssetUi(
-                                id =
-                                    com.browntowndev.enclave.domain.model.config
-                                        .LiveVoiceProviderId("lv-1"),
+                                id = "lv-1",
                                 displayName = "Gemini Live",
-                                provider = ApiProvider.GOOGLE,
+                                provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.GOOGLE,
                                 voiceName = "Puck",
                             ),
                         ),

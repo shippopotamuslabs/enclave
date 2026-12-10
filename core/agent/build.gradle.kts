@@ -31,6 +31,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(libs.uniffi.kotlin.runtime) {
         exclude(group = "net.java.dev.jna", module = "jna")
     }
@@ -43,6 +44,7 @@ dependencies {
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:application")))
     testImplementation(libs.turbine)
     testImplementation(libs.mockk)
     testRuntimeOnly("net.java.dev.jna:jna:${libs.versions.jna.get()}")

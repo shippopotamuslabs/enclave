@@ -1,25 +1,17 @@
 package com.browntowndev.enclave.core.ui.component.assignment
 
 import androidx.compose.runtime.Immutable
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.MediaTask
-import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
-import com.browntowndev.enclave.domain.model.inference.ModelType
 
+/**
+ * Presentation-owned assignment-selection models (ENC-524): plain
+ * strings and mirror enums only \u2014 no domain types. Feature-layer
+ * mappers convert domain models into these at the ViewModel boundary.
+ */
 @Immutable
 data class TtsProviderAssetUi(
-    val id: TtsProviderId = TtsProviderId(""),
+    val id: String = "",
     val displayName: String = "",
-    val provider: ApiProvider = ApiProvider.OPENAI,
+    val provider: ApiProviderUi = ApiProviderUi.OPENAI,
     val voiceName: String = "",
     val modelName: String? = null,
     val baseUrl: String? = null,
@@ -29,9 +21,9 @@ data class TtsProviderAssetUi(
 
 @Immutable
 data class LiveVoiceProviderAssetUi(
-    val id: LiveVoiceProviderId = LiveVoiceProviderId(""),
+    val id: String = "",
     val displayName: String = "",
-    val provider: ApiProvider = ApiProvider.OPENAI,
+    val provider: ApiProviderUi = ApiProviderUi.OPENAI,
     val voiceName: String = "",
     val modelName: String? = null,
     val baseUrl: String? = null,
@@ -41,11 +33,11 @@ data class LiveVoiceProviderAssetUi(
 
 @Immutable
 data class MediaProviderAssetUi(
-    val id: MediaProviderId = MediaProviderId(""),
+    val id: String = "",
     val displayName: String = "",
-    val provider: ApiProvider = ApiProvider.OPENAI,
-    val capability: MediaCapability = MediaCapability.IMAGE,
-    val tasks: Set<MediaTask> = emptySet(),
+    val provider: ApiProviderUi = ApiProviderUi.OPENAI,
+    val capability: MediaCapabilityUi = MediaCapabilityUi.IMAGE,
+    val tasks: Set<MediaTaskUi> = emptySet(),
     val modelName: String = "",
     val baseUrl: String? = null,
     val credentialAlias: String = "",
@@ -54,9 +46,9 @@ data class MediaProviderAssetUi(
 
 @Immutable
 data class ApiModelAssetUi(
-    val credentialsId: ApiCredentialsId,
+    val credentialsId: String,
     val displayName: String,
-    val provider: ApiProvider,
+    val provider: ApiProviderUi,
     val baseUrl: String?,
     val credentialAlias: String,
     val configurations: List<ApiModelConfigUi>,
@@ -64,7 +56,7 @@ data class ApiModelAssetUi(
 
 @Immutable
 data class ReusableApiCredentialUi(
-    val credentialsId: ApiCredentialsId,
+    val credentialsId: String,
     val displayName: String,
     val providerLabel: String,
     val credentialAlias: String,
@@ -78,8 +70,8 @@ data class CustomHeaderUi(
 
 @Immutable
 data class ApiModelConfigUi(
-    val id: ApiModelConfigurationId = ApiModelConfigurationId(""),
-    val credentialsId: ApiCredentialsId = ApiCredentialsId(""),
+    val id: String = "",
+    val credentialsId: String = "",
     val modelId: String = "",
     val isMultimodal: Boolean = false,
     val displayName: String = "",
@@ -99,10 +91,10 @@ data class ApiModelConfigUi(
     val frequencyPenaltyDisabled: Boolean = false,
     val presencePenaltyDisabled: Boolean = false,
     val customHeaders: List<CustomHeaderUi> = emptyList(),
-    val openRouterRouting: OpenRouterRoutingConfiguration = OpenRouterRoutingConfiguration(),
+    val openRouterRouting: OpenRouterRoutingConfigurationUi = OpenRouterRoutingConfigurationUi(),
     val thinkingEnabled: Boolean = false,
     val systemPrompt: String = "",
-    val reasoningEffort: ApiReasoningEffort? = null,
+    val reasoningEffort: ApiReasoningEffortUi? = null,
     val includeReasoningContentOnRequest: Boolean = false,
     val promptPriceUsdPerMillion: String = "",
     val completionPriceUsdPerMillion: String = "",
@@ -112,7 +104,7 @@ data class ApiModelConfigUi(
 
 @Immutable
 data class LocalModelAssetUi(
-    val metadataId: LocalModelId,
+    val metadataId: String,
     val huggingFaceModelName: String,
     val friendlyName: String,
     val providerName: String,
@@ -128,8 +120,8 @@ data class LocalModelAssetUi(
 
 @Immutable
 data class LocalModelConfigUi(
-    val id: LocalModelConfigurationId = LocalModelConfigurationId(""),
-    val localModelId: LocalModelId = LocalModelId(""),
+    val id: String = "",
+    val localModelId: String = "",
     val displayName: String = "",
     val maxTokens: String = "4096",
     val contextWindow: String = "4096",
@@ -142,5 +134,91 @@ data class LocalModelConfigUi(
     val thinkingEnabled: Boolean = false,
     val reasoningBudget: String = "1024",
     val isSystemPreset: Boolean = false,
-    val defaultAssignments: List<ModelType> = emptyList(),
+    val defaultAssignments: List<AssignmentModelTypeUi> = emptyList(),
+)
+
+/** Mirror of the domain API-provider enum for assignment UI (ENC-524). */
+enum class ApiProviderUi(
+    val displayName: String,
+) {
+    ANTHROPIC("Anthropic"),
+    OPENAI("OpenAI"),
+    OPENROUTER("OpenRouter"),
+    XAI("xAI"),
+    GOOGLE("Google"),
+    FAL("fal.ai"),
+    ZAI("Z.ai"),
+    DEEPSEEK("DeepSeek"),
+}
+
+/** Mirror of the domain media-capability enum for assignment UI (ENC-524). */
+enum class MediaCapabilityUi {
+    IMAGE,
+    VIDEO,
+    MUSIC,
+}
+
+/** Mirror of the domain media-task enum for assignment UI (ENC-524). */
+enum class MediaTaskUi {
+    TEXT_TO_IMAGE,
+    EDIT_IMAGE,
+    TEXT_TO_VIDEO,
+    IMAGE_TO_VIDEO,
+}
+
+/** Mirror of the domain reasoning-effort enum for assignment UI (ENC-524). */
+enum class ApiReasoningEffortUi(
+    val displayName: String,
+) {
+    NONE("None"),
+    LOW("Low"),
+    MEDIUM("Medium"),
+    HIGH("High"),
+    XHIGH("X-High"),
+}
+
+/** Mirror of the domain model-type enum for assignment UI (ENC-524); names match the domain enum. */
+enum class AssignmentModelTypeUi {
+    VISION,
+    DRAFT_ONE,
+    DRAFT_TWO,
+    MAIN,
+    FAST,
+    THINKING,
+    FINAL_SYNTHESIS,
+    TTS,
+    LIVE_VOICE,
+    IMAGE_GENERATION,
+    IMAGE_EDIT,
+    VIDEO_GENERATION,
+    IMAGE_TO_VIDEO,
+    MUSIC_GENERATION,
+    UNASSIGNED,
+}
+
+/** Mirror of the domain OpenRouter provider-sort enum for assignment UI (ENC-524). */
+enum class OpenRouterProviderSortUi(
+    val displayName: String,
+) {
+    PRICE("Price"),
+    LATENCY("Latency"),
+    THROUGHPUT("Throughput"),
+}
+
+/** Mirror of the domain OpenRouter data-collection policy for assignment UI (ENC-524). */
+enum class OpenRouterDataCollectionPolicyUi(
+    val displayName: String,
+) {
+    ALLOW("Allow"),
+    DENY("Deny"),
+}
+
+@Immutable
+data class OpenRouterRoutingConfigurationUi(
+    val providerSort: OpenRouterProviderSortUi = OpenRouterProviderSortUi.THROUGHPUT,
+    val allowFallbacks: Boolean = true,
+    val requireParameters: Boolean = false,
+    val dataCollectionPolicy: OpenRouterDataCollectionPolicyUi = OpenRouterDataCollectionPolicyUi.DENY,
+    val zeroDataRetention: Boolean = false,
+    val preferredProvider: String? = null,
 )

@@ -2,13 +2,13 @@ package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.browntowndev.enclave.domain.port.inference.AgentPolicyPort
-import com.browntowndev.enclave.domain.port.inference.AgentPolicyRepairResult
+import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
+import com.browntowndev.enclave.application.port.inference.AgentPolicyRepairResult
 import com.browntowndev.enclave.feature.inference.conversation.NoopAgentPolicyPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test
  * `finally` block must not cancel or epoch-bump state owned by a newer request.
  */
 class LiteRtActiveGenerationContractTest {
-    private val localModelRepository = FakeLocalModelRepository()
+    private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
     private val loggingPort = FakeLoggingPort()
     private val toolExecutor = FakeToolExecutor()

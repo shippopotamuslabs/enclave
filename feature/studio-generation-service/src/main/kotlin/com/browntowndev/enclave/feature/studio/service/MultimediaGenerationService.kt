@@ -10,16 +10,18 @@ import android.content.Intent
 import android.net.Uri
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.browntowndev.enclave.application.usecase.media.CancelLocalImageGenerationUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.MediaGenerationRequestMapper
+import com.browntowndev.enclave.application.usecase.studio.ClearOwnedStudioGenerationUseCase
+import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationErrorUseCase
+import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationProgressUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
+import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCancelPort
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.domain.usecase.media.MediaGenerationRequestMapper
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.browntowndev.enclave.core.data.R as CoreDataR
+import com.browntowndev.enclave.core.ui.R as CoreUiR
 
 @AndroidEntryPoint
 class MultimediaGenerationService : Service() {
@@ -47,9 +49,13 @@ class MultimediaGenerationService : Service() {
 
     @Inject lateinit var generateMediaUseCase: GenerateMediaUseCase
 
-    @Inject lateinit var studioRepository: StudioRepositoryPort
+    @Inject lateinit var reportStudioGenerationProgressUseCase: ReportStudioGenerationProgressUseCase
 
-    @Inject lateinit var localImageGenerationCancelPort: LocalImageGenerationCancelPort
+    @Inject lateinit var reportStudioGenerationErrorUseCase: ReportStudioGenerationErrorUseCase
+
+    @Inject lateinit var clearOwnedStudioGenerationUseCase: ClearOwnedStudioGenerationUseCase
+
+    @Inject lateinit var cancelLocalImageGenerationUseCase: CancelLocalImageGenerationUseCase
 
     @Inject lateinit var logger: LoggingPort
 
@@ -117,46 +123,46 @@ class MultimediaGenerationService : Service() {
                 activeStartId = startId
                 updateNotification("Generating...")
 
-                generationJob = serviceScope.launch {
-                    try {
-                        val mediaRequest =
-                            MediaGenerationRequestMapper.fromStudio(
-                                prompt = prompt,
-                                capability = mediaType,
-                                settings = settings,
-                                override = StudioGenerationIntentCodec.readOverride(intent),
-                            )
-                        generateMediaUseCase(
-                            request = mediaRequest,
-                            onImageProgress = { progress ->
-                                studioRepository.reportGenerationProgress(progress)
-                                updateNotification(progress.notificationLabel())
-                            },
-                        ).onFailure { error ->
-                            logger.error(TAG, "Generation failed", error)
-                            studioRepository.reportGenerationError(error.message ?: "Generation failed")
+                generationJob =
+                    serviceScope.launch {
+                        try {
+                            val mediaRequest =
+                                MediaGenerationRequestMapper.fromStudio(
+                                    prompt = prompt,
+                                    capability = mediaType,
+                                    settings = settings,
+                                    override = StudioGenerationIntentCodec.readOverride(intent),
+                                )
+                            generateMediaUseCase(
+                                request = mediaRequest,
+                                onImageProgress = { progress ->
+                                    reportStudioGenerationProgressUseCase(progress)
+                                    updateNotification(progress.notificationLabel())
+                                },
+                            ).onFailure { error ->
+                                logger.error(TAG, "Generation failed", error)
+                                reportStudioGenerationErrorUseCase(error.message ?: "Generation failed")
+                            }
+                        } catch (e: CancellationException) {
+                            logger.info(TAG, "Generation cancelled")
+                            throw e
+                        } catch (e: Exception) {
+                            logger.error(TAG, "Unexpected error in service", e)
+                            reportStudioGenerationErrorUseCase(e.message ?: "Unexpected error during generation")
+                        } finally {
+                            val ownedGenerationId = generationId
+                            clearOwnedStudioGenerationUseCase(ownedGenerationId)
+                            if (activeGenerationId == ownedGenerationId) {
+                                activeGenerationId = null
+                            }
+                            stopForeground(Service.STOP_FOREGROUND_REMOVE)
+                            stopSelf(activeStartId)
                         }
-                    } catch (e: CancellationException) {
-                        logger.info(TAG, "Generation cancelled")
-                        throw e
-                    } catch (e: Exception) {
-                        logger.error(TAG, "Unexpected error in service", e)
-                        studioRepository.reportGenerationError(e.message ?: "Unexpected error during generation")
-                    } finally {
-                        val ownedGenerationId = generationId
-                        studioRepository.clearGenerationProgressIfOwned(ownedGenerationId)
-                        studioRepository.clearActiveGenerationIfOwned(ownedGenerationId)
-                        if (activeGenerationId == ownedGenerationId) {
-                            activeGenerationId = null
-                        }
-                        stopForeground(Service.STOP_FOREGROUND_REMOVE)
-                        stopSelf(activeStartId)
                     }
-                }
             }
             ACTION_STOP -> {
                 logger.info(TAG, "ACTION_STOP received")
-                localImageGenerationCancelPort.cancelActiveGeneration()
+                cancelLocalImageGenerationUseCase()
                 generationJob?.cancel()
             }
         }
@@ -176,14 +182,14 @@ class MultimediaGenerationService : Service() {
         } catch (error: ForegroundServiceStartNotAllowedException) {
             logger.error(TAG, "Foreground service start not allowed", error)
             serviceScope.launch {
-                studioRepository.reportGenerationError("Generation could not start in the background.")
+                reportStudioGenerationErrorUseCase("Generation could not start in the background.")
             }
             stopSelf(startId)
             false
         } catch (error: SecurityException) {
             logger.error(TAG, "Foreground service start denied", error)
             serviceScope.launch {
-                studioRepository.reportGenerationError("Generation could not start due to system restrictions.")
+                reportStudioGenerationErrorUseCase("Generation could not start due to system restrictions.")
             }
             stopSelf(startId)
             false
@@ -205,7 +211,7 @@ class MultimediaGenerationService : Service() {
             .Builder(this, CHANNEL_ID)
             .setContentTitle("Enclave")
             .setContentText(content)
-            .setSmallIcon(CoreDataR.drawable.ic_notification)
+            .setSmallIcon(CoreUiR.drawable.ic_notification)
             .setContentIntent(createStudioContentIntent())
             .setOngoing(true)
             .setSilent(true)

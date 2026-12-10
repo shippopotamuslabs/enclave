@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
-import com.browntowndev.enclave.domain.usecase.FakeSettingsRepository
+import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
@@ -10,15 +10,15 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * Tests for SettingsRepository interface contract.
- * Uses FakeSettingsRepository to verify the interface contract.
+ * Tests for SettingsPort interface contract.
+ * Uses FakeSettingsPort to verify the interface contract.
  */
 class SettingsRepositoryTest {
-    private lateinit var repository: FakeSettingsRepository
+    private lateinit var repository: FakeSettingsPort
 
     @BeforeEach
     fun setup() {
-        repository = FakeSettingsRepository()
+        repository = FakeSettingsPort()
     }
 
     // Test settingsFlow returns default values when no preferences exist

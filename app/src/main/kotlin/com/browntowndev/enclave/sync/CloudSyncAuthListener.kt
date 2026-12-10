@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.sync
 
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 
 /**
  * Application-level policy for when encrypted Firestore sync must stop. Listener **start** is
- * owned by [com.browntowndev.enclave.domain.usecase.security.StartCloudSyncListeningUseCase]
+ * owned by [com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase]
  * so unlock/adopt paths do not race this gate. Extracted for unit tests of
  * [com.browntowndev.enclave.EnclaveApplication] wiring.
  *

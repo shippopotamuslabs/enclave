@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
-import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue

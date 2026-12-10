@@ -19,8 +19,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolStreamGateFinish
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateHandle
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGatePushResult
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest

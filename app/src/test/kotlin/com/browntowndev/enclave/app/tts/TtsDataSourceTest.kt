@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.app.tts
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRequest
+import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue

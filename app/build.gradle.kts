@@ -1,7 +1,7 @@
 import com.android.build.gradle.internal.tasks.MergeNativeLibsTask
+import org.gradle.api.GradleException
 import java.io.FileInputStream
 import java.util.Properties
-import org.gradle.api.GradleException
 
 plugins {
     alias(libs.plugins.android.application)
@@ -146,6 +146,7 @@ dependencies {
     // composite build in settings.gradle.kts during development (ENC-53).
     implementation(libs.whisper.android)
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     implementation(project(":core:data"))
     implementation(project(":core:agent"))
     implementation(project(":core:ui"))
@@ -158,6 +159,7 @@ dependencies {
     implementation(project(":feature:chat-inference-service"))
     implementation(project(":feature:inference"))
     implementation(project(":feature:studio"))
+    implementation(project(":feature:studio-generation-service"))
     implementation(project(":core:docgen"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
@@ -208,6 +210,7 @@ dependencies {
     testImplementation(project(":core:data"))
     testImplementation(project(":core:testing"))
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:application")))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.mockk)

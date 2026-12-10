@@ -1,13 +1,15 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCases
+import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsTtsUseCases
-import com.browntowndev.enclave.domain.usecase.settings.TtsProviderDraft
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -50,7 +52,7 @@ internal class TtsProvidersCoordinator
                     val result =
                         apiProviderUseCases.discoverApiModels(
                             ApiModelDiscoveryRequest(
-                                provider = draft.provider,
+                                provider = draft.provider.toDomain(),
                                 currentApiKey = currentApiKey.value,
                                 credentialAlias = credentialAlias,
                                 baseUrl = draft.baseUrl,
@@ -58,7 +60,7 @@ internal class TtsProvidersCoordinator
                                     draft.modelName
                                         ?.takeIf(String::isNotBlank)
                                         ?.takeIf { modelId ->
-                                            when (draft.provider) {
+                                            when (draft.provider.toDomain()) {
                                                 ApiProvider.GOOGLE -> modelId.isGoogleTtsModelCandidate()
                                                 ApiProvider.FAL -> modelId.isFalTtsModelCandidate()
                                                 else -> modelId.isGoogleTtsModelCandidate() || modelId.isNotBlank()
@@ -68,7 +70,7 @@ internal class TtsProvidersCoordinator
                         )
                     ttsState.update { state ->
                         state.copy(
-                            discoveredApiModels = result.models.filterTtsModels(draft.provider),
+                            discoveredApiModels = result.models.filterTtsModels(draft.provider.toDomain()),
                             discoveredApiModelScope = result.scope,
                             isDiscoveryTruncated = result.isTruncated,
                         )
@@ -83,7 +85,7 @@ internal class TtsProvidersCoordinator
             ttsState.update {
                 it.copy(
                     selectedAsset = null,
-                    assetDraft = TtsProviderAssetUi(provider = ApiProvider.GOOGLE),
+                    assetDraft = TtsProviderAssetUi(provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.GOOGLE),
                 )
             }
         }
@@ -120,7 +122,7 @@ internal class TtsProvidersCoordinator
                 )
             }
 
-            if (asset.id.value.isNotBlank()) {
+            if (asset.id.isNotBlank()) {
                 scope.launch(
                     errorHandler.coroutineExceptionHandler(tag, "Failed to update default TTS provider", "Failed to update setting"),
                 ) {
@@ -129,7 +131,7 @@ internal class TtsProvidersCoordinator
                             modelType = ModelType.TTS,
                             localConfigId = null,
                             apiConfigId = null,
-                            ttsProviderId = asset.id,
+                            ttsProviderId = TtsProviderId(asset.id),
                         )
                     } else if (previousDraft?.useAsDefault == true) {
                         assignmentsUseCases.clearDefaultModel(ModelType.TTS)
@@ -187,9 +189,9 @@ internal class TtsProvidersCoordinator
                     ttsUseCases
                         .saveTtsProvider(
                             TtsProviderDraft(
-                                id = draft.id,
+                                id = TtsProviderId(draft.id),
                                 displayName = draft.displayName,
-                                provider = draft.provider,
+                                provider = draft.provider.toDomain(),
                                 modelName = draft.modelName,
                                 voiceName = draft.voiceName,
                                 baseUrl = draft.baseUrl,

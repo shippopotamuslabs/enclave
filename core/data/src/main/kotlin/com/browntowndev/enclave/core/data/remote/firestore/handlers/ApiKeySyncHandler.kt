@@ -5,7 +5,7 @@ import com.browntowndev.enclave.core.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.data.security.AadContext
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
-import com.browntowndev.enclave.domain.port.security.decryptLegacyFallback
+import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 
 internal class ApiKeySyncHandler(
     private val ctx: FirestoreSyncContext,

@@ -66,7 +66,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.core.data.util.formatBytes
 import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
@@ -85,6 +84,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
+import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.feature.download.DownloadViewModel.FileProgressUiModel
 import java.util.Locale
 
@@ -126,9 +126,7 @@ fun ModelDownloadScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
-    val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
-    val fileProgressList by viewModel.fileProgressList.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     // Track lifecycle for foreground state to prevent race condition with WorkManager foreground service
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -200,8 +198,8 @@ fun ModelDownloadScreen(
     }
 
     // Navigate to main UI when ready
-    LaunchedEffect(downloadState.status) {
-        if (downloadState.status == DownloadStatus.READY) {
+    LaunchedEffect(uiState.status) {
+        if (uiState.status == DownloadStatus.READY) {
             onReady()
         }
     }
@@ -222,9 +220,19 @@ fun ModelDownloadScreen(
     }
 
     DownloadScreenContent(
-        downloadState = downloadState,
-        wifiOnly = wifiOnly,
-        files = fileProgressList,
+        downloadState =
+            DownloadState(
+                status = uiState.status,
+                overallProgress = uiState.overallProgress,
+                modelsTotal = uiState.modelsTotal,
+                modelsComplete = uiState.modelsComplete,
+                estimatedTimeRemaining = uiState.estimatedTimeRemaining,
+                currentSpeedMBs = uiState.currentSpeedMBs,
+                errorMessage = uiState.errorMessage,
+                postProcessProgress = uiState.postProcessProgress,
+            ),
+        wifiOnly = uiState.wifiOnly,
+        files = uiState.files,
         hasPermission = hasNotificationPermission,
         onPause = { viewModel.pauseDownloads() },
         onResume = { viewModel.resumeDownloads() },

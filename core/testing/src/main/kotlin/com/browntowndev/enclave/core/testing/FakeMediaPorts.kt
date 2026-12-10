@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.cloud.CloudDocumentExtractorPort
-import com.browntowndev.enclave.domain.port.media.FileAttachmentMetadata
-import com.browntowndev.enclave.domain.port.media.FileAttachmentPort
+import com.browntowndev.enclave.application.port.cloud.CloudDocumentExtractorPort
+import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
+import com.browntowndev.enclave.application.port.media.FileAttachmentPort
 
 /** Recording [FileAttachmentPort] fake (ENC-28): per-URI canned metadata/bytes. */
 class FakeFileAttachmentPort : FileAttachmentPort {

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -17,10 +17,10 @@ import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
-import com.browntowndev.enclave.domain.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test
 class LlamaInferenceServiceImplTest {
     private val sessionManager = FakeLlamaChatSessionManager()
     private val loggingPort = FakeLoggingPort()
-    private val localModelRepository = FakeLocalModelRepository()
+    private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
 
     private val engineFake: FakeLlamaEnginePort get() = sessionManager.engineFake

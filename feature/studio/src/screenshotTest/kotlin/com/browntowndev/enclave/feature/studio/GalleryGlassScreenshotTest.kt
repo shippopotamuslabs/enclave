@@ -7,7 +7,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 
 /**
  * Gallery glass goldens (ENC-428), following the ENC-423/425/426 pattern:

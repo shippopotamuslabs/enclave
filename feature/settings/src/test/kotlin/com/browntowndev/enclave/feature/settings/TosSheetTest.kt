@@ -2,15 +2,15 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.component.sheet.TOS_TEXT
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.DetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAuthUseCases
-import com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.VaultMetadataPort
+import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
+import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.jupiter.api.Assertions.assertEquals

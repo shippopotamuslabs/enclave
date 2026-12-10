@@ -10,27 +10,27 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
-import com.browntowndev.enclave.domain.port.media.RealtimeAudioCapturePort
-import com.browntowndev.enclave.domain.port.media.RealtimeCaptureEvent
-import com.browntowndev.enclave.domain.port.media.StreamingAudioConfig
-import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
-import com.browntowndev.enclave.domain.port.media.VoiceChatAudioRoutePort
-import com.browntowndev.enclave.domain.usecase.chat.LiveVoiceSessionUseCase
-import com.browntowndev.enclave.domain.usecase.chat.PersistVoiceTurnUseCase
-import com.browntowndev.enclave.domain.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.domain.usecase.inference.RegisterAllowedExtractUrlsUseCase
-import com.browntowndev.enclave.domain.usecase.inference.RequestOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
+import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
+import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
+import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
+import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
+import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
+import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionUseCase
+import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
+import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
+import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
-import com.browntowndev.enclave.feature.inference.media.RealtimeAudioCaptureGain
+import com.browntowndev.enclave.domain.util.RealtimeAudioCaptureGain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +58,7 @@ import javax.inject.Inject
 import kotlin.math.min
 import kotlin.math.sqrt
 
+/** Realtime voice controller (ENC-525 classification): session/persistence run behind use cases; realtime capture/playback/tool ports are device-streaming ports consumed directly. */
 class LiveVoiceCoordinator
     @Inject
     constructor(

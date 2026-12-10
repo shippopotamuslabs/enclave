@@ -2,8 +2,8 @@ package com.browntowndev.enclave
 
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
-import com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.ToolEnvelopeParser
+import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.ToolEnvelopeParser
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals

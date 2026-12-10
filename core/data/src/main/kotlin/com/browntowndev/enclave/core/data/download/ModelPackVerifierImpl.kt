@@ -16,10 +16,10 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelFamily
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.domain.port.download.HashingPort
-import com.browntowndev.enclave.domain.port.download.ModelPackVerifierPort
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.HashingPort
+import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

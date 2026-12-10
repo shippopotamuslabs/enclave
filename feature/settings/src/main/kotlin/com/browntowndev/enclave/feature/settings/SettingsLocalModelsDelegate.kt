@@ -1,9 +1,10 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.usecase.settings.ModelDeletionTarget
-import com.browntowndev.enclave.domain.usecase.settings.SettingsLocalModelUseCases
+import com.browntowndev.enclave.domain.model.config.LocalModelId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -76,8 +77,10 @@ internal class SettingsLocalModelsDelegate
         ) {
             val configDraft = localModelsState.value.configDraft ?: return
             val assetId =
-                localModelsState.value.selectedAsset?.metadataId
-                    ?: configDraft.localModelId.takeIf { it.value.isNotEmpty() }
+                (
+                    localModelsState.value.selectedAsset?.metadataId
+                        ?: configDraft.localModelId.takeIf { it.isNotEmpty() }
+                )?.let { LocalModelId(it) }
                     ?: return
             scope.launch(
                 errorHandler.coroutineExceptionHandler(
@@ -167,9 +170,9 @@ internal class SettingsLocalModelsDelegate
             )
         }
 
-        private fun LocalModelConfigUi.toDomain(): com.browntowndev.enclave.domain.usecase.settings.LocalModelPresetDraft =
-            com.browntowndev.enclave.domain.usecase.settings.LocalModelPresetDraft(
-                id = id,
+        private fun LocalModelConfigUi.toDomain(): com.browntowndev.enclave.application.usecase.settings.LocalModelPresetDraft =
+            com.browntowndev.enclave.application.usecase.settings.LocalModelPresetDraft(
+                id = LocalModelConfigurationId(id),
                 displayName = displayName,
                 maxTokens = maxTokens,
                 contextWindow = contextWindow,

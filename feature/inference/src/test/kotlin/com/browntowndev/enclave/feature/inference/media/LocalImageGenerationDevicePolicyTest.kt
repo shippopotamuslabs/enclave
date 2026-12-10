@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.device.SnapdragonTier
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
-import com.browntowndev.enclave.domain.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
+import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import com.browntowndev.enclave.feature.inference.ShadowFakeNativeLocalImageGenRuntime
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import org.junit.jupiter.api.Assertions.assertEquals

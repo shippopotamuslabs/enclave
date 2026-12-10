@@ -40,6 +40,7 @@ android {
 dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
 
     // AndroidX Core
     implementation(libs.androidx.core.ktx)

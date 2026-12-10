@@ -5,7 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentRepository
+import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -18,8 +18,8 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
-import com.browntowndev.enclave.domain.usecase.download.InitializeFileProgressUseCase
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -89,7 +89,7 @@ class ModelDownloadOrchestratorImplTest {
     }
 
     private lateinit var sessionManager: DownloadSessionManager
-    private val deviceEnvironment = FakeDeviceEnvironmentRepository()
+    private val deviceEnvironment = FakeDeviceEnvironmentPort()
     private lateinit var workScheduler: FakeDownloadWorkScheduler
     private val logger = FakeLoggingPort()
     private val speedTracker = FakeDownloadSpeedTracker()

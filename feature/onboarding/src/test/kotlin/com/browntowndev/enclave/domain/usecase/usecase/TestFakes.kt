@@ -10,13 +10,13 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.usecase.byok.SaveApiCredentialsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SaveApiModelConfigurationUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.onboarding.BulkAssignApiProviderUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope
+import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
 
 // ---------------------------------------------------------------------------
 // FakeBulkAssignApiProviderUseCase
@@ -99,7 +99,7 @@ class FakeSaveApiModelConfigurationUseCase : SaveApiModelConfigurationUseCase {
 // ---------------------------------------------------------------------------
 
 /**
- * Test double for [com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase].
+ * Test double for [com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase].
  * Cannot subclass because DiscoverApiModelsUseCase is a non-open final class; instead
  * we delegate using a functional contract defined in the ViewModel's constructor. Tests
  * that need to fake discovery inject a [FakeDiscoverApiModelsUseCaseWrapper] via the

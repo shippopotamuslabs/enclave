@@ -3,8 +3,8 @@ package com.browntowndev.enclave.feature.inference.media
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
-import com.browntowndev.enclave.domain.port.media.MusicGenerationPort
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.media.MusicGenerationPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import javax.inject.Inject
 
 class MusicGenerationPortImpl

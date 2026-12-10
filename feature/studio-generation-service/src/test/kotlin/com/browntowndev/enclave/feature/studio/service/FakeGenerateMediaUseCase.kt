@@ -1,28 +1,28 @@
 package com.browntowndev.enclave.feature.studio.service
 
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.MediaGenerationRequest
-import com.browntowndev.enclave.domain.usecase.media.GenerateImageUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateVideoUseCase
-import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedImageGenerationTargetUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.domain.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.domain.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
 import kotlinx.coroutines.delay
 
 /**
@@ -34,10 +34,10 @@ class FakeGenerateMediaUseCase :
         GenerateImageUseCase(
             ResolveMediaModelTypeUseCase(),
             ResolveAssignedImageGenerationTargetUseCase(
-                FakeDefaultModelRepository(),
-                FakeMediaProviderRepository(),
+                FakeDefaultModelPort(),
+                FakeMediaProviderPort(),
                 LocalStableDiffusionTargetResolver(
-                    FakeLocalModelRepository(),
+                    FakeLocalModelPort(),
                     FakeUtilityModelFile(),
                     FakeGpuCapability(),
                     FakeLocalImageGenerationCapability(),
@@ -48,23 +48,23 @@ class FakeGenerateMediaUseCase :
         ),
         GenerateVideoUseCase(
             ResolveMediaModelTypeUseCase(),
-            ResolveAssignedMediaProviderUseCase(FakeDefaultModelRepository(), FakeMediaProviderRepository()),
+            ResolveAssignedMediaProviderUseCase(FakeDefaultModelPort(), FakeMediaProviderPort()),
             FakeVideoGenerationPort(),
         ),
-        GenerateMusicUseCase(FakeDefaultModelRepository(), FakeMediaProviderRepository(), FakeMusicGenerationPort()),
+        GenerateMusicUseCase(FakeDefaultModelPort(), FakeMediaProviderPort(), FakeMusicGenerationPort()),
         ResolveMediaModelTypeUseCase(),
         ResolveAssignedImageGenerationTargetUseCase(
-            FakeDefaultModelRepository(),
-            FakeMediaProviderRepository(),
+            FakeDefaultModelPort(),
+            FakeMediaProviderPort(),
             LocalStableDiffusionTargetResolver(
-                FakeLocalModelRepository(),
+                FakeLocalModelPort(),
                 FakeUtilityModelFile(),
                 FakeGpuCapability(),
                 FakeLocalImageGenerationCapability(),
                 SelectLocalImageGenerationBackendUseCase(),
             ),
         ),
-        FakeStudioRepository(),
+        FakeStudioPort(),
         TestClock(),
     ) {
     var result: Result<List<GeneratedMediaAsset>> = Result.success(emptyList())

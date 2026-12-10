@@ -6,8 +6,8 @@ import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.ChatInferenceExecutorPort
-import com.browntowndev.enclave.domain.port.inference.OnDeviceInferenceCancellationPort
+import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutorPort
+import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 

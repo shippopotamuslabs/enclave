@@ -11,16 +11,16 @@ import com.browntowndev.enclave.core.testing.FakeUpdateMetadataPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.domain.usecase.FakeSettingsRepository
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.domain.usecase.security.DecryptBiometricDekUseCase
-import com.browntowndev.enclave.domain.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.domain.usecase.security.GetBiometricEncryptCipherUseCase
-import com.browntowndev.enclave.domain.usecase.security.StoreBiometricDekUseCase
-import com.browntowndev.enclave.domain.usecase.security.VaultSessionInteractor
-import com.browntowndev.enclave.domain.usecase.update.CheckForAppUpdateUseCase
-import com.browntowndev.enclave.domain.usecase.update.DismissAppUpdateUseCase
+import com.browntowndev.enclave.application.usecase.FakeSettingsPort
+import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
+import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
+import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
+import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
+import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
+import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
+import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
+import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
 import com.browntowndev.enclave.presentation.AppStartupState
 import com.browntowndev.enclave.presentation.MainViewModel
 import com.browntowndev.enclave.testing.FakeAdoptCloudVaultUseCase
@@ -57,9 +57,9 @@ class MainViewModelOnboardingTest {
     @DisplayName("OB-01 — First-launch routes to onboarding when onboardingCompleted = false")
     fun `OB-01 when onboardingCompleted is false initialRoute equals onboarding`() =
         runTest(testDispatcher) {
-            // Given: FakeSettingsRepository that emits SettingsData(onboardingCompleted = false)
-            // The default FakeSettingsRepository already emits onboardingCompleted = false
-            val fakeSettingsRepository = FakeSettingsRepository()
+            // Given: FakeSettingsPort that emits SettingsData(onboardingCompleted = false)
+            // The default FakeSettingsPort already emits onboardingCompleted = false
+            val fakeSettingsRepository = FakeSettingsPort()
 
             val initializeModelsUseCase =
                 FakeInitializeModelsUseCase().apply { result = emptyModelsResult() }

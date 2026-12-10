@@ -4,8 +4,8 @@ import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
+import com.browntowndev.enclave.application.port.media.LiveVoiceSession
 import com.browntowndev.enclave.feature.inference.OutboundUrlSecurity
 import com.browntowndev.enclave.feature.inference.withRedirectsDisabled
 import kotlinx.coroutines.channels.awaitClose

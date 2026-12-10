@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.data.security.AadContext
 import com.browntowndev.enclave.core.data.security.EncryptionLockedException
 import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.data.security.SensitivePersistenceLockedException
-import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.domain.qualifier.StudioActiveGenerationDataStore
 import kotlinx.coroutines.flow.firstOrNull
 import javax.inject.Inject

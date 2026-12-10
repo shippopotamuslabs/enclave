@@ -10,9 +10,9 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import androidx.core.content.ContextCompat
-import com.browntowndev.enclave.domain.port.media.RealtimeAudioCapturePort
-import com.browntowndev.enclave.domain.port.media.RealtimeCaptureEvent
-import com.browntowndev.enclave.domain.port.media.RealtimeCaptureSessionInfo
+import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
+import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
+import com.browntowndev.enclave.application.port.media.RealtimeCaptureSessionInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext

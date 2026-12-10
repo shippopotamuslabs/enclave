@@ -18,7 +18,7 @@ enum class ArtifactExportDestination {
 }
 
 /**
- * Pure inputs for [com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase].
+ * Pure inputs for [com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase].
  */
 data class ExportArtifactDocumentsCommand(
     val documentJson: String,

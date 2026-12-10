@@ -13,12 +13,12 @@ import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.core.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
-import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.domain.port.repository.StudioAlbumAsset
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +49,7 @@ class StudioRepositoryImpl
         private val activeGenerationPersistence: ActiveStudioGenerationPersistence,
         private val mediaStore: EncryptedMediaFileStore,
         @param:ApplicationContext private val context: Context,
-    ) : StudioRepositoryPort {
+    ) : StudioPort {
         private fun triggerSync() = syncTrigger.trigger()
 
         private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

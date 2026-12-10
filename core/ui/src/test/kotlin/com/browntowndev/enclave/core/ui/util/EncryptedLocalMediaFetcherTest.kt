@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.ui.util
 import coil3.decode.DataSource
 import coil3.fetch.SourceFetchResult
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import kotlinx.coroutines.test.runTest
 import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertArrayEquals

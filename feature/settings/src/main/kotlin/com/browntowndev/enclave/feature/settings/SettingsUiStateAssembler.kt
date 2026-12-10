@@ -1,27 +1,27 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
+import com.browntowndev.enclave.domain.model.download.ModelPackRole
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
-import com.browntowndev.enclave.domain.model.download.ModelPackRole
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.auth.UserProfile
-import com.browntowndev.enclave.domain.port.repository.SettingsData
-
-import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import java.time.Instant
 import java.time.ZoneId
@@ -106,7 +106,7 @@ class SettingsUiStateAssembler
                     .map { asset -> asset.withSd15DeviceAwareLabels(sd15CpuFallbackActive) }
             val refreshedSelectedLocalAsset =
                 localModelsState.selectedAsset?.let { selected ->
-                    if (selected.metadataId.value.isEmpty()) {
+                    if (selected.metadataId.isEmpty()) {
                         selected
                     } else {
                         localModels.find { it.metadataId == selected.metadataId }?.let { refreshed ->
@@ -118,7 +118,7 @@ class SettingsUiStateAssembler
             val apiModels = apiAssets.map(apiModelAssetUiMapper::map)
             val refreshedSelectedApiAsset =
                 apiState.selectedAsset?.let { selected ->
-                    if (selected.credentialsId.value.isEmpty()) {
+                    if (selected.credentialsId.isEmpty()) {
                         selected
                     } else {
                         apiModels.find { it.credentialsId == selected.credentialsId }?.let { refreshed ->
@@ -134,7 +134,7 @@ class SettingsUiStateAssembler
                 }
             val refreshedSelectedTtsAsset =
                 ttsState.selectedAsset?.let { selected ->
-                    if (selected.id.value.isEmpty()) {
+                    if (selected.id.isEmpty()) {
                         selected
                     } else {
                         ttsModels.find { it.id == selected.id } ?: selected
@@ -148,7 +148,7 @@ class SettingsUiStateAssembler
                 }
             val refreshedSelectedLiveVoiceAsset =
                 liveVoiceState.selectedAsset?.let { selected ->
-                    if (selected.id.value.isEmpty()) {
+                    if (selected.id.isEmpty()) {
                         selected
                     } else {
                         liveVoiceModels.find { it.id == selected.id } ?: selected
@@ -183,7 +183,7 @@ class SettingsUiStateAssembler
                 }
             val refreshedSelectedMediaAsset =
                 mediaState.selectedAsset?.let { selected ->
-                    if (selected.id.value.isEmpty()) {
+                    if (selected.id.isEmpty()) {
                         selected
                     } else {
                         mediaModels.find { it.id == selected.id } ?: selected
@@ -195,7 +195,7 @@ class SettingsUiStateAssembler
             val parameterSupport =
                 activeApiAsset?.let {
                     applyApiModelMetadataDefaultsUseCase.parameterSupport(
-                        provider = it.provider,
+                        provider = it.provider.toDomain(),
                         modelId = activePresetDraft?.modelId.orEmpty(),
                     )
                 } ?: ApiModelParameterSupport.DEFAULT
@@ -241,22 +241,22 @@ class SettingsUiStateAssembler
                 apiState.presetDraft?.let { draft ->
                     val parentCredentialsId =
                         when {
-                            draft.credentialsId.value.isNotEmpty() -> draft.credentialsId
+                            draft.credentialsId.isNotEmpty() -> draft.credentialsId
                             activeApiAsset != null -> activeApiAsset.credentialsId
-                            else -> ApiCredentialsId("")
+                            else -> ""
                         }
                     val normalized =
                         applyApiModelMetadataDefaultsUseCase(
-                            provider = activeApiAsset?.provider,
+                            provider = activeApiAsset?.provider?.toDomain(),
                             modelId = draft.modelId,
-                            currentReasoningEffort = draft.reasoningEffort,
+                            currentReasoningEffort = draft.reasoningEffort?.toDomain(),
                             currentMaxTokens = draft.maxTokens.toIntOrNull(),
                             currentContextWindow = draft.contextWindow.toIntOrNull(),
                             discoveredModel = selectedDiscoveredModel,
                         )
                     draft.copy(
                         credentialsId = parentCredentialsId,
-                        reasoningEffort = normalized.reasoningEffort,
+                        reasoningEffort = normalized.reasoningEffort?.toAssignmentUi(),
                         maxTokens = normalized.maxTokens?.toString() ?: draft.maxTokens,
                         contextWindow = normalized.contextWindow?.toString() ?: draft.contextWindow,
                     )
@@ -378,7 +378,7 @@ class SettingsUiStateAssembler
                             refreshedSelectedLocalAsset
                                 ?: localModelsState.configDraft
                                     ?.localModelId
-                                    ?.takeIf { it.value.isNotEmpty() }
+                                    ?.takeIf { it.isNotEmpty() }
                                     ?.let { id -> localModels.find { it.metadataId == id } },
                         configDraft = localModelsState.configDraft,
                     ),
@@ -543,12 +543,12 @@ class SettingsUiStateAssembler
             when {
                 assignment.apiConfigId != null -> {
                     apiModels.any { asset ->
-                        asset.configurations.any { it.id == assignment.apiConfigId && it.isMultimodal }
+                        asset.configurations.any { it.id == assignment.apiConfigId?.value && it.isMultimodal }
                     }
                 }
                 assignment.localConfigId != null -> {
                     localModels.any { asset ->
-                        asset.isMultimodal && asset.configurations.any { it.id == assignment.localConfigId }
+                        asset.isMultimodal && asset.configurations.any { it.id == assignment.localConfigId?.value }
                     }
                 }
                 else -> false
@@ -616,6 +616,7 @@ class SettingsUiStateAssembler
  * Match by [LocalModelMetadata.utilityType] (not file name): SDXL diffusion and utility share one
  * zip on disk.
  */
+
 /**
  * Rewrites SD 1.5 "(NPU)" labels to "(CPU)" on devices whose SD 1.5 pathway is the MNN CPU
  * fallback. Names outside the SD 1.5 family pass through unchanged.
@@ -639,9 +640,7 @@ internal fun LocalModelAssetUi.withSd15DeviceAwareLabels(sd15CpuFallbackActive: 
     )
 }
 
-internal fun DefaultModelAssignmentUi.withSd15DeviceAwareLabels(
-    sd15CpuFallbackActive: Boolean,
-): DefaultModelAssignmentUi {
+internal fun DefaultModelAssignmentUi.withSd15DeviceAwareLabels(sd15CpuFallbackActive: Boolean): DefaultModelAssignmentUi {
     if (!sd15CpuFallbackActive || source != ModelSource.ON_DEVICE) {
         return this
     }
@@ -678,8 +677,7 @@ internal fun localModelsExcludingPackUtilities(
                             utilityType to member.asset.metadata.sha256
                         }
                     }
-            }
-            .toSet()
+            }.toSet()
     return localAssets.filter { asset ->
         val utilityType = asset.metadata.utilityType ?: return@filter true
         (utilityType to asset.metadata.sha256) !in packMemberUtilityIdentities

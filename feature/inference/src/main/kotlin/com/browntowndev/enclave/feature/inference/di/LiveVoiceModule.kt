@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference.di
 
-import com.browntowndev.enclave.domain.port.media.LiveVoicePort
-import com.browntowndev.enclave.domain.port.media.RealtimeAudioCapturePort
+import com.browntowndev.enclave.application.port.media.LiveVoicePort
+import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
 import com.browntowndev.enclave.feature.inference.liveVoice.LiveVoicePortImpl
 import com.browntowndev.enclave.feature.inference.media.RealtimeAudioCaptureImpl
 import dagger.Binds

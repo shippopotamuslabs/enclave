@@ -2,7 +2,7 @@ package com.browntowndev.enclave.domain.model.chat
 
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelApiTransportHeuristics
-import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 
 /**
  * Maps inference and agent-loop failures into actionable user-facing chat messages.

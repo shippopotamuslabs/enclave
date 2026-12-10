@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.inference.liveVoice
 
-import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
+import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue

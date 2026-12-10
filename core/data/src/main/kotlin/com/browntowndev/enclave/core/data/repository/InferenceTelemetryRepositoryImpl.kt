@@ -11,7 +11,7 @@ import com.browntowndev.enclave.domain.model.telemetry.MessageTelemetrySummary
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySummaryBuilder
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.domain.port.repository.InferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.port.repository.InferenceTelemetryPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -26,7 +26,7 @@ class InferenceTelemetryRepositoryImpl
         private val messageDao: MessageDao,
         private val clock: Clock,
         private val zoneId: ZoneId,
-    ) : InferenceTelemetryRepositoryPort {
+    ) : InferenceTelemetryPort {
         override fun observeMessageTelemetry(messageId: MessageId): Flow<MessageTelemetrySummary> =
             dao.observeByMessageId(messageId.value).map { entities ->
                 TelemetrySummaryBuilder.buildMessageSummary(

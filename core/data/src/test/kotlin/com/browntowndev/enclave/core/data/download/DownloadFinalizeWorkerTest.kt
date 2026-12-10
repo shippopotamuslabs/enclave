@@ -7,11 +7,20 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.HashingPort
+import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
+import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import com.browntowndev.enclave.core.data.sync.EmbeddingRegenerationCoordinator
+import com.browntowndev.enclave.core.data.sync.EmbeddingRegenerationEnqueueAdapter
 import com.browntowndev.enclave.core.data.sync.realWorkerParameters
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
@@ -19,11 +28,11 @@ import com.browntowndev.enclave.core.testing.FakeSnapdragonTier
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.SlotResolvedLocalModel
@@ -34,13 +43,6 @@ import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.domain.port.download.HashingPort
-import com.browntowndev.enclave.domain.usecase.FakeUtilityModelRepository
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SyncLocalModelRegistryUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
@@ -101,8 +103,8 @@ class DownloadFinalizeWorkerTest {
 
     /** Records every invoke() call; returns the same SlotResolvedLocalModel the old stubs produced. */
     private class RecordingSyncLocalModelRegistryUseCase(
-        localModelRepository: FakeLocalModelRepository,
-        defaultModelRepository: FakeDefaultModelRepository,
+        localModelRepository: FakeLocalModelPort,
+        defaultModelRepository: FakeDefaultModelPort,
     ) : SyncLocalModelRegistryUseCase(
             localModelRepository,
             defaultModelRepository,
@@ -176,13 +178,13 @@ class DownloadFinalizeWorkerTest {
     }
 
     private lateinit var context: Context
-    private lateinit var localModelRepository: FakeLocalModelRepository
+    private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
     private lateinit var syncLocalModelRegistryUseCase: RecordingSyncLocalModelRegistryUseCase
     private lateinit var setDefaultModelUseCase: RecordingSetDefaultModelUseCase
-    private lateinit var defaultModelRepository: FakeDefaultModelRepository
+    private lateinit var defaultModelRepository: FakeDefaultModelPort
     private lateinit var syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase
-    private lateinit var fakeUtilityModelRepository: FakeUtilityModelRepository
+    private lateinit var fakeUtilityModelRepository: FakeUtilityModelPort
     private lateinit var embeddingCoordinator: EmbeddingRegenerationCoordinator
     private lateinit var coordinatorScope: TestScope
     private lateinit var loggingPort: FakeLoggingPort
@@ -207,19 +209,20 @@ class DownloadFinalizeWorkerTest {
             object : ContextWrapper(appContext) {
                 override fun getExternalFilesDir(type: String?): File? = externalFilesDirOverride ?: super.getExternalFilesDir(type)
             }
-        localModelRepository = FakeLocalModelRepository()
+        localModelRepository = FakeLocalModelPort()
         modelConfigFetcher = FakeModelConfigFetcher()
         loggingPort = FakeLoggingPort()
-        defaultModelRepository = FakeDefaultModelRepository()
+        defaultModelRepository = FakeDefaultModelPort()
         syncLocalModelRegistryUseCase =
             RecordingSyncLocalModelRegistryUseCase(localModelRepository, defaultModelRepository)
         setDefaultModelUseCase = RecordingSetDefaultModelUseCase()
-        fakeUtilityModelRepository = FakeUtilityModelRepository()
+        fakeUtilityModelRepository = FakeUtilityModelPort()
         syncUtilityModelRegistryUseCase =
             SyncUtilityModelRegistryUseCase(fakeUtilityModelRepository)
         qnnPackInstaller = FakeQnnPackInstaller().apply { installResult = true }
 
-        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        androidx.work.testing.WorkManagerTestInitHelper
+            .initializeTestWorkManager(context)
         val workManager =
             androidx.work.WorkManager
                 .getInstance(context)
@@ -243,16 +246,24 @@ class DownloadFinalizeWorkerTest {
             DownloadFinalizeWorker(
                 context = context,
                 workerParams = realWorkerParameters(inputData = data),
-                localModelRepository = localModelRepository,
-                modelConfigFetcher = modelConfigFetcher,
-                syncLocalModelRegistryUseCase = syncLocalModelRegistryUseCase,
-                syncUtilityModelRegistryUseCase = syncUtilityModelRegistryUseCase,
-                setDefaultModelUseCase = setDefaultModelUseCase,
-                defaultModelRepository = defaultModelRepository,
-                qnnPackInstaller = qnnPackInstaller,
-                resolveSd15QnnPackCatalogAssetUseCase =
-                    ResolveSd15QnnPackCatalogAssetUseCase(FakeSnapdragonTier()),
-                embeddingCoordinator = embeddingCoordinator,
+                finalizeDownloadUseCase =
+                    FinalizeDownloadUseCase(
+                        localModelRepository = localModelRepository,
+                        modelConfigFetcher = modelConfigFetcher,
+                        syncLocalModelRegistryUseCase = syncLocalModelRegistryUseCase,
+                        syncUtilityModelRegistryUseCase = syncUtilityModelRegistryUseCase,
+                        setDefaultModelUseCase = setDefaultModelUseCase,
+                        defaultModelRepository = defaultModelRepository,
+                        qnnPackInstaller = qnnPackInstaller,
+                        resolveSd15QnnPackCatalogAssetUseCase =
+                            ResolveSd15QnnPackCatalogAssetUseCase(FakeSnapdragonTier()),
+                        embeddingRegenerationEnqueuePort = EmbeddingRegenerationEnqueueAdapter(embeddingCoordinator),
+                        fileDownloader =
+                            com.browntowndev.enclave.core.data.download.remote.HttpFileDownloader(
+                                okhttp3.OkHttpClient(),
+                                loggingPort,
+                            ),
+                    ),
                 notificationManager =
                     DownloadNotificationManager(
                         context,
@@ -508,7 +519,12 @@ class DownloadFinalizeWorkerTest {
 
             worker.doWork()
 
-            assertEquals("Gemma 4 E4B", syncLocalModelRegistryUseCase.calls.single().asset.metadata.displayName)
+            assertEquals(
+                "Gemma 4 E4B",
+                syncLocalModelRegistryUseCase.calls
+                    .single()
+                    .asset.metadata.displayName,
+            )
         }
 
     // ===== 3.3 Startup Finalization Tests =====
@@ -1130,68 +1146,69 @@ class DownloadFinalizeWorkerTest {
 
     @Test
     @DisplayName("DL-007 incomplete SDXL extraction stays incomplete and does not register as ready")
-    fun dl007_incompleteSdxlExtractionStaysIncompleteAndSkipsRegistry() = runTest {
-        val sdxlSha = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"
-        val filesRoot = File(tempDir, "files").apply { mkdirs() }
-        externalFilesDirOverride = filesRoot
-        val modelsDir = File(filesRoot, com.browntowndev.enclave.domain.model.download.ModelConfig.MODELS_DIR).apply { mkdirs() }
-        val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
-        listOf("clip_v2.mnn", "token_emb.bin", "pos_emb.bin", "unet.bin", "vae_decoder.bin").forEach { name ->
-            File(packDir, name).writeBytes(byteArrayOf(1))
-        }
-        File(modelsDir, "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip").writeBytes(byteArrayOf(1, 2, 3))
-        val sdxlAsset =
-            createTestAsset("realvis_xl_v5_dmd2_qnn2.28_8gen3.zip", sdxlSha).let { asset ->
-                asset.copy(
-                    metadata =
-                        asset.metadata.copy(
-                            id = LocalModelId("sdxl-qnn-pack"),
-                            utilityType = UtilityType.SDXL_QNN_PACK,
-                        ),
-                    configurations = emptyList(),
-                )
+    fun dl007_incompleteSdxlExtractionStaysIncompleteAndSkipsRegistry() =
+        runTest {
+            val sdxlSha = "5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83"
+            val filesRoot = File(tempDir, "files").apply { mkdirs() }
+            externalFilesDirOverride = filesRoot
+            val modelsDir = File(filesRoot, com.browntowndev.enclave.domain.model.download.ModelConfig.MODELS_DIR).apply { mkdirs() }
+            val packDir = File(modelsDir, LocalImageGenerationPaths.SDXL_QNN_SUBDIR).apply { mkdirs() }
+            listOf("clip_v2.mnn", "token_emb.bin", "pos_emb.bin", "unet.bin", "vae_decoder.bin").forEach { name ->
+                File(packDir, name).writeBytes(byteArrayOf(1))
             }
-        setInputData(
-            workDataOf(
-                KEY_SESSION_ID to SESSION_ID,
-                KEY_REQUEST_KIND to REQUEST_INITIALIZE,
-                KEY_DOWNLOADED_SHAS to Json.encodeToString(listOf(sdxlSha)),
-            ),
-        )
-        modelConfigFetcher.fetchRemoteConfigResult = Result.success(listOf(sdxlAsset))
-        qnnPackInstaller.installResult = false
-
-        val result = worker.doWork()
-
-        assertTrue(result is ListenableWorker.Result.Failure)
-        assertFalse(LocalImageGenerationPaths.hasSdxlQnnArtifacts(packDir))
-        val packVerifier =
-            ModelPackVerifierImpl(
-                ExternalFilesDirectoryPort { context.getExternalFilesDir(null) },
-                FakeHashingPort(),
-                FakeLocalImageGenerationCapability(),
-            )
-        val completeness =
-            packVerifier.verifyPack(
-                ModelPack(
-                    packId = "sdxl-t2i",
-                    displayName = "Stable Diffusion XL",
-                    slot = ModelType.IMAGE_GENERATION,
-                    members = emptyList(),
+            File(modelsDir, "realvis_xl_v5_dmd2_qnn2.28_8gen3.zip").writeBytes(byteArrayOf(1, 2, 3))
+            val sdxlAsset =
+                createTestAsset("realvis_xl_v5_dmd2_qnn2.28_8gen3.zip", sdxlSha).let { asset ->
+                    asset.copy(
+                        metadata =
+                            asset.metadata.copy(
+                                id = LocalModelId("sdxl-qnn-pack"),
+                                utilityType = UtilityType.SDXL_QNN_PACK,
+                            ),
+                        configurations = emptyList(),
+                    )
+                }
+            setInputData(
+                workDataOf(
+                    KEY_SESSION_ID to SESSION_ID,
+                    KEY_REQUEST_KIND to REQUEST_INITIALIZE,
+                    KEY_DOWNLOADED_SHAS to Json.encodeToString(listOf(sdxlSha)),
                 ),
-                ModelPackVerificationDepth.SIZE_ON_DISK,
             )
-        assertFalse(completeness.isComplete)
-        assertEquals(
-            null,
-            fakeUtilityModelRepository.getByUtilityType(UtilityType.SDXL_QNN_PACK),
-        )
-        assertEquals(
-            1,
-            qnnPackInstaller.installCalls.count { it.utilityType == UtilityType.SDXL_QNN_PACK },
-        )
-        assertEquals(0, syncLocalModelRegistryUseCase.calls.size)
-    }
+            modelConfigFetcher.fetchRemoteConfigResult = Result.success(listOf(sdxlAsset))
+            qnnPackInstaller.installResult = false
+
+            val result = worker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Failure)
+            assertFalse(LocalImageGenerationPaths.hasSdxlQnnArtifacts(packDir))
+            val packVerifier =
+                ModelPackVerifierImpl(
+                    ExternalFilesDirectoryPort { context.getExternalFilesDir(null) },
+                    FakeHashingPort(),
+                    FakeLocalImageGenerationCapability(),
+                )
+            val completeness =
+                packVerifier.verifyPack(
+                    ModelPack(
+                        packId = "sdxl-t2i",
+                        displayName = "Stable Diffusion XL",
+                        slot = ModelType.IMAGE_GENERATION,
+                        members = emptyList(),
+                    ),
+                    ModelPackVerificationDepth.SIZE_ON_DISK,
+                )
+            assertFalse(completeness.isComplete)
+            assertEquals(
+                null,
+                fakeUtilityModelRepository.getByUtilityType(UtilityType.SDXL_QNN_PACK),
+            )
+            assertEquals(
+                1,
+                qnnPackInstaller.installCalls.count { it.utilityType == UtilityType.SDXL_QNN_PACK },
+            )
+            assertEquals(0, syncLocalModelRegistryUseCase.calls.size)
+        }
 
     @Test
     @DisplayName("DL-009 registers SDXL without overriding the SD1.5 default")
@@ -1394,7 +1411,7 @@ class DownloadFinalizeWorkerTest {
             )
             modelConfigFetcher.fetchRemoteConfigResult =
                 Result.success(listOf(configAsset, packAsset))
-            // FakeDefaultModelRepository.getDefault defaults to null (empty IMAGE_EDIT slot).
+            // FakeDefaultModelPort.getDefault defaults to null (empty IMAGE_EDIT slot).
 
             worker.doWork()
 

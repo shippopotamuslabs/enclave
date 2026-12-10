@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject

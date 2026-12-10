@@ -1,30 +1,19 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesRepository
+import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
+import com.browntowndev.enclave.application.theme.SetThemeFamilyUseCase
+import com.browntowndev.enclave.application.usecase.byok.*
+import com.browntowndev.enclave.application.usecase.media.*
+import com.browntowndev.enclave.application.usecase.modelconfig.*
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.domain.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.domain.theme.ObserveThemePreferencesUseCase
-import com.browntowndev.enclave.domain.theme.SetThemeFamilyUseCase
-
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.domain.model.config.*
-import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
-import com.browntowndev.enclave.domain.port.repository.SettingsData
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.port.security.VaultMetadataPort
-import com.browntowndev.enclave.domain.usecase.byok.*
-import com.browntowndev.enclave.domain.usecase.media.*
-import com.browntowndev.enclave.domain.usecase.modelconfig.*
-import com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.settings.*
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -37,7 +26,9 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(MainDispatcherRule::class)
 class SettingsViewModelEventTest {
     private lateinit var viewModel: SettingsViewModel
-    private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesRepository()
+    private val memoriesRepository =
+        com.browntowndev.enclave.core.testing
+            .FakeMemoriesPort()
     private val errorHandler = FakeViewModelErrorHandler()
 
     private val localModelAssetUiMapper = LocalModelAssetUiMapper()
@@ -88,16 +79,24 @@ class SettingsViewModelEventTest {
                 memories = FakeSettingsMemoriesUseCases(memoriesRepository),
             )
 
-        val embeddingProgressPort = com.browntowndev.enclave.core.testing.FakeEmbeddingProgressPort()
+        val embeddingProgressPort =
+            com.browntowndev.enclave.core.testing
+                .FakeEmbeddingProgressPort()
 
         val deletionHelper = SettingsDeletionHelper(settingsUseCases.deletion, reassignmentOptionUiMapper, errorHandler)
         val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
         val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
         val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
         val createVaultUseCase = FakeCreateVaultUseCase()
-        val cryptoManager = com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()
-        val vaultMetadataPort = com.browntowndev.enclave.core.testing.FakeVaultMetadataPort()
-        val cloudSyncPort = com.browntowndev.enclave.core.testing.FakeCloudSyncPort()
+        val cryptoManager =
+            com.browntowndev.enclave.core.testing
+                .FakeCryptoManagerPort()
+        val vaultMetadataPort =
+            com.browntowndev.enclave.core.testing
+                .FakeVaultMetadataPort()
+        val cloudSyncPort =
+            com.browntowndev.enclave.core.testing
+                .FakeCloudSyncPort()
         val generalDelegate =
             SettingsGeneralDelegate(
                 settingsUseCases.preferences,
@@ -129,7 +128,8 @@ class SettingsViewModelEventTest {
         val searchDelegate =
             SettingsSearchDelegate(
                 settingsUseCases.preferences,
-                com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                com.browntowndev.enclave.core.testing
+                    .FakeCloudSyncPort(),
                 errorHandler,
             )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
@@ -160,10 +160,17 @@ class SettingsViewModelEventTest {
                 assignmentsDelegate = assignmentsDelegate,
                 deletionHelper = deletionHelper,
                 errorHandler = errorHandler,
-                observeEmbeddingProgress = com.browntowndev.enclave.domain.usecase.settings.ObserveEmbeddingProgressUseCase(embeddingProgressPort),
-                observeDownloadWorkUseCase = com.browntowndev.enclave.domain.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesRepository()),
-                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesRepository()),
+                observeEmbeddingProgress =
+                    com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase(
+                        embeddingProgressPort,
+                    ),
+                observeDownloadWorkUseCase =
+                    com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
+                        com.browntowndev.enclave.core.testing.download
+                            .FakeDownloadWorkObserverPort(),
+                    ),
+                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
+                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
             )
     }
 
@@ -231,11 +238,9 @@ class SettingsViewModelEventTest {
         runTest {
             viewModel.onTavilyApiKeyChange("test-key")
             runCurrent()
-            assertEquals("test-key", viewModel.currentTavilyApiKey.value)
+            assertEquals("test-key", viewModel.uiState.value.searchSkillEditor.currentTavilyApiKey)
             assertEquals("test-key", viewModel.uiState.value.searchSkillEditor.currentTavilyApiKey)
         }
-
-
 
     @Test
     fun `onSearchEnabledChange updates uiState`() =

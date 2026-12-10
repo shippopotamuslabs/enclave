@@ -3,8 +3,8 @@ package com.browntowndev.enclave.feature.studio
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeAudioCapture
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeWhisperInference
@@ -12,23 +12,23 @@ import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.domain.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.domain.usecase.chat.CreateAssistantPlaceholderUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GenerateChatResponseUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GenerateChatTitleUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetChatCapablePresetsUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetChatUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ListenToSpeechUseCase
-import com.browntowndev.enclave.domain.usecase.chat.MergeDbMessagesWithOptimisticUseCase
-import com.browntowndev.enclave.domain.usecase.chat.MergeMessagesUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ProcessFileAttachmentUseCase
-import com.browntowndev.enclave.domain.usecase.chat.SubmitPromptUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMusicUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.CreateAssistantPlaceholderUseCase
+import com.browntowndev.enclave.application.usecase.chat.GenerateChatResponseUseCase
+import com.browntowndev.enclave.application.usecase.chat.GenerateChatTitleUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetChatCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetChatUseCase
+import com.browntowndev.enclave.application.usecase.chat.ListenToSpeechUseCase
+import com.browntowndev.enclave.application.usecase.chat.MergeDbMessagesWithOptimisticUseCase
+import com.browntowndev.enclave.application.usecase.chat.MergeMessagesUseCase
+import com.browntowndev.enclave.application.usecase.chat.ProcessFileAttachmentUseCase
+import com.browntowndev.enclave.application.usecase.chat.SubmitPromptUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCapabilitiesUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -104,7 +104,7 @@ class FakeChatUseCases(
 }
 
 class FakeGenerateMusicUseCase :
-    GenerateMusicUseCase(FakeDefaultModelRepository(), FakeMediaProviderRepository(), FakeMusicGenerationPort()) {
+    GenerateMusicUseCase(FakeDefaultModelPort(), FakeMediaProviderPort(), FakeMusicGenerationPort()) {
     var result: Result<ByteArray> = Result.success(ByteArray(0))
     val calls = mutableListOf<Pair<String, GenerationSettings>>()
 

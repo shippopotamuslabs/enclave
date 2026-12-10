@@ -3,8 +3,8 @@ package com.browntowndev.enclave.feature.inference.liveVoice
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.media.LiveVoicePort
-import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoicePort
+import com.browntowndev.enclave.application.port.media.LiveVoiceSession
 import javax.inject.Inject
 
 class LiveVoicePortImpl

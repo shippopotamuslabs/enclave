@@ -28,7 +28,7 @@ android {
 dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
-    implementation(project(":core:data"))
+    implementation(project(":core:application"))
     implementation(project(":core:ui"))
 
     // AndroidX Core
@@ -44,11 +44,6 @@ dependencies {
     // WorkManager
     implementation(libs.work.runtime.ktx)
 
-    // Inference
-    implementation(project(":llama-android"))
-
-    // Inference implementations
-    implementation(project(":feature:inference"))
 
     // Test dependencies
     testImplementation(project(":core:testing"))

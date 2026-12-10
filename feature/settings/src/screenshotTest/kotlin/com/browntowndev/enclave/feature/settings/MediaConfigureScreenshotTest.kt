@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -174,10 +176,10 @@ private fun MediaConfigureSample() {
                             assetDraft =
                                 MediaProviderAssetUi(
                                     displayName = "OpenAI Images 2",
-                                    provider = ApiProvider.OPENAI,
-                                    capability = MediaCapability.IMAGE,
+                                    provider = ApiProvider.OPENAI.toAssignmentUi(),
+                                    capability = MediaCapability.IMAGE.toAssignmentUi(),
                                     modelName = "gpt-image-1",
-                                    tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                                    tasks = setOf(MediaTask.TEXT_TO_IMAGE.toAssignmentUi()),
                                 ),
                         ),
                 ),
@@ -203,10 +205,10 @@ private fun MediaProvidersSheetSample() {
             assets =
                 MockSettingsData.baseUiState.mediaProvidersSheet.assets +
                     MediaProviderAssetUi(
-                        id = MediaProviderId("media-1"),
+                        id = "media-1",
                         displayName = "OpenAI Images 2",
-                        provider = ApiProvider.OPENAI,
-                        capability = MediaCapability.IMAGE,
+                        provider = ApiProvider.OPENAI.toAssignmentUi(),
+                        capability = MediaCapability.IMAGE.toAssignmentUi(),
                         modelName = "gpt-image-1",
                     ),
             onDismiss = {},

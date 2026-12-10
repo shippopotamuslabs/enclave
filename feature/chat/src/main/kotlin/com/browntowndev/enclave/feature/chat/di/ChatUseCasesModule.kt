@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.feature.chat.di
 
-import com.browntowndev.enclave.data.chat.BreakIteratorSentenceBoundaryDetector
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCasesImpl
-import com.browntowndev.enclave.domain.usecase.chat.SafetyProbe
-import com.browntowndev.enclave.domain.usecase.chat.SafetyProbeImpl
-import com.browntowndev.enclave.domain.usecase.chat.SentenceBoundaryDetector
+import com.browntowndev.enclave.feature.chat.BreakIteratorSentenceBoundaryDetector
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCasesImpl
+import com.browntowndev.enclave.application.usecase.chat.SafetyProbe
+import com.browntowndev.enclave.application.usecase.chat.SafetyProbeImpl
+import com.browntowndev.enclave.application.usecase.chat.SentenceBoundaryDetector
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

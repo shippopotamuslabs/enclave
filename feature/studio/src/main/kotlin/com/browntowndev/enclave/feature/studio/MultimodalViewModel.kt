@@ -9,12 +9,12 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 
-import com.browntowndev.enclave.domain.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetStudioCapablePresetsUseCase
-import com.browntowndev.enclave.domain.usecase.studio.GetMediaProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.studio.GetSelectedStudioMediaTypeUseCase
-import com.browntowndev.enclave.domain.usecase.studio.ObserveDefaultModelAssignmentsUseCase
-import com.browntowndev.enclave.domain.usecase.studio.SetSelectedStudioMediaTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase
+import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase
 
 import com.browntowndev.enclave.feature.studio.coordinators.CapabilitiesPlaybackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.GenerationInputs

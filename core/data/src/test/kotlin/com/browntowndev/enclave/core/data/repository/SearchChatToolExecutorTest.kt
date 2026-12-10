@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -28,13 +28,13 @@ import org.junit.jupiter.api.Test
  * returns a fixed vector for every query.
  */
 class SearchChatToolExecutorTest {
-    private lateinit var messageRepository: FakeMessageRepository
+    private lateinit var messageRepository: FakeMessagePort
     private lateinit var executor: SearchChatToolExecutor
     private val embeddingVector = floatArrayOf(0.1f, 0.2f, 0.3f)
 
     @BeforeEach
     fun setup() {
-        messageRepository = FakeMessageRepository()
+        messageRepository = FakeMessagePort()
         val embeddingEngine = FakeEmbeddingEngine()
         embeddingEngine.uniformEmbedding = embeddingVector
         executor =

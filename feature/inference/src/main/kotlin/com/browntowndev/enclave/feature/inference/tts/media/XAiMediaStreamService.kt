@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.inference.tts.media
 
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.media.TtsMediaStream
-import com.browntowndev.enclave.domain.port.media.TtsMediaStreamServicePort
+import com.browntowndev.enclave.application.port.media.TtsMediaStream
+import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable

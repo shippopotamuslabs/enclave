@@ -2,8 +2,8 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.media.SpeechState
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 
+/** Pure input controller (ENC-525 classification): owns speech-recognition state and forwards final text to the input coordinator; recognition runs behind ChatUseCases. */
 class SpeechInputCoordinator
     @Inject
     constructor(

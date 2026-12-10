@@ -2,31 +2,31 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
-import com.browntowndev.enclave.core.testing.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.core.testing.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
-import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
-import com.browntowndev.enclave.core.testing.FakeUtilityModelRepository
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
+import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -53,85 +53,85 @@ import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.auth.UserProfile
-import com.browntowndev.enclave.domain.port.repository.SettingsData
-import com.browntowndev.enclave.domain.usecase.auth.GetAuthStateUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.domain.usecase.auth.LogoutUseCase
-import com.browntowndev.enclave.domain.usecase.byok.ClearDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.byok.FetchOpenRouterModelEndpointsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCase
-import com.browntowndev.enclave.domain.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.domain.usecase.media.DeleteMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.GetMediaProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.GetModelPacksForSettingsUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ModelPackSettingsRow
-import com.browntowndev.enclave.domain.usecase.modelconfig.ObserveActiveUtilityModelsUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelPackUseCase
-import com.browntowndev.enclave.domain.usecase.modelconfig.ReDownloadModelUseCase
-import com.browntowndev.enclave.domain.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.domain.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.domain.usecase.security.DetectVaultReconciliationStateUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncListeningUseCase
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultFromStoredMetadataUseCase
-import com.browntowndev.enclave.domain.usecase.security.UnlockVaultUseCase
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
+import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
+import com.browntowndev.enclave.application.usecase.auth.LogoutUseCase
+import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.media.DeleteMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
+import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetModelPacksForSettingsUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
+import com.browntowndev.enclave.application.usecase.modelconfig.ObserveActiveUtilityModelsUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
+import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
+import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
+import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
+import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryResult
-import com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.ApiProviderDraftSaveResult
-import com.browntowndev.enclave.domain.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteLiveVoiceProviderUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteTtsProviderUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetLiveVoiceProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetRestorableLocalModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetTtsProvidersUseCase
-import com.browntowndev.enclave.domain.usecase.settings.LocalModelPresetDraft
-import com.browntowndev.enclave.domain.usecase.settings.SaveLiveVoiceProviderUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveLocalModelPresetUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveTtsProviderUseCase
-import com.browntowndev.enclave.domain.usecase.settings.TtsProviderDraft
-import com.browntowndev.enclave.domain.usecase.settings.ClearExaApiKeyUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ClearTavilyApiKeyUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ClearXApiKeyUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAccountUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAllArtifactsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAllChatsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAllMediaUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DeleteAllMemoriesUseCase
-import com.browntowndev.enclave.domain.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ExecuteModelDeletionWithReassignmentUseCase
-import com.browntowndev.enclave.domain.usecase.settings.GetSettingsUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ModelDeletionTarget
-import com.browntowndev.enclave.domain.usecase.settings.PrepareModelDeletionUseCase
-import com.browntowndev.enclave.domain.usecase.settings.PreparedModelDeletion
-import com.browntowndev.enclave.domain.usecase.settings.ResolveAssignedModelSelectionUseCase
-import com.browntowndev.enclave.domain.usecase.settings.ResolvedAssignedModelSelection
-import com.browntowndev.enclave.domain.usecase.settings.SaveApiPresetUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveApiProviderDraftUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveExaApiKeyUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveTavilyApiKeyUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SaveXApiKeyUseCase
-import com.browntowndev.enclave.domain.usecase.settings.TestApiProviderConnectionUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateAllowMemoriesUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateAutomaticErrorTrackingEnabledUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateBackgroundInferenceEnabledUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateCustomPromptTextUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateCustomizationEnabledUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateHapticResponseUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateSearchEnabledUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateSearchProviderUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateSelectedPromptOptionUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateShowSearchProviderSwitchAlertUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateThemeUseCase
-import com.browntowndev.enclave.domain.usecase.settings.UpdateXSearchEnabledUseCase
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteLiveVoiceProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteTtsProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetRestorableLocalModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
+import com.browntowndev.enclave.application.usecase.settings.LocalModelPresetDraft
+import com.browntowndev.enclave.application.usecase.settings.SaveLiveVoiceProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveLocalModelPresetUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.ClearExaApiKeyUseCase
+import com.browntowndev.enclave.application.usecase.settings.ClearTavilyApiKeyUseCase
+import com.browntowndev.enclave.application.usecase.settings.ClearXApiKeyUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAccountUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAllArtifactsUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAllChatsUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAllMediaUseCase
+import com.browntowndev.enclave.application.usecase.settings.DeleteAllMemoriesUseCase
+import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.ExecuteModelDeletionWithReassignmentUseCase
+import com.browntowndev.enclave.application.usecase.settings.GetSettingsUseCase
+import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.settings.PrepareModelDeletionUseCase
+import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
+import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
+import com.browntowndev.enclave.application.usecase.settings.ResolvedAssignedModelSelection
+import com.browntowndev.enclave.application.usecase.settings.SaveApiPresetUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveApiProviderDraftUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveExaApiKeyUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveTavilyApiKeyUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveXApiKeyUseCase
+import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateAllowMemoriesUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateAutomaticErrorTrackingEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateBackgroundInferenceEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateCustomPromptTextUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateCustomizationEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateHapticResponseUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateSearchEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateSearchProviderUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateSelectedPromptOptionUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchProviderSwitchAlertUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase
+import com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -173,7 +173,7 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
 }
 
 /** Flow-backed [GetSettingsUseCase] fake (ENC-28). */
-class FakeGetSettingsUseCase : GetSettingsUseCase(FakeSettingsRepository()) {
+class FakeGetSettingsUseCase : GetSettingsUseCase(FakeSettingsPort()) {
     var flow: Flow<SettingsData> = MutableStateFlow(SettingsData())
 
     override fun invoke(): Flow<SettingsData> = flow
@@ -191,7 +191,7 @@ class FakeGetLocalModelAssetsUseCase : GetLocalModelAssetsUseCase {
 
 /** Result-backed [GetRestorableLocalModelsUseCase] fake (ENC-28). */
 class FakeGetRestorableLocalModelsUseCase :
-    GetRestorableLocalModelsUseCase(com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository())) {
+    GetRestorableLocalModelsUseCase(com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort())) {
     var result: List<LocalModelAsset> = emptyList()
 
     override suspend fun invoke(): List<LocalModelAsset> = result
@@ -212,14 +212,14 @@ class FakeGetDefaultModelsUseCase : GetDefaultModelsUseCase {
 }
 
 /** Flow-backed [GetTtsProvidersUseCase] fake (ENC-28). */
-class FakeGetTtsProvidersUseCase : GetTtsProvidersUseCase(FakeTtsProviderRepository()) {
+class FakeGetTtsProvidersUseCase : GetTtsProvidersUseCase(FakeTtsProviderPort()) {
     var flow: Flow<List<TtsProviderAsset>> = MutableStateFlow(emptyList())
 
     override fun invoke(): Flow<List<TtsProviderAsset>> = flow
 }
 
 /** Flow-backed [GetMediaProvidersUseCase] fake (ENC-28). */
-class FakeGetMediaProvidersUseCase : GetMediaProvidersUseCase(FakeMediaProviderRepository()) {
+class FakeGetMediaProvidersUseCase : GetMediaProvidersUseCase(FakeMediaProviderPort()) {
     var flow: Flow<List<MediaProviderAsset>> = MutableStateFlow(emptyList())
 
     override fun invoke(): Flow<List<MediaProviderAsset>> = flow
@@ -241,14 +241,14 @@ class FakeGetAuthStateUseCase : GetAuthStateUseCase(FakeAuthManager()) {
 }
 
 /** Flow-backed [ObserveActiveUtilityModelsUseCase] fake (ENC-28). */
-class FakeObserveActiveUtilityModelsUseCase : ObserveActiveUtilityModelsUseCase(FakeUtilityModelRepository()) {
+class FakeObserveActiveUtilityModelsUseCase : ObserveActiveUtilityModelsUseCase(FakeUtilityModelPort()) {
     var flow: Flow<List<UtilityModelMetadata>> = MutableStateFlow(emptyList())
 
     override fun invoke(): Flow<List<UtilityModelMetadata>> = flow
 }
 
 /** Flow-backed [ObserveUsageSpendSummaryUseCase] fake (ENC-28). */
-class FakeObserveUsageSpendSummaryUseCase : ObserveUsageSpendSummaryUseCase(FakeInferenceTelemetryRepositoryPort()) {
+class FakeObserveUsageSpendSummaryUseCase : ObserveUsageSpendSummaryUseCase(FakeInferenceTelemetryPort()) {
     var flowFactory: (UsagePeriod) -> Flow<UsageSpendSummary> = { MutableStateFlow(nullUsageSpendSummary(it)) }
 
     override fun invoke(period: UsagePeriod): Flow<UsageSpendSummary> = flowFactory(period)
@@ -266,7 +266,7 @@ private fun nullUsageSpendSummary(period: UsagePeriod): UsageSpendSummary =
     )
 
 /** Recording [UpdateThemeUseCase] fake (ENC-28). */
-class FakeUpdateThemeUseCase : UpdateThemeUseCase(FakeSettingsRepository()) {
+class FakeUpdateThemeUseCase : UpdateThemeUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<AppTheme>()
 
     override suspend fun invoke(theme: AppTheme) {
@@ -275,7 +275,7 @@ class FakeUpdateThemeUseCase : UpdateThemeUseCase(FakeSettingsRepository()) {
 }
 
 /** Recording [UpdateHapticResponseUseCase] fake (ENC-28). */
-class FakeUpdateHapticResponseUseCase : UpdateHapticResponseUseCase(FakeSettingsRepository()) {
+class FakeUpdateHapticResponseUseCase : UpdateHapticResponseUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -284,7 +284,7 @@ class FakeUpdateHapticResponseUseCase : UpdateHapticResponseUseCase(FakeSettings
 }
 
 /** Recording [UpdateCustomizationEnabledUseCase] fake (ENC-28). */
-class FakeUpdateCustomizationEnabledUseCase : UpdateCustomizationEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateCustomizationEnabledUseCase : UpdateCustomizationEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -293,7 +293,7 @@ class FakeUpdateCustomizationEnabledUseCase : UpdateCustomizationEnabledUseCase(
 }
 
 /** Recording [UpdateSelectedPromptOptionUseCase] fake (ENC-28). */
-class FakeUpdateSelectedPromptOptionUseCase : UpdateSelectedPromptOptionUseCase(FakeSettingsRepository()) {
+class FakeUpdateSelectedPromptOptionUseCase : UpdateSelectedPromptOptionUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<SystemPromptOption>()
 
     override suspend fun invoke(option: SystemPromptOption) {
@@ -302,7 +302,7 @@ class FakeUpdateSelectedPromptOptionUseCase : UpdateSelectedPromptOptionUseCase(
 }
 
 /** Recording [UpdateCustomPromptTextUseCase] fake (ENC-28). */
-class FakeUpdateCustomPromptTextUseCase : UpdateCustomPromptTextUseCase(FakeSettingsRepository()) {
+class FakeUpdateCustomPromptTextUseCase : UpdateCustomPromptTextUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(text: String) {
@@ -311,7 +311,7 @@ class FakeUpdateCustomPromptTextUseCase : UpdateCustomPromptTextUseCase(FakeSett
 }
 
 /** Recording [UpdateAllowMemoriesUseCase] fake (ENC-28). */
-class FakeUpdateAllowMemoriesUseCase : UpdateAllowMemoriesUseCase(FakeSettingsRepository()) {
+class FakeUpdateAllowMemoriesUseCase : UpdateAllowMemoriesUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(allowed: Boolean) {
@@ -320,7 +320,7 @@ class FakeUpdateAllowMemoriesUseCase : UpdateAllowMemoriesUseCase(FakeSettingsRe
 }
 
 /** Recording [UpdateSearchEnabledUseCase] fake (ENC-28). */
-class FakeUpdateSearchEnabledUseCase : UpdateSearchEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateSearchEnabledUseCase : UpdateSearchEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -329,7 +329,7 @@ class FakeUpdateSearchEnabledUseCase : UpdateSearchEnabledUseCase(FakeSettingsRe
 }
 
 /** Recording [UpdateSearchProviderUseCase] fake (ENC-28). */
-class FakeUpdateSearchProviderUseCase : UpdateSearchProviderUseCase(FakeSettingsRepository()) {
+class FakeUpdateSearchProviderUseCase : UpdateSearchProviderUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<SearchProvider>()
 
     override suspend fun invoke(provider: SearchProvider) {
@@ -338,7 +338,7 @@ class FakeUpdateSearchProviderUseCase : UpdateSearchProviderUseCase(FakeSettings
 }
 
 /** Recording [SaveTavilyApiKeyUseCase] fake (ENC-28). */
-class FakeSaveTavilyApiKeyUseCase : SaveTavilyApiKeyUseCase(FakeSettingsRepository()) {
+class FakeSaveTavilyApiKeyUseCase : SaveTavilyApiKeyUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(apiKey: String) {
@@ -347,7 +347,7 @@ class FakeSaveTavilyApiKeyUseCase : SaveTavilyApiKeyUseCase(FakeSettingsReposito
 }
 
 /** Recording [ClearTavilyApiKeyUseCase] fake (ENC-28). */
-class FakeClearTavilyApiKeyUseCase : ClearTavilyApiKeyUseCase(FakeSettingsRepository()) {
+class FakeClearTavilyApiKeyUseCase : ClearTavilyApiKeyUseCase(FakeSettingsPort()) {
     var callCount = 0
 
     override suspend fun invoke() {
@@ -356,7 +356,7 @@ class FakeClearTavilyApiKeyUseCase : ClearTavilyApiKeyUseCase(FakeSettingsReposi
 }
 
 /** Recording [SaveExaApiKeyUseCase] fake (ENC-28). */
-class FakeSaveExaApiKeyUseCase : SaveExaApiKeyUseCase(FakeSettingsRepository()) {
+class FakeSaveExaApiKeyUseCase : SaveExaApiKeyUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(apiKey: String) {
@@ -365,7 +365,7 @@ class FakeSaveExaApiKeyUseCase : SaveExaApiKeyUseCase(FakeSettingsRepository()) 
 }
 
 /** Recording [ClearExaApiKeyUseCase] fake (ENC-28). */
-class FakeClearExaApiKeyUseCase : ClearExaApiKeyUseCase(FakeSettingsRepository()) {
+class FakeClearExaApiKeyUseCase : ClearExaApiKeyUseCase(FakeSettingsPort()) {
     var callCount = 0
 
     override suspend fun invoke() {
@@ -374,7 +374,7 @@ class FakeClearExaApiKeyUseCase : ClearExaApiKeyUseCase(FakeSettingsRepository()
 }
 
 /** Recording [UpdateXSearchEnabledUseCase] fake (ENC-28). */
-class FakeUpdateXSearchEnabledUseCase : UpdateXSearchEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateXSearchEnabledUseCase : UpdateXSearchEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -383,7 +383,7 @@ class FakeUpdateXSearchEnabledUseCase : UpdateXSearchEnabledUseCase(FakeSettings
 }
 
 /** Recording [SaveXApiKeyUseCase] fake (ENC-28). */
-class FakeSaveXApiKeyUseCase : SaveXApiKeyUseCase(FakeSettingsRepository()) {
+class FakeSaveXApiKeyUseCase : SaveXApiKeyUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(apiKey: String) {
@@ -392,7 +392,7 @@ class FakeSaveXApiKeyUseCase : SaveXApiKeyUseCase(FakeSettingsRepository()) {
 }
 
 /** Recording [ClearXApiKeyUseCase] fake (ENC-28). */
-class FakeClearXApiKeyUseCase : ClearXApiKeyUseCase(FakeSettingsRepository()) {
+class FakeClearXApiKeyUseCase : ClearXApiKeyUseCase(FakeSettingsPort()) {
     var callCount = 0
 
     override suspend fun invoke() {
@@ -401,7 +401,7 @@ class FakeClearXApiKeyUseCase : ClearXApiKeyUseCase(FakeSettingsRepository()) {
 }
 
 /** Recording [UpdateShowSearchProviderSwitchAlertUseCase] fake (ENC-28). */
-class FakeUpdateShowSearchProviderSwitchAlertUseCase : UpdateShowSearchProviderSwitchAlertUseCase(FakeSettingsRepository()) {
+class FakeUpdateShowSearchProviderSwitchAlertUseCase : UpdateShowSearchProviderSwitchAlertUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(show: Boolean) {
@@ -410,7 +410,7 @@ class FakeUpdateShowSearchProviderSwitchAlertUseCase : UpdateShowSearchProviderS
 }
 
 /** Recording [UpdateBackgroundInferenceEnabledUseCase] fake (ENC-28). */
-class FakeUpdateBackgroundInferenceEnabledUseCase : UpdateBackgroundInferenceEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateBackgroundInferenceEnabledUseCase : UpdateBackgroundInferenceEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -419,7 +419,7 @@ class FakeUpdateBackgroundInferenceEnabledUseCase : UpdateBackgroundInferenceEna
 }
 
 /** Recording [UpdateAutomaticErrorTrackingEnabledUseCase] fake (ENC-28). */
-class FakeUpdateAutomaticErrorTrackingEnabledUseCase : UpdateAutomaticErrorTrackingEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateAutomaticErrorTrackingEnabledUseCase : UpdateAutomaticErrorTrackingEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -430,7 +430,7 @@ class FakeUpdateAutomaticErrorTrackingEnabledUseCase : UpdateAutomaticErrorTrack
 /** Recording [SaveLocalModelPresetUseCase] fake (ENC-28). */
 class FakeSaveLocalModelPresetUseCase :
     SaveLocalModelPresetUseCase(
-        com.browntowndev.enclave.domain.usecase.modelconfig.SaveLocalModelConfigurationUseCaseImpl(FakeLocalModelRepository()),
+        com.browntowndev.enclave.application.usecase.modelconfig.SaveLocalModelConfigurationUseCaseImpl(FakeLocalModelPort()),
     ) {
     val calls = mutableListOf<Pair<LocalModelId, LocalModelPresetDraft>>()
     var result: Result<LocalModelConfigurationId> = Result.success(LocalModelConfigurationId("preset-1"))
@@ -443,7 +443,7 @@ class FakeSaveLocalModelPresetUseCase :
 
 /** Recording [ReDownloadModelUseCase] fake (ENC-28). */
 class FakeReDownloadModelUseCase :
-    ReDownloadModelUseCase(FakeLocalModelRepository(), FakeDownloadWorkSchedulerPort()) {
+    ReDownloadModelUseCase(FakeLocalModelPort(), FakeDownloadWorkSchedulerPort()) {
     val calls = mutableListOf<LocalModelId>()
     var result: Result<ScheduledDownload> =
         Result.failure(IllegalStateException("FakeReDownloadModelUseCase.result not set"))
@@ -458,11 +458,11 @@ class FakeReDownloadModelUseCase :
 class FakeReDownloadModelPackUseCase :
     ReDownloadModelPackUseCase(
         FakeDownloadWorkSchedulerPort(),
-        com.browntowndev.enclave.domain.usecase.download.VerifyModelPackCompletenessUseCase(
+        com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase(
             FakeModelPackVerifierPort(),
-            com.browntowndev.enclave.domain.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+            com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
         ),
-        com.browntowndev.enclave.domain.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+        com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
     ) {
     val calls = mutableListOf<String>()
     var result: Result<List<ScheduledDownload>> = Result.success(emptyList())
@@ -476,14 +476,14 @@ class FakeReDownloadModelPackUseCase :
 /** Result-backed [GetModelPacksForSettingsUseCase] fake (ENC-28). */
 class FakeGetModelPacksForSettingsUseCase :
     GetModelPacksForSettingsUseCase(
-        com.browntowndev.enclave.domain.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
-        com.browntowndev.enclave.domain.usecase.download.VerifyModelPackCompletenessUseCase(
+        com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+        com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase(
             FakeModelPackVerifierPort(),
-            com.browntowndev.enclave.domain.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+            com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
         ),
         FakeModelPackVerifierPort(),
-        FakeLocalModelRepository(),
-        FakeUtilityModelRepository(),
+        FakeLocalModelPort(),
+        FakeUtilityModelPort(),
         FakeLocalImageGenerationCapability(),
     ) {
     var result: List<ModelPackSettingsRow> = emptyList()
@@ -494,10 +494,10 @@ class FakeGetModelPacksForSettingsUseCase :
 /** Recording [SaveApiProviderDraftUseCase] fake (ENC-28). */
 class FakeSaveApiProviderDraftUseCase :
     SaveApiProviderDraftUseCase(
-        com.browntowndev.enclave.domain.usecase.byok.SaveApiCredentialsUseCaseImpl(FakeApiModelRepository()),
-        com.browntowndev.enclave.domain.usecase.byok.SaveApiModelConfigurationUseCaseImpl(FakeApiModelRepository()),
-        com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
-        FakeApiModelRepository(),
+        com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCaseImpl(FakeApiModelPort()),
+        com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCaseImpl(FakeApiModelPort()),
+        com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
+        FakeApiModelPort(),
     ) {
     val calls = mutableListOf<ApiProviderDraft>()
     var result: Result<ApiProviderDraftSaveResult> =
@@ -512,13 +512,13 @@ class FakeSaveApiProviderDraftUseCase :
 /** Recording [SaveApiPresetUseCase] fake (ENC-28). */
 class FakeSaveApiPresetUseCase :
     SaveApiPresetUseCase(
-        com.browntowndev.enclave.domain.usecase.byok.SaveApiModelConfigurationUseCaseImpl(FakeApiModelRepository()),
+        com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCaseImpl(FakeApiModelPort()),
     ) {
     data class Args(
         val provider: ApiProvider,
         val parentCredentialsId: ApiCredentialsId,
         val defaultReasoningEffort: ApiReasoningEffort?,
-        val draft: com.browntowndev.enclave.domain.usecase.settings.ApiPresetDraft,
+        val draft: com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft,
     )
 
     val calls = mutableListOf<Args>()
@@ -528,7 +528,7 @@ class FakeSaveApiPresetUseCase :
         provider: ApiProvider,
         parentCredentialsId: ApiCredentialsId,
         defaultReasoningEffort: ApiReasoningEffort?,
-        draft: com.browntowndev.enclave.domain.usecase.settings.ApiPresetDraft,
+        draft: com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft,
     ): Result<ApiModelConfigurationId> {
         calls += Args(provider, parentCredentialsId, defaultReasoningEffort, draft)
         return result
@@ -542,7 +542,7 @@ class FakeDiscoverApiModelsUseCase :
     var result: ApiModelDiscoveryResult =
         ApiModelDiscoveryResult(
             models = emptyList(),
-            scope = com.browntowndev.enclave.domain.usecase.settings.ApiModelDiscoveryScope(ApiProvider.OPENAI, "", null),
+            scope = com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope(ApiProvider.OPENAI, "", null),
         )
 
     override suspend fun invoke(request: ApiModelDiscoveryRequest): ApiModelDiscoveryResult {
@@ -620,7 +620,7 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
 }
 
 /** Recording [ClearDefaultModelUseCase] fake (ENC-28). */
-class FakeClearDefaultModelUseCase : ClearDefaultModelUseCase(FakeDefaultModelRepository()) {
+class FakeClearDefaultModelUseCase : ClearDefaultModelUseCase(FakeDefaultModelPort()) {
     val calls = mutableListOf<ModelType>()
 
     /** Optional hook run inside invoke (cross-fake ordering assertions). */
@@ -635,10 +635,10 @@ class FakeClearDefaultModelUseCase : ClearDefaultModelUseCase(FakeDefaultModelRe
 /** Result-backed [ResolveAssignedModelSelectionUseCase] fake (ENC-28). */
 class FakeResolveAssignedModelSelectionUseCase :
     ResolveAssignedModelSelectionUseCase(
-        com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCaseImpl(FakeDefaultModelRepository()),
-        com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository()),
-        com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
-        GetTtsProvidersUseCase(FakeTtsProviderRepository()),
+        com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl(FakeDefaultModelPort()),
+        com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort()),
+        com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
+        GetTtsProvidersUseCase(FakeTtsProviderPort()),
         GetLiveVoiceProvidersUseCase(com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository()),
     ) {
     var result: ResolvedAssignedModelSelection? = null
@@ -653,28 +653,28 @@ class FakeResolveAssignedModelSelectionUseCase :
 /** Result-backed [PrepareModelDeletionUseCase] fake (ENC-28). */
 class FakePrepareModelDeletionUseCase :
     PrepareModelDeletionUseCase(
-        com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCaseImpl(FakeDefaultModelRepository()),
-        com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository()),
-        com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
-        com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelUseCase(
-            FakeLocalModelRepository(),
-            FakeDefaultModelRepository(),
+        com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl(FakeDefaultModelPort()),
+        com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort()),
+        com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
+        com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelUseCase(
+            FakeLocalModelPort(),
+            FakeDefaultModelPort(),
             FakeModelFileScanner(),
-            FakeApiModelRepository(),
+            FakeApiModelPort(),
         ),
-        com.browntowndev.enclave.domain.usecase.byok.DeleteApiCredentialsUseCaseImpl(
-            FakeApiModelRepository(),
-            FakeLocalModelRepository(),
-            FakeDefaultModelRepository(),
+        com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCaseImpl(
+            FakeApiModelPort(),
+            FakeLocalModelPort(),
+            FakeDefaultModelPort(),
             FakeTransactionProvider(),
         ),
-        com.browntowndev.enclave.domain.usecase.byok.DeleteApiModelConfigurationUseCaseImpl(
-            FakeApiModelRepository(),
-            FakeDefaultModelRepository(),
+        com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCaseImpl(
+            FakeApiModelPort(),
+            FakeDefaultModelPort(),
             FakeTransactionProvider(),
         ),
-        com.browntowndev.enclave.domain.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
-        GetMediaProvidersUseCase(FakeMediaProviderRepository()),
+        com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+        GetMediaProvidersUseCase(FakeMediaProviderPort()),
     ) {
     var result: PreparedModelDeletion? = null
     val calls = mutableListOf<ModelDeletionTarget>()
@@ -688,35 +688,35 @@ class FakePrepareModelDeletionUseCase :
 /** Recording [ExecuteModelDeletionWithReassignmentUseCase] fake (ENC-28). */
 class FakeExecuteModelDeletionWithReassignmentUseCase :
     ExecuteModelDeletionWithReassignmentUseCase(
-        com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelUseCase(
-            FakeLocalModelRepository(),
-            FakeDefaultModelRepository(),
+        com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelUseCase(
+            FakeLocalModelPort(),
+            FakeDefaultModelPort(),
             FakeModelFileScanner(),
-            FakeApiModelRepository(),
+            FakeApiModelPort(),
         ),
-        com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelConfigurationUseCaseImpl(FakeLocalModelRepository()),
-        com.browntowndev.enclave.domain.usecase.byok.DeleteApiCredentialsUseCaseImpl(
-            FakeApiModelRepository(),
-            FakeLocalModelRepository(),
-            FakeDefaultModelRepository(),
+        com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelConfigurationUseCaseImpl(FakeLocalModelPort()),
+        com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCaseImpl(
+            FakeApiModelPort(),
+            FakeLocalModelPort(),
+            FakeDefaultModelPort(),
             FakeTransactionProvider(),
         ),
-        com.browntowndev.enclave.domain.usecase.byok.DeleteApiModelConfigurationUseCaseImpl(
-            FakeApiModelRepository(),
-            FakeDefaultModelRepository(),
+        com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCaseImpl(
+            FakeApiModelPort(),
+            FakeDefaultModelPort(),
             FakeTransactionProvider(),
         ),
         FakeSetDefaultModelUseCase(),
-        com.browntowndev.enclave.domain.usecase.modelconfig.DeleteModelPackUseCase(
-            com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelUseCase(
-                FakeLocalModelRepository(),
-                FakeDefaultModelRepository(),
+        com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase(
+            com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelUseCase(
+                FakeLocalModelPort(),
+                FakeDefaultModelPort(),
                 FakeModelFileScanner(),
-                FakeApiModelRepository(),
+                FakeApiModelPort(),
             ),
-            FakeUtilityModelRepository(),
+            FakeUtilityModelPort(),
             FakeModelFileScanner(),
-            com.browntowndev.enclave.domain.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+            com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
         ),
     ) {
     data class Args(
@@ -744,16 +744,16 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
 
 /** Recording [DeleteModelPackUseCase] fake (ENC-28). */
 class FakeDeleteModelPackUseCase :
-    com.browntowndev.enclave.domain.usecase.modelconfig.DeleteModelPackUseCase(
-        com.browntowndev.enclave.domain.usecase.modelconfig.DeleteLocalModelUseCase(
-            FakeLocalModelRepository(),
-            FakeDefaultModelRepository(),
+    com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase(
+        com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelUseCase(
+            FakeLocalModelPort(),
+            FakeDefaultModelPort(),
             FakeModelFileScanner(),
-            FakeApiModelRepository(),
+            FakeApiModelPort(),
         ),
-        FakeUtilityModelRepository(),
+        FakeUtilityModelPort(),
         FakeModelFileScanner(),
-        com.browntowndev.enclave.domain.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
+        com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
     ) {
     data class Args(
         val packId: String,
@@ -777,7 +777,7 @@ class FakeDeleteModelPackUseCase :
 }
 
 /** Recording [SaveTtsProviderUseCase] fake (ENC-28). */
-class FakeSaveTtsProviderUseCase : SaveTtsProviderUseCase(FakeTtsProviderRepository()) {
+class FakeSaveTtsProviderUseCase : SaveTtsProviderUseCase(FakeTtsProviderPort()) {
     val calls = mutableListOf<TtsProviderDraft>()
     var result: Result<TtsProviderId> = Result.success(TtsProviderId("tts-1"))
 
@@ -788,7 +788,7 @@ class FakeSaveTtsProviderUseCase : SaveTtsProviderUseCase(FakeTtsProviderReposit
 }
 
 /** Recording [DeleteTtsProviderUseCase] fake (ENC-28). */
-class FakeDeleteTtsProviderUseCase : DeleteTtsProviderUseCase(FakeTtsProviderRepository()) {
+class FakeDeleteTtsProviderUseCase : DeleteTtsProviderUseCase(FakeTtsProviderPort()) {
     val calls = mutableListOf<TtsProviderId>()
 
     override suspend fun invoke(id: TtsProviderId) {
@@ -799,11 +799,11 @@ class FakeDeleteTtsProviderUseCase : DeleteTtsProviderUseCase(FakeTtsProviderRep
 /** Recording [SaveLiveVoiceProviderUseCase] fake (ENC-28). */
 class FakeSaveLiveVoiceProviderUseCase :
     SaveLiveVoiceProviderUseCase(com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository()) {
-    val calls = mutableListOf<com.browntowndev.enclave.domain.usecase.settings.LiveVoiceProviderDraft>()
+    val calls = mutableListOf<com.browntowndev.enclave.application.usecase.settings.LiveVoiceProviderDraft>()
     var result: Result<LiveVoiceProviderId> = Result.success(LiveVoiceProviderId("lv-1"))
 
     override suspend fun invoke(
-        draft: com.browntowndev.enclave.domain.usecase.settings.LiveVoiceProviderDraft,
+        draft: com.browntowndev.enclave.application.usecase.settings.LiveVoiceProviderDraft,
     ): Result<LiveVoiceProviderId> {
         calls += draft
         return result
@@ -825,7 +825,7 @@ class FakeDeleteLiveVoiceProviderUseCase :
 }
 
 /** Recording [SaveMediaProviderUseCase] fake (ENC-28). */
-class FakeSaveMediaProviderUseCase : SaveMediaProviderUseCase(FakeMediaProviderRepository()) {
+class FakeSaveMediaProviderUseCase : SaveMediaProviderUseCase(FakeMediaProviderPort()) {
     val calls = mutableListOf<Pair<MediaProviderAsset, String?>>()
 
     override suspend fun invoke(asset: MediaProviderAsset, apiKey: String?): MediaProviderId {
@@ -835,7 +835,7 @@ class FakeSaveMediaProviderUseCase : SaveMediaProviderUseCase(FakeMediaProviderR
 }
 
 /** Recording [DeleteMediaProviderUseCase] fake (ENC-28). */
-class FakeDeleteMediaProviderUseCase : DeleteMediaProviderUseCase(FakeMediaProviderRepository()) {
+class FakeDeleteMediaProviderUseCase : DeleteMediaProviderUseCase(FakeMediaProviderPort()) {
     val calls = mutableListOf<MediaProviderId>()
 
     override suspend fun invoke(id: MediaProviderId) {
@@ -861,13 +861,13 @@ class FakeLogoutUseCase :
         FakeAuthManager(),
         FakeCleanupRepository(),
         FakeCloudSyncPort(),
-        com.browntowndev.enclave.domain.usecase.settings.AutoAssignLocalModelsUseCase(
-            com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository()),
-            com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCaseImpl(FakeDefaultModelRepository()),
+        com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase(
+            com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort()),
+            com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl(FakeDefaultModelPort()),
             FakeSetDefaultModelUseCase(),
-            com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
-            GetTtsProvidersUseCase(FakeTtsProviderRepository()),
-            GetMediaProvidersUseCase(FakeMediaProviderRepository()),
+            com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
+            GetTtsProvidersUseCase(FakeTtsProviderPort()),
+            GetMediaProvidersUseCase(FakeMediaProviderPort()),
             FakeLocalImageGenerationCapability(),
         ),
         FakeCryptoManagerPort(),
@@ -898,7 +898,7 @@ class FakeCreateVaultUseCase : CreateVaultUseCase(FakeCryptoManagerPort()) {
 class FakeUnlockVaultFromStoredMetadataUseCase(
     private val events: MutableList<String>? = null,
 ) : UnlockVaultFromStoredMetadataUseCase(
-        UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelRepository(), FakeApiKeyProvider()),
+        UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelPort(), FakeApiKeyProvider()),
         FakeCryptoManagerPort(),
         FakeVaultMetadataPort(),
         FakeCloudSyncPort(),
@@ -917,13 +917,13 @@ class FakeUnlockVaultFromStoredMetadataUseCase(
 class FakeDetectVaultReconciliationStateUseCase(
     private val events: MutableList<String>? = null,
 ) : DetectVaultReconciliationStateUseCase(FakeCryptoManagerPort(), FakeVaultMetadataPort(), FakeCloudSyncPort()) {
-    var result: Result<com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome> =
-        Result.success(com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome.NoCloudVault)
+    var result: Result<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome> =
+        Result.success(com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.NoCloudVault)
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(
         password: String,
-    ): Result<com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome> {
+    ): Result<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome> {
         calls += password
         events?.add("detect")
         return result
@@ -940,11 +940,11 @@ class FakeAdoptCloudVaultUseCase :
         FakeCloudSyncPort(),
     ) {
     val calls =
-        mutableListOf<com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber>()
+        mutableListOf<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber>()
     var result: Result<Unit> = Result.success(Unit)
 
     override suspend fun invoke(
-        payload: com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber,
+        payload: com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber,
     ): Result<Unit> {
         calls += payload
         return result
@@ -984,7 +984,7 @@ class FakeStartCloudSyncListeningUseCase(
 }
 
 /** Recording [DeleteAllChatsUseCase] fake (ENC-28). */
-class FakeDeleteAllChatsUseCase : DeleteAllChatsUseCase(FakeChatRepository()) {
+class FakeDeleteAllChatsUseCase : DeleteAllChatsUseCase(FakeChatPort()) {
     var callCount = 0
 
     /** When set, invoke throws this after recording the call. */
@@ -997,7 +997,7 @@ class FakeDeleteAllChatsUseCase : DeleteAllChatsUseCase(FakeChatRepository()) {
 }
 
 /** Recording [DeleteAllMediaUseCase] fake (ENC-28). */
-class FakeDeleteAllMediaUseCase : DeleteAllMediaUseCase(FakeStudioRepository()) {
+class FakeDeleteAllMediaUseCase : DeleteAllMediaUseCase(FakeStudioPort()) {
     var callCount = 0
 
     override suspend fun invoke() {
@@ -1006,7 +1006,7 @@ class FakeDeleteAllMediaUseCase : DeleteAllMediaUseCase(FakeStudioRepository()) 
 }
 
 /** Recording [DeleteAllMemoriesUseCase] fake (ENC-28). */
-class FakeDeleteAllMemoriesUseCase : DeleteAllMemoriesUseCase(FakeMemoriesRepository()) {
+class FakeDeleteAllMemoriesUseCase : DeleteAllMemoriesUseCase(FakeMemoriesPort()) {
     var callCount = 0
 
     override suspend fun invoke() {
@@ -1032,13 +1032,13 @@ class FakeDeleteAccountUseCase :
         FakeCryptoManagerPort(),
         com.browntowndev.enclave.core.testing.FakeBiometricPort(),
         FakeVaultMetadataPort(),
-        com.browntowndev.enclave.domain.usecase.settings.AutoAssignLocalModelsUseCase(
-            com.browntowndev.enclave.domain.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository()),
-            com.browntowndev.enclave.domain.usecase.byok.GetDefaultModelsUseCaseImpl(FakeDefaultModelRepository()),
+        com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase(
+            com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort()),
+            com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl(FakeDefaultModelPort()),
             FakeSetDefaultModelUseCase(),
-            com.browntowndev.enclave.domain.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
-            GetTtsProvidersUseCase(FakeTtsProviderRepository()),
-            GetMediaProvidersUseCase(FakeMediaProviderRepository()),
+            com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
+            GetTtsProvidersUseCase(FakeTtsProviderPort()),
+            GetMediaProvidersUseCase(FakeMediaProviderPort()),
             FakeLocalImageGenerationCapability(),
         ),
     ) {
@@ -1055,7 +1055,7 @@ class FakeDeleteAccountUseCase :
     }
 }
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases] bundle (ENC-28). */
 class FakeSettingsPreferencesUseCases(
     override val getSettings: FakeGetSettingsUseCase = FakeGetSettingsUseCase(),
     override val updateTheme: FakeUpdateThemeUseCase = FakeUpdateThemeUseCase(),
@@ -1076,9 +1076,9 @@ class FakeSettingsPreferencesUseCases(
     override val updateShowSearchProviderSwitchAlert: FakeUpdateShowSearchProviderSwitchAlertUseCase = FakeUpdateShowSearchProviderSwitchAlertUseCase(),
     override val updateBackgroundInferenceEnabled: FakeUpdateBackgroundInferenceEnabledUseCase = FakeUpdateBackgroundInferenceEnabledUseCase(),
     override val updateAutomaticErrorTrackingEnabled: FakeUpdateAutomaticErrorTrackingEnabledUseCase = FakeUpdateAutomaticErrorTrackingEnabledUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsPreferencesUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsLocalModelUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases] bundle (ENC-28). */
 class FakeSettingsLocalModelUseCases(
     override val getLocalModelAssets: FakeGetLocalModelAssetsUseCase = FakeGetLocalModelAssetsUseCase(),
     override val getRestorableLocalModels: FakeGetRestorableLocalModelsUseCase = FakeGetRestorableLocalModelsUseCase(),
@@ -1088,9 +1088,9 @@ class FakeSettingsLocalModelUseCases(
     override val observeActiveUtilityModels: FakeObserveActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase(),
     override val reDownloadModelPack: FakeReDownloadModelPackUseCase = FakeReDownloadModelPackUseCase(),
     override val deleteModelPack: FakeDeleteModelPackUseCase = FakeDeleteModelPackUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsLocalModelUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases] bundle (ENC-28). */
 class FakeSettingsApiProviderUseCases(
     override val getApiModelAssets: FakeGetApiModelAssetsUseCase = FakeGetApiModelAssetsUseCase(),
     override val saveApiProviderDraft: FakeSaveApiProviderDraftUseCase = FakeSaveApiProviderDraftUseCase(),
@@ -1099,54 +1099,54 @@ class FakeSettingsApiProviderUseCases(
     override val applyApiModelMetadataDefaults: ApplyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
     override val testApiProviderConnection: FakeTestApiProviderConnectionUseCase = FakeTestApiProviderConnectionUseCase(),
     override val fetchOpenRouterModelEndpoints: FakeFetchOpenRouterModelEndpointsUseCase = FakeFetchOpenRouterModelEndpointsUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsApiProviderUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases] bundle (ENC-28). */
 class FakeSettingsAssignmentUseCases(
     override val getDefaultModels: FakeGetDefaultModelsUseCase = FakeGetDefaultModelsUseCase(),
     override val setDefaultModel: FakeSetDefaultModelUseCase = FakeSetDefaultModelUseCase(),
     override val clearDefaultModel: FakeClearDefaultModelUseCase = FakeClearDefaultModelUseCase(),
     override val resolveAssignedModelSelection: FakeResolveAssignedModelSelectionUseCase = FakeResolveAssignedModelSelectionUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsAssignmentUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsDeletionUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases] bundle (ENC-28). */
 class FakeSettingsDeletionUseCases(
     override val prepareModelDeletion: FakePrepareModelDeletionUseCase = FakePrepareModelDeletionUseCase(),
     override val executeModelDeletionWithReassignment: FakeExecuteModelDeletionWithReassignmentUseCase = FakeExecuteModelDeletionWithReassignmentUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsDeletionUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsTtsUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCases] bundle (ENC-28). */
 class FakeSettingsTtsUseCases(
     override val getTtsProviders: FakeGetTtsProvidersUseCase = FakeGetTtsProvidersUseCase(),
     override val saveTtsProvider: FakeSaveTtsProviderUseCase = FakeSaveTtsProviderUseCase(),
     override val deleteTtsProvider: FakeDeleteTtsProviderUseCase = FakeDeleteTtsProviderUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsTtsUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCases
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsLiveVoiceUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases] bundle (ENC-28). */
 class FakeSettingsLiveVoiceUseCases(
     override val getLiveVoiceProviders: FakeGetLiveVoiceProvidersUseCase = FakeGetLiveVoiceProvidersUseCase(),
     override val saveLiveVoiceProvider: FakeSaveLiveVoiceProviderUseCase = FakeSaveLiveVoiceProviderUseCase(),
     override val deleteLiveVoiceProvider: FakeDeleteLiveVoiceProviderUseCase = FakeDeleteLiveVoiceProviderUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsLiveVoiceUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsMediaUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases] bundle (ENC-28). */
 class FakeSettingsMediaUseCases(
     override val getMediaProviders: FakeGetMediaProvidersUseCase = FakeGetMediaProvidersUseCase(),
     override val saveMediaProvider: FakeSaveMediaProviderUseCase = FakeSaveMediaProviderUseCase(),
     override val deleteMediaProvider: FakeDeleteMediaProviderUseCase = FakeDeleteMediaProviderUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsMediaUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsAuthUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases] bundle (ENC-28). */
 class FakeSettingsAuthUseCases(
     override val loginWithGoogle: FakeLoginWithGoogleUseCase = FakeLoginWithGoogleUseCase(),
     override val logout: FakeLogoutUseCase = FakeLogoutUseCase(),
     override val getAuthState: FakeGetAuthStateUseCase = FakeGetAuthStateUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsAuthUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCases] over [FakeMemoriesRepository] (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases] over [FakeMemoriesPort] (ENC-28). */
 class FakeSettingsMemoriesUseCases(
-    val repository: FakeMemoriesRepository = FakeMemoriesRepository(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsMemoriesUseCases {
+    val repository: FakeMemoriesPort = FakeMemoriesPort(),
+) : com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases {
     override fun getAllMemoriesFlow(): Flow<List<com.browntowndev.enclave.domain.model.memory.Memory>> =
         repository.getAllMemoriesFlow()
 
@@ -1164,16 +1164,16 @@ class FakeSettingsMemoriesUseCases(
     override suspend fun deleteMemory(id: String) = repository.deleteMemory(id)
 }
 
-/** Fake [com.browntowndev.enclave.domain.usecase.settings.SettingsDataControlsUseCases] bundle (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases] bundle (ENC-28). */
 class FakeSettingsDataControlsUseCases(
     override val deleteAllChats: FakeDeleteAllChatsUseCase = FakeDeleteAllChatsUseCase(),
     override val deleteAllMedia: FakeDeleteAllMediaUseCase = FakeDeleteAllMediaUseCase(),
     override val deleteAllMemories: FakeDeleteAllMemoriesUseCase = FakeDeleteAllMemoriesUseCase(),
     override val deleteAllArtifacts: FakeDeleteAllArtifactsUseCase = FakeDeleteAllArtifactsUseCase(),
     override val deleteAccount: FakeDeleteAccountUseCase = FakeDeleteAccountUseCase(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsDataControlsUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases
 
-/** Fake umbrella [com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases] (ENC-28). */
+/** Fake umbrella [com.browntowndev.enclave.application.usecase.settings.SettingsUseCases] (ENC-28). */
 class FakeSettingsUseCases(
     override val preferences: FakeSettingsPreferencesUseCases = FakeSettingsPreferencesUseCases(),
     override val localModels: FakeSettingsLocalModelUseCases = FakeSettingsLocalModelUseCases(),
@@ -1186,4 +1186,4 @@ class FakeSettingsUseCases(
     override val auth: FakeSettingsAuthUseCases = FakeSettingsAuthUseCases(),
     override val memories: FakeSettingsMemoriesUseCases = FakeSettingsMemoriesUseCases(),
     override val dataControls: FakeSettingsDataControlsUseCases = FakeSettingsDataControlsUseCases(),
-) : com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
+) : com.browntowndev.enclave.application.usecase.settings.SettingsUseCases

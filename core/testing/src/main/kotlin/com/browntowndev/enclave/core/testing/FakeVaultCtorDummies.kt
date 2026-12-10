@@ -6,10 +6,10 @@ import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.download.ModelFileScannerPort
-import com.browntowndev.enclave.domain.port.repository.CleanupRepository
-import com.browntowndev.enclave.domain.port.repository.ModelConfigFetcherPort
-import com.browntowndev.enclave.domain.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
+import com.browntowndev.enclave.application.port.repository.CleanupPort
+import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
@@ -18,24 +18,24 @@ import com.browntowndev.enclave.domain.model.device.SnapdragonTier
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
-import com.browntowndev.enclave.domain.port.device.SnapdragonTierPort
-import com.browntowndev.enclave.domain.port.download.QnnPackInstallProgressListener
-import com.browntowndev.enclave.domain.port.download.QnnPackInstallerPort
+import com.browntowndev.enclave.application.port.device.SnapdragonTierPort
+import com.browntowndev.enclave.application.port.download.QnnPackInstallProgressListener
+import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
-import com.browntowndev.enclave.domain.port.media.GpuCapabilityPort
-import com.browntowndev.enclave.domain.port.media.MusicGenerationPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
+import com.browntowndev.enclave.application.port.media.MusicGenerationPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
-import com.browntowndev.enclave.domain.port.media.AudioCapturePort
-import com.browntowndev.enclave.domain.port.inference.WhisperInferencePort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.media.AudioCapturePort
+import com.browntowndev.enclave.application.port.inference.WhisperInferencePort
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -125,7 +125,7 @@ class FakeApiKeyProvider : ApiKeyProviderPort {
     }
 }
 
-class FakeCleanupRepository : CleanupRepository {
+class FakeCleanupRepository : CleanupPort {
     var clearAllDataCallCount = 0
     var clearUserContentCallCount = 0
 
@@ -204,7 +204,7 @@ class FakeSnapdragonTier : SnapdragonTierPort {
     override fun currentTier(): SnapdragonTier = SnapdragonTier.UNKNOWN
 }
 
-class FakeUtilityModelRepository : UtilityModelRepositoryPort {
+class FakeUtilityModelPort : UtilityModelPort {
     /** Per-type metadata returned by [getByUtilityType]; empty (null) by default (ENC-28). */
     val metadataByType = mutableMapOf<UtilityType, UtilityModelMetadata>()
 

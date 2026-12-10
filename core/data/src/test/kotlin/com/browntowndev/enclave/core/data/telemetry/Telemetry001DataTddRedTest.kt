@@ -8,6 +8,19 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
+import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.UploadTelemetryUseCase
 import com.browntowndev.enclave.core.data.DataModule
 import com.browntowndev.enclave.core.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
@@ -19,9 +32,10 @@ import com.browntowndev.enclave.core.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.data.mapper.telemetry.toDomain
 import com.browntowndev.enclave.core.data.mapper.telemetry.toEntity
+import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtelEmitter
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtlpClientImpl
-import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryOtelEmitter
+import com.browntowndev.enclave.core.data.remote.telemetry.TelemetryUploadAdapter
 import com.browntowndev.enclave.core.data.repository.CompositeToolExecutor
 import com.browntowndev.enclave.core.data.repository.ExaSearchRepository
 import com.browntowndev.enclave.core.data.repository.ExtractToolExecutorImpl
@@ -50,8 +64,8 @@ import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadWorker
 import com.browntowndev.enclave.core.data.testWorkerParameters
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeDocumentValidationPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
@@ -60,18 +74,19 @@ import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
@@ -80,18 +95,6 @@ import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
-import com.browntowndev.enclave.domain.usecase.chat.AnalyzeImageUseCase
-import com.browntowndev.enclave.domain.usecase.inference.BuildXQueryUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateImageUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateMusicUseCase
-import com.browntowndev.enclave.domain.usecase.media.GenerateVideoUseCase
-import com.browntowndev.enclave.domain.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedImageGenerationTargetUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveAssignedMediaProviderUseCase
-import com.browntowndev.enclave.domain.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.domain.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -441,10 +444,11 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-029 TelemetryOtlpClient uploadBatch succeeds`() =
         runTest {
             var emitted: List<TelemetryEventEntity>? = null
-            val emitter = TelemetryOtelEmitter { events ->
-                emitted = events
-                Result.success(Unit)
-            }
+            val emitter =
+                TelemetryOtelEmitter { events ->
+                    emitted = events
+                    Result.success(Unit)
+                }
             val client = TelemetryOtlpClientImpl(emitter)
             val events =
                 (1..5).map { i ->
@@ -504,11 +508,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        FakeEntitlementPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     loggingPort,
-                    FakeEntitlementPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -543,11 +548,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        FakeEntitlementPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     loggingPort,
-                    FakeEntitlementPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             worker.doWork()
             assertEquals(listOf(pending.map { it.id }), dao.markUploadedCalls)
@@ -573,11 +579,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        FakeEntitlementPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     loggingPort,
-                    FakeEntitlementPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -601,11 +608,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        FakeEntitlementPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     loggingPort,
-                    FakeEntitlementPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -757,8 +765,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val telemetryPort = FakeTelemetryEventPort()
             val settingsRepository =
-                FakeSettingsRepository(
-                    com.browntowndev.enclave.domain.port.repository.SettingsData(
+                FakeSettingsPort(
+                    com.browntowndev.enclave.application.port.repository.SettingsData(
                         searchEnabled = true,
                         searchProvider = SearchProvider.TAVILY,
                     ),
@@ -794,8 +802,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val telemetryPort = FakeTelemetryEventPort()
             val settingsRepository =
-                FakeSettingsRepository(
-                    com.browntowndev.enclave.domain.port.repository.SettingsData(
+                FakeSettingsPort(
+                    com.browntowndev.enclave.application.port.repository.SettingsData(
                         searchEnabled = true,
                         searchProvider = SearchProvider.TAVILY,
                     ),
@@ -803,7 +811,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val apiKeyManager = testApiKeyManager(context, CoroutineScope(SupervisorJob() + Dispatchers.Default), "tel_048_prefs")
             val tavily = FakeTavilySearchRepository(apiKeyManager)
-            tavily.searchFailure = IOException("Network error")
+            tavily.searchFailure = UpstreamProviderException("Network error")
             val exa = ExaSearchRepository(OkHttpClient(), apiKeyManager)
             val executor =
                 SearchToolExecutorImpl(
@@ -942,10 +950,11 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-063 Telemetry upload uses eventId for server-side dedupe`() =
         runTest {
             var emitted: List<TelemetryEventEntity>? = null
-            val emitter = TelemetryOtelEmitter { events ->
-                emitted = events
-                Result.success(Unit)
-            }
+            val emitter =
+                TelemetryOtelEmitter { events ->
+                    emitted = events
+                    Result.success(Unit)
+                }
             val client = TelemetryOtlpClientImpl(emitter)
             val events =
                 listOf(
@@ -1005,7 +1014,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 SearchChatHistoryToolExecutor(
                     loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                 ),
             searchChatToolExecutor =
@@ -1021,7 +1030,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             manageMemoriesToolExecutor =
                 ManageMemoriesToolExecutor(
-                    memoriesRepository = FakeMemoriesRepository(),
+                    memoriesRepository = FakeMemoriesPort(),
                     embeddingEnginePort = FakeEmbeddingEngine(),
                 ),
             artifactToolExecutor =
@@ -1096,12 +1105,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     /** Extract executor whose [execute] result/failure is scripted per test. */
     private class ScriptedExtractToolExecutor(
         loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
-        settingsRepository: com.browntowndev.enclave.domain.port.repository.SettingsRepository,
+        settingsRepository: com.browntowndev.enclave.application.port.repository.SettingsPort,
         tavilySearchRepository: TavilySearchRepository,
         exaSearchRepository: ExaSearchRepository,
         webSearchSourceDao: com.browntowndev.enclave.core.data.local.WebSearchSourceDao,
         eventBus: ToolExecutionEventBus,
-        extractedUrlTracker: com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort,
+        extractedUrlTracker: com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort,
     ) : ExtractToolExecutorImpl(
             loggingPort,
             settingsRepository,
@@ -1150,8 +1159,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val apiKeyManager: ApiKeyManager = testApiKeyManager(context, scope, "tel_composite_prefs")
         val loggingPort = FakeLoggingPort()
-        val settingsRepository = FakeSettingsRepository()
-        val messageRepository = FakeMessageRepository()
+        val settingsRepository = FakeSettingsPort()
+        val messageRepository = FakeMessagePort()
         val tavilySearchRepository = TavilySearchRepository(OkHttpClient(), apiKeyManager)
         val exaSearchRepository = ExaSearchRepository(OkHttpClient(), apiKeyManager)
         val xSearchRepository =
@@ -1163,8 +1172,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         val generateMediaUseCase: GenerateMediaUseCase
 
         init {
-            val defaultModelRepository = FakeDefaultModelRepository()
-            val mediaProviderRepository = FakeMediaProviderRepository()
+            val defaultModelRepository = FakeDefaultModelPort()
+            val mediaProviderRepository = FakeMediaProviderPort()
             val resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase()
             val resolveAssignedImageGenerationTargetUseCase =
                 ResolveAssignedImageGenerationTargetUseCase(
@@ -1172,7 +1181,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     mediaProviderRepository = mediaProviderRepository,
                     localStableDiffusionTargetResolver =
                         LocalStableDiffusionTargetResolver(
-                            localModelRepository = FakeLocalModelRepository(),
+                            localModelRepository = FakeLocalModelPort(),
                             utilityModelFilePort = FakeUtilityModelFile(),
                             gpuCapabilityPort = FakeGpuCapability(),
                             capabilityPort = FakeLocalImageGenerationCapability(),
@@ -1205,7 +1214,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         ),
                     resolveMediaModelTypeUseCase = resolveMediaModelTypeUseCase,
                     resolveAssignedImageGenerationTargetUseCase = resolveAssignedImageGenerationTargetUseCase,
-                    studioRepository = FakeStudioRepository(),
+                    studioRepository = FakeStudioPort(),
                     clock = SystemClock(),
                 )
         }
@@ -1352,11 +1361,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort()),
+                        FakeEntitlementPort(EntitlementState.NotEntitled),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                    ),
                     FakeLoggingPort(),
-                    FakeEntitlementPort(EntitlementState.NotEntitled),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -1398,7 +1408,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         val workManager = holdingWorkManager()
         var optedIn = true
         val toggleableGate =
-            object : com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate {
+            object : com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate {
                 override fun isAutomaticErrorTrackingEnabled(): Boolean = optedIn
             }
         val scheduler =
@@ -1438,11 +1448,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 TelemetryUploadWorker(
                     context,
                     params,
-                    dao,
-                    otlp,
+                    UploadTelemetryUseCase(
+                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort()),
+                        FakeEntitlementPort(EntitlementState.Entitled()),
+                        FakeAutomaticErrorTrackingGate(enabled = false),
+                    ),
                     FakeLoggingPort(),
-                    FakeEntitlementPort(EntitlementState.Entitled()),
-                    FakeAutomaticErrorTrackingGate(enabled = false),
                 )
             val result = worker.doWork()
             assertEquals(

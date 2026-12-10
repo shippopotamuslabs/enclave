@@ -3,10 +3,10 @@ package com.browntowndev.enclave.core.data.profile
 import com.browntowndev.enclave.core.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.domain.model.profile.ConversationScoringPolicy
 import com.browntowndev.enclave.domain.model.profile.SelectedCorpus
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.profile.ConversationCorpusScorerPort
-import com.browntowndev.enclave.domain.usecase.profile.ConversationScorer
-import com.browntowndev.enclave.domain.usecase.profile.ConversationSelector
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.profile.ConversationCorpusScorerPort
+import com.browntowndev.enclave.application.usecase.profile.ConversationScorer
+import com.browntowndev.enclave.application.usecase.profile.ConversationSelector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject

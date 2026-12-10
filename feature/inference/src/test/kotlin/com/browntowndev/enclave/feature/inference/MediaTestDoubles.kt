@@ -10,10 +10,10 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.port.media.ImageGenerationPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.media.ImageGenerationPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.feature.inference.fal.FalRequest
 import com.browntowndev.enclave.feature.inference.media.FalImageGenerationAdapter
 import com.browntowndev.enclave.feature.inference.media.FalMusicGenerationAdapter
@@ -34,7 +34,7 @@ import com.browntowndev.enclave.feature.inference.media.local.MnnCpuStableDiffus
 import com.browntowndev.enclave.feature.inference.media.local.QnnStableDiffusionBackend
 import com.browntowndev.enclave.localimagegen.NativeImageGenGenerateParams
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
@@ -128,10 +128,10 @@ class RecordingApiModelCatalogPort : ApiModelCatalogPort {
     ): List<OpenRouterModelEndpoint> = emptyList()
 }
 
-/** [FakeStudioRepository] wrapper that also records readMediaBytes calls. */
+/** [FakeStudioPort] wrapper that also records readMediaBytes calls. */
 class RecordingStudioRepository(
-    val delegate: FakeStudioRepository = FakeStudioRepository(),
-) : StudioRepositoryPort by delegate {
+    val delegate: FakeStudioPort = FakeStudioPort(),
+) : StudioPort by delegate {
     val mediaBytes: MutableMap<String, ByteArray> get() = delegate.mediaBytes
     val readMediaBytesCalls = mutableListOf<String>()
 
@@ -166,7 +166,7 @@ class RecordingImageGenerationPort : ImageGenerationPort {
 /** GpuCapabilityPort fake with a settable support flag. */
 class KnobbedGpuCapabilityPort(
     var supported: Boolean = true,
-) : com.browntowndev.enclave.domain.port.media.GpuCapabilityPort {
+) : com.browntowndev.enclave.application.port.media.GpuCapabilityPort {
     override fun isLocalImageGenerationSupported(): Boolean = supported
 }
 
@@ -511,7 +511,7 @@ class FakeLocalStableDiffusionImageGenerator(
         engine = FakeLocalImageGenerationEngine(runtime),
         nativeRuntime = runtime,
         inferenceLockManager = FakeInferenceLockManager(),
-        studioRepository = FakeStudioRepository(),
+        studioRepository = FakeStudioPort(),
         dispatcher = Dispatchers.Unconfined,
     ) {
     data class Call(

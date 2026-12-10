@@ -5,9 +5,9 @@ package com.browntowndev.enclave.feature.inference
 import com.anthropic.client.AnthropicClient
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
@@ -22,14 +22,14 @@ import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfigurati
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.domain.usecase.chat.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.domain.usecase.inference.InferenceType
-import com.browntowndev.enclave.domain.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.domain.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.application.usecase.inference.InferenceType
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager
 import com.google.genai.Client
 import com.openai.client.OpenAIClient
@@ -46,9 +46,9 @@ import javax.inject.Provider
 
 class InferenceFactoryImplTest {
     private val defaultModelRepository = FakeFailingDefaultModelRepository()
-    private val localModelRepository = FakeLocalModelRepository()
+    private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
-    private val apiModelRepository = FakeApiModelRepository()
+    private val apiModelRepository = FakeApiModelPort()
     private val apiKeyProvider = FakeApiKeyProvider()
     private val processThinkingTokens = FakeProcessThinkingTokensUseCase()
     private val llamaSessionManager = LlamaChatSessionManager(FakeLlamaEnginePort())
@@ -829,7 +829,7 @@ class InferenceFactoryImplTest {
         apiConfigId: ApiModelConfigurationId,
         apiCredentialsId: ApiCredentialsId,
         modelId: String,
-    ): com.browntowndev.enclave.domain.port.inference.LlmInferencePort {
+    ): com.browntowndev.enclave.application.port.inference.LlmInferencePort {
         defaultModelRepository.seed(
             DefaultModelAssignment(
                 modelType = modelType,

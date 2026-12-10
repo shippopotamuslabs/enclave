@@ -19,7 +19,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -39,7 +39,7 @@ class DefaultModelRepositoryImpl
         private val mediaProviderDao: MediaProviderDao,
         private val liveVoiceProviderDao: LiveVoiceProviderDao? = null,
         private val localEncryption: LocalDataEncryptionService,
-    ) : DefaultModelRepositoryPort {
+    ) : DefaultModelPort {
         private fun triggerSync() = syncTrigger.trigger()
 
         override suspend fun getDefault(modelType: ModelType): DefaultModelAssignment? {

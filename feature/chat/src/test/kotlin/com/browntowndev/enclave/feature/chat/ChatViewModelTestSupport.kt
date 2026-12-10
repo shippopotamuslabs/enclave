@@ -4,29 +4,29 @@ import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.domain.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
-import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
-import com.browntowndev.enclave.domain.usecase.artifact.ExportArtifactDocumentsUseCase
-import com.browntowndev.enclave.domain.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.domain.usecase.chat.GetModelDisplayNameUseCase
-import com.browntowndev.enclave.domain.usecase.chat.StageImageAttachmentUseCase
-import com.browntowndev.enclave.domain.usecase.inference.CancelInferenceUseCase
-import com.browntowndev.enclave.domain.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.domain.usecase.inference.ObserveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.domain.usecase.inference.ResolveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.domain.usecase.settings.SettingsUseCases
-import com.browntowndev.enclave.domain.usecase.share.ImportSharedChatUseCase
-import com.browntowndev.enclave.domain.usecase.share.ShareChatUseCase
-import com.browntowndev.enclave.domain.telemetry.FakeInferenceTelemetryRepositoryPort
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveChatTelemetryUseCase
-import com.browntowndev.enclave.domain.usecase.telemetry.ObserveMessageTelemetryUseCase
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
+import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
+import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
+import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
+import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
+import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemetryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
@@ -62,20 +62,20 @@ object ChatViewModelTestSupport {
         cancelInferenceUseCase: CancelInferenceUseCase,
         inferenceLockManager: InferenceLockManager,
         modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
-        activeModelProvider: com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort,
+        activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
         loggingPort: LoggingPort = FakeLoggingPort(),
         activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         playbackController: TtsPlaybackControllerPort,
-        studioRepository: StudioRepositoryPort,
+        studioRepository: StudioPort,
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
-        chatRepository: ChatRepository,
+        chatRepository: ChatPort,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
-        uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
-        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(),
+        uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
+        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
     ): ChatViewModel =
         createHarness(
             settingsUseCases = settingsUseCases,
@@ -107,20 +107,20 @@ object ChatViewModelTestSupport {
         cancelInferenceUseCase: CancelInferenceUseCase,
         inferenceLockManager: InferenceLockManager,
         modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
-        activeModelProvider: com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort,
+        activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
         loggingPort: LoggingPort = FakeLoggingPort(),
         activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         playbackController: TtsPlaybackControllerPort,
-        studioRepository: StudioRepositoryPort,
+        studioRepository: StudioPort,
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
-        chatRepository: ChatRepository,
+        chatRepository: ChatPort,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
-        uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
-        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(),
+        uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
+        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
         outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
     ): Harness {
         val chatMessageUiMapper = ChatMessageUiMapper()
@@ -163,7 +163,9 @@ object ChatViewModelTestSupport {
             )
         val artifactExportCoordinator =
             ArtifactExportCoordinator(
-                chatRepository = chatRepository,
+                chatUseCases = chatUseCases,
+                updateArtifactExportPreferenceUseCase =
+                    com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase(chatRepository),
                 exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                 loggingPort = loggingPort,
             )
@@ -197,17 +199,22 @@ object ChatViewModelTestSupport {
             chatInputCoordinator = chatInputCoordinator,
             viewModel =
                 ChatViewModel(
-                    settingsUseCases = settingsUseCases,
                     chatUseCases = chatUseCases,
+                    chatSessionInteractor =
+                        com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor(
+                            chatUseCases = chatUseCases,
+                            settingsUseCases = settingsUseCases,
+                            observeActiveChatTurnSnapshot =
+                                com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
+                            getModelDisplayNameUseCase = modelDisplayNamesUseCase,
+                        ),
                     savedStateHandle = savedStateHandle,
                     inferenceLockManager = inferenceLockManager,
-                    modelDisplayNamesUseCase = modelDisplayNamesUseCase,
-                    clearActiveChatTurnSnapshot = com.browntowndev.enclave.domain.usecase.chat.ClearActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
-                    observeActiveChatTurnSnapshot = com.browntowndev.enclave.domain.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
-                    markWebSearchSourcesExtracted = com.browntowndev.enclave.domain.usecase.chat.MarkWebSearchSourcesExtractedUseCase(activeChatTurnSnapshotPort),
+                    clearActiveChatTurnSnapshot = com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
+                    markWebSearchSourcesExtracted = com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase(activeChatTurnSnapshotPort),
                     errorHandler = errorHandler,
                     loggingPort = loggingPort,
-                    observeChatStudioMedia = com.browntowndev.enclave.domain.usecase.studio.ObserveChatStudioMediaUseCase(studioRepository),
+                    observeChatStudioMedia = com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase(studioRepository),
                     inferenceOrchestrator = inferenceOrchestrator,
                     chatInputCoordinator = chatInputCoordinator,
                     speechInputCoordinator = speechInputCoordinator,
@@ -220,8 +227,8 @@ object ChatViewModelTestSupport {
                     chatMessageUiMapper = chatMessageUiMapper,
                     photoAttachmentPolicyResolver = photoAttachmentPolicyResolver,
                     liveVoiceCoordinator = liveVoiceCoordinator,
-                    getSelectedChatMode = com.browntowndev.enclave.domain.usecase.chat.GetSelectedChatModeUseCase(uiSelectionRepository),
-                    setSelectedChatMode = com.browntowndev.enclave.domain.usecase.chat.SetSelectedChatModeUseCase(uiSelectionRepository),
+                    getSelectedChatMode = com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase(uiSelectionRepository),
+                    setSelectedChatMode = com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase(uiSelectionRepository),
                     localModelAssetUiMapper = LocalModelAssetUiMapper(),
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     observeOutboundToolConfirmation = ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),

@@ -178,7 +178,7 @@ fun HistoryScreen(
             }
 
             if (uiState.isLoading) {
-                items(5) {
+                items(5, key = { index -> "history-skeleton-$index" }) {
                     HistoryChatSkeletonItem(
                         progressState = shimmerProgress,
                         baseColor = shimmerBaseColor,

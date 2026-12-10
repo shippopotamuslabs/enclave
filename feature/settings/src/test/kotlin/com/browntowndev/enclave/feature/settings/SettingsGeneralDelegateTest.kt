@@ -3,10 +3,10 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
-import com.browntowndev.enclave.domain.port.auth.UserProfile
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.domain.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import org.junit.jupiter.api.Assertions.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -228,7 +228,7 @@ class SettingsGeneralDelegateTest {
                     ),
                 )
             val realStartUseCase =
-                com.browntowndev.enclave.domain.usecase.security
+                com.browntowndev.enclave.application.usecase.security
                     .StartCloudSyncListeningUseCase(
                         cloudSyncPort,
                         com.browntowndev.enclave.core.testing.FakeEntitlementPort(

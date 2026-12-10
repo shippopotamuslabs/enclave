@@ -11,7 +11,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * @property content The content of the message (text + pipeline step for Council mode)
  * @property role The role of the message sender (USER, ASSISTANT, or SYSTEM)
  * @property chatId The ID of the chat this message belongs to. Null means the message has not
- *   yet been assigned to a chat — [com.browntowndev.enclave.domain.usecase.chat.CreateUserMessageUseCase]
+ *   yet been assigned to a chat — [com.browntowndev.enclave.application.usecase.chat.CreateUserMessageUseCase]
  *   will create a new chat on first save.
  * @property messageState Current state of the message in the generation pipeline
  * @property thinkingDurationSeconds Duration of thinking in seconds (computed from timestamps)

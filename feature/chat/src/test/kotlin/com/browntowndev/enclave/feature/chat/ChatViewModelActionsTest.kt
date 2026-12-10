@@ -1,31 +1,24 @@
 package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
-import app.cash.turbine.test
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
-import com.browntowndev.enclave.domain.model.chat.Content
-import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.feature.chat.R
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -76,10 +69,10 @@ class ChatViewModelActionsTest {
     private val loggingPort = FakeLoggingPort()
     private val activeChatTurnStore = FakeActiveChatTurnSnapshotPort()
     private val playbackController = FakeTtsPlaybackController()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val activeModelProvider = PerTypeActiveModelProvider()
     private val shareChatUseCase = FakeShareChatUseCase()
-    private val chatRepository = FakeChatRepository()
+    private val chatRepository = FakeChatPort()
     private val exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase()
 
     private lateinit var chatViewModel: ChatViewModel
@@ -256,7 +249,7 @@ class ChatViewModelActionsTest {
             runCurrent()
 
             val metadata =
-                com.browntowndev.enclave.domain.port.media
+                com.browntowndev.enclave.application.port.media
                     .FileAttachmentMetadata("test.txt", "text/plain", "content")
             chatUseCases.processFileAttachmentUseCase.result = metadata
             chatViewModel.onFileSelected("content://file")
@@ -674,14 +667,17 @@ class ChatViewModelActionsTest {
 
             harness.viewModel.onModelOverrideSelected(
                 localId = null,
-                apiId = ApiModelConfigurationId("api-grok-beta"),
+                apiId = "api-grok-beta",
                 ttsId = null,
                 mediaId = null,
                 liveVoiceId = null,
             )
             runCurrent()
 
-            assertTrue(settingsUseCases.assignments.setDefaultModel.calls.isEmpty())
+            assertTrue(
+                settingsUseCases.assignments.setDefaultModel.calls
+                    .isEmpty(),
+            )
             collectJob.cancel()
         }
 
@@ -689,9 +685,9 @@ class ChatViewModelActionsTest {
     fun `pendingOutboundToolConfirmation exposes request and resolves approve or deny`() =
         runTest {
             val confirmationPort =
-                object : com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationPort {
+                object : com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort {
                     val flow =
-                        MutableStateFlow<com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest?>(null)
+                        MutableStateFlow<com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest?>(null)
                     override val pendingRequest = flow
                     val resolvedDecisions = mutableListOf<Pair<String, Boolean>>()
 
@@ -730,12 +726,12 @@ class ChatViewModelActionsTest {
                     outboundToolConfirmationPort = confirmationPort,
                 )
 
-            val collectJob = backgroundScope.launch { harness.viewModel.pendingOutboundToolConfirmation.collect { } }
+            val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect { } }
             runCurrent()
-            assertNull(harness.viewModel.pendingOutboundToolConfirmation.value)
+            assertNull(harness.viewModel.uiState.value.pendingOutboundToolConfirmation)
 
             confirmationPort.flow.value =
-                com.browntowndev.enclave.domain.port.inference.OutboundToolConfirmationRequest(
+                com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest(
                     requestId = "req-1",
                     chatId = ChatId("c1"),
                     toolName = "web_extract",
@@ -743,12 +739,12 @@ class ChatViewModelActionsTest {
             runCurrent()
             assertEquals(
                 OutboundToolConfirmationUi(requestId = "req-1", toolName = "web_extract"),
-                harness.viewModel.pendingOutboundToolConfirmation.value,
+                harness.viewModel.uiState.value.pendingOutboundToolConfirmation,
             )
 
             harness.viewModel.onApproveOutboundToolConfirmation("req-1")
             runCurrent()
-            assertNull(harness.viewModel.pendingOutboundToolConfirmation.value)
+            assertNull(harness.viewModel.uiState.value.pendingOutboundToolConfirmation)
             assertEquals(listOf("req-1" to true), confirmationPort.resolvedDecisions)
 
             harness.viewModel.onDenyOutboundToolConfirmation("req-2")

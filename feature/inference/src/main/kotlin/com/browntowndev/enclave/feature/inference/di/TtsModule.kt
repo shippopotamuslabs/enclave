@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference.di
 
-import com.browntowndev.enclave.domain.port.inference.TtsServiceFactoryPort
-import com.browntowndev.enclave.domain.port.media.TtsMediaStreamFactoryPort
+import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
+import com.browntowndev.enclave.application.port.media.TtsMediaStreamFactoryPort
 import com.browntowndev.enclave.feature.inference.tts.TtsServiceFactory
 import com.browntowndev.enclave.feature.inference.tts.media.TtsMediaStreamFactory
 import dagger.Binds

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 
 /**
  * [EmbeddingEnginePort] fake (ENC-28). Returns a deterministic pseudo-embedding

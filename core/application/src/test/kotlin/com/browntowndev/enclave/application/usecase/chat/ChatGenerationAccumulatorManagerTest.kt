@@ -1,0 +1,765 @@
+package com.browntowndev.enclave.application.usecase.chat
+
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
+import com.browntowndev.enclave.domain.model.artifact.MimeType
+import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceUserErrorMapper
+import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.WebSearchSource
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.PipelineStep
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class ChatGenerationAccumulatorManagerTest {
+    @Test
+    fun `non crew mode accumulates streaming state onto default assistant message`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("thinking", ModelType.FAST))
+            val result = manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+
+            val snapshot = result.messages.getValue(MessageId("assistant"))
+            assertEquals(MessageState.GENERATING, snapshot.messageState)
+            assertEquals("thinking", snapshot.thinkingRaw)
+            assertEquals("answer", snapshot.content)
+            assertEquals(PipelineStep.FINAL, snapshot.pipelineStep)
+            assertTrue(manager.messages.getValue(MessageId("assistant")).isComplete)
+        }
+
+    @Test
+    fun `model api retry clears partial streamed content`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.GeneratingText("partial doc", ModelType.FAST))
+            val cleared =
+                manager.reduce(
+                    MessageGenerationState.ModelApiRetryScheduled(
+                        attempt = 1,
+                        maxAttempts = 3,
+                        delayMs = 1_000L,
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            val snapshot = cleared.messages.getValue(MessageId("assistant"))
+            assertEquals("", snapshot.content)
+            assertEquals("", snapshot.thinkingRaw)
+            assertEquals(MessageState.PROCESSING, snapshot.messageState)
+            assertTrue(snapshot.transcriptSegments.isEmpty())
+            assertTrue(snapshot.telemetryRows.isEmpty())
+        }
+
+    @Test
+    fun `model api retry clears telemetry captured before retry`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.GeneratingText("partial", ModelType.FAST))
+            manager.reduce(
+                MessageGenerationState.TelemetryCaptured(
+                    telemetry = TelemetryTestFixtures.telOpenAi1,
+                    modelType = ModelType.FAST,
+                ),
+            )
+            val cleared =
+                manager.reduce(
+                    MessageGenerationState.ModelApiRetryScheduled(
+                        attempt = 1,
+                        maxAttempts = 3,
+                        delayMs = 1_000L,
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            assertTrue(
+                cleared.messages
+                    .getValue(MessageId("assistant"))
+                    .telemetryRows
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `reconcileWithSnapshot merges snapshot telemetry without duplicating event-captured rows`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
+            manager.reduce(
+                MessageGenerationState.TelemetryCaptured(
+                    telemetry = TelemetryTestFixtures.telOpenAi1,
+                    modelType = ModelType.FAST,
+                ),
+            )
+
+            val snapshotFromPort =
+                manager.toMessagesState().messages.getValue(MessageId("assistant"))
+            val portOnlyRow =
+                TelemetryTestFixtures.telAgent2.copy(
+                    id =
+                        com.browntowndev.enclave.domain.model.telemetry
+                            .TurnTelemetryId("tel-port-only"),
+                )
+            val snapshotWithExtraRow =
+                AccumulatedMessages(
+                    messages =
+                        mapOf(
+                            MessageId("assistant") to
+                                snapshotFromPort.copy(
+                                    telemetryRows =
+                                        snapshotFromPort.telemetryRows + listOf(portOnlyRow),
+                                ),
+                        ),
+                )
+
+            manager.reconcileWithSnapshot(snapshotWithExtraRow)
+
+            val telemetryRows =
+                manager
+                    .toMessagesState()
+                    .messages
+                    .getValue(MessageId("assistant"))
+                    .telemetryRows
+            assertEquals(2, telemetryRows.size)
+            assertEquals(
+                listOf(TelemetryTestFixtures.telOpenAi1.id, portOnlyRow.id),
+                telemetryRows.map { it.id },
+            )
+        }
+
+    @Test
+    fun `second thinking wave clears thinkingEndTime after interleaved answer tokens`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("cot1", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("answer1", ModelType.FAST))
+
+            val acc = manager.messages.getValue(MessageId("assistant"))
+            assertTrue(acc.thinkingEndTime != null, "First answer segment should close thinking window")
+            assertEquals(MessageState.GENERATING, acc.currentState)
+
+            manager.reduce(MessageGenerationState.ThinkingLive("cot2", ModelType.FAST))
+
+            assertNull(acc.thinkingEndTime, "New CoT wave must reset end time so duration/timer are not stale")
+            assertEquals(MessageState.THINKING, acc.currentState)
+            assertEquals("cot1\n\ncot2", acc.thinkingRaw.toString())
+            assertEquals("answer1", acc.content.toString())
+        }
+
+    @Test
+    fun `answer stream boundary starts new assistant segment after prior answer text`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.GeneratingText("Before tools.", ModelType.FAST))
+            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("After tools.", ModelType.FAST))
+
+            val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
+            assertEquals("Before tools.\n\nAfter tools.", snapshot.content)
+            val segs = snapshot.transcriptSegments
+            assertEquals(2, segs.size)
+            val first = segs[0] as MessageTranscriptSegment.AssistantText
+            val second = segs[1] as MessageTranscriptSegment.AssistantText
+            assertEquals("Before tools.", first.text)
+            assertEquals("After tools.", second.text)
+        }
+
+    @Test
+    fun `answer stream boundary is ignored before any assistant text exists`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("Hello", ModelType.FAST))
+
+            val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
+            assertEquals("Hello", snapshot.content)
+            assertEquals(1, snapshot.transcriptSegments.size)
+        }
+
+    @Test
+    fun `thinking after answer clears pending answer stream boundary`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.GeneratingText("First", ModelType.FAST))
+            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("more thought", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("Second", ModelType.FAST))
+
+            val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
+            assertEquals("FirstSecond", snapshot.content)
+            assertEquals(3, snapshot.transcriptSegments.size)
+        }
+
+    @Test
+    fun `interleaved thinking and answer yields ordered transcript segments`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("a", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("1", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("b", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("2", ModelType.FAST))
+
+            val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(4, segs.size)
+            val t0 = segs[0] as MessageTranscriptSegment.Thinking
+            val a1 = segs[1] as MessageTranscriptSegment.AssistantText
+            val t2 = segs[2] as MessageTranscriptSegment.Thinking
+            val a3 = segs[3] as MessageTranscriptSegment.AssistantText
+            assertEquals("a", t0.text)
+            assertEquals("1", a1.text)
+            assertEquals("b", t2.text)
+            assertEquals("2", a3.text)
+            assertEquals(0, t0.ordinal)
+            assertEquals(3, a3.ordinal)
+        }
+
+    @Test
+    fun `snapshot keeps active thinking segment open until answer starts`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val snapshot =
+                manager
+                    .reduce(MessageGenerationState.ThinkingLive("still thinking", ModelType.FAST))
+                    .messages
+                    .getValue(MessageId("assistant"))
+            val thinking = snapshot.transcriptSegments.single() as MessageTranscriptSegment.Thinking
+            val accumulator = manager.messages.getValue(MessageId("assistant"))
+
+            assertEquals(MessageState.THINKING, snapshot.messageState)
+            assertNull(thinking.thinkingEndTime)
+            assertNull(thinking.thinkingDurationSeconds)
+            assertNull(accumulator.thinkingEndTime)
+        }
+
+    @Test
+    fun `processing event publishes PROCESSING on fresh accumulator`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val snapshot =
+                manager
+                    .reduce(MessageGenerationState.Processing(ModelType.FAST))
+                    .messages
+                    .getValue(MessageId("assistant"))
+
+            assertEquals(MessageState.PROCESSING, snapshot.messageState)
+        }
+
+    @Test
+    fun `processing event downgrades idle GENERATING without content`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
+            val accumulator = manager.messages.getValue(MessageId("assistant"))
+            accumulator.currentState = MessageState.GENERATING
+
+            val snapshot =
+                manager
+                    .reduce(MessageGenerationState.Processing(ModelType.FAST))
+                    .messages
+                    .getValue(MessageId("assistant"))
+
+            assertEquals(MessageState.PROCESSING, snapshot.messageState)
+        }
+
+    @Test
+    fun `processing state does not downgrade active thinking`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.ThinkingLive("hmm", ModelType.FAST))
+            val afterProcessing =
+                manager
+                    .reduce(MessageGenerationState.Processing(ModelType.FAST))
+                    .messages
+                    .getValue(MessageId("assistant"))
+
+            assertEquals(MessageState.THINKING, afterProcessing.messageState)
+            val segment = afterProcessing.transcriptSegments.single() as MessageTranscriptSegment.Thinking
+            assertEquals("hmm", segment.text)
+        }
+
+    @Test
+    fun `crew mode creates distinct assistant messages per model step`() =
+        runTest {
+            val chatRepository =
+                FakeChatPort().apply {
+                    assistantMessageIdsByModelType[ModelType.MAIN] = MessageId("main-assistant")
+                    assistantMessageIdsByModelType[ModelType.FINAL_SYNTHESIS] = MessageId("final-assistant")
+                }
+
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.COUNCIL,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("unused"),
+                    chatRepository = chatRepository,
+                )
+
+            val first = manager.reduce(MessageGenerationState.Processing(ModelType.MAIN))
+            val second = manager.reduce(MessageGenerationState.Processing(ModelType.FINAL_SYNTHESIS))
+
+            assertTrue(first.messages.containsKey(MessageId("main-assistant")))
+            assertTrue(second.messages.containsKey(MessageId("final-assistant")))
+            assertEquals(
+                1,
+                chatRepository.createAssistantMessageCalls.count {
+                    it ==
+                        FakeChatPort.CreateAssistantMessageCall(
+                            chatId = ChatId("chat"),
+                            userMessageId = MessageId("user"),
+                            modelType = ModelType.MAIN,
+                            pipelineStep = PipelineStep.SYNTHESIS,
+                        )
+                },
+            )
+            assertEquals(
+                1,
+                chatRepository.createAssistantMessageCalls.count {
+                    it ==
+                        FakeChatPort.CreateAssistantMessageCall(
+                            chatId = ChatId("chat"),
+                            userMessageId = MessageId("user"),
+                            modelType = ModelType.FINAL_SYNTHESIS,
+                            pipelineStep = PipelineStep.FINAL,
+                        )
+                },
+            )
+        }
+
+    @Test
+    fun `toMessagesState reuses unchanged message snapshot when another crew message updates`() =
+        runTest {
+            val chatRepository =
+                FakeChatPort().apply {
+                    assistantMessageIdsByModelType[ModelType.MAIN] = MessageId("main-assistant")
+                }
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.COUNCIL,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("draft-assistant"),
+                    chatRepository = chatRepository,
+                )
+
+            val afterDraftToken =
+                manager
+                    .reduce(
+                        MessageGenerationState.GeneratingText("draft", ModelType.DRAFT_ONE),
+                    ).messages
+                    .getValue(MessageId("draft-assistant"))
+            val afterMainFirstToken =
+                manager
+                    .reduce(
+                        MessageGenerationState.GeneratingText("main", ModelType.MAIN),
+                    ).messages
+                    .getValue(MessageId("draft-assistant"))
+            val afterMainSecondToken =
+                manager
+                    .reduce(
+                        MessageGenerationState.GeneratingText(" update", ModelType.MAIN),
+                    ).messages
+                    .getValue(MessageId("draft-assistant"))
+
+            assertSame(afterDraftToken, afterMainFirstToken)
+            assertSame(afterMainFirstToken, afterMainSecondToken)
+        }
+
+    @Test
+    fun `telemetry capture invalidates cached message snapshot`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val beforeTelemetry =
+                manager
+                    .reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
+                    .messages
+                    .getValue(MessageId("assistant"))
+
+            val afterFirstTelemetry =
+                manager
+                    .reduce(
+                        MessageGenerationState.TelemetryCaptured(
+                            telemetry = TelemetryTestFixtures.telOpenAi1,
+                            modelType = ModelType.FAST,
+                        ),
+                    ).messages
+                    .getValue(MessageId("assistant"))
+            val afterSecondTelemetry =
+                manager
+                    .reduce(
+                        MessageGenerationState.TelemetryCaptured(
+                            telemetry = TelemetryTestFixtures.telAgent2,
+                            modelType = ModelType.FAST,
+                        ),
+                    ).messages
+                    .getValue(MessageId("assistant"))
+
+            assertTrue(beforeTelemetry.telemetryRows.isEmpty())
+            assertEquals(listOf(TelemetryTestFixtures.telOpenAi1), afterFirstTelemetry.telemetryRows)
+            assertEquals(
+                listOf(TelemetryTestFixtures.telOpenAi1, TelemetryTestFixtures.telAgent2),
+                afterSecondTelemetry.telemetryRows,
+            )
+        }
+
+    @Test
+    fun `failed busy state writes user facing lock message`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val result =
+                manager.reduce(
+                    MessageGenerationState.Failed(
+                        error = InferenceBusyException(),
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            val snapshot = result.messages.getValue(MessageId("assistant"))
+            assertTrue(snapshot.content.contains("Another message is in progress"))
+            assertEquals(MessageState.COMPLETE, snapshot.messageState)
+        }
+
+    @Test
+    fun `failed state surfaces underlying error detail to the user`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val result =
+                manager.reduce(
+                    MessageGenerationState.Failed(
+                        error =
+                            RuntimeException(
+                                "Agent loop failed: Model API unavailable: stream ended unexpectedly (attempts=3)",
+                            ),
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            val snapshot = result.messages.getValue(MessageId("assistant"))
+            assertTrue(snapshot.content.contains("temporarily unavailable"))
+            assertFalse(snapshot.content.contains("attempts=3"))
+            assertEquals(ChatInferenceErrorCategory.TRANSPORT_FAILURE, snapshot.failureErrorCategory)
+            assertEquals(MessageState.COMPLETE, snapshot.messageState)
+        }
+
+    @Test
+    fun `failed guardrail retry exhaustion surfaces provider reset detail`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val result =
+                manager.reduce(
+                    MessageGenerationState.Failed(
+                        error =
+                            RuntimeException(
+                                "Agent loop failed: Guardrail exceeded: model_api_retries_exhausted: " +
+                                    "RateLimitException: 429: Weekly/Monthly Limit Exhausted. " +
+                                    "Your limit will reset at 2026-06-21 05:51:46",
+                            ),
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            val snapshot = result.messages.getValue(MessageId("assistant"))
+            assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, snapshot.failureErrorCategory)
+            assertTrue(snapshot.content.contains("Weekly/Monthly Limit Exhausted"))
+            assertTrue(snapshot.content.contains("2026-06-21 05:51:46"))
+            assertFalse(snapshot.content.contains("model_api_retries_exhausted"))
+            assertEquals(MessageState.COMPLETE, snapshot.messageState)
+        }
+
+    @Test
+    fun `failed compaction ceiling sets prompt too large category on snapshot`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val result =
+                manager.reduce(
+                    MessageGenerationState.Failed(
+                        error =
+                            RuntimeException(
+                                "Compaction failed (tier=pipeline): " +
+                                    "Projected prompt exceeds hard ceiling",
+                            ),
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            val snapshot = result.messages.getValue(MessageId("assistant"))
+            assertEquals(ChatInferenceErrorCategory.PROMPT_TOO_LARGE, snapshot.failureErrorCategory)
+            assertTrue(snapshot.content.contains(ChatInferenceUserErrorMapper.PROMPT_TOO_LARGE_TITLE))
+        }
+
+    @Test
+    fun `failed state without error message keeps generic copy`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val result =
+                manager.reduce(
+                    MessageGenerationState.Failed(
+                        error = RuntimeException(),
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            val snapshot = result.messages.getValue(MessageId("assistant"))
+            assertEquals(
+                "Something went wrong.\n\nPlease try again. If you use a cloud provider, check your API key and settings.",
+                snapshot.content,
+            )
+        }
+
+    @Test
+    fun `markWebSearchSourcesExtracted updates extracted flag on accumulator sources`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val source1 =
+                WebSearchSource(
+                    messageId = MessageId("assistant"),
+                    title = "Source 1",
+                    url = "https://example.com/page1",
+                    content = "Content 1",
+                    score = 0.9,
+                    extracted = false,
+                )
+            val source2 =
+                WebSearchSource(
+                    messageId = MessageId("assistant"),
+                    title = "Source 2",
+                    url = "https://example.com/page2",
+                    content = "Content 2",
+                    score = 0.8,
+                    extracted = false,
+                )
+
+            manager.reduce(MessageGenerationState.MediaAttached(listOf(source1.url, source2.url), modelType = ModelType.FAST))
+            manager.reduce(MessageGenerationState.WebSearchSourcesAttached(listOf(source1, source2), ModelType.FAST))
+
+            // Before marking, both should have extracted=false
+            val snapshotBefore = manager.toMessagesState().messages.getValue(MessageId("assistant"))
+            assertFalse(snapshotBefore.webSearchSources[0].extracted)
+            assertFalse(snapshotBefore.webSearchSources[1].extracted)
+
+            // Mark source1 as extracted
+            manager.markWebSearchSourcesExtracted(listOf("https://example.com/page1"))
+
+            val snapshotAfter = manager.toMessagesState().messages.getValue(MessageId("assistant"))
+            assertTrue(
+                snapshotAfter.webSearchSources.first { it.url == "https://example.com/page1" }.extracted,
+                "Marked source should have extracted=true",
+            )
+            assertFalse(
+                snapshotAfter.webSearchSources.first { it.url == "https://example.com/page2" }.extracted,
+                "Unmarked source should still have extracted=false",
+            )
+        }
+
+    @Test
+    fun `ArtifactsAttached upgrades placeholder with same title when final payload arrives`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            val placeholder =
+                ArtifactGenerationRequest(
+                    artifactId = "artifact-covenant",
+                    title = "Covenant",
+                    content = "",
+                    targetFormat = MimeType.PDF,
+                )
+            val full =
+                ArtifactGenerationRequest(
+                    artifactId = "artifact-covenant",
+                    title = "Covenant",
+                    content = """{"version":"1.0"}""",
+                    targetFormat = MimeType.PDF,
+                )
+
+            manager.reduce(MessageGenerationState.ArtifactsAttached(listOf(placeholder), ModelType.FAST))
+            manager.reduce(MessageGenerationState.ArtifactsAttached(listOf(full), ModelType.FAST))
+
+            val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
+            assertEquals(1, snapshot.artifacts.size)
+            assertEquals(full.content, snapshot.artifacts.first().content)
+        }
+}

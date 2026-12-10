@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.inference.di
 
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.feature.inference.repository.ApiModelCatalogRepositoryImpl
 import dagger.Binds
 import dagger.Module

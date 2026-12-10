@@ -39,7 +39,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
-    implementation(project(":core:data"))
+    implementation(project(":core:application"))
     implementation(project(":core:ui"))
 
     // AndroidX Core
@@ -74,11 +74,6 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
 
-    // Inference (llama-android)
-    implementation(project(":llama-android"))
-
-    // Inference implementations
-    implementation(project(":feature:inference"))
 
     // Test dependencies
     testImplementation(libs.junit.jupiter)
@@ -89,6 +84,7 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(project(":core:testing"))
     testImplementation(testFixtures(project(":core:domain")))
+    testImplementation(testFixtures(project(":core:application")))
     testImplementation(libs.turbine)
     // Glass-pair screenshot goldens register a haze source (ENC-419);
     // :core:ui keeps haze as implementation-only.

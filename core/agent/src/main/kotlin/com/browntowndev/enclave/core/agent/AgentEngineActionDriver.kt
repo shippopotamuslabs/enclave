@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.toAgentLoopMessages
-import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 

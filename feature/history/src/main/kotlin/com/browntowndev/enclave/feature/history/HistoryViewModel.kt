@@ -1,22 +1,22 @@
 package com.browntowndev.enclave.feature.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.usecase.chat.DeleteChatUseCase
+import com.browntowndev.enclave.application.usecase.chat.GetAllChatsUseCase
+import com.browntowndev.enclave.application.usecase.chat.RenameChatUseCase
+import com.browntowndev.enclave.application.usecase.chat.SearchChatsUseCase
+import com.browntowndev.enclave.application.usecase.chat.TogglePinChatUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.usecase.chat.DeleteChatUseCase
-import com.browntowndev.enclave.domain.usecase.chat.GetAllChatsUseCase
-import com.browntowndev.enclave.domain.usecase.chat.RenameChatUseCase
-import com.browntowndev.enclave.domain.usecase.chat.SearchChatsUseCase
-import com.browntowndev.enclave.domain.usecase.chat.TogglePinChatUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -45,7 +45,6 @@ class HistoryViewModel
         }
 
         private val _searchQuery = MutableStateFlow("")
-        val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
         fun onSearchQueryChange(query: String) {
             _searchQuery.update { query }
@@ -58,26 +57,29 @@ class HistoryViewModel
 
         @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
         val uiState: StateFlow<HistoryUiState> =
-            _searchQuery
-                .debounce(300L)
-                .flatMapLatest { query ->
-                    if (query.isBlank()) {
-                        getAllChatsUseCase().catch { emit(emptyList()) }
-                    } else {
-                        searchChatsUseCase(query).catch { emit(emptyList()) }
-                    }
-                }.map { chats ->
-                    val categorized = categorizeChats(chats)
-                    HistoryUiState(
-                        pinnedChats = categorized.pinned,
-                        otherChats = categorized.other,
-                        isLoading = false,
-                    )
-                }.stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(5000),
-                    initialValue = HistoryUiState(isLoading = true),
+            combine(
+                _searchQuery,
+                _searchQuery
+                    .debounce(300L)
+                    .flatMapLatest { query ->
+                        if (query.isBlank()) {
+                            getAllChatsUseCase().catch { emit(emptyList()) }
+                        } else {
+                            searchChatsUseCase(query).catch { emit(emptyList()) }
+                        }
+                    }.map { chats -> categorizeChats(chats) },
+            ) { query, categorized ->
+                HistoryUiState(
+                    pinnedChats = categorized.pinned,
+                    otherChats = categorized.other,
+                    isLoading = false,
+                    searchQuery = query,
                 )
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = HistoryUiState(isLoading = true),
+            )
 
         private fun categorizeChats(chats: List<Chat>): CategorizedChats {
             val sorted =

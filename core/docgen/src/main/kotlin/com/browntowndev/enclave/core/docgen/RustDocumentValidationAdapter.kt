@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.docgen
 
-import com.browntowndev.enclave.domain.port.docgen.DocumentValidationPort
+import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
 
 class RustDocumentValidationAdapter : DocumentValidationPort {
     override fun validate(json: String): Result<Unit> =

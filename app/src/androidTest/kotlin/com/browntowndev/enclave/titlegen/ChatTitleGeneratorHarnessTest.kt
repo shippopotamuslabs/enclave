@@ -3,8 +3,8 @@ package com.browntowndev.enclave.titlegen
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.feature.inference.titlegen.TitleGenHarnessDiagnostics
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest

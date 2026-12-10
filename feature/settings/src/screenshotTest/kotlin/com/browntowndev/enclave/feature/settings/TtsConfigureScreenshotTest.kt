@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -135,7 +137,7 @@ private fun TtsConfigureSample() {
                             assetDraft =
                                 TtsProviderAssetUi(
                                     displayName = "My Google TTS",
-                                    provider = ApiProvider.GOOGLE,
+                                    provider = ApiProvider.GOOGLE.toAssignmentUi(),
                                     voiceName = "Puck",
                                     modelName = "gemini-3.1-flash-tts-preview",
                                 ),
@@ -163,9 +165,9 @@ private fun TtsProvidersSheetSample() {
             assets =
                 MockSettingsData.baseUiState.ttsProvidersSheet.assets +
                     TtsProviderAssetUi(
-                        id = TtsProviderId("tts-2"),
+                        id = "tts-2",
                         displayName = "My Google TTS",
-                        provider = ApiProvider.GOOGLE,
+                        provider = ApiProvider.GOOGLE.toAssignmentUi(),
                         voiceName = "Puck",
                     ),
             onDismiss = {},

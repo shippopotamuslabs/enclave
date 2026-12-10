@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.agent
 
-import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 
 object AgentEventMapper {

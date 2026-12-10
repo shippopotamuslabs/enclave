@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.docgen
 
 import android.util.Log
-import com.browntowndev.enclave.domain.port.docgen.DocumentGeneratorPort
+import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
 import javax.inject.Inject
 
 class LocalDocumentGeneratorAdapter

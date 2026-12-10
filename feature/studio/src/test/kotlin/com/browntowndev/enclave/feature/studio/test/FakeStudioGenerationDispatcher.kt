@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.studio.test
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
-import com.browntowndev.enclave.domain.port.media.StudioGenerationDispatcherPort
+import com.browntowndev.enclave.application.port.media.StudioGenerationDispatcherPort
 
 data class StartedArgs(
     val prompt: String,

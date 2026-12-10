@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.LlamaModelConfig
-import com.browntowndev.enclave.domain.port.inference.LlamaEnginePort
+import com.browntowndev.enclave.application.port.inference.LlamaEnginePort
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage

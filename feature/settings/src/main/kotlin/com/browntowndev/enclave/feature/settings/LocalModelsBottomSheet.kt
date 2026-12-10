@@ -98,8 +98,9 @@ fun LocalModelsBottomSheet(
     onDeleteModelPack: (String) -> Unit,
     reDownloadViewModel: ModelReDownloadViewModel = hiltViewModel(),
 ) {
-    val reDownloadStates by reDownloadViewModel.reDownloadStates.collectAsStateWithLifecycle()
-    val packReDownloadStates by reDownloadViewModel.packReDownloadStates.collectAsStateWithLifecycle()
+    val reDownloadUiState by reDownloadViewModel.uiState.collectAsStateWithLifecycle()
+    val reDownloadStates = reDownloadUiState.modelStates
+    val packReDownloadStates = reDownloadUiState.packStates
 
     LocalModelsBottomSheetContent(
         uiState = uiState,
@@ -181,10 +182,10 @@ fun LocalModelsBottomSheetContent(
                                 hideAndNavigate(onNavigateToLocalModelConfigure)
                             },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName)
+                                pendingDeleteTarget = LocalDeleteTarget.Asset(LocalModelId(asset.metadataId), asset.friendlyName)
                             },
                             onRequestDeleteConfig = { config ->
-                                pendingDeleteTarget = LocalDeleteTarget.Config(config.id, config.displayName)
+                                pendingDeleteTarget = LocalDeleteTarget.Config(LocalModelConfigurationId(config.id), config.displayName)
                             },
                             onAddConfig = {
                                 onSelectLocalModelConfig(LocalModelConfigUi(localModelId = state.asset.metadataId))
@@ -202,7 +203,7 @@ fun LocalModelsBottomSheetContent(
                             onDismiss = onDismiss,
                             onSelectAsset = { asset -> onSelectLocalModelAsset(asset) },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName)
+                                pendingDeleteTarget = LocalDeleteTarget.Asset(LocalModelId(asset.metadataId), asset.friendlyName)
                             },
                             onReDownloadModel = onReDownloadModel,
                             onDownloadModelPack = onDownloadModelPack,
@@ -311,19 +312,19 @@ internal fun LocalModelAssetListView(
                 item {
                     EnclaveSectionHeader(text = "Models")
                 }
-                items(displayedLocalModels, key = { it.metadataId.value }) { asset ->
+                items(displayedLocalModels, key = { it.metadataId }) { asset ->
                     LocalModelAssetCard(
                         asset = asset,
-                        reDownloadProgress = reDownloadStates[asset.metadataId.value],
+                        reDownloadProgress = reDownloadStates[asset.metadataId],
                         onSelectAsset = {
                             if (asset.isSoftDeleted) {
-                                onReDownloadModel(asset.metadataId.value)
+                                onReDownloadModel(asset.metadataId)
                             } else {
                                 onSelectAsset(asset)
                             }
                         },
                         onRequestDeleteAsset = onRequestDeleteAsset,
-                        onReDownloadClick = { onReDownloadModel(asset.metadataId.value) },
+                        onReDownloadClick = { onReDownloadModel(asset.metadataId) },
                     )
                 }
             }
@@ -333,13 +334,13 @@ internal fun LocalModelAssetListView(
                     Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
                     EnclaveSectionHeader(text = "Removed")
                 }
-                items(displayedAvailableToDownloadModels, key = { "dl_${it.metadataId.value}" }) { asset ->
+                items(displayedAvailableToDownloadModels, key = { "dl_${it.metadataId}" }) { asset ->
                     LocalModelAssetCard(
                         asset = asset,
-                        reDownloadProgress = reDownloadStates[asset.metadataId.value],
-                        onSelectAsset = { onReDownloadModel(asset.metadataId.value) },
+                        reDownloadProgress = reDownloadStates[asset.metadataId],
+                        onSelectAsset = { onReDownloadModel(asset.metadataId) },
                         onRequestDeleteAsset = null,
-                        onReDownloadClick = { onReDownloadModel(asset.metadataId.value) },
+                        onReDownloadClick = { onReDownloadModel(asset.metadataId) },
                     )
                 }
             }
@@ -598,7 +599,7 @@ internal fun LocalModelConfigListView(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
-            items(asset.configurations, key = { it.id.value }) { config ->
+            items(asset.configurations, key = { it.id }) { config ->
                 val isSwipeEnabled = isPresetSwipeDeletionEnabled(asset.configurations.size)
                 val dismissState =
                     rememberSwipeToDismissBoxState(

@@ -36,8 +36,8 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(project(":core:application"))
     testImplementation(testFixtures(project(":core:domain")))
-    implementation(project(":core:data"))
     implementation(project(":core:ui"))
 
     // AndroidX Core
