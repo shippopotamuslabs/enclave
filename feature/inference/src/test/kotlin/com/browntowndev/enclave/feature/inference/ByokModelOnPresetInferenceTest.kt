@@ -3,6 +3,8 @@
 package com.browntowndev.enclave.feature.inference
 
 import com.anthropic.client.AnthropicClient
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
@@ -53,7 +55,8 @@ class ByokModelOnPresetInferenceTest {
                 processThinkingTokens = FakeProcessThinkingTokensUseCase(),
                 llamaChatSessionManagerProvider =
                     providerOf(
-                        com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager(FakeLlamaEnginePort()),
+                        com.browntowndev.enclave.feature.inference.llama
+                            .LlamaChatSessionManager(FakeLlamaEnginePort()),
                     ),
                 conversationManagerProvider = providerOf(FakeConversationManager()),
                 openAiClientProvider = openAiClientProvider,
@@ -67,16 +70,15 @@ class ByokModelOnPresetInferenceTest {
                 agentLoopPort = FakeAgentLoopPort(),
                 toolExecutorPort = FakeToolExecutor(),
                 toolEnvelopeParserPort =
-                    com.browntowndev.enclave.domain.util
-                        .FakeToolEnvelopeParserPort(),
+                    FakeToolEnvelopeParserPort(),
                 toolStreamGatePort =
-                    com.browntowndev.enclave.domain.util
-                        .FakeToolStreamGatePort(),
+                    FakeToolStreamGatePort(),
                 telemetrySupport = testInferenceTelemetrySupport(),
                 telemetryEventPort = FakeTelemetryEventPort(),
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 monotonicToolActivation =
-                    com.browntowndev.enclave.domain.usecase.chat.InMemoryMonotonicToolActivationStore(),
+                    com.browntowndev.enclave.application.usecase.chat
+                        .InMemoryMonotonicToolActivationStore(),
                 toolSearchEmbeddingCache =
                     com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort,
                 compactionSummarizer =
