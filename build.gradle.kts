@@ -332,8 +332,8 @@ subprojects {
 
     tasks.withType<Test> {
         // Screenshot plugin generates JUnit4 tests; keep its tasks on useJUnit().
-        // Flavored modules (:app normal/playStore) get an optional flavor infix
-        // in the task name, e.g. validateNormalDebugScreenshotTest.
+        // The optional flavor infix keeps the match correct for any future
+        // flavored module (e.g. validateNormalDebugScreenshotTest).
         if (
             plugins.hasPlugin("com.android.compose.screenshot") &&
             name.matches(Regex("(update|validate)(Normal|PlayStore)?(Debug|Release)ScreenshotTest"))

@@ -126,7 +126,7 @@ android {
 
 tasks.withType<Test> {
     // Screenshot plugin generates JUnit4 tests; the root build keeps those
-    // tasks (including the flavored *NormalDebug* names) on useJUnit().
+    // tasks on useJUnit().
     if (!name.contains("ScreenshotTest")) {
         useJUnitPlatform()
     }
