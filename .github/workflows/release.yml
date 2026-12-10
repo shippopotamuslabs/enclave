@@ -42,7 +42,7 @@ jobs:
   # Emulator soak note: the release-APK soak lives in ci.yml's
   # schedule-only nightly-soak job (emulator tests are nightly-only),
   # sharing ./.github/actions/emulator-avd-setup with
-  # nightly-emulator-tests. This workflow intentionally has no
+  # nightly-soak (nightly-emulator-tests was cut in ENC-568). This workflow intentionally has no
   # emulator/AVD job; certification here is certify-ref + Room
   # upgrade-path tests + assemble-release-gate equivalent below.
   # certify-ref (ENC-506, contracts/AGENTFLOW.md §10): refuse dispatch
