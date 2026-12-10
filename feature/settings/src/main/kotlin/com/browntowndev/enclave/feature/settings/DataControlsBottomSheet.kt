@@ -46,26 +46,38 @@ private data class DataControlRow(
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongParameterList")
 @Composable
 fun DataControlsBottomSheet(
     uiState: SettingsUiState,
-    onDismiss: () -> Unit,
-    onAutomaticErrorTrackingChange: (Boolean) -> Unit,
-    onRequestDeleteAllChats: () -> Unit,
-    onConfirmDeleteAllChats: () -> Unit,
-    onRequestDeleteAllMedia: () -> Unit,
-    onConfirmDeleteAllMedia: () -> Unit,
-    onRequestDeleteAllMemories: () -> Unit,
-    onConfirmDeleteAllMemories: () -> Unit,
-    onRequestDeleteAllArtifacts: () -> Unit,
-    onConfirmDeleteAllArtifacts: () -> Unit,
-    onRequestDeleteAccount: () -> Unit,
-    onConfirmDeleteAccount: () -> Unit,
-    onDismissConfirmation: () -> Unit,
+    actions: DataControlsActions,
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    EnclaveModalBottomSheet(
+        onDismissRequest = actions.onDismiss,
+        modifier = modifier,
+        sheetState = sheetState,
+    ) {
+        DataControlsContent(
+            uiState = uiState,
+            actions = actions,
+        )
+    }
+}
+
+/**
+ * Inner content of [DataControlsBottomSheet] (including its confirmation
+ * dialog), split out so screenshot tests can stage it inside the exact
+ * ENC-443 spec sheet chrome (the live `EnclaveModalBottomSheet` records
+ * blank in the preview harness). Behavior is identical to the former
+ * inline sheet body.
+ */
+@Composable
+internal fun DataControlsContent(
+    uiState: SettingsUiState,
+    actions: DataControlsActions,
+) {
     val dc = uiState.dataControls
     val dataRows =
         listOf(
@@ -74,32 +86,32 @@ fun DataControlsBottomSheet(
                 subtitle = "Permanently removes all conversations and their messages.",
                 alertBody = "All your chats and messages will be permanently deleted. This cannot be undone.",
                 pending = DataControlsPendingAction.DeleteChats,
-                onRequest = onRequestDeleteAllChats,
-                onConfirm = onConfirmDeleteAllChats,
+                onRequest = actions.onRequestDeleteAllChats,
+                onConfirm = actions.onConfirmDeleteAllChats,
             ),
             DataControlRow(
                 title = "Delete all media",
                 subtitle = "Permanently removes all generated images, videos, and music.",
                 alertBody = "All studio media assets will be permanently deleted. This cannot be undone.",
                 pending = DataControlsPendingAction.DeleteMedia,
-                onRequest = onRequestDeleteAllMedia,
-                onConfirm = onConfirmDeleteAllMedia,
+                onRequest = actions.onRequestDeleteAllMedia,
+                onConfirm = actions.onConfirmDeleteAllMedia,
             ),
             DataControlRow(
                 title = "Delete all memories",
                 subtitle = "Permanently removes all stored memories.",
                 alertBody = "All your memories will be permanently deleted. This cannot be undone.",
                 pending = DataControlsPendingAction.DeleteMemories,
-                onRequest = onRequestDeleteAllMemories,
-                onConfirm = onConfirmDeleteAllMemories,
+                onRequest = actions.onRequestDeleteAllMemories,
+                onConfirm = actions.onConfirmDeleteAllMemories,
             ),
             DataControlRow(
                 title = "Delete all artifacts",
                 subtitle = "Permanently removes all generated documents and code files.",
                 alertBody = "All generated artifacts and attachments will be permanently deleted. This cannot be undone.",
                 pending = DataControlsPendingAction.DeleteArtifacts,
-                onRequest = onRequestDeleteAllArtifacts,
-                onConfirm = onConfirmDeleteAllArtifacts,
+                onRequest = actions.onRequestDeleteAllArtifacts,
+                onConfirm = actions.onConfirmDeleteAllArtifacts,
             ),
         )
     val accountRow =
@@ -110,79 +122,73 @@ fun DataControlsBottomSheet(
                 "Your account and all associated cloud data will be permanently deleted. " +
                     "You will be signed out. This cannot be undone.",
             pending = DataControlsPendingAction.DeleteAccount,
-            onRequest = onRequestDeleteAccount,
-            onConfirm = onConfirmDeleteAccount,
+            onRequest = actions.onRequestDeleteAccount,
+            onConfirm = actions.onConfirmDeleteAccount,
         )
     val allRows = dataRows + accountRow
     val rowAlphaModifier =
         Modifier.alpha(if (dc.isDeleting) DELETING_ROW_ALPHA else 1f)
 
-    EnclaveModalBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = modifier,
-        sheetState = sheetState,
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-        ) {
-            EnclaveSheetHeader(
-                title = "Data Controls",
-                subtitle = "Manage or permanently remove your data.",
-                onDismiss = onDismiss,
-            )
+        EnclaveSheetHeader(
+            title = "Data Controls",
+            subtitle = "Manage or permanently remove your data.",
+            onDismiss = actions.onDismiss,
+        )
 
-            EnclaveSectionHeader(text = "Privacy")
-            EnclaveToggleRow(
-                title = "Allow automatic tracking of errors",
-                subtitle = "Send error diagnostics to improve the app.",
-                icon = Icons.Default.BugReport,
-                checked = dc.automaticErrorTrackingEnabled,
-                onCheckedChange = onAutomaticErrorTrackingChange,
-            )
+        EnclaveSectionHeader(text = "Privacy")
+        EnclaveToggleRow(
+            title = "Allow automatic tracking of errors",
+            subtitle = "Send error diagnostics to improve the app.",
+            icon = Icons.Default.BugReport,
+            checked = dc.automaticErrorTrackingEnabled,
+            onCheckedChange = actions.onAutomaticErrorTrackingChange,
+        )
 
-            EnclaveSectionHeader(text = "Data")
-            Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
-                dataRows.forEach { row ->
-                    EnclaveDestructiveRow(
-                        title = row.title,
-                        subtitle = row.subtitle,
-                        onClick = row.onRequest,
-                        enabled = !dc.isDeleting,
-                        modifier = rowAlphaModifier,
-                    )
-                }
-            }
-
-            EnclaveSectionHeader(text = "Account")
-            EnclaveDestructiveRow(
-                title = accountRow.title,
-                subtitle = accountRow.subtitle,
-                onClick = accountRow.onRequest,
-                enabled = !dc.isDeleting,
-                isAccountDanger = true,
-                modifier = rowAlphaModifier,
-            )
-
-            dc.deleteError?.let { err ->
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = err,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.error,
+        EnclaveSectionHeader(text = "Data")
+        Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
+            dataRows.forEach { row ->
+                EnclaveDestructiveRow(
+                    title = row.title,
+                    subtitle = row.subtitle,
+                    onClick = row.onRequest,
+                    enabled = !dc.isDeleting,
+                    modifier = rowAlphaModifier,
                 )
             }
-            Spacer(modifier = Modifier.height(28.dp))
         }
+
+        EnclaveSectionHeader(text = "Account")
+        EnclaveDestructiveRow(
+            title = accountRow.title,
+            subtitle = accountRow.subtitle,
+            onClick = accountRow.onRequest,
+            enabled = !dc.isDeleting,
+            isAccountDanger = true,
+            modifier = rowAlphaModifier,
+        )
+
+        dc.deleteError?.let { err ->
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = err,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+            )
+        }
+        Spacer(modifier = Modifier.height(28.dp))
     }
 
     val pending = dc.pendingAction
     if (pending != null) {
         val activeRow = allRows.first { it.pending == pending }
         AlertDialog(
-            onDismissRequest = { if (!dc.isDeleting) onDismissConfirmation() },
+            onDismissRequest = { if (!dc.isDeleting) actions.onDismissConfirmation() },
             properties =
                 DialogProperties(
                     dismissOnBackPress = !dc.isDeleting,
@@ -220,7 +226,7 @@ fun DataControlsBottomSheet(
             dismissButton = {
                 EnclaveTextButton(
                     text = "Cancel",
-                    onClick = onDismissConfirmation,
+                    onClick = actions.onDismissConfirmation,
                     enabled = !dc.isDeleting,
                 )
             },
@@ -241,19 +247,21 @@ fun PreviewDataControlsBottomSheetLight() {
                             isSheetOpen = true,
                         ),
                 ),
-            onDismiss = {},
-            onAutomaticErrorTrackingChange = {},
-            onRequestDeleteAllChats = {},
-            onConfirmDeleteAllChats = {},
-            onRequestDeleteAllMedia = {},
-            onConfirmDeleteAllMedia = {},
-            onRequestDeleteAllMemories = {},
-            onConfirmDeleteAllMemories = {},
-            onRequestDeleteAllArtifacts = {},
-            onConfirmDeleteAllArtifacts = {},
-            onRequestDeleteAccount = {},
-            onConfirmDeleteAccount = {},
-            onDismissConfirmation = {},
+            actions = DataControlsActions(
+                onDismiss = {},
+                onAutomaticErrorTrackingChange = {},
+                onRequestDeleteAllChats = {},
+                onConfirmDeleteAllChats = {},
+                onRequestDeleteAllMedia = {},
+                onConfirmDeleteAllMedia = {},
+                onRequestDeleteAllMemories = {},
+                onConfirmDeleteAllMemories = {},
+                onRequestDeleteAllArtifacts = {},
+                onConfirmDeleteAllArtifacts = {},
+                onRequestDeleteAccount = {},
+                onConfirmDeleteAccount = {},
+                onDismissConfirmation = {},
+            ),
         )
     }
 }
@@ -268,19 +276,21 @@ fun PreviewDataControlsBottomSheetDark() {
                     home = MockSettingsData.baseUiState.home.copy(isDataControlsSheetOpen = true),
                     dataControls = DataControlsUiState(isSheetOpen = true),
                 ),
-            onDismiss = {},
-            onAutomaticErrorTrackingChange = {},
-            onRequestDeleteAllChats = {},
-            onConfirmDeleteAllChats = {},
-            onRequestDeleteAllMedia = {},
-            onConfirmDeleteAllMedia = {},
-            onRequestDeleteAllMemories = {},
-            onConfirmDeleteAllMemories = {},
-            onRequestDeleteAllArtifacts = {},
-            onConfirmDeleteAllArtifacts = {},
-            onRequestDeleteAccount = {},
-            onConfirmDeleteAccount = {},
-            onDismissConfirmation = {},
+            actions = DataControlsActions(
+                onDismiss = {},
+                onAutomaticErrorTrackingChange = {},
+                onRequestDeleteAllChats = {},
+                onConfirmDeleteAllChats = {},
+                onRequestDeleteAllMedia = {},
+                onConfirmDeleteAllMedia = {},
+                onRequestDeleteAllMemories = {},
+                onConfirmDeleteAllMemories = {},
+                onRequestDeleteAllArtifacts = {},
+                onConfirmDeleteAllArtifacts = {},
+                onRequestDeleteAccount = {},
+                onConfirmDeleteAccount = {},
+                onDismissConfirmation = {},
+            ),
         )
     }
 }

@@ -45,23 +45,39 @@ fun OssLicensesBottomSheet(
         sheetState = sheetState,
         modifier = modifier,
     ) {
-        EnclaveSheetHeader(
-            title = "Licenses & Attributions",
-            subtitle =
-                "Open-source libraries, bundled AI model terms, and third-party runtime notices " +
-                    "used by Enclave.",
-            onDismiss = onDismiss,
-        )
-        LazyColumn(
-            modifier = Modifier.weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
-        ) {
-            items(
-                items = OssLicenses.entries,
-                key = { it.name },
-            ) { entry ->
-                OssLicenseCard(entry = entry)
-            }
+        OssLicensesContent(onDismiss = onDismiss, modifier = Modifier.weight(1f, fill = false))
+    }
+}
+
+/**
+ * Inner content of [OssLicensesBottomSheet], split out so screenshot tests
+ * can stage it inside the exact ENC-443 spec sheet chrome (the live
+ * `EnclaveModalBottomSheet` records blank in the preview harness). Callers
+ * in a ColumnScope pass the weighted height modifier so the list carries
+ * the sheet column's weighted height in both the live sheet and the
+ * staged harness. Behavior is otherwise identical.
+ */
+@Composable
+internal fun OssLicensesContent(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EnclaveSheetHeader(
+        title = "Licenses & Attributions",
+        subtitle =
+            "Open-source libraries, bundled AI model terms, and third-party runtime notices " +
+                "used by Enclave.",
+        onDismiss = onDismiss,
+    )
+    LazyColumn(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+    ) {
+        items(
+            items = OssLicenses.entries,
+            key = { it.name },
+        ) { entry ->
+            OssLicenseCard(entry = entry)
         }
     }
 }
