@@ -12,8 +12,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Forwards [LoggingPort.error] throwables to [TelemetryEventPort.emitException] while preserving
- * Crashlytics reporting through the internal logging port when the user has opted in.
+ * Sink-separated [LoggingPort] adapter (ENC-271): [error] delegates locally only
+ * and never emits telemetry; [recordExceptionalFailure] is the sole path that
+ * forwards to [TelemetryEventPort.emitException] (the persisted exception
+ * record) while preserving Crashlytics reporting through the internal logging
+ * port when the user has opted in.
  */
 @Singleton
 class TelemetryLoggingAdapter
@@ -53,14 +56,15 @@ class TelemetryLoggingAdapter
             delegate.warning(tag, message, throwable)
         }
 
+        // ENC-271: error() is local-only (canon section 11: one home per class).
+        // It no longer persists an OTLP ExceptionRecord; exceptional failures are
+        // recorded exactly once via recordExceptionalFailure at the boundary.
         override fun error(
             tag: String,
             message: String,
             throwable: Throwable?,
         ) {
             delegate.error(tag, message, throwable)
-            if (throwable == null) return
-            emitExceptionRecord(tag, message, throwable)
         }
 
         override fun recordExceptionalFailure(

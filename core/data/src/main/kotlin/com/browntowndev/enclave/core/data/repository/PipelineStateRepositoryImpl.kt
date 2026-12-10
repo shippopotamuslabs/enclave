@@ -122,5 +122,11 @@ class PipelineStateRepositoryImpl
                 message: String,
                 throwable: Throwable?,
             ) = Unit
+
+            override fun recordExceptionalFailure(
+                tag: String,
+                message: String,
+                throwable: Throwable,
+            ) = Unit
         }
     }

@@ -335,12 +335,13 @@ class Telemetry001InferenceTddRedTest {
     }
 
     @Test
-    fun `TEL-053 AndroidLoggingAdapter error uses crashlytics log for breadcrumbs not setCustomKey`() {
+    fun `TEL-053 AndroidLoggingAdapter recordExceptionalFailure uses crashlytics log for breadcrumbs not setCustomKey`() {
         mockkStatic(FirebaseCrashlytics::class)
         val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)
         every { FirebaseCrashlytics.getInstance() } returns crashlytics
         val adapter = AndroidLoggingAdapter(enabledErrorTrackingGate())
-        adapter.error("TestTag", "Test message", RuntimeException("Test"))
+        // ENC-271: only the exceptional path reaches Crashlytics.
+        adapter.recordExceptionalFailure("TestTag", "Test message", RuntimeException("Test"))
         verify {
             crashlytics.log(match { it.contains("TestTag") && it.contains("Test message") })
         }

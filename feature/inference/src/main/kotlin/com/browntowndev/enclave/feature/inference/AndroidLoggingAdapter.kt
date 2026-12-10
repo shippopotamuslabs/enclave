@@ -61,18 +61,15 @@ class AndroidLoggingAdapter
             )
         }
 
+        // ENC-271: error() is local operational logging only. It never touches
+        // Crashlytics, so expected failures/handled errors cannot pollute the
+        // crash sink. Exceptional failures go through recordExceptionalFailure.
         override fun error(
             tag: String,
             message: String,
             throwable: Throwable?,
         ) {
-            val scrubbedMessage = TelemetryPiiScrubber.scrub(message).orEmpty()
-            val sanitizedThrowable = throwable?.let(TelemetryPiiScrubber::sanitizeThrowable)
-            Log.e(tag, scrubbedMessage, sanitizedThrowable)
-            if (sanitizedThrowable == null || !errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
-                return
-            }
-            publishToCrashlytics(tag, scrubbedMessage, sanitizedThrowable)
+            logLocally(tag, message, throwable)
         }
 
         override fun recordExceptionalFailure(
@@ -80,13 +77,25 @@ class AndroidLoggingAdapter
             message: String,
             throwable: Throwable,
         ) {
-            val scrubbedMessage = TelemetryPiiScrubber.scrub(message).orEmpty()
-            val sanitizedThrowable = TelemetryPiiScrubber.sanitizeThrowable(throwable)
-            Log.e(tag, scrubbedMessage, sanitizedThrowable)
+            val (scrubbedMessage, sanitizedThrowable) = logLocally(tag, message, throwable)
             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
-            publishToCrashlytics(tag, scrubbedMessage, sanitizedThrowable)
+            // Non-null: recordExceptionalFailure always carries a throwable.
+            publishToCrashlytics(tag, scrubbedMessage, checkNotNull(sanitizedThrowable))
+        }
+
+        // Single scrub-and-log path for both entry points so PII handling
+        // cannot diverge between local error logging and exceptional recording.
+        private fun logLocally(
+            tag: String,
+            message: String,
+            throwable: Throwable?,
+        ): Pair<String, Throwable?> {
+            val scrubbedMessage = TelemetryPiiScrubber.scrub(message).orEmpty()
+            val sanitizedThrowable = throwable?.let(TelemetryPiiScrubber::sanitizeThrowable)
+            Log.e(tag, scrubbedMessage, sanitizedThrowable)
+            return scrubbedMessage to sanitizedThrowable
         }
 
         private fun publishToCrashlytics(
