@@ -232,14 +232,19 @@ jobs:
   # unit tests plus a real-target check of the shipped quarantine
   # list (modules exist in settings.gradle.kts; test classes exist
   # on disk), so an inert entry fails loudly instead of silently
-  # not quarantining. The sidecar step then runs the quarantined
-  # classes themselves, non-blocking, attributing failures to
-  # their entries (AGENTFLOW.md §7).
+  # not quarantining. The separate schedule-only
+  # `quarantine-sidecar` job below runs the quarantined classes
+  # themselves nightly, non-blocking, attributing failures to
+  # their entries (AGENTFLOW.md §7; ENC-554, ENC-546 item 7): the
+  # listed classes cannot pass on x86_64 CI (arm64 native lib), so
+  # running them on every PR/push bought only attributed-known
+  # failures. Generator tests + --check in this job stay on
+  # PR/push (and re-prove nightly).
   quarantine-tests:
     name: quarantine-tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
+    if: (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v4
       - name: Quarantine generator tests + real-file check
@@ -247,6 +252,18 @@ jobs:
           python3 .github/scripts/test_agentflow_quarantine.py
           python3 .github/scripts/agentflow_quarantine.py \
             --quarantine .github/agentflow-quarantine.json --check --repo .
+  # quarantine-sidecar (ENC-554, ENC-546 item 7): schedule-only
+  # Gradle sidecar split out of quarantine-tests so the nightly
+  # gate is job-level, not six per-step conditions. Listed classes
+  # cannot pass on x86_64 CI (arm64 native lib); run nightly,
+  # non-blocking, failures attributed to their entries (§7).
+  quarantine-sidecar:
+    name: quarantine-sidecar
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.event_name == 'schedule'
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/create-github-app-token@v2
         id: app-token
         with:
