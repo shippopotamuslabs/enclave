@@ -148,6 +148,42 @@ class ClassifyTest(unittest.TestCase):
         files = ["README.md", "contracts/ARCHITECTURE_RULES.md"]
         self.assertEqual(self.tier(files), 2)
 
+
+    def test_core_testing_addition_tier1(self):
+        f = "core/testing/src/main/kotlin/com/example/FakeThing.kt"
+        diff = ("diff --git a/" + f + " b/" + f + "\n"
+                "new file mode 100644\n"
+                "--- /dev/null\n"
+                "+++ b/" + f + "\n"
+                "+package com.example\n"
+                "+class FakeThing {\n")
+        self.assertEqual(self.tier([f], diff), 1)
+
+    def test_core_testing_addition_fabricated_patch_tier1(self):
+        f = "core/testing/src/main/kotlin/com/example/FakeThing.kt"
+        diff = "+++ b/" + f + "\n+class FakeThing {\n"
+        self.assertEqual(self.tier([f], diff), 1)
+
+    def test_core_testing_modification_tier2(self):
+        f = "core/testing/src/main/kotlin/com/example/FakeThing.kt"
+        diff = ("diff --git a/" + f + " b/" + f + "\n"
+                "--- a/" + f + "\n"
+                "+++ b/" + f + "\n"
+                "@@ -1 +1 @@\n"
+                "-class FakeThing {\n"
+                "+class FakeThingRenamed {\n")
+        self.assertEqual(self.tier([f], diff), 2)
+
+    def test_core_testing_deletion_tier2(self):
+        f = "core/testing/src/main/kotlin/com/example/FakeThing.kt"
+        diff = ("diff --git a/" + f + " b/" + f + "\n"
+                "deleted file mode 100644\n"
+                "--- a/" + f + "\n"
+                "+++ /dev/null\n"
+                "@@ -1 +0 @@\n"
+                "-class FakeThing {\n")
+        self.assertEqual(self.tier([f], diff), 2)
+
     def test_test_only_outside_core_testing_tier0(self):
         f = "feature/chat/src/test/kotlin/com/example/FooTest.kt"
         diff = "+++ b/" + f + "\n+fun doThing() { }\n"
