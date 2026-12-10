@@ -28,9 +28,9 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.MemoriesRepository
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
@@ -57,8 +57,8 @@ class ChatInferenceRequestPreparer(
     private val memoriesRepository: MemoriesRepository,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val promptComposer: PromptComposerPort,
-    private val defaultModelRepository: DefaultModelRepositoryPort,
-    private val mediaProviderRepository: MediaProviderRepositoryPort,
+    private val defaultModelRepository: DefaultModelPort,
+    private val mediaProviderRepository: MediaProviderPort,
     private val mediaToolDefinitionFactory: MediaToolDefinitionFactory,
     private val getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,

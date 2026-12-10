@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.feature.studio.GalleryAlbumUi
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
 import com.browntowndev.enclave.feature.studio.toUi
@@ -22,7 +22,7 @@ import javax.inject.Inject
 class StudioAlbumSelectionCoordinator
     @Inject
     constructor(
-        private val studioRepository: StudioRepositoryPort,
+        private val studioRepository: StudioPort,
     ) {
         private val _sessionSavedAssetIds = MutableStateFlow<Set<String>>(emptySet())
         val sessionSavedAssetIds: StateFlow<Set<String>> = _sessionSavedAssetIds.asStateFlow()

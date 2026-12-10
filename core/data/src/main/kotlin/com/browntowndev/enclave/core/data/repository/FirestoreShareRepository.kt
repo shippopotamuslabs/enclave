@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.share.SharedMessage
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.ShareRepositoryPort
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
@@ -33,7 +33,7 @@ class FirestoreShareRepository
         private val firestoreProvider: () -> FirebaseFirestore,
         private val functions: FirebaseFunctions,
         private val storage: FirebaseStorage,
-        private val studioRepository: StudioRepositoryPort,
+        private val studioRepository: StudioPort,
         private val loggingPort: LoggingPort,
         private val entitlementPort: EntitlementPort,
     ) : ShareRepositoryPort {
@@ -42,7 +42,7 @@ class FirestoreShareRepository
             firestoreProvider: javax.inject.Provider<FirebaseFirestore>,
             functions: FirebaseFunctions,
             storage: FirebaseStorage,
-            studioRepository: StudioRepositoryPort,
+            studioRepository: StudioPort,
             loggingPort: LoggingPort,
             entitlementPort: EntitlementPort,
         ) : this(
@@ -58,7 +58,7 @@ class FirestoreShareRepository
             firestore: FirebaseFirestore,
             functions: FirebaseFunctions,
             storage: FirebaseStorage,
-            studioRepository: StudioRepositoryPort,
+            studioRepository: StudioPort,
             loggingPort: LoggingPort,
             entitlementPort: EntitlementPort,
         ) : this(

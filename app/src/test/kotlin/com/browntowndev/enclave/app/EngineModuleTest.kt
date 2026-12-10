@@ -2,7 +2,7 @@ package com.browntowndev.enclave.app
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -21,7 +21,7 @@ class EngineModuleTest {
     /**
      * Verify that ConversationManager throws when no active configuration is registered.
      * This replaces the old "model registry returns null" test with the new
-     * ActiveModelProviderPort / LocalModelRepositoryPort logic.
+     * ActiveModelProviderPort / LocalModelPort logic.
      */
     @Test
     fun `conversation manager throws when no active configuration exists`() =
@@ -30,7 +30,7 @@ class EngineModuleTest {
             val manager =
                 ConversationManagerImpl(
                     externalFilesDir = { null },
-                    localModelRepository = FakeLocalModelRepository(),
+                    localModelRepository = FakeLocalModelPort(),
                     activeModelProvider = FakeActiveModelProvider(),
                     loggingPort = FakeLoggingPort(),
                     toolExecutor = FakeToolExecutor(),

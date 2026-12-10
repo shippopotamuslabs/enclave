@@ -147,16 +147,16 @@ import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import com.browntowndev.enclave.application.port.repository.InferenceTelemetryRepositoryPort
-import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderRepositoryPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.MemoriesRepository
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
@@ -166,10 +166,10 @@ import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
 import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPort
 import com.browntowndev.enclave.application.port.repository.ThemePreferencesRepository
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
-import com.browntowndev.enclave.application.port.repository.TtsProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.TtsProviderPort
 import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
@@ -646,7 +646,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindModelRegistry(impl: LocalModelRepositoryImpl): LocalModelRepositoryPort
+    abstract fun bindModelRegistry(impl: LocalModelRepositoryImpl): LocalModelPort
 
     @Binds
     @Singleton
@@ -724,27 +724,27 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindDefaultModelRepository(impl: DefaultModelRepositoryImpl): DefaultModelRepositoryPort
+    abstract fun bindDefaultModelRepository(impl: DefaultModelRepositoryImpl): DefaultModelPort
 
     @Binds
     @Singleton
-    abstract fun bindApiModelRepository(impl: ApiModelRepositoryImpl): ApiModelRepositoryPort
+    abstract fun bindApiModelRepository(impl: ApiModelRepositoryImpl): ApiModelPort
 
     @Binds
     @Singleton
-    abstract fun bindTtsProviderRepository(impl: TtsProviderRepositoryImpl): TtsProviderRepositoryPort
+    abstract fun bindTtsProviderRepository(impl: TtsProviderRepositoryImpl): TtsProviderPort
 
     @Binds
     @Singleton
-    abstract fun bindLiveVoiceProviderRepository(impl: LiveVoiceProviderRepositoryImpl): LiveVoiceProviderRepositoryPort
+    abstract fun bindLiveVoiceProviderRepository(impl: LiveVoiceProviderRepositoryImpl): LiveVoiceProviderPort
 
     @Binds
     @Singleton
-    abstract fun bindMediaProviderRepository(impl: MediaProviderRepositoryImpl): MediaProviderRepositoryPort
+    abstract fun bindMediaProviderRepository(impl: MediaProviderRepositoryImpl): MediaProviderPort
 
     @Binds
     @Singleton
-    abstract fun bindStudioRepository(impl: StudioRepositoryImpl): StudioRepositoryPort
+    abstract fun bindStudioRepository(impl: StudioRepositoryImpl): StudioPort
 
     @Binds
     @Singleton

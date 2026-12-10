@@ -31,10 +31,10 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPor
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
@@ -69,10 +69,10 @@ class InferenceFactoryImpl
     constructor(
         private val openRouterAppInfo: OpenRouterAppInfo,
         private val llamaInferenceFiles: LlamaInferenceFiles,
-        private val defaultModelRepository: DefaultModelRepositoryPort,
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val defaultModelRepository: DefaultModelPort,
+        private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
-        private val apiModelRepository: ApiModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
         private val apiKeyProvider: ApiKeyProviderPort,
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val llamaChatSessionManagerProvider: Provider<LlamaChatSessionManager>,

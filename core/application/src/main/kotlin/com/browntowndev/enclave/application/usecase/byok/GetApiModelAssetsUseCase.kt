@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.byok
 
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -14,7 +14,7 @@ interface GetApiModelAssetsUseCase {
 class GetApiModelAssetsUseCaseImpl
     @Inject
     constructor(
-        private val apiModelRepository: ApiModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
     ) : GetApiModelAssetsUseCase {
         override fun invoke(): Flow<List<ApiModelAsset>> =
             combine(

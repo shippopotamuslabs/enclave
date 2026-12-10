@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.core.testing
+package com.browntowndev.enclave.application.usecase
 
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -7,34 +7,18 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 
-/** In-memory [DefaultModelRepositoryPort] fake (ENC-28). */
-class FakeDefaultModelRepository : DefaultModelRepositoryPort {
-    private val defaultsFlow = MutableStateFlow<List<DefaultModelAssignment>>(emptyList())
+class FakeDefaultModelPort : DefaultModelPort {
+    private val _defaults = MutableStateFlow<Map<ModelType, DefaultModelAssignment>>(emptyMap())
 
-    /** Replaces all defaults at once (drives observeDefaults emissions). */
-    fun emitDefaults(assignments: List<DefaultModelAssignment>) {
-        defaultsFlow.value = assignments
-    }
+    override suspend fun getDefault(modelType: ModelType): DefaultModelAssignment? = _defaults.value[modelType]
 
-    fun seed(assignment: DefaultModelAssignment) {
-        defaultsFlow.update { current -> current.filterNot { it.modelType == assignment.modelType } + assignment }
-    }
-
-    /** Every [ModelType] passed to [getDefault], in call order (ENC-28). */
-    val getDefaultCalls = mutableListOf<ModelType>()
-
-    override suspend fun getDefault(modelType: ModelType): DefaultModelAssignment? {
-        getDefaultCalls += modelType
-        return defaultsFlow.value.firstOrNull { it.modelType == modelType }
-    }
-
-    override fun observeDefaults(): Flow<List<DefaultModelAssignment>> = defaultsFlow.asStateFlow()
+    override fun observeDefaults(): Flow<List<DefaultModelAssignment>> = _defaults.asStateFlow().map { it.values.toList() }
 
     override suspend fun setDefault(
         modelType: ModelType,
@@ -44,7 +28,8 @@ class FakeDefaultModelRepository : DefaultModelRepositoryPort {
         mediaProviderId: MediaProviderId?,
         liveVoiceProviderId: LiveVoiceProviderId?,
     ) {
-        seed(
+        val current = _defaults.value.toMutableMap()
+        current[modelType] =
             DefaultModelAssignment(
                 modelType = modelType,
                 localConfigId = localConfigId,
@@ -52,11 +37,17 @@ class FakeDefaultModelRepository : DefaultModelRepositoryPort {
                 ttsProviderId = ttsProviderId,
                 mediaProviderId = mediaProviderId,
                 liveVoiceProviderId = liveVoiceProviderId,
-            ),
-        )
+            )
+        _defaults.value = current
     }
 
     override suspend fun clearDefault(modelType: ModelType) {
-        defaultsFlow.update { current -> current.filterNot { it.modelType == modelType } }
+        val current = _defaults.value.toMutableMap()
+        current.remove(modelType)
+        _defaults.value = current
+    }
+
+    fun seed(defaults: List<DefaultModelAssignment>) {
+        _defaults.value = defaults.associateBy { it.modelType }
     }
 }

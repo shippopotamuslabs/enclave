@@ -2,15 +2,15 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** In-memory [MediaProviderRepositoryPort] fake (ENC-28). Records every save for assertions. */
-class FakeMediaProviderRepository(
+/** In-memory [MediaProviderPort] fake (ENC-28). Records every save for assertions. */
+class FakeMediaProviderPort(
     initial: List<MediaProviderAsset> = emptyList(),
-) : MediaProviderRepositoryPort {
+) : MediaProviderPort {
     private val state = MutableStateFlow(initial)
 
     /** Every (asset, apiKey) pair passed to [saveMediaProvider], in call order. */

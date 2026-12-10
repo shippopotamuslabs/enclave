@@ -8,9 +8,9 @@ import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitie
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
@@ -61,8 +61,8 @@ class GenerateChatResponseUseCaseSearchToolTest {
             memoriesRepository = FakeMemoriesRepository(),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = FakePromptComposer(),
-            defaultModelRepository = FakeDefaultModelRepository(),
-            mediaProviderRepository = FakeMediaProviderRepository(),
+            defaultModelRepository = FakeDefaultModelPort(),
+            mediaProviderRepository = FakeMediaProviderPort(),
             mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = FakeSearchIntentClassifier(),

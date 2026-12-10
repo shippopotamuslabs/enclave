@@ -3,9 +3,9 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
@@ -51,8 +51,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -138,8 +138,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -189,8 +189,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -231,8 +231,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -271,8 +271,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -308,8 +308,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -354,8 +354,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -389,8 +389,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -429,8 +429,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -478,8 +478,8 @@ class ChatInferenceRequestPreparerTest {
                         },
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -526,8 +526,8 @@ class ChatInferenceRequestPreparerTest {
                         },
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -669,8 +669,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -702,8 +702,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -735,8 +735,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
@@ -787,8 +787,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     searchIntentClassifier = classifier,
@@ -838,8 +838,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     searchIntentClassifier = classifier,
@@ -879,8 +879,8 @@ class ChatInferenceRequestPreparerTest {
                     memoriesRepository = fakeMemoriesRepository(),
                     embeddingEnginePort = fakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )

@@ -13,11 +13,11 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.application.port.media.SpeechState
@@ -62,10 +62,10 @@ import org.junit.jupiter.api.Test
 class MultimodalViewModelOverrideTest {
     private val testDispatcher = UnconfinedTestDispatcher()
 
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
-    private val studioRepository = FakeStudioRepository()
-    private val localModelRepository = FakeLocalModelRepository()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val mediaProviderRepository = FakeMediaProviderPort()
+    private val studioRepository = FakeStudioPort()
+    private val localModelRepository = FakeLocalModelPort()
     private val uiSelectionRepository = FakeUiSelectionRepository()
     private val shareMediaPort = FakeShareMediaPort()
     private val playbackController = FakeTtsPlaybackController()

@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Repository for managing Media provider configurations (Image and Video).
  */
-interface MediaProviderRepositoryPort {
+interface MediaProviderPort {
     /**
      * Observes all configured media providers.
      */

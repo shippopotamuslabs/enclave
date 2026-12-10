@@ -4,12 +4,12 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Lightweight fake for settings cleanup tests — only media listing/deletion is functional. */
-class FakeStudioRepository : StudioRepositoryPort {
+class FakeStudioPort : StudioPort {
     private val _allMedia = MutableStateFlow<List<StudioMediaAsset>>(emptyList())
     private val deletedIds = mutableSetOf<String>()
 
@@ -127,5 +127,5 @@ class FakeStudioRepository : StudioRepositoryPort {
 
     override suspend fun readMediaBytes(localUri: String): ByteArray? = unsupported()
 
-    private fun unsupported(): Nothing = throw UnsupportedOperationException("FakeStudioRepository: not implemented")
+    private fun unsupported(): Nothing = throw UnsupportedOperationException("FakeStudioPort: not implemented")
 }

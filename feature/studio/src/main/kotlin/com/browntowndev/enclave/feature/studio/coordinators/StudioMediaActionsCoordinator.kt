@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.feature.studio.STUDIO_ANIMATE_I2V_UNAVAILABLE
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
 import com.browntowndev.enclave.feature.studio.buildRehydratedAssets
@@ -25,7 +25,7 @@ class StudioMediaActionsCoordinator
     @Inject
     constructor(
         private val shareMediaPort: ShareMediaPort,
-        private val studioRepository: StudioRepositoryPort,
+        private val studioRepository: StudioPort,
         private val generationCoordinator: StudioGenerationCoordinator,
     ) {
         private lateinit var scope: CoroutineScope

@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import javax.inject.Inject
 
 /**
@@ -11,7 +11,7 @@ import javax.inject.Inject
 open class SaveMediaProviderUseCase
     @Inject
     constructor(
-        private val mediaProviderRepository: MediaProviderRepositoryPort,
+        private val mediaProviderRepository: MediaProviderPort,
     ) {
         open suspend operator fun invoke(
             asset: MediaProviderAsset,

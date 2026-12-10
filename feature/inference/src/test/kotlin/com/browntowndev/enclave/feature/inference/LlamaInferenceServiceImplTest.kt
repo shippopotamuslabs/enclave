@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test
 class LlamaInferenceServiceImplTest {
     private val sessionManager = FakeLlamaChatSessionManager()
     private val loggingPort = FakeLoggingPort()
-    private val localModelRepository = FakeLocalModelRepository()
+    private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
 
     private val engineFake: FakeLlamaEnginePort get() = sessionManager.engineFake

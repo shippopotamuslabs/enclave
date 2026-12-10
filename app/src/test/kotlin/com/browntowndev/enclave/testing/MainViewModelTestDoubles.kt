@@ -3,13 +3,13 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
@@ -70,11 +70,11 @@ class FakeInitializeModelsUseCase(
         FakeModelConfigFetcher(),
         FakeActiveModelProvider(),
         SyncLocalModelRegistryUseCase(
-            FakeLocalModelRepository(),
-            FakeDefaultModelRepository(),
+            FakeLocalModelPort(),
+            FakeDefaultModelPort(),
             FakeTransactionProvider(),
         ),
-        FakeLocalModelRepository(),
+        FakeLocalModelPort(),
         FakeModelDownloadOrchestrator(),
         CheckModelsUseCase(
             FakeModelFileScanner(),
@@ -109,7 +109,7 @@ class FakeCreateVaultUseCase : CreateVaultUseCase(FakeCryptoManagerPort()) {
 }
 
 class FakeUnlockVaultUseCase :
-    UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelRepository(), FakeApiKeyProvider()) {
+    UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelPort(), FakeApiKeyProvider()) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
 

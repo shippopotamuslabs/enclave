@@ -5,10 +5,10 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLlmInferencePort
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
@@ -43,8 +43,8 @@ class DirectChatInferenceExecutorTest {
     private lateinit var memoriesRepository: FakeMemoriesRepository
     private lateinit var embeddingEnginePort: FakeEmbeddingEngine
     private lateinit var promptComposer: FakePromptComposer
-    private lateinit var defaultModelRepository: FakeDefaultModelRepository
-    private lateinit var mediaProviderRepository: FakeMediaProviderRepository
+    private lateinit var defaultModelRepository: FakeDefaultModelPort
+    private lateinit var mediaProviderRepository: FakeMediaProviderPort
     private lateinit var mediaToolDefinitionFactory: MediaToolDefinitionFactory
     private lateinit var getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase
     private lateinit var inferenceService: FakeLlmInferencePort
@@ -63,8 +63,8 @@ class DirectChatInferenceExecutorTest {
         memoriesRepository = FakeMemoriesRepository()
         embeddingEnginePort = FakeEmbeddingEngine()
         promptComposer = FakePromptComposer().apply { resultOverride = "" }
-        defaultModelRepository = FakeDefaultModelRepository()
-        mediaProviderRepository = FakeMediaProviderRepository()
+        defaultModelRepository = FakeDefaultModelPort()
+        mediaProviderRepository = FakeMediaProviderPort()
         getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
         mediaToolDefinitionFactory = MediaToolDefinitionFactory(getProviderCapabilitiesUseCase)
 

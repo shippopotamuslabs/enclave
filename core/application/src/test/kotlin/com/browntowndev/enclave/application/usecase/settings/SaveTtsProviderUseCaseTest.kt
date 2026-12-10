@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class SaveTtsProviderUseCaseTest {
-    private val repository = FakeTtsProviderRepository()
+    private val repository = FakeTtsProviderPort()
 
     @Test
     fun `reuses sourceCredentialAlias when set`() =

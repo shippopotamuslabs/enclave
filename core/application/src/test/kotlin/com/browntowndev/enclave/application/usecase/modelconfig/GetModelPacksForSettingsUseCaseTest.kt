@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.modelconfig
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelRepository
@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test
 class GetModelPacksForSettingsUseCaseTest {
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
     private lateinit var modelPackVerifier: FakeModelPackVerifierPort
-    private lateinit var localModelRepository: FakeLocalModelRepository
+    private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var utilityModelRepository: FakeUtilityModelRepository
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
     private lateinit var useCase: GetModelPacksForSettingsUseCase
@@ -42,7 +42,7 @@ class GetModelPacksForSettingsUseCaseTest {
                 persistedCatalogResult = Result.success(ModelPackTestFixtures.parsedCatalog())
             }
         modelPackVerifier = FakeModelPackVerifierPort()
-        localModelRepository = FakeLocalModelRepository()
+        localModelRepository = FakeLocalModelPort()
         utilityModelRepository = FakeUtilityModelRepository()
         capabilityPort = FakeLocalImageGenerationCapability()
         val resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher)

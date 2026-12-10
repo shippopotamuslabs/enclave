@@ -4,8 +4,8 @@ import com.browntowndev.enclave.application.usecase.media.test.FakeDefaultModelR
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test
 class GenerateImageUseCaseOverrideTest {
     private val defaultModelRepository = FakeDefaultModelRepositoryWithCalls()
     private val resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
+    private val mediaProviderRepository = FakeMediaProviderPort()
     private val localStableDiffusionTargetResolver = FakeLocalStableDiffusionTargetResolver()
     private val imageGenerationPort = FakeImageGenerationPort()
 
@@ -125,7 +125,7 @@ class GenerateImageUseCaseOverrideTest {
      */
     private class FakeLocalStableDiffusionTargetResolver :
         LocalStableDiffusionTargetResolver(
-            localModelRepository = FakeLocalModelRepository(),
+            localModelRepository = FakeLocalModelPort(),
             utilityModelFilePort = FakeUtilityModelFile(),
             gpuCapabilityPort = FakeGpuCapability(),
             capabilityPort = FakeLocalImageGenerationCapability(),

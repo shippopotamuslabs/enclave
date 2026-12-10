@@ -40,7 +40,7 @@ class FakesTest {
 
     @Test
     fun fakeApiModel_seedAndQueryConfigurations() = runTest {
-        val fake = FakeApiModelRepository()
+        val fake = FakeApiModelPort()
         assertTrue(fake.observeAllConfigurations().first().isEmpty())
         assertTrue(fake.getAllCredentials().isEmpty())
 

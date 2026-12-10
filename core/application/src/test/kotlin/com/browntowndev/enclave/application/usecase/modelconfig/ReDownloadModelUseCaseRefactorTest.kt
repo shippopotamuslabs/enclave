@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test
  * because restoration now happens in DownloadFinalizeWorker.
  */
 class ReDownloadModelUseCaseRefactorTest {
-    private lateinit var localModelRepository: FakeLocalModelRepository
+    private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var downloadWorkScheduler: FakeDownloadWorkSchedulerPort
     private lateinit var loggingPort: FakeLoggingPort
     private lateinit var useCase: ReDownloadModelUseCase
@@ -54,7 +54,7 @@ class ReDownloadModelUseCaseRefactorTest {
 
     @BeforeEach
     fun setup() {
-        localModelRepository = FakeLocalModelRepository()
+        localModelRepository = FakeLocalModelPort()
         downloadWorkScheduler = FakeDownloadWorkSchedulerPort()
 
         useCase =

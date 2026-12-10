@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.media.isEligibleFor
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +30,7 @@ class StudioResolvedModelCoordinator
     @Inject
     constructor(
         private val resolveMediaModelTypeUseCase: ResolveMediaModelTypeUseCase,
-        private val mediaProviderRepository: MediaProviderRepositoryPort,
+        private val mediaProviderRepository: MediaProviderPort,
     ) {
         private var cachedMediaProviders: List<com.browntowndev.enclave.domain.model.config.MediaProviderAsset> =
             emptyList()

@@ -13,7 +13,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
 import javax.inject.Inject
 
@@ -37,7 +37,7 @@ open class GetModelPacksForSettingsUseCase
         private val resolveModelCatalog: ResolveModelCatalogUseCase,
         private val verifyModelPackCompleteness: VerifyModelPackCompletenessUseCase,
         private val modelPackVerifier: ModelPackVerifierPort,
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
         private val utilityModelRepository: UtilityModelRepositoryPort,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
     ) {

@@ -36,7 +36,7 @@ import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAss
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import javax.inject.Inject
@@ -171,7 +171,7 @@ class SettingsMemoriesUseCasesImpl
 
 object EmptySettingsLiveVoiceUseCases : SettingsLiveVoiceUseCases {
     private val repository =
-        object : LiveVoiceProviderRepositoryPort {
+        object : LiveVoiceProviderPort {
             override fun getLiveVoiceProviders(): Flow<List<LiveVoiceProviderAsset>> = flowOf(emptyList())
 
             override suspend fun getLiveVoiceProvidersSync(): List<LiveVoiceProviderAsset> = emptyList()

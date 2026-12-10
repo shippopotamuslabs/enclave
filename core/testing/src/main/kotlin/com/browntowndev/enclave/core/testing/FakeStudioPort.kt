@@ -4,18 +4,18 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * In-memory [StudioRepositoryPort] fake (ENC-28). All observation streams are
+ * In-memory [StudioPort] fake (ENC-28). All observation streams are
  * StateFlow-backed so tests can drive them through the emit helpers; generation
  * ownership semantics mirror the real repository (a second report while one is
  * active is rejected). Write calls are recorded for state-based assertions.
  */
 @Suppress("TooManyFunctions")
-class FakeStudioRepository : StudioRepositoryPort {
+class FakeStudioPort : StudioPort {
     val mediaState = MutableStateFlow<List<StudioMediaAsset>>(emptyList())
     val ephemeralState = MutableStateFlow<List<StudioMediaAsset>>(emptyList())
     val albumsState = MutableStateFlow<List<StudioAlbumAsset>>(emptyList())

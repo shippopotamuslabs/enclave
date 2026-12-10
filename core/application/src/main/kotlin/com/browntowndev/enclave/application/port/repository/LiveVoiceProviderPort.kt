@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Repository for managing Live Voice provider configurations.
  */
-interface LiveVoiceProviderRepositoryPort {
+interface LiveVoiceProviderPort {
     fun getLiveVoiceProviders(): Flow<List<LiveVoiceProviderAsset>>
 
     suspend fun getLiveVoiceProvidersSync(): List<LiveVoiceProviderAsset>

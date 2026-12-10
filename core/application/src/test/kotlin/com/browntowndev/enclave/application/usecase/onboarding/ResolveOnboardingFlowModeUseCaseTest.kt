@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.onboarding
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -16,13 +16,13 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 class ResolveOnboardingFlowModeUseCaseTest {
-    private lateinit var apiModelRepository: FakeApiModelRepository
+    private lateinit var apiModelRepository: FakeApiModelPort
     private lateinit var activeModelProvider: FakeActiveModelProvider
     private lateinit var useCase: ResolveOnboardingFlowModeUseCaseImpl
 
     @BeforeEach
     fun setUp() {
-        apiModelRepository = FakeApiModelRepository()
+        apiModelRepository = FakeApiModelPort()
         activeModelProvider = FakeActiveModelProvider()
         useCase =
             ResolveOnboardingFlowModeUseCaseImpl(

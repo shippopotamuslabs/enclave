@@ -15,7 +15,7 @@ import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.application.port.repository.InferenceTelemetryRepositoryPort
-import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -23,10 +23,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** In-memory [LiveVoiceProviderRepositoryPort] fake (ENC-28), mirroring the TTS fake. */
+/** In-memory [LiveVoiceProviderPort] fake (ENC-28), mirroring the TTS fake. */
 class FakeLiveVoiceProviderRepository(
     initial: List<LiveVoiceProviderAsset> = emptyList(),
-) : LiveVoiceProviderRepositoryPort {
+) : LiveVoiceProviderPort {
     private val state = MutableStateFlow(initial)
 
     val savedCalls = mutableListOf<Pair<LiveVoiceProviderAsset, String?>>()

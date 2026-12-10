@@ -12,7 +12,7 @@ import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
 import com.browntowndev.enclave.application.port.media.StudioGenerationDispatcherPort
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.feature.studio.MODERATION_REJECTED_MESSAGE
 import com.browntowndev.enclave.feature.studio.ModerationEvent
 import com.browntowndev.enclave.feature.studio.STUDIO_ANIMATE_I2V_UNAVAILABLE
@@ -35,7 +35,7 @@ import javax.inject.Inject
 class StudioGenerationCoordinator
     @Inject
     constructor(
-        private val studioRepository: StudioRepositoryPort,
+        private val studioRepository: StudioPort,
         private val dispatcher: StudioGenerationDispatcherPort,
     ) {
         private val _isGenerating = MutableStateFlow(false)

@@ -6,7 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.core.data.security.AadContext
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.google.firebase.storage.FirebaseStorage
 import dagger.assisted.Assisted
@@ -27,7 +27,7 @@ class MediaCloudDownloadWorker
     constructor(
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
-        private val studioRepository: StudioRepositoryPort,
+        private val studioRepository: StudioPort,
         private val storage: FirebaseStorage,
         private val loggingPort: LoggingPort,
         private val cryptoManager: CryptoManagerPort,

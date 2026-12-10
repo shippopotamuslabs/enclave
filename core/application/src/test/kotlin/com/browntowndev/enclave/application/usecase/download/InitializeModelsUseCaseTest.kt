@@ -4,10 +4,10 @@ import com.browntowndev.enclave.application.usecase.FakeUtilityModelRepository
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
@@ -74,8 +74,8 @@ private class FakeCheckModelsUseCase :
 /** Recording [SyncLocalModelRegistryUseCase] fake (ENC-28): captures calls, performs no registry writes. */
 private class FakeSyncLocalModelRegistryUseCase :
     SyncLocalModelRegistryUseCase(
-        FakeLocalModelRepository(),
-        FakeDefaultModelRepository(),
+        FakeLocalModelPort(),
+        FakeDefaultModelPort(),
         FakeTransactionProvider(),
     ) {
     data class Call(
@@ -116,7 +116,7 @@ class InitializeModelsUseCaseTest {
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
     private lateinit var activeModelProvider: FakeActiveModelProvider
     private lateinit var syncLocalModelRegistryUseCase: FakeSyncLocalModelRegistryUseCase
-    private lateinit var localModelRepository: FakeLocalModelRepository
+    private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var modelDownloadOrchestrator: FakeModelDownloadOrchestrator
     private lateinit var checkModelsUseCase: FakeCheckModelsUseCase
     private lateinit var syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase
@@ -133,7 +133,7 @@ class InitializeModelsUseCaseTest {
         modelConfigFetcher = FakeModelConfigFetcher()
         activeModelProvider = FakeActiveModelProvider()
         syncLocalModelRegistryUseCase = FakeSyncLocalModelRegistryUseCase()
-        localModelRepository = FakeLocalModelRepository()
+        localModelRepository = FakeLocalModelPort()
         modelDownloadOrchestrator = FakeModelDownloadOrchestrator()
         checkModelsUseCase = FakeCheckModelsUseCase()
         utilityModelRepository = FakeUtilityModelRepository()

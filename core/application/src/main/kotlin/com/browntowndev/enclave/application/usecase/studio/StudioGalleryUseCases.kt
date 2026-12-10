@@ -4,11 +4,11 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -16,7 +16,7 @@ import javax.inject.Inject
 class ObserveStudioAlbumsUseCase
     @Inject
     constructor(
-        private val repository: StudioRepositoryPort,
+        private val repository: StudioPort,
     ) {
         operator fun invoke(): Flow<List<StudioAlbumAsset>> = repository.observeAllAlbums()
     }
@@ -24,7 +24,7 @@ class ObserveStudioAlbumsUseCase
 class ObserveStudioMediaUseCase
     @Inject
     constructor(
-        private val repository: StudioRepositoryPort,
+        private val repository: StudioPort,
     ) {
         operator fun invoke(): Flow<List<StudioMediaAsset>> = repository.observeAllMedia()
     }
@@ -33,7 +33,7 @@ class ObserveStudioMediaUseCase
 class ObserveChatStudioMediaUseCase
     @Inject
     constructor(
-        private val repository: StudioRepositoryPort,
+        private val repository: StudioPort,
     ) {
         operator fun invoke(): Flow<Map<String, StudioMediaAsset>> =
             kotlinx.coroutines.flow.combine(
@@ -45,7 +45,7 @@ class ObserveChatStudioMediaUseCase
 class CreateStudioAlbumUseCase
     @Inject
     constructor(
-        private val repository: StudioRepositoryPort,
+        private val repository: StudioPort,
     ) {
         suspend operator fun invoke(name: String) = repository.createAlbum(name)
     }
@@ -53,7 +53,7 @@ class CreateStudioAlbumUseCase
 class RenameStudioAlbumUseCase
     @Inject
     constructor(
-        private val repository: StudioRepositoryPort,
+        private val repository: StudioPort,
     ) {
         suspend operator fun invoke(
             albumId: String,
@@ -64,7 +64,7 @@ class RenameStudioAlbumUseCase
 class DeleteStudioMediaUseCase
     @Inject
     constructor(
-        private val repository: StudioRepositoryPort,
+        private val repository: StudioPort,
     ) {
         suspend operator fun invoke(id: String) = repository.deleteMedia(id)
     }
@@ -72,7 +72,7 @@ class DeleteStudioMediaUseCase
 class DeleteStudioAlbumUseCase
     @Inject
     constructor(
-        private val repository: StudioRepositoryPort,
+        private val repository: StudioPort,
     ) {
         suspend operator fun invoke(id: String) = repository.deleteAlbum(id)
     }
@@ -80,7 +80,7 @@ class DeleteStudioAlbumUseCase
 class MoveStudioMediaToAlbumUseCase
     @Inject
     constructor(
-        private val repository: StudioRepositoryPort,
+        private val repository: StudioPort,
     ) {
         suspend operator fun invoke(
             mediaIds: List<String>,
@@ -102,7 +102,7 @@ class ShareStudioMediaUseCase
 class ObserveDefaultModelAssignmentsUseCase
     @Inject
     constructor(
-        private val repository: DefaultModelRepositoryPort,
+        private val repository: DefaultModelPort,
     ) {
         operator fun invoke(): Flow<List<DefaultModelAssignment>> = repository.observeDefaults()
     }
@@ -110,7 +110,7 @@ class ObserveDefaultModelAssignmentsUseCase
 class GetMediaProvidersUseCase
     @Inject
     constructor(
-        private val repository: MediaProviderRepositoryPort,
+        private val repository: MediaProviderPort,
     ) {
         operator fun invoke(): Flow<List<MediaProviderAsset>> = repository.getMediaProviders()
     }

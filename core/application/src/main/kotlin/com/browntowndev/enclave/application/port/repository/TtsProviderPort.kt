@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Repository for managing Text-to-Speech provider configurations.
  */
-interface TtsProviderRepositoryPort {
+interface TtsProviderPort {
     /**
      * Observes all configured TTS providers.
      */

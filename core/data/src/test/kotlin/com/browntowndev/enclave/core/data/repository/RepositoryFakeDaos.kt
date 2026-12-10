@@ -16,14 +16,14 @@ import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
@@ -532,10 +532,10 @@ class FakeGenerateMediaUseCase : GenerateMediaUseCase(
     GenerateImageUseCase(
         ResolveMediaModelTypeUseCase(),
         ResolveAssignedImageGenerationTargetUseCase(
-            FakeDefaultModelRepository(),
-            FakeMediaProviderRepository(),
+            FakeDefaultModelPort(),
+            FakeMediaProviderPort(),
             LocalStableDiffusionTargetResolver(
-                FakeLocalModelRepository(),
+                FakeLocalModelPort(),
                 FakeUtilityModelFile(),
                 FakeGpuCapability(),
                 FakeLocalImageGenerationCapability(),
@@ -547,29 +547,29 @@ class FakeGenerateMediaUseCase : GenerateMediaUseCase(
     GenerateVideoUseCase(
         ResolveMediaModelTypeUseCase(),
         ResolveAssignedMediaProviderUseCase(
-            FakeDefaultModelRepository(),
-            FakeMediaProviderRepository(),
+            FakeDefaultModelPort(),
+            FakeMediaProviderPort(),
         ),
         FakeVideoGenerationPort(),
     ),
     GenerateMusicUseCase(
-        FakeDefaultModelRepository(),
-        FakeMediaProviderRepository(),
+        FakeDefaultModelPort(),
+        FakeMediaProviderPort(),
         FakeMusicGenerationPort(),
     ),
     ResolveMediaModelTypeUseCase(),
     ResolveAssignedImageGenerationTargetUseCase(
-        FakeDefaultModelRepository(),
-        FakeMediaProviderRepository(),
+        FakeDefaultModelPort(),
+        FakeMediaProviderPort(),
         LocalStableDiffusionTargetResolver(
-            FakeLocalModelRepository(),
+            FakeLocalModelPort(),
             FakeUtilityModelFile(),
             FakeGpuCapability(),
             FakeLocalImageGenerationCapability(),
             SelectLocalImageGenerationBackendUseCase(),
         ),
     ),
-    FakeStudioRepository(),
+    FakeStudioPort(),
     TestClock(),
 ) {
     val requests = mutableListOf<MediaGenerationRequest>()

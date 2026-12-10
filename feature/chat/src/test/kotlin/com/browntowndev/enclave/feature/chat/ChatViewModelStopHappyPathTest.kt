@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -65,7 +65,7 @@ class ChatViewModelStopHappyPathTest {
         val toolExecutionEventPort = FakeToolExecutionEventPort()
         toolEvents = toolExecutionEventPort.events
         val errorHandler = FakeViewModelErrorHandler()
-        val studioRepository = FakeStudioRepository()
+        val studioRepository = FakeStudioPort()
 
         harness =
             ChatViewModelTestSupport.createHarness(

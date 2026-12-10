@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.inference.media.local
 import android.app.ActivityManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
@@ -35,7 +35,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Config(shadows = [ShadowFakeNativeLocalImageGenRuntime::class])
 @Tag("slow")
 class LocalStableDiffusionImageGeneratorFailureTest {
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
 
     private val lockManager = FakeInferenceLockManager()
 

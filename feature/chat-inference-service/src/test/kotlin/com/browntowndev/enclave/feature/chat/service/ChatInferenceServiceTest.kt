@@ -9,12 +9,12 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
@@ -99,8 +99,8 @@ class ChatInferenceServiceTest {
     private val searchIntentClassifier = FakeSearchIntentClassifier()
     private val toolExecutor = FakeToolExecutor()
     private val activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort()
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val mediaProviderRepository = FakeMediaProviderPort()
     private val mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase())
     private val getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
     private val extractedUrlTracker = FakeExtractedUrlTracker()

@@ -22,8 +22,8 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegi
 import com.browntowndev.enclave.application.port.download.QnnPackInstallProgressListener
 import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
@@ -58,12 +58,12 @@ class DownloadFinalizeWorker
     constructor(
         @Assisted context: Context,
         @Assisted workerParams: WorkerParameters,
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
         private val modelConfigFetcher: ModelConfigFetcherPort,
         private val syncLocalModelRegistryUseCase: SyncLocalModelRegistryUseCase,
         private val syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase,
         private val setDefaultModelUseCase: SetDefaultModelUseCase,
-        private val defaultModelRepository: DefaultModelRepositoryPort,
+        private val defaultModelRepository: DefaultModelPort,
         private val qnnPackInstaller: QnnPackInstallerPort,
         private val resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase,
         private val embeddingCoordinator: EmbeddingRegenerationCoordinator,

@@ -5,9 +5,9 @@ package com.browntowndev.enclave.feature.inference
 import com.anthropic.client.AnthropicClient
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
@@ -46,9 +46,9 @@ import javax.inject.Provider
 
 class InferenceFactoryImplTest {
     private val defaultModelRepository = FakeFailingDefaultModelRepository()
-    private val localModelRepository = FakeLocalModelRepository()
+    private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
-    private val apiModelRepository = FakeApiModelRepository()
+    private val apiModelRepository = FakeApiModelPort()
     private val apiKeyProvider = FakeApiKeyProvider()
     private val processThinkingTokens = FakeProcessThinkingTokensUseCase()
     private val llamaSessionManager = LlamaChatSessionManager(FakeLlamaEnginePort())

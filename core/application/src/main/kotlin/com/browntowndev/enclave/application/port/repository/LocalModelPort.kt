@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import kotlinx.coroutines.flow.Flow
 
-interface LocalModelRepositoryPort {
+interface LocalModelPort {
     suspend fun getAllLocalAssets(): List<LocalModelAsset>
 
     fun observeAllLocalAssets(): Flow<List<LocalModelAsset>>

@@ -18,7 +18,7 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.feature.inference.AndroidLlamaInferenceFiles
 import com.browntowndev.enclave.feature.inference.ConversationManager
@@ -42,7 +42,7 @@ import javax.inject.Singleton
 
 /**
  * Hilt module for inference engine components.
- * Inference services and ConversationManagers resolve models lazily from [LocalModelRepositoryPort]
+ * Inference services and ConversationManagers resolve models lazily from [LocalModelPort]
  * at runtime, eliminating the need for a startup cache.
  */
 @Module
@@ -86,7 +86,7 @@ abstract class EngineModule {
         @Provides
         fun provideConversationManager(
             @ApplicationContext context: Context,
-            localModelRepository: LocalModelRepositoryPort,
+            localModelRepository: LocalModelPort,
             activeModelProvider: ActiveModelProviderPort,
             loggingPort: LoggingPort,
             toolExecutor: ToolExecutorPort,

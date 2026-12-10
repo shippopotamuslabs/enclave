@@ -17,7 +17,7 @@ import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCancelPort
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaGenerationRequestMapper
 import dagger.hilt.android.AndroidEntryPoint
@@ -47,7 +47,7 @@ class MultimediaGenerationService : Service() {
 
     @Inject lateinit var generateMediaUseCase: GenerateMediaUseCase
 
-    @Inject lateinit var studioRepository: StudioRepositoryPort
+    @Inject lateinit var studioRepository: StudioPort
 
     @Inject lateinit var localImageGenerationCancelPort: LocalImageGenerationCancelPort
 

@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.Flow
 
-interface ApiModelRepositoryPort {
+interface ApiModelPort {
     fun observeAllCredentials(): Flow<List<ApiCredentials>>
 
     fun observeAllConfigurations(): Flow<List<ApiModelConfiguration>>

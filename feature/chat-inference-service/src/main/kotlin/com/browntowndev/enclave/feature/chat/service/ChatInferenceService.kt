@@ -113,10 +113,10 @@ class ChatInferenceService : Service() {
     lateinit var activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort
 
     @Inject
-    lateinit var defaultModelRepository: com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
+    lateinit var defaultModelRepository: com.browntowndev.enclave.application.port.repository.DefaultModelPort
 
     @Inject
-    lateinit var mediaProviderRepository: com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+    lateinit var mediaProviderRepository: com.browntowndev.enclave.application.port.repository.MediaProviderPort
 
     @Inject
     lateinit var mediaToolDefinitionFactory: com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory

@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisPort
 import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.MemoriesRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
@@ -16,7 +16,7 @@ import javax.inject.Inject
 class ObserveApiModelConfigurationsUseCase
     @Inject
     constructor(
-        private val repository: ApiModelRepositoryPort,
+        private val repository: ApiModelPort,
     ) {
         operator fun invoke(): Flow<List<ApiModelConfiguration>> = repository.observeAllConfigurations()
     }

@@ -17,7 +17,7 @@ import com.browntowndev.enclave.application.port.repository.ActiveStudioGenerati
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +49,7 @@ class StudioRepositoryImpl
         private val activeGenerationPersistence: ActiveStudioGenerationPersistence,
         private val mediaStore: EncryptedMediaFileStore,
         @param:ApplicationContext private val context: Context,
-    ) : StudioRepositoryPort {
+    ) : StudioPort {
         private fun triggerSync() = syncTrigger.trigger()
 
         private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

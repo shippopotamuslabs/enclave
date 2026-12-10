@@ -51,7 +51,7 @@ import com.browntowndev.enclave.core.data.sync.TelemetryUploadWorker
 import com.browntowndev.enclave.core.data.testWorkerParameters
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeDocumentValidationPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
@@ -60,14 +60,14 @@ import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
@@ -1163,8 +1163,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         val generateMediaUseCase: GenerateMediaUseCase
 
         init {
-            val defaultModelRepository = FakeDefaultModelRepository()
-            val mediaProviderRepository = FakeMediaProviderRepository()
+            val defaultModelRepository = FakeDefaultModelPort()
+            val mediaProviderRepository = FakeMediaProviderPort()
             val resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase()
             val resolveAssignedImageGenerationTargetUseCase =
                 ResolveAssignedImageGenerationTargetUseCase(
@@ -1172,7 +1172,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     mediaProviderRepository = mediaProviderRepository,
                     localStableDiffusionTargetResolver =
                         LocalStableDiffusionTargetResolver(
-                            localModelRepository = FakeLocalModelRepository(),
+                            localModelRepository = FakeLocalModelPort(),
                             utilityModelFilePort = FakeUtilityModelFile(),
                             gpuCapabilityPort = FakeGpuCapability(),
                             capabilityPort = FakeLocalImageGenerationCapability(),
@@ -1205,7 +1205,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         ),
                     resolveMediaModelTypeUseCase = resolveMediaModelTypeUseCase,
                     resolveAssignedImageGenerationTargetUseCase = resolveAssignedImageGenerationTargetUseCase,
-                    studioRepository = FakeStudioRepository(),
+                    studioRepository = FakeStudioPort(),
                     clock = SystemClock(),
                 )
         }

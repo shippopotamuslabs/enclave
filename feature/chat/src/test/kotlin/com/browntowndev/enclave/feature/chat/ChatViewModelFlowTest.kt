@@ -4,7 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -60,7 +60,7 @@ class ChatViewModelFlowTest {
                 loggingPort = loggingPort,
                 activeChatTurnSnapshotPort = ActiveChatTurnStore(),
                 playbackController = FakeTtsPlaybackController(),
-                studioRepository = FakeStudioRepository(),
+                studioRepository = FakeStudioPort(),
                 shareChatUseCase = shareChatUseCase,
                 chatRepository = FakeChatPort(),
                 exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),

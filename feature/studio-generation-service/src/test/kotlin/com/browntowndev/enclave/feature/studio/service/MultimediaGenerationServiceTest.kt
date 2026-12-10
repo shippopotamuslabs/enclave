@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCancelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -29,7 +29,7 @@ import java.lang.reflect.Field
 @Tag("slow")
 class MultimediaGenerationServiceTest {
     private val generateMediaUseCase = FakeGenerateMediaUseCase()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val localImageGenerationCancelPort = FakeLocalImageGenerationCancelPort()
     private val logger = FakeLoggingPort()
 
@@ -57,7 +57,7 @@ class MultimediaGenerationServiceTest {
     }
 
     @Test
-    fun `S-STU-02 Service does not declare MediaProviderRepositoryPort field`() {
+    fun `S-STU-02 Service does not declare MediaProviderPort field`() {
         val fieldNames = MultimediaGenerationService::class.java.declaredFields.map { it.name }
 
         assertFalse(fieldNames.contains("mediaProviderRepository"))

@@ -4,15 +4,15 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import javax.inject.Inject
 
 class ResolveAssignedImageGenerationTargetUseCase
     @Inject
     constructor(
-        private val defaultModelRepository: DefaultModelRepositoryPort,
-        private val mediaProviderRepository: MediaProviderRepositoryPort,
+        private val defaultModelRepository: DefaultModelPort,
+        private val mediaProviderRepository: MediaProviderPort,
         private val localStableDiffusionTargetResolver: LocalStableDiffusionTargetResolver,
     ) {
         suspend operator fun invoke(

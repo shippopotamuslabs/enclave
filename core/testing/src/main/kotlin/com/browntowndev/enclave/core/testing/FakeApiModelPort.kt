@@ -5,13 +5,13 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** In-memory [ApiModelRepositoryPort] fake (ENC-17). */
-class FakeApiModelRepository : ApiModelRepositoryPort {
+/** In-memory [ApiModelPort] fake (ENC-17). */
+class FakeApiModelPort : ApiModelPort {
     private val credentialsFlow = MutableStateFlow<List<ApiCredentials>>(emptyList())
     private val configurationsFlow = MutableStateFlow<List<ApiModelConfiguration>>(emptyList())
 

@@ -8,9 +8,9 @@ import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalog
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -31,10 +31,10 @@ import kotlin.test.assertTrue
 /** Recording [DeleteLocalModelUseCase] fake: captures calls, always succeeds. */
 private class RecordingDeleteLocalModelUseCase :
     DeleteLocalModelUseCase(
-        FakeLocalModelRepository(),
-        FakeDefaultModelRepository(),
+        FakeLocalModelPort(),
+        FakeDefaultModelPort(),
         FakeModelFileScanner(),
-        FakeApiModelRepository(),
+        FakeApiModelPort(),
     ) {
     data class Call(
         val modelId: LocalModelId,

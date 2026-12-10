@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisPort
 import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.MemoriesRepository
 import com.browntowndev.enclave.application.usecase.profile.ClearProfileCorpusUseCase
 import com.browntowndev.enclave.application.usecase.profile.GetLatestProfileSynthesisUseCase
@@ -34,7 +34,7 @@ import java.math.BigDecimal
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileBuilderViewModelTest {
-    private val apiModelRepository = com.browntowndev.enclave.core.testing.FakeApiModelRepository()
+    private val apiModelRepository = com.browntowndev.enclave.core.testing.FakeApiModelPort()
     private val ingestionPort = com.browntowndev.enclave.core.testing.FakeProfileExportIngestionPort()
     private val analysisPort = com.browntowndev.enclave.core.testing.FakeProfileAnalysisPort()
     private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesRepository()

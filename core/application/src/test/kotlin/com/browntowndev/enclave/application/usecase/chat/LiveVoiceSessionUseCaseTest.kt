@@ -7,11 +7,11 @@ import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvide
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
@@ -53,8 +53,8 @@ private class FakeLiveVoicePort : LiveVoicePort {
 }
 
 class LiveVoiceSessionUseCaseTest {
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val ttsProviderRepository = FakeTtsProviderRepository()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val ttsProviderRepository = FakeTtsProviderPort()
     private val liveVoiceProviderRepository = FakeLiveVoiceProviderRepository()
     private val liveVoicePort = FakeLiveVoicePort()
     private val apiKeyProvider = FakeApiKeyProvider()
@@ -62,8 +62,8 @@ class LiveVoiceSessionUseCaseTest {
     private val resolveAssignedModelSelectionUseCase =
         ResolveAssignedModelSelectionUseCase(
             GetDefaultModelsUseCaseImpl(defaultModelRepository),
-            GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository()),
-            GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
+            GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort()),
+            GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
             GetTtsProvidersUseCase(ttsProviderRepository),
             GetLiveVoiceProvidersUseCase(liveVoiceProviderRepository),
         )

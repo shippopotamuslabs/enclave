@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test
 class StudioMediaActionsCoordinatorTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val shareMediaPort = FakeShareMediaPort()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val generationCoordinator =
         StudioGenerationCoordinator(studioRepository, FakeStudioGenerationDispatcher())
     private val sessionMediaFlow = MutableStateFlow<List<com.browntowndev.enclave.feature.studio.StudioMediaUi>>(emptyList())

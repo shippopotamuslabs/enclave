@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.security
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import kotlinx.coroutines.flow.Flow
@@ -17,14 +17,14 @@ import org.junit.jupiter.api.Test
 
 class UnlockVaultUseCaseTest {
     private lateinit var cryptoManager: FakeCryptoManager
-    private lateinit var apiModelRepository: FakeApiModelRepository
+    private lateinit var apiModelRepository: FakeApiModelPort
     private lateinit var apiKeyProvider: FakeApiKeyProvider
     private lateinit var useCase: UnlockVaultUseCase
 
     @BeforeEach
     fun setup() {
         cryptoManager = FakeCryptoManager()
-        apiModelRepository = FakeApiModelRepository()
+        apiModelRepository = FakeApiModelPort()
         apiKeyProvider = FakeApiKeyProvider()
         useCase = UnlockVaultUseCase(cryptoManager, apiModelRepository, apiKeyProvider)
     }
@@ -241,7 +241,7 @@ class UnlockVaultUseCaseTest {
         ): Result<ByteArray> = error("not used")
     }
 
-    private class FakeApiModelRepository : ApiModelRepositoryPort {
+    private class FakeApiModelPort : ApiModelPort {
         var credentials: List<ApiCredentials> = emptyList()
         var throwOnGetAll: Exception? = null
 

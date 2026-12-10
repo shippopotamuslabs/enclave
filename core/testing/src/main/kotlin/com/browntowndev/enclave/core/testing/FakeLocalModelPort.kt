@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -14,10 +14,10 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 /**
- * Fake implementation of LocalModelRepositoryPort for testing.
+ * Fake implementation of LocalModelPort for testing.
  * Provides in-memory storage to test real behavioral scenarios.
  */
-class FakeLocalModelRepository : LocalModelRepositoryPort {
+class FakeLocalModelPort : LocalModelPort {
     private val modelsMap = mutableMapOf<ModelType, Pair<LocalModelAsset, LocalModelConfiguration>>()
     private val _registeredModelsFlow = MutableStateFlow<Map<ModelType, String>>(emptyMap())
 

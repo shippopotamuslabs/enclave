@@ -2,8 +2,8 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
@@ -16,8 +16,8 @@ data class ChatCapablePresets(
 open class GetChatCapablePresetsUseCase
     @Inject
     constructor(
-        private val localModelRepository: LocalModelRepositoryPort,
-        private val apiModelRepository: ApiModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
+        private val apiModelRepository: ApiModelPort,
     ) {
         /** Emits whenever local or API model catalogs change. */
         open operator fun invoke(): Flow<ChatCapablePresets> =

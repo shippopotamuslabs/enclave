@@ -2,15 +2,15 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.application.port.repository.TtsProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.TtsProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** In-memory [TtsProviderRepositoryPort] fake (ENC-28). Records every save for assertions. */
-class FakeTtsProviderRepository(
+/** In-memory [TtsProviderPort] fake (ENC-28). Records every save for assertions. */
+class FakeTtsProviderPort(
     initial: List<TtsProviderAsset> = emptyList(),
-) : TtsProviderRepositoryPort {
+) : TtsProviderPort {
     private val state = MutableStateFlow(initial)
 
     /** Every (asset, apiKey) pair passed to [saveTtsProvider], in call order. */

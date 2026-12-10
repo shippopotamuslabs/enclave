@@ -36,7 +36,7 @@ data class ActiveStudioGeneration(
 )
 
 @Suppress("TooManyFunctions")
-interface StudioRepositoryPort {
+interface StudioPort {
     fun observeAllMedia(): Flow<List<StudioMediaAsset>>
 
     fun observeAllAlbums(): Flow<List<StudioAlbumAsset>>

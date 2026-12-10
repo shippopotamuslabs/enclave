@@ -5,7 +5,7 @@ import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -56,7 +56,7 @@ class ModelLoadIntegrityVerificationTest {
                     configurationsByType[ModelType.FAST] = activeLocalConfig(configId, "Llama")
                 }
             val localModelRepository =
-                FakeLocalModelRepository().apply {
+                FakeLocalModelPort().apply {
                     registerLocalAsset(
                         repository = this,
                         configId = configId,
@@ -109,7 +109,7 @@ class ModelLoadIntegrityVerificationTest {
                     configurationsByType[ModelType.VISION] = activeLocalConfig(configId, "Llama Vision")
                 }
             val localModelRepository =
-                FakeLocalModelRepository().apply {
+                FakeLocalModelPort().apply {
                     registerLocalAsset(
                         repository = this,
                         configId = configId,
@@ -164,7 +164,7 @@ class ModelLoadIntegrityVerificationTest {
                 configurationsByType[ModelType.FAST] = activeLocalConfig(configId, "LiteRT")
             }
         val localModelRepository =
-            FakeLocalModelRepository().apply {
+            FakeLocalModelPort().apply {
                 registerLocalAsset(
                     repository = this,
                     configId = configId,
@@ -220,7 +220,7 @@ class ModelLoadIntegrityVerificationTest {
     )
 
     private fun registerLocalAsset(
-        repository: FakeLocalModelRepository,
+        repository: FakeLocalModelPort,
         configId: LocalModelConfigurationId,
         metadata: LocalModelMetadata,
     ) = runBlocking {

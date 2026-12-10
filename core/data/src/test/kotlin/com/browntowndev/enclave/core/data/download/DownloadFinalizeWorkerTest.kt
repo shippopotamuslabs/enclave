@@ -9,9 +9,9 @@ import androidx.work.ListenableWorker
 import androidx.work.workDataOf
 import com.browntowndev.enclave.core.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.data.sync.realWorkerParameters
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
@@ -101,8 +101,8 @@ class DownloadFinalizeWorkerTest {
 
     /** Records every invoke() call; returns the same SlotResolvedLocalModel the old stubs produced. */
     private class RecordingSyncLocalModelRegistryUseCase(
-        localModelRepository: FakeLocalModelRepository,
-        defaultModelRepository: FakeDefaultModelRepository,
+        localModelRepository: FakeLocalModelPort,
+        defaultModelRepository: FakeDefaultModelPort,
     ) : SyncLocalModelRegistryUseCase(
             localModelRepository,
             defaultModelRepository,
@@ -176,11 +176,11 @@ class DownloadFinalizeWorkerTest {
     }
 
     private lateinit var context: Context
-    private lateinit var localModelRepository: FakeLocalModelRepository
+    private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
     private lateinit var syncLocalModelRegistryUseCase: RecordingSyncLocalModelRegistryUseCase
     private lateinit var setDefaultModelUseCase: RecordingSetDefaultModelUseCase
-    private lateinit var defaultModelRepository: FakeDefaultModelRepository
+    private lateinit var defaultModelRepository: FakeDefaultModelPort
     private lateinit var syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase
     private lateinit var fakeUtilityModelRepository: FakeUtilityModelRepository
     private lateinit var embeddingCoordinator: EmbeddingRegenerationCoordinator
@@ -207,10 +207,10 @@ class DownloadFinalizeWorkerTest {
             object : ContextWrapper(appContext) {
                 override fun getExternalFilesDir(type: String?): File? = externalFilesDirOverride ?: super.getExternalFilesDir(type)
             }
-        localModelRepository = FakeLocalModelRepository()
+        localModelRepository = FakeLocalModelPort()
         modelConfigFetcher = FakeModelConfigFetcher()
         loggingPort = FakeLoggingPort()
-        defaultModelRepository = FakeDefaultModelRepository()
+        defaultModelRepository = FakeDefaultModelPort()
         syncLocalModelRegistryUseCase =
             RecordingSyncLocalModelRegistryUseCase(localModelRepository, defaultModelRepository)
         setDefaultModelUseCase = RecordingSetDefaultModelUseCase()
@@ -1394,7 +1394,7 @@ class DownloadFinalizeWorkerTest {
             )
             modelConfigFetcher.fetchRemoteConfigResult =
                 Result.success(listOf(configAsset, packAsset))
-            // FakeDefaultModelRepository.getDefault defaults to null (empty IMAGE_EDIT slot).
+            // FakeDefaultModelPort.getDefault defaults to null (empty IMAGE_EDIT slot).
 
             worker.doWork()
 

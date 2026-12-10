@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.Flow
 
-interface DefaultModelRepositoryPort {
+interface DefaultModelPort {
     suspend fun getDefault(modelType: ModelType): DefaultModelAssignment?
 
     fun observeDefaults(): Flow<List<DefaultModelAssignment>>

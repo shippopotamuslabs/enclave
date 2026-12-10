@@ -11,7 +11,7 @@ import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmat
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
@@ -68,7 +68,7 @@ object ChatViewModelTestSupport {
         loggingPort: LoggingPort = FakeLoggingPort(),
         activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         playbackController: TtsPlaybackControllerPort,
-        studioRepository: StudioRepositoryPort,
+        studioRepository: StudioPort,
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
         chatRepository: ChatPort,
@@ -113,7 +113,7 @@ object ChatViewModelTestSupport {
         loggingPort: LoggingPort = FakeLoggingPort(),
         activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         playbackController: TtsPlaybackControllerPort,
-        studioRepository: StudioRepositoryPort,
+        studioRepository: StudioPort,
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
         chatRepository: ChatPort,
