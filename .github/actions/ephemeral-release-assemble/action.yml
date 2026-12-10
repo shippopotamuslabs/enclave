@@ -1,0 +1,27 @@
+name: Ephemeral release assemble
+description: >-
+  Assemble the release variant with an ephemeral keystore present:
+  2g-metaspace daemon JVM args (ENC-519 R8 OOM fix) and, by default,
+  the Crashlytics mapping-upload exclusion the ephemeral gate
+  environment requires. Single home for the invocation shared by
+  ci.yml assemble-release-gate / nightly-soak and release.yml
+  certification-assemble; the signed release job keeps its own
+  full-task invocation (with the same JVM args).
+inputs:
+  gradle_target:
+    description: "Gradle assemble task"
+    required: false
+    default: "assembleRelease"
+  extra_args:
+    description: "Extra gradle arguments (word-split, shell snippet)"
+    required: false
+    default: "-x :app:uploadCrashlyticsMappingFileRelease"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GRADLE_TARGET: ${{ inputs.gradle_target }}
+        EXTRA_ARGS: ${{ inputs.extra_args }}
+      run: |
+        ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" "$GRADLE_TARGET" $EXTRA_ARGS

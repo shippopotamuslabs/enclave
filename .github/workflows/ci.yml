@@ -1080,9 +1080,7 @@ jobs:
       # (OutOfMemoryError: Metaspace in minifyReleaseWithR8, ENC-519);
       # give the daemon 2g metaspace for this job only.
       - name: Assemble release (ephemeral signing)
-        run: >-
-          ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8"
-          assembleRelease -x :app:uploadCrashlyticsMappingFileRelease
+        uses: ./.github/actions/ephemeral-release-assemble
 
   # assemble-release (stage package) — signed release APK,
   # MANUAL on main only, for personal sideload. Never uploaded anywhere;
@@ -1234,7 +1232,9 @@ jobs:
         run: ./scripts/fetch-native-deps.sh
       - uses: ./.github/actions/ephemeral-keystore
       - name: Assemble release (ephemeral signing)
-        run: ./gradlew :app:assembleRelease
+        uses: ./.github/actions/ephemeral-release-assemble
+        with:
+          gradle_target: ":app:assembleRelease"
       - uses: ./.github/actions/emulator-avd-setup
       - name: Boot emulator and soak the release APK
         run: |
