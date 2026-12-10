@@ -4,11 +4,23 @@
 # There is NO CODEOWNERS file: Sean is the only human, and these lists
 # are classifier input, not ownership routing. Changing this file is
 # Tier 2 by construction (it matches harness_paths via .github/**).
+#
+# Matching conventions (one per list):
+#   harness_paths / tier2_paths / golden_paths / exported_api_modules:
+#     glob patterns matched against the repo-relative path
+#     (fnmatch; "*" spans directory separators).
+#   submodule_tier2_paths / submodule_paths:
+#     exact repo-relative paths of submodule pins / included builds;
+#     the classifier checks submodule_tier2_paths BEFORE
+#     submodule_paths, and the two lists are disjoint.
 version: 1
 
 # Harness set: paths where an agent would be editing its own grading
 # machinery. Any touch is Tier 2 regardless of anything else in the diff.
 harness_paths:
+  - "AGENTS.md"
+  - "CLAUDE.md"
+  - "GEMINI.md"
   - "contracts/**"
   - ".github/**"
   - "detekt-rules/**"
@@ -34,12 +46,14 @@ tier2_paths:
   - "functions/src/entitlement/**"
   - "functions/src/*entitlement*"
   - "functions/src/*Entitlement*"
+  - "functions/src/billing/**"
+  - "functions/src/index.ts"
   - "**/agent_core.kt"
   - "**/classifier_core.kt"
   - "**/docgen_core.kt"
   - "core/agent/src/main/jniLibs/**"
   - "core/docgen/src/main/jniLibs/**"
-  - ".github/workflows/release.yml"
+  - "third_party/classifier_core/**"
 
 # Screenshot goldens: a standalone re-record is Tier 2; goldens that
 # arrive with the UI source change they depict inherit that change's
@@ -49,22 +63,20 @@ golden_paths:
 
 # Submodule pins. agent_core/docgen_core pin bumps are Tier 2
 # (public native API surface). Any other submodule or included-build
-# touch escalates the change to at least Tier 1.
+# touch escalates the change to at least Tier 1. Lists are disjoint;
+# the classifier checks submodule_tier2_paths first.
 submodule_tier2_paths:
   - "third_party/agent_core"
   - "third_party/docgen_core"
 submodule_paths:
-  - "third_party/agent_core"
-  - "third_party/docgen_core"
   - "third_party/whisper.cpp"
   - "third_party/whisper-android"
   - "contracts/gospel"
   - "llama-android"
-  - "whisper-android"
   - "local-image-gen-android"
 
 # Modules whose exported-symbol changes are cross-module API changes
 # (Tier 1 trigger in the classifier's exported-diff rule).
 exported_api_modules:
-  - "core/domain/"
-  - "core/ui/"
+  - "core/domain/**"
+  - "core/ui/**"
