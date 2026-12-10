@@ -6,22 +6,6 @@ Where a ticket and this contract disagree, this contract wins and the
 ticket is updated. If this contract is wrong, amend it in the open, in
 its own Tier 2 change (see §3).
 
-Authorization: this contract was added at explicit user direction for
-ENC-497/ENC-508 (Contract Waiver scoped to adding this file and to the
-AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508). Amended for
-ENC-532 at explicit user direction (2026-12-10, parent design
-CHOMP-84): the §8 Position B text and the §9 outcome row below
-supersede ENC-505/CHOMP-82 (Contract Waiver scoped to the ENC-532
-§8/§9 amendment). Amended for ENC-554 at explicit user direction
-(2026-12-10, ENC-546 item 7): the quarantined-test Gradle sidecar
-runs nightly in its own schedule-only job, while the
-`quarantine-tests` generator tests and `--check` stay on PR/push
-(Contract Waiver scoped to the ENC-554 §7 amendment). Amended for
-ENC-553 at explicit user direction (2026-12-10, ENC-546 item 4):
-`lintDebug` is push-only, so the §3 Tier 2 PR path requires
-detekt via `static-analysis` and accepts lint skipped on PRs
-(Contract Waiver scoped to the ENC-553 §3 amendment).
-
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
 a pilot. Its pre-AgentFlow rollback path is the ruleset snapshot
