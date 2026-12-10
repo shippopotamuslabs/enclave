@@ -326,6 +326,8 @@ jobs:
           else
             python3 .github/actions/blast-radius/test_classify.py
           fi
+      - name: land_gate_check unit tests
+        run: python3 .github/scripts/test_land_gate_check.py
       - id: classify
         env:
           TRUSTED: ${{ steps.extract.outputs.trusted }}

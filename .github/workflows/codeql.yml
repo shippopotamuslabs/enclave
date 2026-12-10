@@ -1,10 +1,12 @@
 name: "CodeQL Analysis"
 
+# Weekly scheduled signal only (ENC-555, ENC-546 item 2): demoted off
+# push/pull_request. Audit: CodeQL push wall p90 108.8m with zero
+# findings in 30d, and it set the tail for `verified` advancement,
+# which now gates on the CI land-gate check-run alone
+# (contracts/AGENTFLOW.md §5). Findings on the Friday run surface as
+# a failed scheduled run for triage.
 on:
-  push:
-    branches: [ "main", "develop" ]
-  pull_request:
-    branches: [ "main", "develop" ]
   schedule:
     - cron: '30 1 * * 5'
 
