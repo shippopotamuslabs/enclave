@@ -21,6 +21,9 @@ harness_paths:
   - "AGENTS.md"
   - "CLAUDE.md"
   - "GEMINI.md"
+  # contracts/AGENTFLOW.md itself is exempt in classify.py
+  # (ENC-587): amendments to it classify like other docs. Every
+  # other contracts/** path stays harness Tier 2 via this entry.
   - "contracts/**"
   - ".github/**"
   - "detekt-rules/**"
