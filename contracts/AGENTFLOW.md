@@ -6,6 +6,10 @@ Where a ticket and this contract disagree, this contract wins and the
 ticket is updated. If this contract is wrong, amend it in the open, in
 its own Tier 2 change (see §3).
 
+Authorization: this contract was added at explicit user direction for
+ENC-497/ENC-508 (Contract Waiver scoped to adding this file and to the
+AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508).
+
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
 a pilot. Its pre-AgentFlow rollback path is the ruleset snapshot
@@ -55,14 +59,11 @@ the classifier, not an ownership construct.
 | **2** | Room migrations/schema; `firestore.rules`/`storage.rules`; `functions/` auth and key handling; BYOK/credential code; UniFFI generated bindings, agent_core public API, or submodule pin bumps; anything in the harness set; `release.yml` | PR only. The landing wrapper refuses a direct push and routes the change to a PR. |
 
 The **harness set** is every path where an agent would be editing its
-own grading machinery: `contracts/`, `.github/`, `detekt-rules/`,
-`config/`, `gradle/libs.versions.toml`, `core/testing/`, golden
-directories, test-infrastructure scripts, the quarantine list
-(§7), and `.github/agentflow.yml` itself (it lists itself, so changing
-the tier table is Tier 2 by construction). The data file
-(`.github/agentflow.yml`, ENC-500) is the single source of truth for
-the exact path sets per tier; this contract does not duplicate the
-list.
+own grading machinery. The exact set lives solely in the data file
+(`.github/agentflow.yml`, ENC-500), which is the single source of
+truth for the exact path sets per tier and is itself Tier 2 by
+construction; this contract states the criterion only and does not
+duplicate the list.
 
 **Goldens refinement.** Screenshot goldens arriving with the UI source
 change they depict inherit that change's tier. Only a standalone
@@ -74,18 +75,32 @@ golden re-record (no accompanying source change) is Tier 2.
 existing `static-analysis`/`unit-tests` aggregator pattern
 (`always()` plus verification of its needs).
 
-- **Tier 2 PR path:** `land-gate` requires the full set — `pr-title`,
+- **Tier 2 PR path:** the gate is three required checks that bind
+  only when a PR is opened. `land-gate` (ci.yml) aggregates ci.yml
+  jobs only — a job can only `need` jobs in its own workflow — namely
   detekt/lint/ktlint (`static-analysis` + `ktlint`), all affected
   unit-test legs (`unit-tests`), screenshot tests when UI paths
-  changed, functions/Rust legs when their paths changed, and Chomp
-  (see §8). Required checks on `main` for the PR path are
+  changed, and functions/Rust legs when their paths changed.
+  `pr-title` (pr-title.yml) and `chomp-review` (chomp.yml, §8) are
+  separate workflow jobs and separate required checks, not needs of
+  `land-gate`. Required checks on `main` for the PR path are
   `pr-title`, `land-gate`, and `chomp-review`.
 - **Tier 0/1 direct-push path:** there is no PR, so no required check
   evaluates. Direct pushes are governed by the landing wrapper (§4)
   before the push and by the full post-merge suite (§5) after it.
   This softness is a documented design choice, stated here so it is
   never mistaken for an oversight: GitHub required checks only ever
-  evaluate on PRs.
+  evaluate on PRs. Residual risk, stated plainly: the wrapper is a
+  cooperative local gate and a plain `git push` by a repo writer can
+  bypass it. The writers are the named operators (Sean and the CI
+  app), and the classifier also runs on push to `main`, labeling
+  every landing; a mis-tiered direct landing is detected post-hoc
+  and reverted by main-red (§6), and it cannot become a release
+  because releases dispatch only from `verified` (§10). GitHub
+  offers no path-based push ruleset that would server-side refuse a
+  Tier 2 path push while still allowing Tier 0/1 pushes to the same
+  branch, so detection-plus-revert is the server-side backstop by
+  design, not an oversight.
 - **Quarantined tests** (§7) leave the land gate but keep running in
   the post-merge suite on `main`.
 
@@ -94,10 +109,19 @@ first, prove `land-gate` green under the old rules, then remove the
 PR requirement from `main`. Nothing in the earlier steps flips it by
 accident.
 
+**Activation sequencing.** This contract describes the target state.
+Direct landing (§4) and the flip are not active until the machinery
+they rely on has merged: tier data and classifier (ENC-500/ENC-499),
+land-gate (ENC-501), and the landing wrapper (ENC-503). Until the
+flip is executed and recorded on ENC-501, every change lands by PR
+under the pre-AgentFlow rules, regardless of tier.
+
 ## 4. Direct landing (Tier 0/1)
 
 The landing wrapper (`scripts/gland`, ENC-503) is the only pre-land
-gate for Tier 0/1 direct pushes:
+gate for Tier 0/1 direct pushes, and it exists only after ENC-503
+merges; before the ENC-501 flip (§3) no direct landing is permitted
+at all:
 
 1. Classify the pending commits with the blast-radius classifier.
    A Tier 2 verdict refuses the push and routes the change to a PR.
@@ -119,27 +143,51 @@ land at any hour.
 `verified` is a branch ref that CI moves and humans do not
 (ENC-502).
 
-- On push to `main`, after the full suite, screenshot tests, and
-  CodeQL pass for a commit, the `advance-verified` job moves
-  `verified` to that commit.
+- On push to `main`, after the full suite and screenshot tests pass
+  for a commit and CodeQL passes for the same sha, the
+  `advance-verified` automation moves `verified` to that commit.
+  CodeQL is a separate workflow, so advancement observes it across
+  workflows: it triggers on completion of either workflow, re-checks
+  via the API that both the CI and CodeQL runs for the sha concluded
+  success (or the CI failure is wholly attributed to quarantined
+  tests, §7), and only then moves the ref. Whichever finishes second
+  advances it.
 - Ruleset on `verified`: CI-app pushes only, no force-push, no
   deletion.
-- Semantics: `verified` at commit C means "the full post-merge suite
-  passed on C". `main` is the optimistic tip; `verified` is the last
-  known-good point on it. Between them lies at most the currently
-  validating landing.
+- Semantics: `verified` at commit C means "the last completed
+  push-to-`main` run for a tree at or before C passed". `main` is the
+  optimistic tip; `verified` is the last known-good point on it. The
+  gap between them may contain several landings: a queued push run
+  replaced by a newer push (or cancelled under the ci.yml main-push
+  concurrency rule, ENC-502) never validates its intermediate tree
+  individually, and a pass validates the combined tree at its commit,
+  not each intermediate commit alone. Bisect-base reasoning (§6)
+  must therefore treat the whole `verified..main` range as the
+  candidate set, not a single landing.
 - `verified` is the release input (§10) and the bisect base (§6).
-  It does not advance on a red run.
+  It does not advance on a red run, except that failures wholly
+  attributed to quarantined tests (§7) neither block advancement nor
+  count as red for this purpose; they are reported against their
+  fix tickets instead.
 
 ## 6. Main-red
 
-On failure of the push-to-`main` suite (ENC-504):
+On failure of the push-to-`main` suite (ENC-504). Only
+completed-and-failed push runs trigger this; runs cancelled because
+a newer push superseded them are not failures (§5). Failures wholly
+attributed to quarantined tests (§7) do not trigger main-red either.
 
 1. Bisect the failed push range against `verified` and identify the
-   offending commit.
-2. Revert that commit (bot PR through the Tier 0 lane, or a CI-app
-   revert commit). Remaining clean commits in the batch stay on
-   `main`; `verified` advances past them once green.
+   offending commit. If no single commit is isolated — a
+   cross-change collision where commits pass alone but fail
+   combined, which the ENC-493 foundation explicitly anticipates —
+   the whole interacting push range is the offender.
+2. Revert the offending commit, or the whole range in the collision
+   case, with a direct CI-app revert push to `main` (a PR is used
+   only as a fallback if the direct revert conflicts; Tier 0 has no
+   PR by definition, §2). Remaining clean commits stay on `main`
+   and are re-landed individually if the range revert took them;
+   `verified` advances past what remains once green.
 3. File a Linear ticket with the failure trace, the bisect result,
    and the revert link. Reopen the landed ticket to In Progress
    (§9); the landed ticket's fix-forward work proceeds from the
@@ -154,9 +202,15 @@ Known flakes must not block optimistic landing, and must not become
 invisible either (ENC-498).
 
 - A quarantine list file in the repo
-  (`.github/agentflow-quarantine.yml`) names each quarantined test.
-- Listed tests are excluded from the land gate and keep running in
-  the post-merge suite on `main`.
+  (`.github/agentflow-quarantine.json`, parsed as JSON) names each
+  quarantined test; every entry names its fix ticket.
+- Listed tests are excluded from the land gate (PR legs) and keep
+  running in the post-merge suite on `main`. A listed test failing
+  on `main` is attributed to its quarantine entry by the quarantine
+  gate: such failures neither block `verified` advancement (§5) nor
+  trigger main-red (§6), and are reported against the entry's fix
+  ticket instead. Any non-quarantined failure in the same run is a
+  real failure under §§5–6.
 - Each listed test has a named fix ticket. Listing or unlisting a
   test is a harness change and therefore Tier 2 (§2).
 - The pre-AgentFlow baseline (median time-to-land, CI wall time per
@@ -213,17 +267,26 @@ twice. `Merged` now means *landed on tip, unvalidated*.
 
 ## 10. Release certification
 
-Releases dispatch only from validated code (ENC-506).
+Releases dispatch only from validated code. This section is gated
+on ENC-506: until the `certify-ref` job merges, `release.yml` has no
+verified check, and releases must not be dispatched from unverified
+commits by operator rule. After ENC-506:
 
-- `release.yml` refuses dispatch unless the dispatched ref is at or
-  behind `verified`. A dispatch from an unverified commit fails with
-  a clear message.
+- `release.yml` refuses dispatch unless the dispatched ref (main or
+  verified) is at or behind `verified`. A dispatch from an
+  unverified commit fails with a clear message.
 - Certification jobs run before packaging: Room upgrade-path tests
-  extended to every prior release schema → current,
-  assemble-release-gate, and a soak pass on the release APK.
+  extended to every prior release schema → current, and
+  assemble-release-gate. The emulator soak pass runs in the
+  scheduled nightly workflow on `main` (emulator tests are
+  nightly-only, AGENTS.md §4), not in the release workflow.
 - Promotion stays manual and Sean's (AGENTS.md §3.6 sideload model;
-  no Play lane). Emergency fixes cherry-pick to the release tag's
-  branch with the same certification jobs, never around them.
+  no Play lane). Emergency fixes land on `main` through the normal
+  tier rules, `verified` advances past them once the suite is green,
+  and the release then dispatches from `verified` like any other —
+  there is no release-branch cherry-pick path, because a cherry-picked
+  commit is by construction not an ancestor of `verified` and could
+  never pass the check above. Never fast-track around certification.
 
 ## 11. Rollback
 
