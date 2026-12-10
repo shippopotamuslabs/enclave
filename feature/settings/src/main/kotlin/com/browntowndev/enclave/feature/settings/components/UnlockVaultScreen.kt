@@ -15,9 +15,11 @@ import com.browntowndev.enclave.core.ui.component.vault.VaultUnlockContent
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
- * Full-screen wrapper around the shared [VaultUnlockContent] body. Owns the neo-brutalist
- * background, system-bar / IME insets, and vertical scroll behaviour for the cold-start unlock
- * route.
+ * Full-screen wrapper around the shared [VaultUnlockContent] body. Owns the spec
+ * `surfaceBase` background, system-bar / IME insets, and vertical scroll behaviour for the
+ * cold-start unlock route. Intentionally solid in both families (ENC-439): this trust
+ * surface has no app-bar chrome and no glass is glazed over or behind the credential
+ * field.
  */
 @Composable
 fun UnlockVaultScreen(
