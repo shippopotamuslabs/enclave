@@ -17,9 +17,16 @@ on:
     # Weekly, Monday 13:00 UTC.
     - cron: "0 13 * * 1"
 
+# Serialize digest runs: overlapping push/schedule ranges must not
+# race ticket filing. Newer runs queue; the schedule range
+# (verified..head) covers anything a replaced queued run skipped.
+concurrency:
+  group: chomp-digest
+  cancel-in-progress: false
+
+# Least privilege: issues:write belongs only to the digest job.
 permissions:
   contents: read
-  issues: write
 
 jobs:
   compute-range:
@@ -42,7 +49,16 @@ jobs:
             BASE="$BEFORE"
           else
             VERIFIED="$(git ls-remote origin refs/heads/verified | awk '{print $1}')"
-            BASE="${VERIFIED:-$(git rev-parse HEAD~1)}"
+            if [ -z "$VERIFIED" ]; then
+              echo "::error::verified ref missing; cannot compute the weekly digest range (refusing to silently narrow to HEAD~1)" >&2
+              exit 1
+            fi
+            git fetch origin "refs/heads/verified:refs/remotes/origin/verified"
+            if ! git merge-base --is-ancestor "$VERIFIED" "$HEAD_SHA"; then
+              echo "::error::verified ($VERIFIED) is not an ancestor of HEAD ($HEAD_SHA); refusing diverged digest range" >&2
+              exit 1
+            fi
+            BASE="$VERIFIED"
           fi
           {
             echo "base=$BASE"
@@ -53,6 +69,9 @@ jobs:
   digest:
     name: chomp-digest
     needs: [compute-range]
+    permissions:
+      contents: read
+      issues: write
     uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-digest.yml@v2.4.0
     with:
       chomp_ref: v2.4.0
@@ -79,7 +98,7 @@ jobs:
         run: |
           python3 .github/scripts/digest_tickets.py \
             --digest digest-artifact/digest.md \
-            --out-json digest-ticket.json || true
+            --out-json digest-ticket.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
