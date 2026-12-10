@@ -13,7 +13,7 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.feature.chat.delegates.ChatUiStateReducer
-import com.browntowndev.enclave.feature.chat.delegates.maybeAcknowledgeCompletedTurn
+import com.browntowndev.enclave.application.usecase.chat.maybeAcknowledgeCompletedTurn
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
 import org.junit.jupiter.api.Assertions.assertEquals

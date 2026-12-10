@@ -26,6 +26,7 @@ sealed interface TtsPlaybackUiState {
     ) : TtsPlaybackUiState
 }
 
+/** Playback controller (ENC-525 classification): drives the TtsPlaybackControllerPort device-playback port directly; playback has no composed read model to move behind a use case. */
 class TtsController
     @Inject
     constructor(

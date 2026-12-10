@@ -58,6 +58,7 @@ import javax.inject.Inject
 import kotlin.math.min
 import kotlin.math.sqrt
 
+/** Realtime voice controller (ENC-525 classification): session/persistence run behind use cases; realtime capture/playback/tool ports are device-streaming ports consumed directly. */
 class LiveVoiceCoordinator
     @Inject
     constructor(
