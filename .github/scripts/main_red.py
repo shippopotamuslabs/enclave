@@ -151,61 +151,82 @@ def attributed_tickets(verdict_result, entries):
     return out
 
 
+def _failed_job_names(log_text):
+    return re.findall(r"^===== job \d+ (.+?) =====$", log_text, re.M)
+
+
+def _class_module_index(repo):
+    """Map simple test-class name -> (gradle_module, task_suffix).
+
+    Built with a single repo walk: settings.gradle.kts is parsed
+    once and each module's build file is read at most once, no
+    matter how many failed classes derive_test_cmd resolves.
+    First file wins on duplicate simple names.
+    """
+    settings = {}
+    settings_path = os.path.join(repo, "settings.gradle.kts")
+    if os.path.exists(settings_path):
+        with open(settings_path, encoding="utf-8") as fh:
+            for inc in re.findall(r'include\("(:[^"]+)"\)', fh.read()):
+                settings[inc.lstrip(":").replace(":", "/")] = inc
+    suffix_by_dir = {}
+    index = {}
+    for dirpath, _dirs, files in os.walk(repo):
+        if "/src/test/" not in dirpath and "/src/androidTest/" not in dirpath:
+            continue
+        for name in files:
+            if not name.endswith(".kt"):
+                continue
+            rel = os.path.relpath(os.path.join(dirpath, name), repo)
+            if "/src/" not in "/" + rel:
+                continue
+            module_dir = rel.split("/src/")[0]
+            if module_dir not in suffix_by_dir:
+                suffix = "testFastDebugUnitTest"
+                build = os.path.join(repo, module_dir, "build.gradle.kts")
+                if os.path.exists(build):
+                    with open(build, encoding="utf-8", errors="replace") as fh:
+                        text = fh.read()
+                    if "testFastDebugUnitTest" in text:
+                        suffix = "testFastDebugUnitTest"
+                    elif "testFast" in text:
+                        suffix = "testFast"
+                    elif "org.jetbrains.kotlin.jvm" in text:
+                        suffix = "test"
+                suffix_by_dir[module_dir] = suffix
+            mod = settings.get(module_dir,
+                               ":" + ":".join(module_dir.split("/")))
+            index.setdefault(name[:-3], (mod, suffix_by_dir[module_dir]))
+    return index
+
+
 def derive_test_cmd(repo, log_text):
     """Derive a focused gradle test command from failed-log classes.
 
-    Returns (cmd_or_None, classes). Single-class/single-module only;
-    anything else returns None so callers fall back to heuristic
-    selection rather than bisecting on a guessed command.
+    Returns (cmd_or_None, classes). Screenshot jobs bisect on the
+    root validate task (golden mismatches have no single test
+    class). Otherwise all failed classes must resolve to one module.
     """
+    jobs = _failed_job_names(log_text)
+    if any(n == "screenshot-tests" for n in jobs):
+        return "./gradlew validateDebugScreenshotTest", []
     try:
         import quarantine_gate as qg
         classes = sorted(qg.parse_failed_classes(log_text))
     except Exception:
         return None, []
-    if len(classes) != 1:
+    if not classes:
         return None, classes
-    cls = classes[0]
-    simple = cls.rsplit(".", 1)[-1]
-    target = None
-    for dirpath, _dirs, files in os.walk(repo):
-        if "/src/test/" in dirpath or "/src/androidTest/" in dirpath:
-            if f"{simple}.kt" in files:
-                target = os.path.join(dirpath, f"{simple}.kt")
-                break
-    if not target:
+    index = _class_module_index(repo)
+    resolved = [index.get(c.rsplit(".", 1)[-1]) for c in classes]
+    if any(r is None for r in resolved):
         return None, classes
-    rel = os.path.relpath(target, repo)
-    marker = "/src/"
-    if marker not in "/" + rel:
+    modules = {(m, s) for m, s in resolved}
+    if len(modules) != 1:
         return None, classes
-    module_dir = rel.split(marker)[0]
-    # module gradle path from settings includes (dir -> :a:b)
-    mod = None
-    settings = os.path.join(repo, "settings.gradle.kts")
-    if os.path.exists(settings):
-        with open(settings, encoding="utf-8") as fh:
-            for inc in re.findall(r'include\("(:[^"]+)"\)', fh.read()):
-                if inc.lstrip(":").replace(":", "/") == module_dir:
-                    mod = inc
-                    break
-    if mod is None:
-        parts = module_dir.split("/")
-        mod = ":" + ":".join(parts) if parts and parts[0] else None
-    if not mod:
-        return None, classes
-    build = os.path.join(repo, module_dir, "build.gradle.kts")
-    suffix = "testFastDebugUnitTest"
-    if os.path.exists(build):
-        with open(build, encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-        if "testFastDebugUnitTest" in text:
-            suffix = "testFastDebugUnitTest"
-        elif "testFast" in text:
-            suffix = "testFast"
-        elif "org.jetbrains.kotlin.jvm" in text:
-            suffix = "test"
-    return f'./gradlew {mod}:{suffix} --tests "{cls}"', classes
+    (mod, suffix), = modules
+    tests = " ".join(f'--tests "{c}"' for c in classes)
+    return f"./gradlew {mod}:{suffix} {tests}", classes
 
 
 def _run_test_at(repo, sha, test_cmd):
@@ -320,6 +341,19 @@ def cmd_bisect(args):
     return 0
 
 
+def _abort_revert(args, start_head):
+    """Abort an in-progress revert and restore the starting tree.
+
+    With --branch, also return to start_head and drop the branch
+    created for the PR-fallback revert.
+    """
+    _git(args.repo, "revert", "--abort", check=False)
+    _git(args.repo, "reset", "--hard", "HEAD", check=False)
+    if args.branch:
+        _git(args.repo, "checkout", "-f", start_head, "--quiet", check=False)
+        _git(args.repo, "branch", "-D", args.branch, check=False)
+
+
 def cmd_revert(args):
     """Revert --sha (or --range-base..--sha) and commit. Exit 4 = conflict.
 
@@ -336,14 +370,15 @@ def cmd_revert(args):
     target = f"{args.range_base}..{args.sha}" if args.range_base else args.sha
     res = _git(args.repo, "revert", "--no-commit", target, check=False)
     if res.returncode != 0:
-        _git(args.repo, "revert", "--abort", check=False)
-        if args.branch:
-            _git(args.repo, "checkout", "-f", start_head, "--quiet", check=False)
-            _git(args.repo, "branch", "-D", args.branch, check=False)
+        _abort_revert(args, start_head)
         print(f"revert conflict for {target}; aborting", file=sys.stderr)
         return 4
     _git(args.repo, "add", "-A")
-    _git(args.repo, "commit", "-m", args.message)
+    cres = _git(args.repo, "commit", "-m", args.message, check=False)
+    if cres.returncode != 0:
+        _abort_revert(args, start_head)
+        print(f"revert commit failed for {target}; aborting", file=sys.stderr)
+        return 4
     sha = _git(args.repo, "rev-parse", "HEAD").stdout.strip()
     print(f"revert_sha={sha}")
     gh_output = os.environ.get("GITHUB_OUTPUT")
