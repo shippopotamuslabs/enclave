@@ -2,8 +2,6 @@
 """Main-red automation core (ENC-504, contracts/AGENTFLOW.md §6).
 
 Subcommands:
-  select   -- heuristic offender selection from failed-log implicated
-             files (fallback when no test command can be derived)
   bisect   -- real bisect of verified..head running a derived test
              command at candidate commits; a proven cross-change
              collision (offender passes alone on base, fails in the
@@ -69,8 +67,13 @@ def _offender(sha, subject, mode, range_base, basis, confidence, landed_tickets)
     }
 
 
-def select_offender(commits, implicated_files, base=""):
-    """Heuristic selection (fallback when bisect cannot run)."""
+def _heuristic_offender(commits, implicated_files, base=""):
+    """Heuristic single-offender fallback (bisect unavailable).
+
+    NEVER returns range mode: a whole-range revert is reserved for
+    a proven collision (bisect_range alone-on-base proof), per
+    contracts/AGENTFLOW.md section 6.
+    """
     if not commits:
         raise ValueError("empty range")
     if len(commits) == 1:
@@ -90,12 +93,10 @@ def select_offender(commits, implicated_files, base=""):
             "log-implicated", _ticket_keys([c["subject"]]))
     c = commits[-1]
     return _offender(
-        c["sha"],
-        f"push range {base}..{c['sha']} ({len(commits)} commits)",
-        "range", base,
-        "no implicated-file match in range; reverting whole range (collision branch)",
-        "fallback-range",
-        _ticket_keys([x["subject"] for x in commits]))
+        c["sha"], c["subject"], "single", "",
+        "no implicated-file match in range; reverting newest commit (unproven)",
+        "unproven-newest",
+        _ticket_keys([c["subject"]]))
 
 
 def _git(repo, *args, check=True):
@@ -251,16 +252,15 @@ def bisect_range(repo, base, head, test_cmd, commits):
                              "exact", _ticket_keys([c["subject"]])), steps
         if test_at(head, "head"):
             return _offender(
-                head, f"push range {base}..{head} ({len(commits)} commits)",
-                "range", base,
-                "head passes derived test command; cannot isolate (command mismatch or collision)",
-                "fallback-range", _ticket_keys([c["subject"] for c in commits])), steps
+                head, commits[-1]["subject"], "single", "",
+                "head passes derived test command; cannot isolate - reverting head (unproven)",
+                "unproven-head", _ticket_keys([commits[-1]["subject"]])), steps
         if base and base != EMPTY_TREE and not test_at(base, "base"):
+            first = commits[0]
             return _offender(
-                head, f"push range {base}..{head} ({len(commits)} commits)",
-                "range", base,
-                "base (verified) also fails derived test command; cannot bisect",
-                "fallback-range", _ticket_keys([c["subject"] for c in commits])), steps
+                first["sha"], first["subject"], "single", "",
+                "base (verified) also fails derived test command; cannot bisect - reverting first range commit (unproven)",
+                "unproven-first", _ticket_keys([first["subject"]])), steps
         lo, hi = -1, len(commits) - 1  # lo: known-good index (-1 = base), hi: known-bad
         while hi - lo > 1:
             mid = (lo + hi) // 2
@@ -286,30 +286,6 @@ def bisect_range(repo, base, head, test_cmd, commits):
         _git(repo, "checkout", "-f", head, "--quiet", check=False)
 
 
-def cmd_select(args):
-    commits = range_commits(args.repo, args.base, args.head)
-    known = sorted({f for c in commits for f in c["files"]})
-    log_text = ""
-    if args.log_file:
-        with open(args.log_file, encoding="utf-8", errors="replace") as fh:
-            log_text = fh.read()
-    implicated = parse_implicated(log_text, known)
-    offender = select_offender(commits, implicated, base=args.base)
-    offender.update({
-        "implicated_files": implicated,
-        "range": f"{args.base}..{args.head}",
-        "range_size": len(commits),
-        "bisect_steps": [],
-        "test_cmd": "",
-    })
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            json.dump(offender, fh, indent=2)
-    print(json.dumps(offender, indent=2))
-    _emit_outputs(offender)
-    return 0
-
-
 def cmd_bisect(args):
     commits = range_commits(args.repo, args.base, args.head)
     known = sorted({f for c in commits for f in c["files"]})
@@ -326,7 +302,7 @@ def cmd_bisect(args):
     if test_cmd:
         offender, steps = bisect_range(args.repo, base, args.head, test_cmd, commits)
     else:
-        offender = select_offender(commits, implicated, base=base)
+        offender = _heuristic_offender(commits, implicated, base=base)
         offender["basis"] = "bisect unavailable (no derived test cmd); heuristic: " + offender["basis"]
         steps = []
     offender.update({
@@ -461,14 +437,6 @@ def cmd_reopen(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-
-    p = sub.add_parser("select")
-    p.add_argument("--repo", default=".")
-    p.add_argument("--base", default="")
-    p.add_argument("--head", default="HEAD")
-    p.add_argument("--log-file", default="")
-    p.add_argument("--out", default="")
-    p.set_defaults(func=cmd_select)
 
     p = sub.add_parser("bisect")
     p.add_argument("--repo", default=".")

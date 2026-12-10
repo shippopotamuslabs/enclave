@@ -15,7 +15,7 @@ def commit(sha, files, subject="x (ENC-1)"):
 
 class SelectTest(unittest.TestCase):
     def test_single_commit_exact(self):
-        out = mr.select_offender([commit("aaa", ["a.kt"])], ["a.kt"])
+        out = mr._heuristic_offender([commit("aaa", ["a.kt"])], ["a.kt"])
         self.assertEqual(out["sha"], "aaa")
         self.assertEqual(out["confidence"], "exact")
 
@@ -25,26 +25,26 @@ class SelectTest(unittest.TestCase):
             commit("bbb", ["README.md"]),
             commit("ccc", ["feature/chat/Foo.kt", "x.kt"]),
         ]
-        out = mr.select_offender(commits, ["feature/chat/Foo.kt"])
+        out = mr._heuristic_offender(commits, ["feature/chat/Foo.kt"])
         self.assertEqual(out["sha"], "ccc")
 
     def test_fallback_newest(self):
         commits = [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"])]
-        out = mr.select_offender(commits, ["zzz.kt"])
+        out = mr._heuristic_offender(commits, ["zzz.kt"])
         self.assertEqual(out["sha"], "bbb")
-        self.assertEqual(out["confidence"], "fallback-range")
-        self.assertEqual(out["mode"], "range")
+        self.assertEqual(out["confidence"], "unproven-newest")
+        self.assertEqual(out["mode"], "single")
 
-    def test_fallback_range_mode(self):
+    def test_fallback_never_returns_range_without_proof(self):
         commits = [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"]) ]
-        out = mr.select_offender(commits, ["zzz.kt"], base="base0")
-        self.assertEqual(out["mode"], "range")
-        self.assertEqual(out["range_base"], "base0")
-        self.assertEqual(out["confidence"], "fallback-range")
+        out = mr._heuristic_offender(commits, ["zzz.kt"], base="base0")
+        self.assertEqual(out["mode"], "single")
+        self.assertEqual(out["range_base"], "")
+        self.assertEqual(out["confidence"], "unproven-newest")
 
     def test_implicated_single_mode(self):
         commits = [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"]) ]
-        out = mr.select_offender(commits, ["b.kt"], base="base0")
+        out = mr._heuristic_offender(commits, ["b.kt"], base="base0")
         self.assertEqual(out["mode"], "single")
         self.assertEqual(out["sha"], "bbb")
 
@@ -87,8 +87,8 @@ def _commit(repo, files, message):
 
 class ShapeTest(unittest.TestCase):
     def test_consistent_shape_both_modes(self):
-        single = mr.select_offender([commit("aaa", ["a.kt"])], ["a.kt"])
-        rng = mr.select_offender(
+        single = mr._heuristic_offender([commit("aaa", ["a.kt"])], ["a.kt"])
+        rng = mr._heuristic_offender(
             [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"])], ["zzz.kt"], base="base0")
         for out in (single, rng):
             for key in ("sha", "subject", "mode", "range_base", "basis",
