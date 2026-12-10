@@ -1,0 +1,105 @@
+name: Verified
+
+# advance-verified (ENC-502, contracts/AGENTFLOW.md §5): when both the
+# CI workflow and CodeQL finish green for a push to main, move the
+# `verified` ref to that commit (fast-forward only, never forced)
+# and move the landed tickets Merged -> Verified (or post the interim
+# "verified at <sha>" comment until the Verified state exists).
+#
+# Triggered by workflow_run completion of either workflow; whichever
+# finishes second re-checks both and advances. A still-pending or red
+# counterpart simply does not advance on this trigger. A CI run whose
+# failures are wholly attributed to quarantined tests (quarantine_gate)
+# does not block advancement (contracts/AGENTFLOW.md sections 5-7).
+
+on:
+  workflow_run:
+    workflows: ["CI", "CodeQL Analysis"]
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  advance-verified:
+    name: advance-verified
+    runs-on: ubuntu-latest
+    # No conclusion condition here: the gate step decides, including
+    # the quarantined-failure carve-out for a failed CI run.
+    if: >-
+      ${{
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event == 'push'
+      }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Require CI and CodeQL green (or CI failure wholly quarantined)
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          run_info() {
+            gh api "repos/${{ github.repository }}/actions/workflows/$1/runs?head_sha=$SHA&per_page=5" \
+              --jq "[.workflow_runs[] | select(.head_branch==\"main\" and .event==\"push\")] | first | [(.id // 0), (.conclusion // \"missing\")] | @tsv"
+          }
+          read -r CI_RUN_ID CI_CONCLUSION <<< "$(run_info ci.yml | tr '\t' ' ')"
+          read -r _ CODEQL_CONCLUSION <<< "$(run_info codeql.yml | tr '\t' ' ')"
+          echo "ci run $CI_RUN_ID: $CI_CONCLUSION; codeql: $CODEQL_CONCLUSION"
+          advance=no
+          if [ "$CODEQL_CONCLUSION" = "success" ]; then
+            if [ "$CI_CONCLUSION" = "success" ]; then
+              advance=yes
+            elif [ "$CI_CONCLUSION" = "failure" ]; then
+              : > "$RUNNER_TEMP/failed.log"
+              for job in $(gh api "repos/${{ github.repository }}/actions/runs/$CI_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
+                gh api "repos/${{ github.repository }}/actions/jobs/$job/logs" >> "$RUNNER_TEMP/failed.log" 2>/dev/null || true
+              done
+              verdict=$(python3 .github/scripts/quarantine_gate.py --log-file "$RUNNER_TEMP/failed.log" --verdict-only)
+              echo "quarantine attribution all_quarantined=$verdict"
+              if [ "$verdict" = "true" ]; then advance=yes; fi
+            fi
+          fi
+          echo "advance=$advance" >> "$GITHUB_OUTPUT"
+
+      - name: Mint Tensor app token
+        id: app-token
+        if: steps.gate.outputs.advance == 'yes'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.TENSOR_APP_ID }}
+          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
+          owner: shippopotamuslabs
+          repositories: "enclave"
+
+      - name: Move verified (fast-forward only)
+        if: steps.gate.outputs.advance == 'yes'
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          OLD=$(git ls-remote origin refs/heads/verified | awk '{print $1}')
+          if [ "$OLD" = "$SHA" ]; then echo "verified already at $SHA"; exit 0; fi
+          if [ -n "$OLD" ] && ! git merge-base --is-ancestor "$OLD" "$SHA"; then
+            echo "::error::verified ($OLD) is not an ancestor of $SHA; refusing non-fast-forward move" >&2
+            exit 1
+          fi
+          git -c user.name="tensor[bot]" -c user.email="tensor[bot]@users.noreply.github.com" \
+            push "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" \
+            "$SHA:refs/heads/verified"
+          echo "OLD_VERIFIED=$OLD" >> "$GITHUB_ENV"
+
+      - name: Move landed tickets in Linear
+        if: steps.gate.outputs.advance == 'yes'
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 .github/scripts/agentflow_linear.py verified-move \
+            --repo . --from "${OLD_VERIFIED:-}" --to "$SHA" || true
