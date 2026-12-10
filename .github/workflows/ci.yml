@@ -228,13 +228,17 @@ jobs:
   # explicit (see .github/actions/fetch-submodules).
   # ---------------------------------------------------------------------
 
-  # quarantine-tests (ENC-498): the quarantine generator's unit tests
-  # plus a real-target check of the shipped quarantine list (modules
-  # exist in settings.gradle.kts; test classes exist on disk), so an
-  # inert entry fails loudly instead of silently not quarantining.
+  # quarantine-tests (ENC-498, ENC-528): the quarantine generator's
+  # unit tests plus a real-target check of the shipped quarantine
+  # list (modules exist in settings.gradle.kts; test classes exist
+  # on disk), so an inert entry fails loudly instead of silently
+  # not quarantining. The sidecar step then runs the quarantined
+  # classes themselves, non-blocking, attributing failures to
+  # their entries (AGENTFLOW.md §7).
   quarantine-tests:
     name: quarantine-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v4
@@ -243,6 +247,34 @@ jobs:
           python3 .github/scripts/test_agentflow_quarantine.py
           python3 .github/scripts/agentflow_quarantine.py \
             --quarantine .github/agentflow-quarantine.json --check --repo .
+      - uses: actions/create-github-app-token@v2
+        id: app-token
+        with:
+          app-id: ${{ secrets.TENSOR_APP_ID }}
+          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
+          owner: shippopotamuslabs
+          repositories: "whisper-android,agent_core"
+      - uses: ./.github/actions/fetch-submodules
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: ./.github/actions/android-setup
+      - name: Restore Gradle dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ci-gradle-home/caches/modules-2
+            .ci-gradle-home/wrapper
+          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-deps-
+      - name: Write CI test init script (base only, no quarantine excludes)
+        run: cp .github/scripts/ci-test-init-base.gradle "$RUNNER_TEMP/ci-test-init.gradle"
+      - name: Run quarantined tests (non-blocking sidecar, ENC-528)
+        continue-on-error: true
+        run: |
+          python3 .github/scripts/run_quarantined.py \
+            --quarantine .github/agentflow-quarantine.json \
+            --init-script "$RUNNER_TEMP/ci-test-init.gradle"
   # blast-radius (ENC-499): deterministic tier for the diff, from
   # .github/agentflow.yml path data + exported-symbol diff + submodule
   # pins. Emits `tier` as a job output and a tier-N PR label; the
@@ -549,10 +581,11 @@ jobs:
       #   template .github/scripts/ci-test-init-base.gradle: Robolectric's
       #   native SQLite loader can poison a shared sandbox on first load;
       #   a fresh JVM per test class confines a failure to one class.
-      # - Quarantine (ENC-498): tests listed in
-      #   .github/agentflow-quarantine.json are excluded on PR runs only
-      #   (agentflow_quarantine.py appends the excludes) and keep running
-      #   on push to main, where failures are attributed to their entries.
+      # - Quarantine (ENC-498, ENC-528): tests listed in
+      #   .github/agentflow-quarantine.json are excluded from land-gate
+      #   legs on every event (agentflow_quarantine.py appends the
+      #   excludes) and run instead in the non-blocking
+      #   quarantine-tests sidecar, which attributes their failures.
       - name: Write CI test init script
         run: |
           cp .github/scripts/ci-test-init-base.gradle "$RUNNER_TEMP/ci-test-init.gradle"

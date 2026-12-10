@@ -4,10 +4,11 @@
 Data file: .github/agentflow-quarantine.json (stdlib JSON; see the
 file header comment in git history / contracts/AGENTFLOW.md §7).
 
-Semantics: every listed test is excluded from PR (land-gate) unit
-legs and keeps running in the post-merge suite on push to main,
-where the quarantine gate (ENC-502/ENC-504) attributes failures to
-the entry instead of blocking `verified` or triggering main-red.
+Semantics: every listed test is excluded from land-gate unit legs
+on every event (ENC-528). The quarantine-tests CI job runs them
+separately as a non-blocking sidecar (run_quarantined.py) that
+attributes failures to their entries, so they neither block
+`verified` advancement nor trigger main-red (AGENTFLOW.md §7).
 
 Usage:
   agentflow_quarantine.py --quarantine FILE --event pull_request|push
@@ -64,9 +65,12 @@ def load_quarantine(text):
 
 
 def excluded_for_event(entries, event):
-    """{module: [patterns]} for this event. PR excludes all; push includes all."""
-    if event != "pull_request":
-        return {}
+    """{module: [patterns]} excluded from land-gate legs.
+
+    Land-gate-quarantined tests are excluded on every event
+    (ENC-528); the --event flag is retained for call-site
+    compatibility and no longer changes the result.
+    """
     by_module = {}
     for entry in entries:
         by_module.setdefault(entry["module"], []).append(entry["test"])
