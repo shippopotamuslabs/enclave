@@ -889,8 +889,13 @@ jobs:
       # then hangs instead of exiting). The gate only proves the
       # release variant compiles/links/R8s, so exclude the upload;
       # the signed manual release job above keeps the full task.
+      # NOTE: R8 OOMs on the repo-default 768m metaspace in CI
+      # (OutOfMemoryError: Metaspace in minifyReleaseWithR8, ENC-519);
+      # give the daemon 2g metaspace for this job only.
       - name: Assemble release (ephemeral signing)
-        run: ./gradlew assembleRelease -x :app:uploadCrashlyticsMappingFileRelease
+        run: >-
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8"
+          assembleRelease -x :app:uploadCrashlyticsMappingFileRelease
 
   # assemble-release (stage package) — signed release APK,
   # MANUAL on main only, for personal sideload. Never uploaded anywhere;
