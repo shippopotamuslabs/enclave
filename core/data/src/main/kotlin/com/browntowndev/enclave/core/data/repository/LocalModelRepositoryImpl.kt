@@ -15,7 +15,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
@@ -35,7 +35,7 @@ class LocalModelRepositoryImpl
         private val transactionProvider: TransactionProvider,
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
-    ) : LocalModelRepositoryPort {
+    ) : LocalModelPort {
         private fun triggerSync() = syncTrigger.trigger()
 
         @OptIn(ExperimentalUuidApi::class)

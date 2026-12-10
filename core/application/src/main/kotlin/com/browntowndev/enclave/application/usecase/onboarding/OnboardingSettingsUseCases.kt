@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.application.usecase.onboarding
 
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import javax.inject.Inject
 
 class ConfirmAgeUseCase
     @Inject
     constructor(
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
     ) {
         suspend operator fun invoke() = settingsRepository.updateAgeConfirmed(true)
     }
@@ -14,7 +14,7 @@ class ConfirmAgeUseCase
 class SetAutomaticErrorTrackingUseCase
     @Inject
     constructor(
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
     ) {
         suspend operator fun invoke(enabled: Boolean) = settingsRepository.updateAutomaticErrorTrackingEnabled(enabled)
     }
@@ -22,7 +22,7 @@ class SetAutomaticErrorTrackingUseCase
 class CompleteOnboardingUseCase
     @Inject
     constructor(
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
     ) {
         suspend operator fun invoke() = settingsRepository.updateOnboardingCompleted(true)
     }

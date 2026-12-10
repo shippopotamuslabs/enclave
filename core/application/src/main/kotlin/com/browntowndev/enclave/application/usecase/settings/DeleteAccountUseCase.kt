@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.usecase.auth.clearLocalAccountState
 import com.browntowndev.enclave.application.port.auth.AuthManager
-import com.browntowndev.enclave.application.port.repository.CleanupRepository
+import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
@@ -21,7 +21,7 @@ open class DeleteAccountUseCase
     constructor(
         private val cloudSyncPort: CloudSyncPort,
         private val authManager: AuthManager,
-        private val cleanupRepository: CleanupRepository,
+        private val cleanupRepository: CleanupPort,
         private val cryptoManager: CryptoManagerPort,
         private val biometricPort: BiometricPort,
         private val vaultMetadataPort: VaultMetadataPort,

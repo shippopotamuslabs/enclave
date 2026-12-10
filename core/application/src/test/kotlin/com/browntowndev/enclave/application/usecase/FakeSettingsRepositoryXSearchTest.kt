@@ -10,7 +10,7 @@ class FakeSettingsRepositoryXSearchTest {
     @Test
     fun `initial X Search state is disabled`() =
         runTest {
-            val repository = FakeSettingsRepository()
+            val repository = FakeSettingsPort()
             repository.settingsFlow.test {
                 val settings = awaitItem()
                 // Assuming xSearchEnabled and xApiKeyPresent exist in SettingsData
@@ -22,7 +22,7 @@ class FakeSettingsRepositoryXSearchTest {
     @Test
     fun `updateXSearchEnabled updates the flow`() =
         runTest {
-            val repository = FakeSettingsRepository()
+            val repository = FakeSettingsPort()
             repository.settingsFlow.test {
                 awaitItem() // Initial
 
@@ -37,7 +37,7 @@ class FakeSettingsRepositoryXSearchTest {
     @Test
     fun `saveXApiKey updates xApiKeyPresent in the flow`() =
         runTest {
-            val repository = FakeSettingsRepository()
+            val repository = FakeSettingsPort()
             repository.settingsFlow.test {
                 awaitItem() // Initial
 

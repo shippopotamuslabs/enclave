@@ -21,7 +21,7 @@ import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolAc
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.feature.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.feature.inference.conversation.ConversationEngineCreatorHolder
 import com.browntowndev.enclave.feature.inference.conversation.ConversationHistoryHandler
@@ -50,7 +50,7 @@ import java.io.File
 class ConversationManagerImpl
     constructor(
         private val externalFilesDir: () -> File?,
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val loggingPort: LoggingPort,
         private val toolExecutor: ToolExecutorPort,

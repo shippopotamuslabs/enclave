@@ -1,11 +1,12 @@
 package com.browntowndev.enclave.core.data.repository
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -21,7 +22,7 @@ class XSearchToolExecutorImplTest {
     @Test
     fun `execute delegates to XSearchRepository when X Search is enabled`() =
         runTest {
-            val settingsRepository = FakeSettingsRepository(SettingsData(xSearchEnabled = true))
+            val settingsRepository = FakeSettingsPort(SettingsData(xSearchEnabled = true))
             val xSearchRepository = FakeXSearchRepository()
             xSearchRepository.defaultResult = """{"query":"AI news","result_count":1,"posts":[]}"""
 
@@ -49,7 +50,7 @@ class XSearchToolExecutorImplTest {
     @Test
     fun `execute throws IllegalStateException when X Search is disabled`() =
         runTest {
-            val settingsRepository = FakeSettingsRepository(SettingsData(xSearchEnabled = false))
+            val settingsRepository = FakeSettingsPort(SettingsData(xSearchEnabled = false))
 
             val executor =
                 XSearchToolExecutorImpl(
@@ -77,7 +78,7 @@ class XSearchToolExecutorImplTest {
             val executor =
                 XSearchToolExecutorImpl(
                     loggingPort = FakeLoggingPort(),
-                    settingsRepository = FakeSettingsRepository(),
+                    settingsRepository = FakeSettingsPort(),
                     xSearchRepository = FakeXSearchRepository(),
                     buildXQueryUseCase = BuildXQueryUseCase(),
                 )
@@ -94,11 +95,11 @@ class XSearchToolExecutorImplTest {
         }
 
     @Test
-    fun `execute returns error JSON when search throws IOException`() =
+    fun `execute returns error JSON when search throws UpstreamProviderException`() =
         runTest {
-            val settingsRepository = FakeSettingsRepository(SettingsData(xSearchEnabled = true))
+            val settingsRepository = FakeSettingsPort(SettingsData(xSearchEnabled = true))
             val xSearchRepository = FakeXSearchRepository()
-            xSearchRepository.searchFailure = java.io.IOException("Connection refused")
+            xSearchRepository.searchFailure = UpstreamProviderException("Connection refused")
 
             val executor =
                 XSearchToolExecutorImpl(

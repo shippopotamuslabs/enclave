@@ -21,14 +21,14 @@ import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
 import com.browntowndev.enclave.application.port.repository.SyncProgress
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
-import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
+import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
@@ -120,7 +120,7 @@ class MainViewModelTest {
                 ),
         )
 
-    private val settingsRepository = FakeSettingsRepository()
+    private val settingsRepository = FakeSettingsPort()
     private lateinit var viewModel: MainViewModel
     private var workerStartCloudSyncUseCase: StartCloudSyncListeningUseCase = startCloudSyncListeningUseCase
 
@@ -141,7 +141,7 @@ class MainViewModelTest {
             bootstrapCloudVaultFromLocalUseCase,
         logging: LoggingPort = loggingPort,
         errHandler: ViewModelErrorHandler = errorHandler,
-        settings: SettingsRepository = settingsRepository,
+        settings: SettingsPort = settingsRepository,
         syncOrch: SyncOrchestrator = syncOrchestrator,
         checkUpdate: CheckForAppUpdateUseCase =
             CheckForAppUpdateUseCase(

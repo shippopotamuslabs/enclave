@@ -4,10 +4,10 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -37,7 +37,7 @@ class GalleryViewModelTest {
                     deleteStudioAlbum = com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase(repository),
                     moveStudioMediaToAlbum = com.browntowndev.enclave.application.usecase.studio.MoveStudioMediaToAlbumUseCase(repository),
                 )
-    private val repository = FakeStudioRepository()
+    private val repository = FakeStudioPort()
     private val sharedMedia = mutableListOf<Pair<List<String>, String>>()
     private val shareMediaPort =
         object : ShareMediaPort {
@@ -47,7 +47,7 @@ class GalleryViewModelTest {
 
             override fun shareDocumentBytes(items: List<com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput>) = Unit
         }
-    private val defaultModelRepository = com.browntowndev.enclave.core.testing.FakeDefaultModelRepository()
+    private val defaultModelRepository = com.browntowndev.enclave.core.testing.FakeDefaultModelPort()
 
     @BeforeEach
     fun setup() {
@@ -303,7 +303,7 @@ class GalleryViewModelTest {
         )
 }
 
-private class FakeStudioRepository : StudioRepositoryPort {
+private class FakeStudioPort : StudioPort {
     private val media = MutableStateFlow<List<StudioMediaAsset>>(emptyList())
     private val albums = MutableStateFlow<List<StudioAlbumAsset>>(emptyList())
     private var nextAlbumId = 1L

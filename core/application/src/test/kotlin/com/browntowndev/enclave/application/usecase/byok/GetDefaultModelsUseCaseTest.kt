@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.application.usecase.FakeDefaultModelRepository
+import com.browntowndev.enclave.application.usecase.FakeDefaultModelPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -12,12 +12,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class GetDefaultModelsUseCaseTest {
-    private lateinit var repository: FakeDefaultModelRepository
+    private lateinit var repository: FakeDefaultModelPort
     private lateinit var useCase: GetDefaultModelsUseCase
 
     @BeforeEach
     fun setUp() {
-        repository = FakeDefaultModelRepository()
+        repository = FakeDefaultModelPort()
         useCase = GetDefaultModelsUseCaseImpl(repository)
     }
 

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test
 
 class VideoGenerationPortImplTest {
     private val apiKeyProvider = FakeApiKeyProvider()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val openAiAdapter = FakeOpenAiVideoGenerationAdapter()
     private val googleAdapter = FakeGoogleVideoGenerationAdapter()
     private val xaiAdapter = FakeXaiVideoGenerationAdapter()

@@ -2,16 +2,16 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.application.port.repository.ChatRepository
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import javax.inject.Inject
 
 open class RollbackPromptSubmissionUseCase
     @Inject
     constructor(
-        private val messageRepository: MessageRepository,
-        private val chatRepository: ChatRepository,
+        private val messageRepository: MessagePort,
+        private val chatRepository: ChatPort,
         private val transactionProvider: TransactionProvider,
     ) {
         open suspend operator fun invoke(

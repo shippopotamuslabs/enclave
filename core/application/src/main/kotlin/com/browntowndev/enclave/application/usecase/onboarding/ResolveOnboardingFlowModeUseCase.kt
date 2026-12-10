@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.onboarding
 
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import javax.inject.Inject
 
 /**
@@ -16,7 +16,7 @@ interface ResolveOnboardingFlowModeUseCase {
 class ResolveOnboardingFlowModeUseCaseImpl
     @Inject
     constructor(
-        private val apiModelRepository: ApiModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
     ) : ResolveOnboardingFlowModeUseCase {
         override suspend fun invoke(): OnboardingFlowMode {

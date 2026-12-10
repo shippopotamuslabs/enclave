@@ -3,20 +3,24 @@ package com.browntowndev.enclave.feature.studio.service
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
-import com.browntowndev.enclave.core.data.R
+import com.browntowndev.enclave.application.usecase.media.CancelLocalImageGenerationUseCase
+import com.browntowndev.enclave.application.usecase.studio.ClearOwnedStudioGenerationUseCase
+import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationErrorUseCase
+import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationProgressUseCase
+import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCancelPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.ui.R
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
-import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCancelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.jupiter.api.Tag
@@ -29,7 +33,7 @@ import java.lang.reflect.Field
 @Tag("slow")
 class MultimediaGenerationServiceTest {
     private val generateMediaUseCase = FakeGenerateMediaUseCase()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val localImageGenerationCancelPort = FakeLocalImageGenerationCancelPort()
     private val logger = FakeLoggingPort()
 
@@ -41,8 +45,10 @@ class MultimediaGenerationServiceTest {
         attachBaseContext(service, RuntimeEnvironment.getApplication())
         invokeCreateNotificationChannel(service)
         inject("generateMediaUseCase", generateMediaUseCase)
-        inject("studioRepository", studioRepository)
-        inject("localImageGenerationCancelPort", localImageGenerationCancelPort)
+        inject("reportStudioGenerationProgressUseCase", ReportStudioGenerationProgressUseCase(studioRepository))
+        inject("reportStudioGenerationErrorUseCase", ReportStudioGenerationErrorUseCase(studioRepository))
+        inject("clearOwnedStudioGenerationUseCase", ClearOwnedStudioGenerationUseCase(studioRepository))
+        inject("cancelLocalImageGenerationUseCase", CancelLocalImageGenerationUseCase(localImageGenerationCancelPort))
         inject("logger", logger)
     }
 
@@ -57,7 +63,7 @@ class MultimediaGenerationServiceTest {
     }
 
     @Test
-    fun `S-STU-02 Service does not declare MediaProviderRepositoryPort field`() {
+    fun `S-STU-02 Service does not declare MediaProviderPort field`() {
         val fieldNames = MultimediaGenerationService::class.java.declaredFields.map { it.name }
 
         assertFalse(fieldNames.contains("mediaProviderRepository"))

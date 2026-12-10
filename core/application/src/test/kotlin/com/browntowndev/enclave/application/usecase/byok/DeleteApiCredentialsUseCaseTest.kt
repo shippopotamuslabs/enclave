@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -25,9 +25,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DeleteApiCredentialsUseCaseTest {
-    private val apiModelRepository = FakeApiModelRepository()
-    private val localModelRepository = FakeLocalModelRepository()
-    private val defaultModelRepository = FakeDefaultModelRepository()
+    private val apiModelRepository = FakeApiModelPort()
+    private val localModelRepository = FakeLocalModelPort()
+    private val defaultModelRepository = FakeDefaultModelPort()
     private val transactionProvider = FakeTransactionProvider()
 
     private lateinit var useCase: DeleteApiCredentialsUseCaseImpl

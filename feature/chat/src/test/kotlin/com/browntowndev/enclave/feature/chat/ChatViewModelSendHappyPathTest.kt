@@ -3,9 +3,9 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -57,9 +57,9 @@ class ChatViewModelSendHappyPathTest {
     private val loggingPort = FakeLoggingPort()
     private val activeChatTurnStore = FakeActiveChatTurnSnapshotPort()
     private val playbackController = FakeTtsPlaybackController()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val shareChatUseCase = FakeShareChatUseCase()
-    private val chatRepository = FakeChatRepository()
+    private val chatRepository = FakeChatPort()
 
     private lateinit var activeModelProvider: FakeActiveModelProvider
     private lateinit var messagesFlow: MutableStateFlow<List<Message>>

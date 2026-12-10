@@ -1,14 +1,12 @@
 package com.browntowndev.enclave.core.ui.component.assignment
 
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import org.junit.Rule
 import org.junit.Test
@@ -27,7 +25,7 @@ class AssignmentSelectionBottomSheetTest {
         val localAssets =
             listOf(
                 LocalModelAssetUi(
-                    metadataId = LocalModelId("local-1"),
+                    metadataId = "local-1",
                     huggingFaceModelName = "huggingface/Qwen-3-8B",
                     friendlyName = "Qwen 3 8B",
                     providerName = "HuggingFace",
@@ -37,7 +35,7 @@ class AssignmentSelectionBottomSheetTest {
                     configurations =
                         listOf(
                             LocalModelConfigUi(
-                                id = LocalModelConfigurationId("cfg-1"),
+                                id = "cfg-1",
                                 displayName = "Fast Preset",
                             ),
                         ),
@@ -46,16 +44,16 @@ class AssignmentSelectionBottomSheetTest {
         val apiAssets =
             listOf(
                 ApiModelAssetUi(
-                    credentialsId = ApiCredentialsId("cred-1"),
+                    credentialsId = "cred-1",
                     displayName = "OpenRouter",
-                    provider = ApiProvider.OPENROUTER,
+                    provider = ApiProviderUi.OPENROUTER,
                     baseUrl = null,
                     credentialAlias = "openrouter",
                     configurations =
                         listOf(
                             ApiModelConfigUi(
-                                id = ApiModelConfigurationId("api-cfg-1"),
-                                credentialsId = ApiCredentialsId("cred-1"),
+                                id = "api-cfg-1",
+                                credentialsId = "cred-1",
                                 modelId = "anthropic/claude-3.5-sonnet",
                             ),
                         ),

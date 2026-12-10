@@ -1,20 +1,17 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPort
+import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
-import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPort
-import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
-import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
-import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -49,7 +46,8 @@ class ModelReDownloadViewModelTest {
         lifecycle: DownloadWorkLifecycle,
         isTerminalSuccess: Boolean = false,
         isIntermediateDownloadSuccess: Boolean = false,
-        unassignedFileProgress: String? = null,
+        downloadedBytes: Long = -1L,
+        totalBytes: Long = -1L,
         aggregateProgress: Float? = null,
     ): DownloadWorkSnapshot =
         DownloadWorkSnapshot(
@@ -61,7 +59,9 @@ class ModelReDownloadViewModelTest {
             isFinalizing = false,
             postProcessProgress = null,
             aggregateProgress = aggregateProgress,
-            unassignedFileProgress = unassignedFileProgress,
+            unassignedFileProgress = null,
+            downloadedBytes = downloadedBytes,
+            totalBytes = totalBytes,
         )
 
     @Test
@@ -78,7 +78,7 @@ class ModelReDownloadViewModelTest {
                     ),
                 )
 
-            val running = snapshot(DownloadWorkLifecycle.RUNNING, unassignedFileProgress = "unassigned|50|100")
+            val running = snapshot(DownloadWorkLifecycle.RUNNING, downloadedBytes = 50L, totalBytes = 100L)
             val succeeded = snapshot(DownloadWorkLifecycle.SUCCEEDED, isTerminalSuccess = true)
             // Gate the flow between emissions: back-to-back StateFlow writes
             // conflate, so the intermediate state is only observable while the
@@ -94,15 +94,15 @@ class ModelReDownloadViewModelTest {
 
             viewModel.reDownloadModel(modelId.value)
             runCurrent()
-            assertEquals(ReDownloadProgressUi.Downloading(0.5f), viewModel.reDownloadStates.value[modelId.value])
+            assertEquals(ReDownloadProgressUi.Downloading(0.5f), viewModel.uiState.value.modelStates[modelId.value])
 
             gate.complete(Unit)
             runCurrent()
-            assertEquals(ReDownloadProgressUi.Complete, viewModel.reDownloadStates.value[modelId.value])
+            assertEquals(ReDownloadProgressUi.Complete, viewModel.uiState.value.modelStates[modelId.value])
 
             advanceTimeBy(2_000)
             runCurrent()
-            assertEquals(null, viewModel.reDownloadStates.value[modelId.value])
+            assertEquals(null, viewModel.uiState.value.modelStates[modelId.value])
         }
 
     @Test
@@ -116,11 +116,11 @@ class ModelReDownloadViewModelTest {
 
             // Failed is shown for FAILURE_DELAY_MS and then removed; assert it
             // inside its window, then assert the removal after the delay.
-            assertEquals(ReDownloadProgressUi.Failed("Fetch failed"), viewModel.reDownloadStates.value[modelId.value])
+            assertEquals(ReDownloadProgressUi.Failed("Fetch failed"), viewModel.uiState.value.modelStates[modelId.value])
 
             advanceTimeBy(3_000)
             runCurrent()
-            assertEquals(null, viewModel.reDownloadStates.value[modelId.value])
+            assertEquals(null, viewModel.uiState.value.modelStates[modelId.value])
         }
 
     @Test
@@ -154,13 +154,13 @@ class ModelReDownloadViewModelTest {
             // The intermediate success must surface Finalizing and keep the
             // observation alive — the behaviour this test is named for.
             assertTrue(
-                viewModel.reDownloadStates.value[modelId.value] is ReDownloadProgressUi.Finalizing,
-                "expected Finalizing but was ${viewModel.reDownloadStates.value[modelId.value]}",
+                viewModel.uiState.value.modelStates[modelId.value] is ReDownloadProgressUi.Finalizing,
+                "expected Finalizing but was ${viewModel.uiState.value.modelStates[modelId.value]}",
             )
 
             gate.complete(Unit)
             runCurrent()
-            assertEquals(ReDownloadProgressUi.Complete, viewModel.reDownloadStates.value[modelId.value])
+            assertEquals(ReDownloadProgressUi.Complete, viewModel.uiState.value.modelStates[modelId.value])
         }
 
     @Test
@@ -197,12 +197,12 @@ class ModelReDownloadViewModelTest {
             // The pack waits in Finalizing after the downloader succeeds; only
             // the finalizer's terminal snapshot completes it.
             assertTrue(
-                viewModel.packReDownloadStates.value["sdxl-t2i"] is ReDownloadProgressUi.Finalizing,
-                "expected Finalizing but was ${viewModel.packReDownloadStates.value["sdxl-t2i"]}",
+                viewModel.uiState.value.packStates["sdxl-t2i"] is ReDownloadProgressUi.Finalizing,
+                "expected Finalizing but was ${viewModel.uiState.value.packStates["sdxl-t2i"]}",
             )
 
             gate.complete(Unit)
             runCurrent()
-            assertEquals(ReDownloadProgressUi.Complete, viewModel.packReDownloadStates.value["sdxl-t2i"])
+            assertEquals(ReDownloadProgressUi.Complete, viewModel.uiState.value.packStates["sdxl-t2i"])
         }
 }

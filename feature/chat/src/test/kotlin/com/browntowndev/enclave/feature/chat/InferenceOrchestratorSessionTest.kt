@@ -1,13 +1,13 @@
 package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,7 +33,7 @@ class InferenceOrchestratorSessionTest {
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = FakeCancelInferenceUseCase(),
                 activeChatTurnSnapshotPort = ActiveChatTurnStore(),
-                chatRepository = FakeChatRepository(),
+                chatRepository = FakeChatPort(),
                 errorHandler = FakeViewModelErrorHandler(),
                 savedStateHandle = savedStateHandle,
                 pipelineExecutor = FakePipelineExecutorPort(),

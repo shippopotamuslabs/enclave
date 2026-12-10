@@ -21,7 +21,7 @@ import com.browntowndev.enclave.application.port.inference.CommittedInferenceTra
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
 import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import javax.inject.Inject
 
 /**
@@ -31,7 +31,7 @@ import javax.inject.Inject
 class DeleteChatUseCase
     @Inject
     constructor(
-        private val chatRepository: ChatRepository,
+        private val chatRepository: ChatPort,
         private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,
         private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
     ) {

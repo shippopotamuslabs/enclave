@@ -56,6 +56,32 @@ interface FileDownloaderPort {
     ): DownloadResult
 
     /**
+     * True when the completed target file for [filename] exists on disk
+     * with exactly [expectedSizeBytes] bytes (ENC-521).
+     */
+    fun isDownloadCompleteOnDisk(
+        targetDirPath: String,
+        filename: String,
+        expectedSizeBytes: Long,
+    ): Boolean
+
+    /** True when a completed target file for [filename] exists on disk (ENC-521). */
+    fun downloadedFileExists(
+        targetDirPath: String,
+        filename: String,
+    ): Boolean
+
+    /**
+     * Truncates any partial temp download to its meta-committed resume
+     * offset and returns that offset (0 when no temp file/meta exists)
+     * (ENC-521). Resume bookkeeping stays inside the adapter.
+     */
+    fun prepareResumeOffset(
+        targetDirPath: String,
+        filename: String,
+    ): Long
+
+    /**
      * Get the file size from the server without downloading.
      *
      * @param url The URL to check

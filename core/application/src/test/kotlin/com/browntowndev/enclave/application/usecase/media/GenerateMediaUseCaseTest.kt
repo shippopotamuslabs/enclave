@@ -1,13 +1,13 @@
 package com.browntowndev.enclave.application.usecase.media
 
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -43,16 +43,16 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class GenerateMediaUseCaseTest {
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
-    private val localModelRepository = FakeLocalModelRepository()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val mediaProviderRepository = FakeMediaProviderPort()
+    private val localModelRepository = FakeLocalModelPort()
     private val utilityModelFile = FakeUtilityModelFile()
     private val gpuCapability = FakeGpuCapability()
     private val capabilityPort = FakeLocalImageGenerationCapability()
     private val imageGenerationPort = FakeImageGenerationPort()
     private val videoGenerationPort = FakeVideoGenerationPort()
     private val musicGenerationPort = FakeMusicGenerationPort()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val clock = FakeClock()
 
     private lateinit var useCase: GenerateMediaUseCase

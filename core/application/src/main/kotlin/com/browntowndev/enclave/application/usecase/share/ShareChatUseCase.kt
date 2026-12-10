@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.browntowndev.enclave.application.port.repository.ShareRepositoryPort
+import com.browntowndev.enclave.application.port.repository.SharePort
 import kotlinx.coroutines.flow.first
 import java.net.URI
 import java.net.URLDecoder
@@ -14,7 +14,7 @@ import javax.inject.Inject
 open class ShareChatUseCase
     @Inject
     constructor(
-        private val shareRepository: ShareRepositoryPort,
+        private val shareRepository: SharePort,
         private val chatUseCases: ChatUseCases,
     ) {
         open suspend operator fun invoke(option: ShareOption): Result<SharedChat> =

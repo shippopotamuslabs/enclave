@@ -1,9 +1,15 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
-import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
-import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.studio.AddEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUseCase
+import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeShareMediaPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,9 +29,9 @@ import org.junit.jupiter.api.Test
 class StudioMediaActionsCoordinatorTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val shareMediaPort = FakeShareMediaPort()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val generationCoordinator =
-        StudioGenerationCoordinator(studioRepository, FakeStudioGenerationDispatcher())
+        StudioGenerationCoordinator(StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()))
     private val sessionMediaFlow = MutableStateFlow<List<com.browntowndev.enclave.feature.studio.StudioMediaUi>>(emptyList())
     private lateinit var promptCoordinator: StudioPromptCoordinator
     private lateinit var coordinator: StudioMediaActionsCoordinator
@@ -33,8 +39,17 @@ class StudioMediaActionsCoordinatorTest {
     @BeforeEach
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        promptCoordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
-        coordinator = StudioMediaActionsCoordinator(shareMediaPort, studioRepository, generationCoordinator)
+        promptCoordinator =
+            StudioPromptCoordinator(generationCoordinator)
+        coordinator =
+            StudioMediaActionsCoordinator(
+                ShareStudioMediaUseCase(shareMediaPort),
+                GetStudioMediaByIdUseCase(studioRepository),
+                AddEphemeralMediaUseCase(studioRepository),
+                DeleteStudioMediaUseCase(studioRepository),
+                RemoveEphemeralMediaUseCase(studioRepository),
+                generationCoordinator,
+            )
         coordinator.attach(
             scope = kotlinx.coroutines.CoroutineScope(testDispatcher),
             sessionMedia = sessionMediaFlow,

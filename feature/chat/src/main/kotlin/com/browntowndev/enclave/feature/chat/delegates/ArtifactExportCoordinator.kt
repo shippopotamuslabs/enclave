@@ -8,8 +8,9 @@ import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
+import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ArtifactExportWizardStep
@@ -30,10 +31,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+/** Presentation controller (ENC-525): export wizard state; document export behind ExportArtifactDocumentsUseCase, message lookup via ChatUseCases, preference persistence via UpdateArtifactExportPreferenceUseCase. */
 class ArtifactExportCoordinator
     @Inject
     constructor(
-        private val chatRepository: ChatRepository,
+        private val chatUseCases: ChatUseCases,
+        private val updateArtifactExportPreferenceUseCase: UpdateArtifactExportPreferenceUseCase,
         private val exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         private val loggingPort: LoggingPort,
     ) {
@@ -168,7 +171,7 @@ class ArtifactExportCoordinator
             format: MimeType,
         ) {
             withContext(Dispatchers.IO) {
-                chatRepository.updateArtifactExportPreference(artifactId = artifactId, format = format)
+                updateArtifactExportPreferenceUseCase(artifactId = artifactId, format = format)
             }
         }
 
@@ -182,8 +185,7 @@ class ArtifactExportCoordinator
             }
             val chatId = currentChatId ?: initialChatId ?: return null
             return runCatching {
-                chatRepository
-                    .getMessagesForChat(chatId)
+                chatUseCases.getChat(chatId)
                     .first()
                     .firstOrNull { message -> message.id == visible.messageId }
                     ?.content

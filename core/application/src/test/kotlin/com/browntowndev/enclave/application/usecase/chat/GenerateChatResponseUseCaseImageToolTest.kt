@@ -1,5 +1,12 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
@@ -7,15 +14,15 @@ import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
@@ -31,13 +38,6 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
-import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.application.port.repository.MessageRepository
-import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -279,7 +279,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                     )
                 }
             inferenceFactory.serviceMap[ModelType.FAST] = inferenceService
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
 
             val messageRepository =
                 fakeMessageRepository(
@@ -411,11 +411,11 @@ class GenerateChatResponseUseCaseImageToolTest {
 
     private fun createUseCase(
         inferenceFactory: FakeInferenceFactory,
-        messageRepository: MessageRepository,
+        messageRepository: MessagePort,
         activeModelProvider: ActiveModelProviderPort,
-        settingsRepository: SettingsRepository,
+        settingsRepository: SettingsPort,
         pipelineExecutor: FakePipelineExecutor = FakePipelineExecutor(),
-        chatRepository: ChatRepository = FakeChatRepository(),
+        chatRepository: ChatPort = FakeChatPort(),
     ): GenerateChatResponseUseCase {
         val directExecutor =
             DirectChatInferenceExecutor(
@@ -423,15 +423,16 @@ class GenerateChatResponseUseCaseImageToolTest {
                 activeModelProvider = activeModelProvider,
                 messageRepository = messageRepository,
                 settingsRepository = settingsRepository,
-                memoriesRepository = FakeMemoriesRepository(),
+                memoriesRepository = FakeMemoriesPort(),
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 promptComposer = FakePromptComposer(),
-                defaultModelRepository = FakeDefaultModelRepository(),
-                mediaProviderRepository = FakeMediaProviderRepository(),
+                defaultModelRepository = FakeDefaultModelPort(),
+                mediaProviderRepository = FakeMediaProviderPort(),
                 mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
                 getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 searchIntentClassifier = FakeSearchIntentClassifier(),
                 toolExecutor = FakeToolExecutor(),
+                ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
             )
         return GenerateChatResponseUseCase(
             pipelineExecutor = pipelineExecutor,
@@ -510,9 +511,9 @@ class GenerateChatResponseUseCaseImageToolTest {
         resolvedImageTarget: ResolvedImageTarget? = null,
         chatMessages: List<Message> = emptyList(),
         visionAnalyses: Map<MessageId, List<MessageVisionAnalysis>> = emptyMap(),
-    ): FakeMessageRepository {
+    ): FakeMessagePort {
         val seed = (chatMessages + currentMessage).distinctBy { it.id }
-        val repository = FakeMessageRepository(initial = seed)
+        val repository = FakeMessagePort(initial = seed)
         repository.resolvedImageTarget = resolvedImageTarget
         visionAnalyses.values.flatten().forEach { analysis ->
             repository.saveVisionAnalysis(
@@ -526,6 +527,5 @@ class GenerateChatResponseUseCaseImageToolTest {
         return repository
     }
 
-    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsRepository =
-        FakeSettingsRepository(initial = settings)
+    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort = FakeSettingsPort(initial = settings)
 }

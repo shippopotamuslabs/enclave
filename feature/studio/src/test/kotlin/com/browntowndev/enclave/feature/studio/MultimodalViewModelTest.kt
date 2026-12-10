@@ -1,62 +1,56 @@
 package com.browntowndev.enclave.feature.studio
 
 import app.cash.turbine.test
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.StudioTtsPlaybackUseCase
+import com.browntowndev.enclave.application.usecase.studio.AddEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
+import com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveEphemeralStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
-import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
-import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
-import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.application.port.media.ShareMediaPort
-import com.browntowndev.enclave.application.port.media.SpeechState
-import com.browntowndev.enclave.application.port.media.StudioGenerationDispatcherPort
-import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
-import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
-import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
-import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
-import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.application.usecase.chat.ListenToSpeechUseCase
-import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
-import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCapabilitiesUseCase
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioMediaActionsCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioModelOverrideCoordinator
-import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPlaybackCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPromptCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioRemoteCapabilitiesCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioSpeechCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
+import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -75,9 +69,9 @@ import org.junit.jupiter.api.Test
 class MultimodalViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val shareMediaPort = FakeShareMediaPort()
-    private val studioRepository = FakeStudioRepository()
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
+    private val studioRepository = FakeStudioPort()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val mediaProviderRepository = FakeMediaProviderPort()
     private val resolveMediaProviderCapabilitiesUseCase =
         FakeResolveMediaProviderCapabilitiesUseCase(
             ProviderCapabilities(
@@ -89,7 +83,7 @@ class MultimodalViewModelTest {
                 supportsVideo = true,
             ),
         )
-    private val localModelRepository = FakeLocalModelRepository()
+    private val localModelRepository = FakeLocalModelPort()
     private val getImageGenerationCapabilitiesUseCase =
         GetImageGenerationCapabilitiesUseCase(localModelRepository)
     private val listenToSpeechUseCase = FakeListenToSpeechUseCase()
@@ -190,10 +184,17 @@ class MultimodalViewModelTest {
             ModelPackTestFixtures.juggernautDiffusionAsset(),
         )
 
-        generationCoordinator = StudioGenerationCoordinator(studioRepository, dispatcher)
-        albumSelectionCoordinator = StudioAlbumSelectionCoordinator(studioRepository)
+        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher))
+        albumSelectionCoordinator =
+            StudioAlbumSelectionCoordinator(
+                ObserveEphemeralStudioMediaUseCase(studioRepository),
+                ObserveStudioAlbumsUseCase(studioRepository),
+                ObserveStudioMediaUseCase(studioRepository),
+                CreateStudioAlbumUseCase(studioRepository),
+                PromoteEphemeralMediaUseCase(studioRepository),
+            )
         speechCoordinator = StudioSpeechCoordinator(chatUseCases)
-        playbackCoordinator = StudioPlaybackCoordinator(playbackController)
+        playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController))
         studioUiStateReducer = StudioUiStateReducer()
         viewModel = createViewModel()
     }
@@ -202,12 +203,25 @@ class MultimodalViewModelTest {
         val capabilitiesCoordinator = StudioCapabilitiesCoordinator()
         val remoteCapabilitiesCoordinator =
             StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase)
-        promptCoordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
+        promptCoordinator =
+            StudioPromptCoordinator(generationCoordinator)
         val mediaActionsCoordinator =
-            StudioMediaActionsCoordinator(shareMediaPort, studioRepository, generationCoordinator)
+            StudioMediaActionsCoordinator(
+                ShareStudioMediaUseCase(shareMediaPort),
+                GetStudioMediaByIdUseCase(studioRepository),
+                AddEphemeralMediaUseCase(studioRepository),
+                DeleteStudioMediaUseCase(studioRepository),
+                RemoveEphemeralMediaUseCase(studioRepository),
+                generationCoordinator,
+            )
         return MultimodalViewModel(
-            observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-            getMediaProviders = com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
+            observeDefaultModelAssignments =
+                com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(
+                    defaultModelRepository,
+                ),
+            getMediaProviders =
+                com.browntowndev.enclave.application.usecase.studio
+                    .GetMediaProvidersUseCase(mediaProviderRepository),
             getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
             generationCoordinator = generationCoordinator,
             albumSelectionCoordinator = albumSelectionCoordinator,
@@ -218,16 +232,28 @@ class MultimodalViewModelTest {
             remoteCapabilitiesCoordinator = remoteCapabilitiesCoordinator,
             promptCoordinator = promptCoordinator,
             mediaActionsCoordinator = mediaActionsCoordinator,
-            getSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
-                    setSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+            getSelectedStudioMediaType =
+                com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
+                    uiSelectionRepository,
+                ),
+            setSelectedStudioMediaType =
+                com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
+                    uiSelectionRepository,
+                ),
             overrideCoordinator = StudioModelOverrideCoordinator(),
             resolvedModelCoordinator =
                 StudioResolvedModelCoordinator(
                     resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
-                    mediaProviderRepository = mediaProviderRepository,
+                    getMediaProvidersUseCase =
+                        com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
+                            mediaProviderRepository,
+                        ),
                 ),
             getStudioCapablePresetsUseCase =
-                com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
+                com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase(
+                    localModelRepository,
+                    mediaProviderRepository,
+                ),
         )
     }
 
@@ -275,8 +301,15 @@ class MultimodalViewModelTest {
         runTest {
             viewModel =
                 MultimodalViewModel(
-                    observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-                    getMediaProviders = com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
+                    observeDefaultModelAssignments =
+                        com.browntowndev.enclave.application.usecase.studio
+                            .ObserveDefaultModelAssignmentsUseCase(
+                                defaultModelRepository,
+                            ),
+                    getMediaProviders =
+                        com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase(
+                            mediaProviderRepository,
+                        ),
                     getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
                     generationCoordinator = generationCoordinator,
                     albumSelectionCoordinator = albumSelectionCoordinator,
@@ -285,18 +318,39 @@ class MultimodalViewModelTest {
                     studioUiStateReducer = studioUiStateReducer,
                     capabilitiesCoordinator = StudioCapabilitiesCoordinator(),
                     remoteCapabilitiesCoordinator = StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase),
-                    promptCoordinator = StudioPromptCoordinator(generationCoordinator, studioRepository),
-                    mediaActionsCoordinator = StudioMediaActionsCoordinator(shareMediaPort, studioRepository, generationCoordinator),
-                    getSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
-                    setSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+                    promptCoordinator =
+                        StudioPromptCoordinator(generationCoordinator),
+                    mediaActionsCoordinator =
+                        StudioMediaActionsCoordinator(
+                            ShareStudioMediaUseCase(shareMediaPort),
+                            GetStudioMediaByIdUseCase(studioRepository),
+                            AddEphemeralMediaUseCase(studioRepository),
+                            DeleteStudioMediaUseCase(studioRepository),
+                            RemoveEphemeralMediaUseCase(studioRepository),
+                            generationCoordinator,
+                        ),
+                    getSelectedStudioMediaType =
+                        com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
+                            uiSelectionRepository,
+                        ),
+                    setSelectedStudioMediaType =
+                        com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
+                            uiSelectionRepository,
+                        ),
                     overrideCoordinator = StudioModelOverrideCoordinator(),
                     resolvedModelCoordinator =
                         StudioResolvedModelCoordinator(
                             resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
-                            mediaProviderRepository = mediaProviderRepository,
+                            getMediaProvidersUseCase =
+                                com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
+                                    mediaProviderRepository,
+                                ),
                         ),
                     getStudioCapablePresetsUseCase =
-                com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
+                        com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase(
+                            localModelRepository,
+                            mediaProviderRepository,
+                        ),
                 )
 
             viewModel.onPromptChange("blocked studio prompt but trusted")
@@ -724,14 +778,18 @@ class MultimodalViewModelTest {
         runTest {
             val assetId = "perm-1"
             val persistedUri = "file:///data/user/0/com.app/files/permanent.jpg"
-            studioRepository.emitMedia(listOf(StudioMediaAsset(
-                    id = assetId,
-                    localUri = persistedUri,
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                    createdAt = 1L,
-                    albumId = "album-123",
-                )))
+            studioRepository.emitMedia(
+                listOf(
+                    StudioMediaAsset(
+                        id = assetId,
+                        localUri = persistedUri,
+                        prompt = "test",
+                        mediaType = "IMAGE",
+                        createdAt = 1L,
+                        albumId = "album-123",
+                    ),
+                ),
+            )
 
             val job =
                 backgroundScope.launch(testDispatcher) {
@@ -753,14 +811,18 @@ class MultimodalViewModelTest {
         runTest {
             val assetId = "perm-1"
             val persistedUri = "file:///data/user/0/com.app/files/permanent.jpg"
-            studioRepository.emitMedia(listOf(StudioMediaAsset(
-                    id = assetId,
-                    localUri = persistedUri,
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                    createdAt = 1L,
-                    albumId = "album-123",
-                )))
+            studioRepository.emitMedia(
+                listOf(
+                    StudioMediaAsset(
+                        id = assetId,
+                        localUri = persistedUri,
+                        prompt = "test",
+                        mediaType = "IMAGE",
+                        createdAt = 1L,
+                        albumId = "album-123",
+                    ),
+                ),
+            )
 
             val job =
                 backgroundScope.launch(testDispatcher) {
@@ -785,14 +847,18 @@ class MultimodalViewModelTest {
             val persistedId = "perm-1"
             val persistedUri = "file:///data/user/0/com.app/files/permanent.jpg"
 
-            studioRepository.emitMedia(listOf(StudioMediaAsset(
-                    id = persistedId,
-                    localUri = persistedUri,
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                    createdAt = 2L,
-                    albumId = "album-123",
-                )))
+            studioRepository.emitMedia(
+                listOf(
+                    StudioMediaAsset(
+                        id = persistedId,
+                        localUri = persistedUri,
+                        prompt = "test",
+                        mediaType = "IMAGE",
+                        createdAt = 2L,
+                        albumId = "album-123",
+                    ),
+                ),
+            )
 
             val job =
                 backgroundScope.launch(testDispatcher) {
@@ -843,14 +909,18 @@ class MultimodalViewModelTest {
         runTest {
             val assetId = "perm-video"
             val persistedUri = "file:///data/user/0/com.app/files/video.mp4"
-            studioRepository.emitMedia(listOf(StudioMediaAsset(
-                    id = assetId,
-                    localUri = persistedUri,
-                    prompt = "test",
-                    mediaType = "VIDEO",
-                    createdAt = 1L,
-                    albumId = "album-123",
-                )))
+            studioRepository.emitMedia(
+                listOf(
+                    StudioMediaAsset(
+                        id = assetId,
+                        localUri = persistedUri,
+                        prompt = "test",
+                        mediaType = "VIDEO",
+                        createdAt = 1L,
+                        albumId = "album-123",
+                    ),
+                ),
+            )
 
             val job =
                 backgroundScope.launch(testDispatcher) {
@@ -872,14 +942,18 @@ class MultimodalViewModelTest {
         runTest {
             val assetId = "perm-1"
             val persistedUri = "file:///data/user/0/com.app/files/permanent.jpg"
-            studioRepository.emitMedia(listOf(StudioMediaAsset(
-                    id = assetId,
-                    localUri = persistedUri,
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                    createdAt = 1L,
-                    albumId = "album-123",
-                )))
+            studioRepository.emitMedia(
+                listOf(
+                    StudioMediaAsset(
+                        id = assetId,
+                        localUri = persistedUri,
+                        prompt = "test",
+                        mediaType = "IMAGE",
+                        createdAt = 1L,
+                        albumId = "album-123",
+                    ),
+                ),
+            )
 
             val job =
                 backgroundScope.launch(testDispatcher) {
@@ -906,14 +980,18 @@ class MultimodalViewModelTest {
         runTest {
             val assetId = "perm-1"
             val persistedUri = "file:///data/user/0/com.app/files/permanent.jpg"
-            studioRepository.emitMedia(listOf(StudioMediaAsset(
-                    id = assetId,
-                    localUri = persistedUri,
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                    createdAt = 1L,
-                    albumId = "album-123",
-                )))
+            studioRepository.emitMedia(
+                listOf(
+                    StudioMediaAsset(
+                        id = assetId,
+                        localUri = persistedUri,
+                        prompt = "test",
+                        mediaType = "IMAGE",
+                        createdAt = 1L,
+                        albumId = "album-123",
+                    ),
+                ),
+            )
 
             val job =
                 backgroundScope.launch(testDispatcher) {
@@ -943,14 +1021,18 @@ class MultimodalViewModelTest {
         runTest {
             val assetId = "perm-1"
             val persistedUri = "file:///data/user/0/com.app/files/permanent.jpg"
-            studioRepository.emitMedia(listOf(StudioMediaAsset(
-                    id = assetId,
-                    localUri = persistedUri,
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                    createdAt = 1L,
-                    albumId = "album-123",
-                )))
+            studioRepository.emitMedia(
+                listOf(
+                    StudioMediaAsset(
+                        id = assetId,
+                        localUri = persistedUri,
+                        prompt = "test",
+                        mediaType = "IMAGE",
+                        createdAt = 1L,
+                        albumId = "album-123",
+                    ),
+                ),
+            )
 
             val job =
                 backgroundScope.launch(testDispatcher) {

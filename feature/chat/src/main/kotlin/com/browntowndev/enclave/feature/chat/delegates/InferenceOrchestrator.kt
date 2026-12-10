@@ -18,7 +18,7 @@ import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecry
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.SubmitPromptRequest
@@ -46,6 +46,7 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
+/** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; direct ChatPort/ActiveChatTurnSnapshotPort calls remain a tracked follow-up slice. */
 open class InferenceOrchestrator
     @Inject
     constructor(
@@ -53,7 +54,7 @@ open class InferenceOrchestrator
         private val settingsUseCases: SettingsUseCases,
         private val cancelInferenceUseCase: CancelInferenceUseCase,
         private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
-        private val chatRepository: ChatRepository,
+        private val chatRepository: ChatPort,
         private val errorHandler: ViewModelErrorHandler,
         private val savedStateHandle: SavedStateHandle,
         private val pipelineExecutor: PipelineExecutorPort,

@@ -12,7 +12,7 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.toMask
 import com.browntowndev.enclave.domain.model.config.toMediaTasksOrLegacy
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transform
@@ -29,7 +29,7 @@ class MediaProviderRepositoryImpl
         private val apiKeyManager: ApiKeyManager,
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
-    ) : MediaProviderRepositoryPort {
+    ) : MediaProviderPort {
         private fun triggerSync() = syncTrigger.trigger()
 
         override fun getMediaProviders(): Flow<List<MediaProviderAsset>> =

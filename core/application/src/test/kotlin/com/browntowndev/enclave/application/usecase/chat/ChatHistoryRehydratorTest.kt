@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.ChatSummary
@@ -57,7 +57,7 @@ class ChatHistoryRehydratorTest {
                 content = committedPrompt,
             )
             val repository =
-                FakeMessageRepository(
+                FakeMessagePort(
                     initial = listOf(priorUser, priorAssistant, currentUser, activeAssistant),
                 )
             val service = FakeInferenceService()
@@ -111,7 +111,7 @@ class ChatHistoryRehydratorTest {
                     role = Role.ASSISTANT,
                 )
             val repository =
-                FakeMessageRepository(
+                FakeMessagePort(
                     initial = listOf(priorUser, priorAssistant, currentUser, activeAssistant),
                 )
             repository.saveVisionAnalysis(
@@ -151,7 +151,7 @@ class ChatHistoryRehydratorTest {
                     content = Content(text = "", imageUris = listOf("file:///prior.jpg")),
                     role = Role.USER,
                 )
-            val repository = FakeMessageRepository(initial = listOf(priorUser))
+            val repository = FakeMessagePort(initial = listOf(priorUser))
             val service = FakeInferenceService()
             val rehydrator =
                 ChatHistoryRehydrator(
@@ -178,7 +178,7 @@ class ChatHistoryRehydratorTest {
                     content = Content(text = "word ".repeat(200)),
                     role = Role.USER,
                 )
-            val repository = FakeMessageRepository(initial = listOf(priorUser))
+            val repository = FakeMessagePort(initial = listOf(priorUser))
             val service = FakeInferenceService()
             service.setHistory(listOf(ChatMessage(Role.USER, "stale history")))
             val rehydrator =
@@ -205,7 +205,7 @@ class ChatHistoryRehydratorTest {
                     content = "The user prefers concise answers.",
                     lastSummarizedMessageId = null,
                 )
-            val repository = FakeMessageRepository()
+            val repository = FakeMessagePort()
             repository.saveChatSummary(summary)
             val service = FakeInferenceService()
             val rehydrator =

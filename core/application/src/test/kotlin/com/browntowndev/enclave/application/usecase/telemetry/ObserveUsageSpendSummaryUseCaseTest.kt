@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.telemetry
 
 import app.cash.turbine.test
-import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
@@ -18,7 +18,7 @@ class ObserveUsageSpendSummaryUseCaseTest {
             val useCase =
                 ObserveUsageSpendSummaryUseCase(
                     repository =
-                        FakeInferenceTelemetryRepositoryPort(
+                        FakeInferenceTelemetryPort(
                             usageCurrentMonth =
                                 UsageSpendSummary(
                                     period = UsagePeriod.CURRENT_MONTH,

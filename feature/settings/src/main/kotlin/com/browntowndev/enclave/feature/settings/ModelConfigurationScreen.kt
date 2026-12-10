@@ -31,6 +31,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChevronCard
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
@@ -42,7 +44,6 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.toMediaTaskOrNull
@@ -224,9 +225,9 @@ fun ModelConfigurationScreen(
                 if (isMediaSlot) {
                     val slotTask = assignmentSlot.toMediaTaskOrNull()
                     if (assignmentSlot == ModelType.MUSIC_GENERATION) {
-                        uiState.mediaProvidersSheet.assets.filter { it.capability == MediaCapability.MUSIC }
+                        uiState.mediaProvidersSheet.assets.filter { it.capability == MediaCapabilityUi.MUSIC }
                     } else {
-                        uiState.mediaProvidersSheet.assets.filter { slotTask != null && slotTask in it.tasks }
+                        uiState.mediaProvidersSheet.assets.filter { slotTask != null && slotTask.toAssignmentUi() in it.tasks }
                     }
                 } else {
                     emptyList()
@@ -241,7 +242,18 @@ fun ModelConfigurationScreen(
                 mediaAssets = mediaAssets,
                 onDismiss = { onShowAssignmentDialog(false, null) },
                 onSelect = { localId, apiId, ttsId, mediaId, liveVoiceId ->
-                    onSetDefaultModel(assignmentSlot, localId, apiId, ttsId, mediaId, liveVoiceId)
+                    onSetDefaultModel(
+                        assignmentSlot,
+                        localId?.let {
+                            LocalModelConfigurationId(it)
+                        },
+                        apiId?.let {
+                            ApiModelConfigurationId(it)
+                        },
+                        ttsId?.let { TtsProviderId(it) },
+                        mediaId?.let { MediaProviderId(it) },
+                        liveVoiceId?.let { LiveVoiceProviderId(it) },
+                    )
                 },
             )
         }
@@ -259,7 +271,7 @@ internal fun selectableLocalAssetsForSlot(
             eligibleAssets.filter { asset ->
                 asset.isImageGenerationCapable &&
                     asset.configurations.any { config ->
-                        modelType in config.defaultAssignments
+                        modelType.toAssignmentUi() in config.defaultAssignments
                     }
             }
         }
@@ -298,7 +310,7 @@ private const val JUGGERNAUT_LOCAL_CONFIG_ID = "juggernaut-local-config"
 
 private fun LocalModelAssetUi.imageGenerationPackId(): String? =
     configurations.firstNotNullOfOrNull { config ->
-        when (config.id.value) {
+        when (config.id) {
             SD15_LOCAL_CONFIG_ID -> "sd15-t2i"
             SDXL_LOCAL_CONFIG_ID -> "sdxl-t2i"
             JUGGERNAUT_LOCAL_CONFIG_ID -> "juggernaut-xl-t2i"

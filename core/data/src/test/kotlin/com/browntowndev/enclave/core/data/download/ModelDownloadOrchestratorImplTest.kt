@@ -5,7 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentRepository
+import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -89,7 +89,7 @@ class ModelDownloadOrchestratorImplTest {
     }
 
     private lateinit var sessionManager: DownloadSessionManager
-    private val deviceEnvironment = FakeDeviceEnvironmentRepository()
+    private val deviceEnvironment = FakeDeviceEnvironmentPort()
     private lateinit var workScheduler: FakeDownloadWorkScheduler
     private val logger = FakeLoggingPort()
     private val speedTracker = FakeDownloadSpeedTracker()

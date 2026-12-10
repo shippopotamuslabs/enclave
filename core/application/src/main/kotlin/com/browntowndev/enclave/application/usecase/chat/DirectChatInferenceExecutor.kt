@@ -1,18 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
-import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
-import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
-import com.browntowndev.enclave.domain.model.error.InferenceIOException
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutorPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
@@ -28,10 +18,20 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
-import com.browntowndev.enclave.application.port.repository.MessageRepository
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
-import kotlinx.coroutines.Dispatchers
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
+import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.domain.model.error.InferenceIOException
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -50,17 +50,18 @@ open class DirectChatInferenceExecutor
     constructor(
         private val inferenceFactory: InferenceFactoryPort,
         private val activeModelProvider: ActiveModelProviderPort,
-        private val messageRepository: MessageRepository,
-        private val settingsRepository: SettingsRepository,
-        private val memoriesRepository: MemoriesRepository,
+        private val messageRepository: MessagePort,
+        private val settingsRepository: SettingsPort,
+        private val memoriesRepository: MemoriesPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val promptComposer: PromptComposerPort,
-        private val defaultModelRepository: com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort,
-        private val mediaProviderRepository: com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort,
+        private val defaultModelRepository: com.browntowndev.enclave.application.port.repository.DefaultModelPort,
+        private val mediaProviderRepository: com.browntowndev.enclave.application.port.repository.MediaProviderPort,
         private val mediaToolDefinitionFactory: com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory,
         private val getProviderCapabilitiesUseCase: com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase,
         private val searchIntentClassifier: SearchIntentClassifierPort,
         private val toolExecutor: ToolExecutorPort,
+        private val ioDispatcher: CoroutineDispatcher,
         private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
         private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
@@ -133,7 +134,7 @@ open class DirectChatInferenceExecutor
                 } catch (e: Throwable) {
                     emit(MessageGenerationState.Failed(error = RuntimeException(e), modelType = modelType))
                 }
-            }.flowOn(Dispatchers.Default)
+            }.flowOn(ioDispatcher)
 
         override fun executeWithOverride(
             prompt: String,
@@ -203,7 +204,42 @@ open class DirectChatInferenceExecutor
                 } catch (e: Throwable) {
                     emit(MessageGenerationState.Failed(error = RuntimeException(e), modelType = modelType))
                 }
-            }.flowOn(Dispatchers.Default)
+            }.flowOn(ioDispatcher)
+
+        /**
+         * Resolves [modelOverride] via the active-model provider and delegates
+         * to [executeWithOverride] (ENC-523): resolution failures surface as
+         * a thrown IllegalStateException to the driving collector, matching
+         * the former service-side runner behavior.
+         */
+        fun executeWithResolvedModelOverride(
+            prompt: String,
+            userMessageId: MessageId,
+            assistantMessageId: MessageId,
+            chatId: ChatId,
+            userHasImage: Boolean,
+            modelOverride: ChatModelOverride,
+            backgroundInferenceEnabled: Boolean = false,
+        ): Flow<MessageGenerationState> =
+            flow {
+                val resolvedConfiguration =
+                    activeModelProvider.getActiveConfigurationByOverride(modelOverride)
+                        ?: throw IllegalStateException(
+                            "Override configuration not found for ${modelOverride.displayName}",
+                        )
+                emitAll(
+                    executeWithOverride(
+                        prompt = prompt,
+                        userMessageId = userMessageId,
+                        assistantMessageId = assistantMessageId,
+                        chatId = chatId,
+                        userHasImage = userHasImage,
+                        modelOverride = modelOverride,
+                        resolvedConfiguration = resolvedConfiguration,
+                        backgroundInferenceEnabled = backgroundInferenceEnabled,
+                    ),
+                )
+            }.flowOn(ioDispatcher)
 
         override fun stop() {
             onDeviceInferenceCancellation.cancelActiveGeneration()

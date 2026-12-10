@@ -4,9 +4,9 @@ import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
@@ -24,7 +24,7 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutorPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -139,7 +139,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
             val assistantMessageId = MessageId("assistant")
             val chatId = ChatId("chat")
             val activeChatTurnSnapshotPort = RecordingActiveChatTurnSnapshotPort()
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val chatInferenceExecutor = emptyBackgroundExecutor()
             val useCase =
                 createUseCase(
@@ -173,7 +173,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
             val userMessageId = MessageId("user")
             val assistantMessageId = MessageId("assistant")
             val chatId = ChatId("chat")
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val chatInferenceExecutor =
                 FakeChatInferenceExecutorPort().apply {
                     flow =
@@ -222,9 +222,9 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
             val userMessageId = MessageId("user")
             val assistantMessageId = MessageId("assistant")
             val chatId = ChatId("chat")
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val messageRepository =
-                FakeMessageRepository(
+                FakeMessagePort(
                     initial =
                         listOf(
                             Message(
@@ -276,11 +276,11 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
         chatId: ChatId,
         chatInferenceExecutor: ChatInferenceExecutorPort,
         activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
-        chatRepository: ChatRepository = FakeChatRepository(),
+        chatRepository: ChatPort = FakeChatPort(),
         activeModelProvider: ActiveModelProviderPort = FakeActiveModelProvider(),
     ): GenerateChatResponseUseCase {
         val messageRepository =
-            FakeMessageRepository(
+            FakeMessagePort(
                 initial =
                     listOf(
                         Message(

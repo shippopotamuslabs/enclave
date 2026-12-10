@@ -167,4 +167,46 @@ class EnclaveRulesTest {
         rule.visitFile(ktFile)
         assertTrue(rule.findings.isEmpty())
     }
+
+    @Test
+    fun domainTypeInUiState_flagsDomainParamInAssignmentModel() {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file =
+            dir.resolve(
+                "core/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/assignment/AssignmentSelectionModels.kt",
+            )
+        Files.createDirectories(file.parent)
+        Files.writeString(
+            file,
+            """
+            import com.browntowndev.enclave.domain.model.inference.ApiProvider
+            data class ApiModelAssetUi(val provider: ApiProvider)
+            """.trimIndent(),
+        )
+        val ktFile = KtCompiler().compile(file.parent, file)
+        val rule = ForbiddenDomainTypeInUiState(Config.empty)
+        rule.visitFile(ktFile)
+        assertEquals(1, rule.findings.size)
+    }
+
+    @Test
+    fun domainTypeInUiState_allowsMirrorAndStringParamsInAssignmentModel() {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file =
+            dir.resolve(
+                "core/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/assignment/AssignmentSelectionModels.kt",
+            )
+        Files.createDirectories(file.parent)
+        Files.writeString(
+            file,
+            """
+            data class ApiModelAssetUi(val credentialsId: String, val provider: ApiProviderUi)
+            enum class ApiProviderUi { OPENAI }
+            """.trimIndent(),
+        )
+        val ktFile = KtCompiler().compile(file.parent, file)
+        val rule = ForbiddenDomainTypeInUiState(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isEmpty())
+    }
 }

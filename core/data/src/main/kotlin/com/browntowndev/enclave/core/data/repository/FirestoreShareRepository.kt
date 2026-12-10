@@ -1,19 +1,21 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.application.port.repository.SharePort
+import com.browntowndev.enclave.application.port.repository.StudioPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.exception.SubscriptionRequiredException
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.share.SharedChat
 import com.browntowndev.enclave.domain.model.share.SharedMessage
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.application.port.repository.ShareRepositoryPort
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -33,16 +35,16 @@ class FirestoreShareRepository
         private val firestoreProvider: () -> FirebaseFirestore,
         private val functions: FirebaseFunctions,
         private val storage: FirebaseStorage,
-        private val studioRepository: StudioRepositoryPort,
+        private val studioRepository: StudioPort,
         private val loggingPort: LoggingPort,
         private val entitlementPort: EntitlementPort,
-    ) : ShareRepositoryPort {
+    ) : SharePort {
         @Inject
         constructor(
             firestoreProvider: javax.inject.Provider<FirebaseFirestore>,
             functions: FirebaseFunctions,
             storage: FirebaseStorage,
-            studioRepository: StudioRepositoryPort,
+            studioRepository: StudioPort,
             loggingPort: LoggingPort,
             entitlementPort: EntitlementPort,
         ) : this(
@@ -58,7 +60,7 @@ class FirestoreShareRepository
             firestore: FirebaseFirestore,
             functions: FirebaseFunctions,
             storage: FirebaseStorage,
-            studioRepository: StudioRepositoryPort,
+            studioRepository: StudioPort,
             loggingPort: LoggingPort,
             entitlementPort: EntitlementPort,
         ) : this(
@@ -72,6 +74,7 @@ class FirestoreShareRepository
 
         private val firestore: FirebaseFirestore
             get() = firestoreProvider()
+
         private companion object {
             private const val TAG = "FirestoreShareRepo"
             const val ENCRYPTION_VERSION = "aes-gcm-v1"
@@ -81,6 +84,20 @@ class FirestoreShareRepository
         }
 
         override suspend fun shareChat(
+            messages: List<Message>,
+            chatId: ChatId?,
+        ): SharedChat =
+            try {
+                shareChatInternal(messages, chatId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SubscriptionRequiredException) {
+                throw e
+            } catch (e: Exception) {
+                throw UpstreamProviderException(e.message, e)
+            }
+
+        private suspend fun shareChatInternal(
             messages: List<Message>,
             chatId: ChatId?,
         ): SharedChat {
@@ -266,6 +283,18 @@ class FirestoreShareRepository
         }
 
         override suspend fun getSharedChat(
+            shareId: String,
+            decryptionKey: String?,
+        ): SharedChat? =
+            try {
+                getSharedChatInternal(shareId, decryptionKey)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw UpstreamProviderException(e.message, e)
+            }
+
+        private suspend fun getSharedChatInternal(
             shareId: String,
             decryptionKey: String?,
         ): SharedChat? {

@@ -3,11 +3,11 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
@@ -34,10 +34,10 @@ import org.junit.jupiter.api.Test
 
 class ResolveAssignedModelSelectionUseCaseTest {
     private fun buildUseCase(
-        defaultModelRepository: FakeDefaultModelRepository = FakeDefaultModelRepository(),
-        localModelRepository: FakeLocalModelRepository = FakeLocalModelRepository(),
-        apiModelRepository: FakeApiModelRepository = FakeApiModelRepository(),
-        ttsProviderRepository: FakeTtsProviderRepository = FakeTtsProviderRepository(),
+        defaultModelRepository: FakeDefaultModelPort = FakeDefaultModelPort(),
+        localModelRepository: FakeLocalModelPort = FakeLocalModelPort(),
+        apiModelRepository: FakeApiModelPort = FakeApiModelPort(),
+        ttsProviderRepository: FakeTtsProviderPort = FakeTtsProviderPort(),
         liveVoiceProviderRepository: FakeLiveVoiceProviderRepository = FakeLiveVoiceProviderRepository(),
     ): ResolveAssignedModelSelectionUseCase =
         ResolveAssignedModelSelectionUseCase(
@@ -68,7 +68,7 @@ class ResolveAssignedModelSelectionUseCaseTest {
                     apiConfigId = null,
                     ttsProviderId = null,
                 )
-            val defaultModelRepository = FakeDefaultModelRepository()
+            val defaultModelRepository = FakeDefaultModelPort()
             defaultModelRepository.seed(assignment)
             val useCase = buildUseCase(defaultModelRepository = defaultModelRepository)
 
@@ -115,9 +115,9 @@ class ResolveAssignedModelSelectionUseCaseTest {
                     configurations = listOf(localConfig),
                 )
 
-            val defaultModelRepository = FakeDefaultModelRepository()
+            val defaultModelRepository = FakeDefaultModelPort()
             defaultModelRepository.seed(assignment)
-            val localModelRepository = FakeLocalModelRepository()
+            val localModelRepository = FakeLocalModelPort()
             localModelRepository.setAssets(listOf(localAsset))
             val useCase =
                 buildUseCase(
@@ -160,9 +160,9 @@ class ResolveAssignedModelSelectionUseCaseTest {
                     configurations = listOf(apiConfig),
                 )
 
-            val defaultModelRepository = FakeDefaultModelRepository()
+            val defaultModelRepository = FakeDefaultModelPort()
             defaultModelRepository.seed(assignment)
-            val apiModelRepository = FakeApiModelRepository()
+            val apiModelRepository = FakeApiModelPort()
             apiModelRepository.seedCredentials(listOf(apiAsset.credentials))
             apiModelRepository.seedConfigurations(listOf(apiConfig))
             val useCase =
@@ -189,12 +189,12 @@ class ResolveAssignedModelSelectionUseCaseTest {
                 )
             val ttsAsset = TtsProviderAsset(ttsId, "OpenAI", ApiProvider.OPENAI, "alloy", null, null, "alias")
 
-            val defaultModelRepository = FakeDefaultModelRepository()
+            val defaultModelRepository = FakeDefaultModelPort()
             defaultModelRepository.seed(assignment)
             val useCase =
                 buildUseCase(
                     defaultModelRepository = defaultModelRepository,
-                    ttsProviderRepository = FakeTtsProviderRepository(listOf(ttsAsset)),
+                    ttsProviderRepository = FakeTtsProviderPort(listOf(ttsAsset)),
                 )
 
             val result = useCase(ModelType.TTS)
@@ -225,7 +225,7 @@ class ResolveAssignedModelSelectionUseCaseTest {
                     credentialAlias = "alias",
                 )
 
-            val defaultModelRepository = FakeDefaultModelRepository()
+            val defaultModelRepository = FakeDefaultModelPort()
             defaultModelRepository.seed(assignment)
             val useCase =
                 buildUseCase(
@@ -250,7 +250,7 @@ class ResolveAssignedModelSelectionUseCaseTest {
                     liveVoiceProviderId = LiveVoiceProviderId("lv-missing"),
                 )
 
-            val defaultModelRepository = FakeDefaultModelRepository()
+            val defaultModelRepository = FakeDefaultModelPort()
             defaultModelRepository.seed(assignment)
             val liveVoiceProviderRepository = FakeLiveVoiceProviderRepository()
             val useCase =

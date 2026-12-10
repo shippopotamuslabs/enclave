@@ -1,18 +1,18 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class UpdateCustomizationEnabledUseCaseTest {
-    private lateinit var settingsRepository: FakeSettingsRepository
+    private lateinit var settingsRepository: FakeSettingsPort
     private lateinit var updateCustomizationEnabledUseCase: UpdateCustomizationEnabledUseCase
 
     @BeforeEach
     fun setUp() {
-        settingsRepository = FakeSettingsRepository()
+        settingsRepository = FakeSettingsPort()
         updateCustomizationEnabledUseCase = UpdateCustomizationEnabledUseCase(settingsRepository)
     }
 

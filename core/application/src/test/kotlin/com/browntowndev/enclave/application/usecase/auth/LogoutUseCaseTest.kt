@@ -11,20 +11,20 @@ import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenera
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
-import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
@@ -36,13 +36,13 @@ import org.junit.jupiter.api.Test
 /** Recording [AutoAssignLocalModelsUseCase] fake (ENC-28): counts invocations, does no assignment work. */
 private class FakeAutoAssignLocalModelsUseCase :
     AutoAssignLocalModelsUseCase(
-        getLocalModelAssetsUseCase = GetLocalModelAssetsUseCaseImpl(FakeLocalModelRepository()),
-        getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(FakeDefaultModelRepository()),
+        getLocalModelAssetsUseCase = GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort()),
+        getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(FakeDefaultModelPort()),
         setDefaultModelUseCase =
             SetDefaultModelUseCaseImpl(
-                FakeDefaultModelRepository(),
-                FakeApiModelRepository(),
-                FakeLocalModelRepository(),
+                FakeDefaultModelPort(),
+                FakeApiModelPort(),
+                FakeLocalModelPort(),
                 VerifyModelPackCompletenessUseCase(
                     FakeModelPackVerifierPort(),
                     ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
@@ -51,16 +51,16 @@ private class FakeAutoAssignLocalModelsUseCase :
                 FakeGpuCapability(),
                 FakeLocalImageGenerationCapability(),
                 LocalStableDiffusionTargetResolver(
-                    FakeLocalModelRepository(),
+                    FakeLocalModelPort(),
                     FakeUtilityModelFile(),
                     FakeGpuCapability(),
                     FakeLocalImageGenerationCapability(),
                     SelectLocalImageGenerationBackendUseCase(),
                 ),
             ),
-        getApiModelAssetsUseCase = GetApiModelAssetsUseCaseImpl(FakeApiModelRepository()),
-        getTtsProvidersUseCase = GetTtsProvidersUseCase(FakeTtsProviderRepository()),
-        getMediaProvidersUseCase = GetMediaProvidersUseCase(FakeMediaProviderRepository()),
+        getApiModelAssetsUseCase = GetApiModelAssetsUseCaseImpl(FakeApiModelPort()),
+        getTtsProvidersUseCase = GetTtsProvidersUseCase(FakeTtsProviderPort()),
+        getMediaProvidersUseCase = GetMediaProvidersUseCase(FakeMediaProviderPort()),
         capabilityPort = FakeLocalImageGenerationCapability(),
     ) {
     var invokeCallCount = 0
@@ -133,7 +133,7 @@ class LogoutUseCaseTest {
         runTest {
             authManager.signOutResult = Result.success(Unit)
             val failingCleanup =
-                object : com.browntowndev.enclave.application.port.repository.CleanupRepository {
+                object : com.browntowndev.enclave.application.port.repository.CleanupPort {
                     var calls = 0
 
                     override suspend fun clearAllData() {

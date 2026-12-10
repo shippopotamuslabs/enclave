@@ -3,12 +3,12 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -311,7 +311,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     configurationsByType[ModelType.VISION] = visionConfig
                 },
             settingsRepository =
-                FakeSettingsRepository(
+                FakeSettingsPort(
                     initial =
                         SettingsData(
                             searchEnabled = searchEnabled,
@@ -319,7 +319,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                         ),
                 ),
             messageRepository =
-                FakeMessageRepository(
+                FakeMessagePort(
                     initial =
                         listOf(
                             Message(
@@ -331,14 +331,14 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 ).apply {
                     resolvedImageTarget = imageTarget
                 },
-            memoriesRepository = FakeMemoriesRepository(),
+            memoriesRepository = FakeMemoriesPort(),
             embeddingEnginePort =
                 FakeEmbeddingEngine().apply {
                     uniformEmbedding = ToolSearchTestFixtures.genericTestEmbedding()
                 },
             promptComposer = SearchToolPromptComposer(),
-            defaultModelRepository = FakeDefaultModelRepository(),
-            mediaProviderRepository = FakeMediaProviderRepository(),
+            defaultModelRepository = FakeDefaultModelPort(),
+            mediaProviderRepository = FakeMediaProviderPort(),
             mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             monotonicToolActivation = monotonicToolActivation,

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -14,7 +14,7 @@ interface GetLocalModelAssetsUseCase {
 class GetLocalModelAssetsUseCaseImpl
     @Inject
     constructor(
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
     ) : GetLocalModelAssetsUseCase {
         override fun invoke(): Flow<List<LocalModelAsset>> = localModelRepository.observeAllLocalAssets()
 

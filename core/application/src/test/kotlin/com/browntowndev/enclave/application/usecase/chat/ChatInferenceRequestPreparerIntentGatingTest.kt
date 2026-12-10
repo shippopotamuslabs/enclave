@@ -3,13 +3,13 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -452,9 +452,9 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                 FakeActiveModelProvider(configuration = fastConfig).apply {
                     configurationsByType[ModelType.VISION] = null
                 },
-            settingsRepository = FakeSettingsRepository(initial = settings),
+            settingsRepository = FakeSettingsPort(initial = settings),
             messageRepository =
-                FakeMessageRepository(
+                FakeMessagePort(
                     initial =
                         listOf(
                             Message(
@@ -464,11 +464,11 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                             ),
                         ),
                 ),
-            memoriesRepository = FakeMemoriesRepository(),
+            memoriesRepository = FakeMemoriesPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
-            defaultModelRepository = FakeDefaultModelRepository(),
-            mediaProviderRepository = FakeMediaProviderRepository(),
+            defaultModelRepository = FakeDefaultModelPort(),
+            mediaProviderRepository = FakeMediaProviderPort(),
             mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = classifier,

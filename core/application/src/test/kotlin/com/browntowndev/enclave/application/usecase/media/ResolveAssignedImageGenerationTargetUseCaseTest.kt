@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.application.usecase.media
 
-import com.browntowndev.enclave.application.usecase.FakeDefaultModelRepository
+import com.browntowndev.enclave.application.usecase.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -105,11 +105,11 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
         runTest {
             val useCase =
                 ResolveAssignedImageGenerationTargetUseCase(
-                    defaultModelRepository = FakeDefaultModelRepository(),
-                    mediaProviderRepository = FakeMediaProviderRepository(),
+                    defaultModelRepository = FakeDefaultModelPort(),
+                    mediaProviderRepository = FakeMediaProviderPort(),
                     localStableDiffusionTargetResolver =
                         LocalStableDiffusionTargetResolver(
-                            localModelRepository = FakeLocalModelRepository(),
+                            localModelRepository = FakeLocalModelPort(),
                             utilityModelFilePort = FakeUtilityModelFile(),
                             gpuCapabilityPort = FakeGpuCapability(),
                             capabilityPort = FakeLocalImageGenerationCapability(),
@@ -204,7 +204,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
                 )
             }
         val localModelRepository =
-            FakeLocalModelRepository().apply {
+            FakeLocalModelPort().apply {
                 seedAssetForConfig(localConfigId, asset)
             }
         val resolver =
@@ -223,7 +223,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
             )
         return ResolveAssignedImageGenerationTargetUseCase(
             defaultModelRepository =
-                FakeDefaultModelRepository().apply {
+                FakeDefaultModelPort().apply {
                     seed(
                         listOf(
                             DefaultModelAssignment(
@@ -233,7 +233,7 @@ class ResolveAssignedImageGenerationTargetUseCaseTest {
                         ),
                     )
                 },
-            mediaProviderRepository = FakeMediaProviderRepository(),
+            mediaProviderRepository = FakeMediaProviderPort(),
             localStableDiffusionTargetResolver = resolver,
         )
     }

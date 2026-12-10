@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -10,7 +10,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class SaveApiCredentialsUseCaseTest {
-    private val repository = FakeApiModelRepository()
+    private val repository = FakeApiModelPort()
     private lateinit var useCase: SaveApiCredentialsUseCase
 
     @BeforeEach
@@ -36,7 +36,7 @@ class SaveApiCredentialsUseCaseTest {
 
             assertEquals(expectedId, result)
             assertEquals(
-                listOf(FakeApiModelRepository.SaveCredentialsCall(credentials, apiKey, null)),
+                listOf(FakeApiModelPort.SaveCredentialsCall(credentials, apiKey, null)),
                 repository.saveCredentialsCalls,
             )
         }
@@ -58,7 +58,7 @@ class SaveApiCredentialsUseCaseTest {
 
             assertEquals(expectedId, result)
             assertEquals(
-                listOf(FakeApiModelRepository.SaveCredentialsCall(credentials, "", "existing_alias")),
+                listOf(FakeApiModelPort.SaveCredentialsCall(credentials, "", "existing_alias")),
                 repository.saveCredentialsCalls,
             )
         }

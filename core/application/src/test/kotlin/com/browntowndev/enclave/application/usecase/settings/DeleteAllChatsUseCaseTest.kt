@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.application.usecase.FakeChatRepository
+import com.browntowndev.enclave.application.usecase.FakeChatPort
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import kotlinx.coroutines.test.runTest
@@ -18,12 +18,12 @@ import java.util.Date
  */
 @DisplayName("DeleteAllChatsUseCase")
 class DeleteAllChatsUseCaseTest {
-    private lateinit var chatRepository: FakeChatRepository
+    private lateinit var chatRepository: FakeChatPort
     private lateinit var useCase: DeleteAllChatsUseCase
 
     @BeforeEach
     fun setup() {
-        chatRepository = FakeChatRepository()
+        chatRepository = FakeChatPort()
         useCase = DeleteAllChatsUseCase(chatRepository)
     }
 

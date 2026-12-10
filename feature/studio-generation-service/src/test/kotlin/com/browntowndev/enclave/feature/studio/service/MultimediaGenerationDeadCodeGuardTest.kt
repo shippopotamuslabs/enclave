@@ -22,8 +22,8 @@ class MultimediaGenerationDeadCodeGuardTest {
     }
 
     @Test
-    fun `CLEAN-07 MultimediaGenerationService source contains zero occurrences of MediaProviderRepositoryPort`() {
-        assertEquals(0, sourceText.split("MediaProviderRepositoryPort").size - 1)
+    fun `CLEAN-07 MultimediaGenerationService source contains zero occurrences of MediaProviderPort`() {
+        assertEquals(0, sourceText.split("MediaProviderPort").size - 1)
     }
 
     private fun resolveProductionSource(relativePath: String): File {

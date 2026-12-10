@@ -15,14 +15,14 @@ import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 
 /**
- * Implementation of SettingsRepository using DataStore.
+ * Implementation of SettingsPort using DataStore.
  */
 @Suppress("UnusedPrivateProperty", "UnusedParameter")
 class SettingsRepositoryImpl
@@ -37,7 +37,7 @@ class SettingsRepositoryImpl
         // settings route through `markPendingSync` so the next pending-sync cycle picks
         // up the change.
         private val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
-    ) : SettingsRepository {
+    ) : SettingsPort {
         companion object {
             private val THEME_KEY = stringPreferencesKey("settings_theme")
             private val HAPTIC_RESPONSE_KEY = booleanPreferencesKey("settings_haptic_response")
@@ -57,7 +57,7 @@ class SettingsRepositoryImpl
             private val AGE_CONFIRMED_KEY = booleanPreferencesKey("settings_age_confirmed")
             private val AUTOMATIC_ERROR_TRACKING_ENABLED_KEY =
                 booleanPreferencesKey(SettingsPreferenceKeys.AUTOMATIC_ERROR_TRACKING_ENABLED)
-            private const val TAG = "SettingsRepository"
+            private const val TAG = "SettingsPort"
 
             private fun customPromptTextAad(): ByteArray =
                 AadContext(

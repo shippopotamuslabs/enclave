@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.auth
 
 import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase
-import com.browntowndev.enclave.application.port.repository.CleanupRepository
+import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
@@ -13,7 +13,7 @@ import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
  * never skips clearing the DEK, biometric key, vault metadata, BYOK keys, or Room data.
  */
 internal suspend fun clearLocalAccountState(
-    cleanupRepository: CleanupRepository,
+    cleanupRepository: CleanupPort,
     cloudSyncPort: CloudSyncPort,
     autoAssignLocalModelsUseCase: AutoAssignLocalModelsUseCase,
     cryptoManager: CryptoManagerPort,

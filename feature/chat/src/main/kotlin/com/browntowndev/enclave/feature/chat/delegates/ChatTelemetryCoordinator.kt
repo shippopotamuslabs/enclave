@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Pure presentation controller (ENC-525 classification): telemetry sheet state over Observe*TelemetryUseCases plus UI mapping. */
 class ChatTelemetryCoordinator
     @Inject
     constructor(

@@ -1,18 +1,15 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
-import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
-import com.browntowndev.enclave.application.port.media.StudioGenerationDispatcherPort
-import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.feature.studio.MODERATION_REJECTED_MESSAGE
 import com.browntowndev.enclave.feature.studio.ModerationEvent
 import com.browntowndev.enclave.feature.studio.STUDIO_ANIMATE_I2V_UNAVAILABLE
@@ -24,44 +21,34 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
 import javax.inject.Inject
 
+/**
+ * Presentation adapter over [StudioGenerationSession] (ENC-228): owns
+ * video-detail UI state, moderation/snackbar mapping, and scroll-anchor
+ * dedupe; the generation workflow itself lives in the application
+ * session interactor.
+ */
 class StudioGenerationCoordinator
     @Inject
     constructor(
-        private val studioRepository: StudioRepositoryPort,
-        private val dispatcher: StudioGenerationDispatcherPort,
+        private val session: StudioGenerationSession,
     ) {
-        private val _isGenerating = MutableStateFlow(false)
-        val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
-
-        private val _isContinualGenerationActive = MutableStateFlow(false)
-        val isContinualGenerationActive: StateFlow<Boolean> = _isContinualGenerationActive.asStateFlow()
-
-        private val _lastSubmittedPrompt = MutableStateFlow<String?>(null)
-        val lastSubmittedPrompt: StateFlow<String?> = _lastSubmittedPrompt.asStateFlow()
-
-        private val _lastSubmittedSettings = MutableStateFlow<GenerationSettings?>(null)
-
-        private var lastOverride: StudioModelOverride? = null
+        val isGenerating: StateFlow<Boolean> = session.isGenerating
+        val isContinualGenerationActive: StateFlow<Boolean> = session.isContinualGenerationActive
+        val lastSubmittedPrompt: StateFlow<String?> = session.lastSubmittedPrompt
+        val activeGenerationExpectedCount: StateFlow<Int> = session.activeGenerationExpectedCount
+        val activeGenerationBaselineMediaCount: StateFlow<Int> = session.activeGenerationBaselineMediaCount
 
         private val _error = MutableStateFlow<String?>(null)
         val error: StateFlow<String?> = _error.asStateFlow()
 
         private val _generationProgressLabel = MutableStateFlow<String?>(null)
         val generationProgressLabel: StateFlow<String?> = _generationProgressLabel.asStateFlow()
-
-        private val _activeGenerationExpectedCount = MutableStateFlow(1)
-        val activeGenerationExpectedCount: StateFlow<Int> = _activeGenerationExpectedCount.asStateFlow()
-
-        private val _activeGenerationBaselineMediaCount = MutableStateFlow(0)
-        val activeGenerationBaselineMediaCount: StateFlow<Int> = _activeGenerationBaselineMediaCount.asStateFlow()
 
         private val _videoGenerationState = MutableStateFlow<VideoGenerationState>(VideoGenerationState.Idle)
         val videoGenerationState: StateFlow<VideoGenerationState> = _videoGenerationState.asStateFlow()
@@ -81,79 +68,53 @@ class StudioGenerationCoordinator
             scope: CoroutineScope,
             onActiveGeneration: (ActiveStudioGeneration) -> Unit = {},
         ) {
-            studioRepository
-                .observeEphemeralMedia()
-                .onEach { media ->
-                    resolveDetailVideoGeneration(media)
-                }.launchIn(scope)
-
-            studioRepository
-                .observeActiveGeneration()
-                .onEach { activeGeneration ->
-                    _isGenerating.value = activeGeneration != null
-                    if (activeGeneration == null) {
-                        _generationProgressLabel.value = null
-                        clearActiveGenerationTracking()
-                    } else {
-                        _lastSubmittedPrompt.value = activeGeneration.prompt
-                        onActiveGeneration(activeGeneration)
-                    }
-                }.launchIn(scope)
-
-            studioRepository
-                .observeGenerationError()
+            session.startObservers(scope, onActiveGeneration)
+            session.ephemeralMedia
+                .onEach { media -> resolveDetailVideoGeneration(media) }
+                .launchIn(scope)
+            session.generationError
                 .onEach { generationError ->
                     if (generationError != null) {
-                        if (StudioGenerationErrorMessages.isModerationError(generationError)) {
-                            _moderationEvents.send(
-                                ModerationEvent.Blocked(
-                                    prompt = _lastSubmittedPrompt.value.orEmpty(),
-                                ),
-                            )
-                            _isGenerating.value = false
-                            _isContinualGenerationActive.value = false
-                            _generationProgressLabel.value = null
-                            pendingDetailVideoSourceAssetId?.let { sourceAssetId ->
-                                _videoGenerationState.value =
-                                    VideoGenerationState.Error(
-                                        sourceAssetId = sourceAssetId,
-                                        message = MODERATION_REJECTED_MESSAGE,
-                                    )
-                                clearPendingDetailVideoGeneration()
-                            }
-                        } else {
-                            val snackbarMessage = StudioGenerationErrorMessages.toSnackbarMessage(generationError)
-                            _error.value = snackbarMessage
-                            _isGenerating.value = false
-                            _isContinualGenerationActive.value = false
-                            _generationProgressLabel.value = null
-                            pendingDetailVideoSourceAssetId?.let { sourceAssetId ->
-                                _videoGenerationState.value =
-                                    VideoGenerationState.Error(
-                                        sourceAssetId = sourceAssetId,
-                                        message = snackbarMessage,
-                                    )
-                                clearPendingDetailVideoGeneration()
-                            }
-                        }
+                        handleGenerationError(generationError)
                     }
                 }.launchIn(scope)
-
-            studioRepository
-                .observeGenerationProgress()
+            session.generationProgress
                 .onEach { progress ->
                     _generationProgressLabel.value = progress?.toPresentationLabel()
                 }.launchIn(scope)
         }
 
+        private suspend fun handleGenerationError(generationError: String) {
+            if (StudioGenerationErrorMessages.isModerationError(generationError)) {
+                _moderationEvents.send(
+                    ModerationEvent.Blocked(
+                        prompt = session.lastSubmittedPrompt.value.orEmpty(),
+                    ),
+                )
+                pendingDetailVideoSourceAssetId?.let { sourceAssetId ->
+                    _videoGenerationState.value =
+                        VideoGenerationState.Error(
+                            sourceAssetId = sourceAssetId,
+                            message = MODERATION_REJECTED_MESSAGE,
+                        )
+                    clearPendingDetailVideoGeneration()
+                }
+            } else {
+                val snackbarMessage = StudioGenerationErrorMessages.toSnackbarMessage(generationError)
+                _error.value = snackbarMessage
+                pendingDetailVideoSourceAssetId?.let { sourceAssetId ->
+                    _videoGenerationState.value =
+                        VideoGenerationState.Error(
+                            sourceAssetId = sourceAssetId,
+                            message = snackbarMessage,
+                        )
+                    clearPendingDetailVideoGeneration()
+                }
+            }
+        }
+
         fun stopGeneration() {
-            _isContinualGenerationActive.value = false
-            _isGenerating.value = false
-            _generationProgressLabel.value = null
-            clearActiveGenerationTracking()
-            studioRepository.clearGenerationProgress()
-            studioRepository.clearActiveGeneration()
-            dispatcher.stopGeneration()
+            session.stopGeneration()
         }
 
         fun startGeneration(
@@ -163,33 +124,22 @@ class StudioGenerationCoordinator
             override: StudioModelOverride? = null,
         ) {
             _generationProgressLabel.value = null
-            val generationId = UUID.randomUUID().toString()
-            val claimedGeneration =
-                studioRepository.reportActiveGeneration(
-                    ActiveStudioGeneration(
-                        id = generationId,
-                        prompt = prompt,
-                        mediaType = mediaType,
-                        settings = settings,
-                        override = override,
-                    ),
-                )
-            if (!claimedGeneration) {
-                _error.value = GENERATION_ALREADY_ACTIVE_MESSAGE
-                _isContinualGenerationActive.value = false
-                return
-            }
-            try {
-                dispatcher.startGeneration(prompt, mediaType, settings, generationId, override)
-            } catch (error: IllegalStateException) {
-                studioRepository.clearActiveGenerationIfOwned(generationId)
-                _error.value = error.message ?: GENERATION_ALREADY_ACTIVE_MESSAGE
-                _isContinualGenerationActive.value = false
-                _isGenerating.value = false
+            handleStartOutcome(session.startGeneration(prompt, mediaType, settings, override))
+        }
+
+        private fun handleStartOutcome(outcome: StudioGenerationSession.StartOutcome) {
+            when (outcome) {
+                StudioGenerationSession.StartOutcome.Started -> Unit
+                StudioGenerationSession.StartOutcome.AlreadyActive -> {
+                    _error.value = GENERATION_ALREADY_ACTIVE_MESSAGE
+                }
+                is StudioGenerationSession.StartOutcome.DispatchFailed -> {
+                    _error.value = outcome.message ?: GENERATION_ALREADY_ACTIVE_MESSAGE
+                }
             }
         }
 
-        suspend fun isGenerationActive(): Boolean = studioRepository.observeActiveGeneration().first() != null
+        suspend fun isGenerationActive(): Boolean = session.isGenerationActive()
 
         fun setVideoGenerationError(
             sourceAssetId: String?,
@@ -215,17 +165,19 @@ class StudioGenerationCoordinator
             pendingDetailVideoSourceAssetId = asset.id
             pendingDetailVideoSourceCreatedAt = asset.createdAt
             _videoGenerationState.value = VideoGenerationState.Loading(asset.id)
-            startGeneration(
-                prompt = prompt,
-                mediaType = MediaCapability.VIDEO,
-                settings =
-                    VideoGenerationSettings(
-                        aspectRatio = AspectRatio.ONE_ONE,
-                        quality = GenerationQuality.SPEED,
-                        videoDuration = DEFAULT_DETAIL_VIDEO_DURATION_SECONDS,
-                        videoResolution = DEFAULT_DETAIL_VIDEO_RESOLUTION,
-                        referenceImageUri = asset.localUri,
-                    ),
+            handleStartOutcome(
+                session.startGeneration(
+                    prompt = prompt,
+                    mediaType = MediaCapability.VIDEO,
+                    settings =
+                        VideoGenerationSettings(
+                            aspectRatio = AspectRatio.ONE_ONE,
+                            quality = GenerationQuality.SPEED,
+                            videoDuration = DEFAULT_DETAIL_VIDEO_DURATION_SECONDS,
+                            videoResolution = DEFAULT_DETAIL_VIDEO_RESOLUTION,
+                            referenceImageUri = asset.localUri,
+                        ),
+                ),
             )
         }
 
@@ -239,19 +191,16 @@ class StudioGenerationCoordinator
         ) {
             lastProcessedEditAssetId = null
             lastProcessedAnimateAssetId = null
-            _lastSubmittedPrompt.value = submittedPrompt
-            _lastSubmittedSettings.value = settings
-            lastOverride = override
-            _activeGenerationExpectedCount.value =
-                (settings as? ImageGenerationSettings)
-                    ?.withClampedGenerationCount()
-                    ?.generationCount
-                    ?: 1
-            _activeGenerationBaselineMediaCount.value = baselineMediaCountForPrompt
-            if (continualMode && mediaType == MediaCapability.IMAGE) {
-                _isContinualGenerationActive.value = true
-            }
-            startGeneration(submittedPrompt, mediaType, settings, override)
+            handleStartOutcome(
+                session.beginGenerationAttempt(
+                    submittedPrompt = submittedPrompt,
+                    mediaType = mediaType,
+                    continualMode = continualMode,
+                    settings = settings,
+                    baselineMediaCountForPrompt = baselineMediaCountForPrompt,
+                    override = override,
+                ),
+            )
         }
 
         fun onContinualModeDisabled() {
@@ -292,36 +241,26 @@ class StudioGenerationCoordinator
             pendingDetailVideoSourceCreatedAt = null
         }
 
-        private fun clearActiveGenerationTracking() {
-            _activeGenerationExpectedCount.value = 1
-            _activeGenerationBaselineMediaCount.value = 0
-        }
-
         fun onGenerativeScrollThresholdVisible(
             anchorAssetId: String,
             mediaType: MediaCapability,
         ) {
             val cannotContinueGeneration =
                 mediaType != MediaCapability.IMAGE ||
-                    !_isContinualGenerationActive.value ||
-                    _lastSubmittedPrompt.value.isNullOrBlank() ||
-                    _lastSubmittedSettings.value == null ||
-                    _isGenerating.value
+                    !session.isContinualGenerationActive.value ||
+                    session.lastSubmittedPrompt.value.isNullOrBlank() ||
+                    session.lastSubmittedSettings.value == null ||
+                    session.isGenerating.value
             if (cannotContinueGeneration || !consumedScrollAnchors.add(anchorAssetId)) {
                 return
             }
-            startGeneration(
-                requireNotNull(_lastSubmittedPrompt.value),
-                mediaType,
-                requireNotNull(_lastSubmittedSettings.value),
-                lastOverride,
-            )
+            session.continueLastGeneration(mediaType)?.let { handleStartOutcome(it) }
         }
 
         fun clearError(scope: CoroutineScope) {
             _error.value = null
             scope.launch {
-                studioRepository.clearGenerationError()
+                session.clearGenerationError()
             }
         }
 
@@ -331,16 +270,15 @@ class StudioGenerationCoordinator
 
         fun rejectPrompt(message: String) {
             _error.value = message
-            _isGenerating.value = false
-            _isContinualGenerationActive.value = false
+            session.rejectPrompt()
         }
 
         fun resetGeneratingFlags() {
-            _isGenerating.value = false
+            session.resetGeneratingFlags()
         }
 
         fun clearLastSubmittedPrompt() {
-            _lastSubmittedPrompt.value = null
+            session.clearLastSubmittedPrompt()
         }
 
         fun resetProcessedAssetIds() {
@@ -357,6 +295,12 @@ class StudioGenerationCoordinator
         fun clearAnimateAssetId(id: String) {
             if (id == lastProcessedAnimateAssetId) {
                 lastProcessedAnimateAssetId = null
+            }
+        }
+
+        fun clearGenerationState(scope: CoroutineScope) {
+            scope.launch {
+                session.clearGenerationState()
             }
         }
 
