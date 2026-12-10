@@ -1,0 +1,144 @@
+package com.browntowndev.enclave.core.ui.component.enclave
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.GlassChromePadding
+import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
+import dev.chrisbanes.haze.hazeSource
+
+/**
+ * Material3 [Scaffold] wrapper (ENC-421): the container comes from the spec
+ * (`EnclaveThemeAccessor.colors.surfaceBase`), never from MaterialTheme, so
+ * screens cannot drift onto Material color roles. [contentWindowInsets]
+ * defaults to [ScaffoldDefaults.contentWindowInsets]; the tab preset below
+ * pins its own insets instead of weakening this default.
+ */
+@Composable
+fun EnclaveScaffold(
+    modifier: Modifier = Modifier,
+    topBar: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
+    contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Scaffold(
+        modifier = modifier,
+        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
+        contentColor = EnclaveThemeAccessor.colors.textPrimary,
+        topBar = topBar,
+        bottomBar = bottomBar,
+        snackbarHost = {
+            if (snackbarHostState != null) {
+                SnackbarHost(hostState = snackbarHostState)
+            }
+        },
+        contentWindowInsets = contentWindowInsets,
+        content = content,
+    )
+}
+
+/**
+ * Scaffold for screens hosted edge-to-edge with no shell reserving insets
+ * (there is no Enclave app shell/tab host yet; Studio is the pilot).
+ *
+ * - **`contentWindowInsets` is always `WindowInsets(0)`** — the caller owns
+ *   inset handling; screens must not consume insets again or a double-gap
+ *   appears.
+ * - Wraps content in a `Column` that applies only `top` / `bottom` from the
+ *   scaffold's `PaddingValues` (resolves to the top-bar height only, since
+ *   insets are zeroed) plus [horizontalPadding] (default 12.dp).
+ * - With `overlayTopBar` the top padding is skipped: content scrolls under a
+ *   glass top bar and the screen pads its own scrollable by the clearance.
+ *   The content lambda receives a [GlassChromePadding] whose `top` is the
+ *   scaffold's MEASURED `paddingValues.calculateTopPadding()` in overlay
+ *   mode (the bar's own status-bars padding and natural content height at
+ *   any font scale — ENC-421 Chomp F1), and `(active=false, top=0.dp)`
+ *   whenever glass is inactive.
+ *
+ * Glass seam: the overlay request only takes effect while a shared glass
+ * state is active ([rememberGlassHazeState] non-null — host-provided via
+ * [com.browntowndev.enclave.core.ui.theme.LocalEnclaveHazeState], Tonal
+ * family). The shared `hazeSource` is applied to the CONTENT side only, so
+ * the `topBar` (a Scaffold slot sibling, outside the source subtree) blurs
+ * the content scrolling beneath it. A bar inside its own source subtree has
+ * nothing behind it to blur; the seam keeps exactly that from happening.
+ * Solid bars pass `overlayTopBar = false` and stay in-flow.
+ *
+ * Usage:
+ * ```kotlin
+ * EnclaveTabScaffold(topBar = { … }) { chrome ->
+ *     // ColumnScope — no inset/padding boilerplate needed
+ * }
+ * ```
+ */
+@Composable
+fun EnclaveTabScaffold(
+    modifier: Modifier = Modifier,
+    topBar: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
+    horizontalPadding: Dp = 12.dp,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    overlayTopBar: Boolean = false,
+    content: @Composable ColumnScope.(GlassChromePadding) -> Unit,
+) {
+    // The overlay request is honored only under an active shared glass state;
+    // a screen asking for overlay outside a glass host (previews, Neo, routes
+    // without a host) keeps the in-flow bar instead of a transparent one
+    // with no source. The local keeps the state non-null past the check so
+    // the source modifier below needs no assertion.
+    val overlayState = if (overlayTopBar) rememberGlassHazeState() else null
+    val overlay = overlayState != null
+    EnclaveScaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = topBar,
+        bottomBar = bottomBar,
+        snackbarHostState = snackbarHostState,
+        contentWindowInsets = WindowInsets(0),
+    ) { paddingValues ->
+        // Overlay mode: content flows UNDER the top bar so the glass has
+        // something to blur; the screen's own scrollable then owns the top
+        // clearance as content padding. The source lives on this content
+        // column only — the topBar slot stays outside the source subtree.
+        val topPadding = if (overlay) 0.dp else paddingValues.calculateTopPadding()
+        val bottomPadding = paddingValues.calculateBottomPadding()
+        val chrome =
+            if (overlay) {
+                GlassChromePadding(active = true, top = paddingValues.calculateTopPadding())
+            } else {
+                GlassChromePadding(active = false, top = 0.dp)
+            }
+        val colModifier = Modifier
+            .fillMaxSize()
+            .then(if (overlayState != null) Modifier.hazeSource(state = overlayState) else Modifier)
+            .padding(
+                top = topPadding,
+                bottom = bottomPadding,
+            )
+            .padding(horizontal = horizontalPadding)
+        Column(
+            modifier = colModifier,
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+        ) {
+            content(chrome)
+        }
+    }
+}

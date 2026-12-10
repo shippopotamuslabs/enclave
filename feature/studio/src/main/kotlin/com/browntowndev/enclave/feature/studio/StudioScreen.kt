@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
@@ -33,10 +32,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.rememberHazeState
 import com.browntowndev.enclave.feature.studio.components.StudioOptionsBottomSheet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -54,7 +52,6 @@ fun StudioScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    val hazeState = rememberHazeState()
     val context = LocalContext.current
     val visibleGallery = remember(uiState.gallery) { uiState.gallery }
     val groupedGallery = uiState.groupedGallery
@@ -143,8 +140,7 @@ fun StudioScreen(
             }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    EnclaveTabScaffold(
         topBar = {
             StudioTopBar(
                 selectedCount = uiState.selectedMediaItemIds.size,
@@ -157,44 +153,11 @@ fun StudioScreen(
                 onShareClick = { viewModel.shareMedia(uiState.selectedMediaItemIds) },
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToGallery = onNavigateToGallery,
-                hazeState = hazeState,
             )
         },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize(),
-        ) {
-            StudioGalleryPane(
-                groupedGallery = groupedGallery,
-                selectedIds = uiState.selectedMediaItemIds,
-                isGenerating = uiState.isGenerating,
-                activeGenerationPrompt = uiState.activeGenerationPrompt,
-                generationPlaceholderCount = generationPlaceholderCount,
-                listState = listState,
-                topPadding = padding.calculateTopPadding(),
-                onMediaClick = { id ->
-                    if (uiState.selectedMediaItemIds.isNotEmpty()) {
-                        val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
-                        if (asset?.albumId == null) {
-                            viewModel.toggleMediaSelection(id)
-                        }
-                    } else {
-                        onMediaClick(id)
-                    }
-                },
-                onMediaLongClick = { id ->
-                    val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
-                    if (asset?.albumId == null) {
-                        viewModel.toggleMediaSelection(id)
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                hazeState = hazeState,
-            )
-
+        overlayTopBar = true,
+        horizontalPadding = 0.dp,
+        bottomBar = {
             StudioInputDock(
                 prompt = uiState.prompt,
                 speechState = uiState.speechState,
@@ -239,9 +202,35 @@ fun StudioScreen(
                     }
                     viewModel.generate()
                 },
-                hazeState = hazeState,
             )
-        }
+        },
+    ) { chrome ->
+        StudioGalleryPane(
+            groupedGallery = groupedGallery,
+            selectedIds = uiState.selectedMediaItemIds,
+            isGenerating = uiState.isGenerating,
+            activeGenerationPrompt = uiState.activeGenerationPrompt,
+            generationPlaceholderCount = generationPlaceholderCount,
+            listState = listState,
+            topPadding = chrome.top,
+            onMediaClick = { id ->
+                if (uiState.selectedMediaItemIds.isNotEmpty()) {
+                    val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
+                    if (asset?.albumId == null) {
+                        viewModel.toggleMediaSelection(id)
+                    }
+                } else {
+                    onMediaClick(id)
+                }
+            },
+            onMediaLongClick = { id ->
+                val asset = groupedGallery.flatMap { it.mediaItems }.find { it.id == id }
+                if (asset?.albumId == null) {
+                    viewModel.toggleMediaSelection(id)
+                }
+            },
+            modifier = Modifier.weight(1f),
+        )
     }
 
     if (uiState.isSettingsOpen) {
@@ -282,9 +271,8 @@ private fun StudioTopBar(
     onNavigateToHistory: () -> Unit,
     onNavigateToGallery: () -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
 ) {
-    EnclaveAppBarChrome(modifier = modifier, hazeState = hazeState) {
+    EnclaveAppBarChrome(modifier = modifier) {
         if (selectedCount > 0) {
             EnclaveIconButton(
                 onClick = onClearSelection,
