@@ -7,6 +7,14 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.annotation.VisibleForTesting
+import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
+import com.browntowndev.enclave.application.usecase.inference.RecordPipelineStateUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -16,13 +24,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.PipelineStatePort
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
-import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -65,8 +66,8 @@ class InferenceService : Service() {
         private const val THERMAL_CHECK_INTERVAL_MS = 1_000L
     }
 
-    @Inject
-    lateinit var notificationManager: android.app.NotificationManager
+    private val notificationManager: android.app.NotificationManager
+        get() = getSystemService(android.app.NotificationManager::class.java)
 
     @Inject
     lateinit var logger: LoggingPort
@@ -84,7 +85,10 @@ class InferenceService : Service() {
     lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister
 
     @Inject
-    lateinit var pipelineStateRepository: PipelineStatePort
+    lateinit var recordPipelineStateUseCase: RecordPipelineStateUseCase
+
+    @Inject
+    lateinit var clearPipelineStateUseCase: ClearPipelineStateUseCase
 
     @VisibleForTesting
     internal var serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -313,7 +317,7 @@ class InferenceService : Service() {
             logger.debug(TAG, "${currentStep.name} completed (${result.output.length} chars)")
 
             currentState = currentState.withStepOutput(currentStep, result.output)
-            pipelineStateRepository.persistPipelineState(chatId, currentState)
+            recordPipelineStateUseCase(chatId, currentState)
 
             emitPipelineState(
                 chatId = chatId,
@@ -338,7 +342,7 @@ class InferenceService : Service() {
                     state = MessageGenerationState.Finished(modelType),
                     persistenceSession = persistenceSession,
                 )
-                pipelineStateRepository.clearPipelineState(chatId)
+                clearPipelineStateUseCase(chatId)
                 showCompletionNotification(chatId, currentState.durationSeconds())
                 break
             }
@@ -437,8 +441,7 @@ class InferenceService : Service() {
     }
 
     @VisibleForTesting
-    internal fun createCancelPendingIntent(): PendingIntent =
-        CouncilPipelineNotifications.createCancelPendingIntent(this)
+    internal fun createCancelPendingIntent(): PendingIntent = CouncilPipelineNotifications.createCancelPendingIntent(this)
 
     @VisibleForTesting
     internal fun createProgressNotification(

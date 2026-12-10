@@ -34,6 +34,7 @@ import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
+import com.browntowndev.enclave.application.port.profile.ProfileAnalysisRunnerPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
@@ -130,6 +131,7 @@ import com.browntowndev.enclave.core.data.media.AndroidStreamingAudioPlayer
 import com.browntowndev.enclave.core.data.media.AndroidVoiceChatAudioRoute
 import com.browntowndev.enclave.core.data.media.AudioRecordFactory
 import com.browntowndev.enclave.core.data.media.CachedImageAttachmentStorage
+import com.browntowndev.enclave.core.data.profile.analysis.ProfileAnalysisOrchestrator
 import com.browntowndev.enclave.core.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseAuthIdTokenProvider
 import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseIdTokenCache
@@ -306,6 +308,12 @@ object DataModule {
     @Provides
     @Singleton
     fun provideTelemetryOtlpClient(emitter: TelemetryOtelEmitter): TelemetryOtlpClient = TelemetryOtlpClientImpl(emitter)
+
+    @Provides
+    @Singleton
+    fun provideProfileAnalysisRunnerPort(
+        orchestrator: com.browntowndev.enclave.core.data.profile.analysis.ProfileAnalysisOrchestrator,
+    ): ProfileAnalysisRunnerPort = orchestrator
 
     @Provides
     @Singleton

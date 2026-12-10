@@ -1,7 +1,10 @@
 package com.browntowndev.enclave.feature.moa.service
 
-import android.app.NotificationManager
 import android.content.Intent
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
+import com.browntowndev.enclave.application.usecase.inference.RecordPipelineStateUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -17,14 +20,12 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -107,8 +108,6 @@ class InferenceServiceTest {
         // Replace serviceScope with test dispatcher so pipeline runs synchronously under test control
         service.serviceScope = CoroutineScope(testDispatcher + SupervisorJob())
 
-        service.notificationManager =
-            RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java)
         service.logger = logger
         service.inferenceFactoryProvider = dagger.Lazy { inferenceFactory }
         service.activeModelProvider = activeModelProvider
@@ -120,7 +119,8 @@ class InferenceServiceTest {
                 embeddingEngine = FakeEmbeddingEngine(),
                 extractedUrlTracker = FakeExtractedUrlTracker(),
             )
-        service.pipelineStateRepository = pipelineStateRepository
+        service.recordPipelineStateUseCase = RecordPipelineStateUseCase(pipelineStateRepository)
+        service.clearPipelineStateUseCase = ClearPipelineStateUseCase(pipelineStateRepository)
     }
 
     @AfterEach
@@ -128,7 +128,10 @@ class InferenceServiceTest {
         Dispatchers.resetMain()
     }
 
-    private fun startIntent(chatId: String, userMessage: String): Intent =
+    private fun startIntent(
+        chatId: String,
+        userMessage: String,
+    ): Intent =
         Intent().apply {
             action = InferenceService.ACTION_START
             putExtra(InferenceService.EXTRA_CHAT_ID, chatId)
