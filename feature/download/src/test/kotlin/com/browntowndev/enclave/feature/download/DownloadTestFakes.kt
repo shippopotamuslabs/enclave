@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.feature.download
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -17,7 +18,7 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
 
     val recordedErrors = mutableListOf<RecordedError>()
 
-    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String) {
+    override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
         recordedErrors += RecordedError(tag, message, throwable, userMessage)
         errorEvents.tryEmit(userMessage)
     }

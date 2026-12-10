@@ -35,6 +35,7 @@ data class ExceptionRecord(
     val throwableType: String,
     val stackTrace: String,
     val severity: TelemetrySeverity,
+    val classification: FailureClassification = FailureClassification.EXCEPTIONAL,
 )
 
 data class ProviderMetric(

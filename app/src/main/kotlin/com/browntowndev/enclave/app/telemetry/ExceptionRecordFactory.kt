@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.app.telemetry
 
 import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import java.util.UUID
 
@@ -12,6 +13,7 @@ internal object ExceptionRecordFactory {
         message: String,
         throwable: Throwable,
         detailedTrackingEnabled: Boolean,
+        classification: FailureClassification = FailureClassification.EXCEPTIONAL,
     ): ExceptionRecord =
         if (detailedTrackingEnabled) {
             ExceptionRecord(
@@ -22,6 +24,7 @@ internal object ExceptionRecordFactory {
                 throwableType = throwable::class.java.name,
                 stackTrace = throwable.stackTraceToString(),
                 severity = TelemetrySeverity.ERROR,
+                classification = classification,
             )
         } else {
             ExceptionRecord(
@@ -32,6 +35,7 @@ internal object ExceptionRecordFactory {
                 throwableType = throwable::class.java.name,
                 stackTrace = REDACTED,
                 severity = TelemetrySeverity.ERROR,
+                classification = classification,
             )
         }
 }

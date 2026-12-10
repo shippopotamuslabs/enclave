@@ -6,6 +6,8 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import com.browntowndev.enclave.app.telemetry.AutomaticErrorTrackingCoordinator
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
+import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
+import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.docgen.RustDocGenSchemaProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -58,6 +60,9 @@ class EnclaveApplication :
     lateinit var telemetryUploadScheduler: TelemetryUploadScheduler
 
     @Inject
+    lateinit var loggingPort: LoggingPort
+
+    @Inject
     lateinit var automaticErrorTrackingCoordinator: AutomaticErrorTrackingCoordinator
 
     override fun newImageLoader(context: android.content.Context): ImageLoader = imageLoader
@@ -65,6 +70,12 @@ class EnclaveApplication :
     override fun onCreate() {
         super.onCreate()
 
+        // ENC-311: last-resort exceptional boundary (canon section 11). Installed
+        // first so failures during startup still record exactly once; chains to
+        // the previously registered handler (Crashlytics fatal capture).
+        UncaughtExceptionBoundary.install { tag, message, throwable ->
+            loggingPort.recordExceptionalFailure(tag, message, throwable)
+        }
         otelSdkInitializer.initialize()
         telemetryUploadScheduler.schedule()
 

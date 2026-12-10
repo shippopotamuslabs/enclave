@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.app.telemetry
 
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.port.inference.LoggingPort
 import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
@@ -58,7 +59,25 @@ class TelemetryLoggingAdapter
             throwable: Throwable?,
         ) {
             delegate.error(tag, message, throwable)
-            if (throwable == null || !errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
+            if (throwable == null) return
+            emitExceptionRecord(tag, message, throwable)
+        }
+
+        override fun recordExceptionalFailure(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+        ) {
+            delegate.recordExceptionalFailure(tag, message, throwable)
+            emitExceptionRecord(tag, message, throwable)
+        }
+
+        private fun emitExceptionRecord(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+        ) {
+            if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
             applicationScope.launch {
@@ -69,6 +88,7 @@ class TelemetryLoggingAdapter
                             message = message,
                             throwable = throwable,
                             detailedTrackingEnabled = true,
+                            classification = FailureClassification.EXCEPTIONAL,
                         ),
                     )
                 }

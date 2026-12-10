@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.feature.chat
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatRepository
@@ -193,6 +194,7 @@ class InferenceOrchestratorSendTest {
             message: String,
             throwable: Throwable,
             userMessage: String,
+            classification: FailureClassification,
         ) {
             handledErrors += throwable
         }

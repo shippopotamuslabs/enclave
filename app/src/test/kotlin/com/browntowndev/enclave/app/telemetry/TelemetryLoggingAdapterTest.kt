@@ -3,6 +3,7 @@ package com.browntowndev.enclave.app.telemetry
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +29,7 @@ class TelemetryLoggingAdapterTest {
             assertEquals("failed", record.message)
             assertEquals(error::class.java.name, record.throwableType)
             assertEquals(TelemetrySeverity.ERROR, record.severity)
+            assertEquals(FailureClassification.EXCEPTIONAL, record.classification)
             assertTrue(record.stackTrace.contains("IllegalStateException"))
         }
 
@@ -42,6 +44,28 @@ class TelemetryLoggingAdapterTest {
             advanceUntilIdle()
 
             assertTrue(telemetryPort.emittedExceptions.isEmpty())
+        }
+
+    @Test
+    fun `recordExceptionalFailure emits ExceptionRecord classified EXCEPTIONAL and delegates exceptionally`() =
+        runTest {
+            val gate = FakeAutomaticErrorTrackingGate(enabled = true)
+            val telemetryPort = FakeTelemetryEventPort()
+            val delegate = FakeLoggingPort()
+            val adapter =
+                TelemetryLoggingAdapter(
+                    delegate = delegate,
+                    telemetryEventPort = telemetryPort,
+                    errorTrackingGate = gate,
+                    applicationScope = this,
+                )
+            val error = IllegalStateException("boom")
+            adapter.recordExceptionalFailure("BoundaryTag", "unhandled", error)
+            advanceUntilIdle()
+
+            val record = telemetryPort.emittedExceptions.single()
+            assertEquals(FailureClassification.EXCEPTIONAL, record.classification)
+            assertEquals(listOf(FakeLoggingPort.ErrorCall("BoundaryTag", "unhandled", error)), delegate.exceptionalCalls)
         }
 
     private fun adapter(

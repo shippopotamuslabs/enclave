@@ -72,6 +72,28 @@ class AndroidLoggingAdapter
             if (sanitizedThrowable == null || !errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
+            publishToCrashlytics(tag, scrubbedMessage, sanitizedThrowable)
+        }
+
+        override fun recordExceptionalFailure(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+        ) {
+            val scrubbedMessage = TelemetryPiiScrubber.scrub(message).orEmpty()
+            val sanitizedThrowable = TelemetryPiiScrubber.sanitizeThrowable(throwable)
+            Log.e(tag, scrubbedMessage, sanitizedThrowable)
+            if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
+                return
+            }
+            publishToCrashlytics(tag, scrubbedMessage, sanitizedThrowable)
+        }
+
+        private fun publishToCrashlytics(
+            tag: String,
+            scrubbedMessage: String,
+            sanitizedThrowable: Throwable,
+        ) {
             runCatching {
                 val crashlytics = FirebaseCrashlytics.getInstance()
                 crashlytics.log("$tag: $scrubbedMessage")

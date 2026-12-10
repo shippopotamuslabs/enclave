@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.feature.history
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.testing.FakeChatRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMessageRepository
@@ -61,7 +62,7 @@ class HistoryViewModelTest {
             override val errorEvents =
                 kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
 
-            override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String) {
+            override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
                 recordedErrors += RecordedError(tag, message, throwable, userMessage)
             }
 

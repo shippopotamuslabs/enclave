@@ -117,6 +117,7 @@ class Telemetry001AppTddRedTest {
                             .withIndex()
                             .filter { (_, line) ->
                                 line.contains("recordException") &&
+                                    !line.contains("recordExceptionalFailure") &&
                                     !line.trimStart().startsWith("//") &&
                                     !line.contains("fun recordException") &&
                                     !line.contains("crashlytics.recordException")
