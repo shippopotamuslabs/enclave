@@ -234,6 +234,39 @@ jobs:
           python3 .github/scripts/test_agentflow_quarantine.py
           python3 .github/scripts/agentflow_quarantine.py \
             --quarantine .github/agentflow-quarantine.json --check --repo .
+  # blast-radius (ENC-499): deterministic tier for the diff, from
+  # .github/agentflow.yml path data + exported-symbol diff + submodule
+  # pins. Emits `tier` as a job output and a tier-N PR label; the
+  # land-gate (ENC-501) consumes the output. Missing config fails
+  # safe to tier 2 in the classifier itself.
+  blast-radius:
+    name: blast-radius
+    runs-on: ubuntu-latest
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      tier: ${{ steps.classify.outputs.tier }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: classify
+        uses: ./.github/actions/blast-radius
+        with:
+          base: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          head: ${{ github.sha }}
+      - name: Label PR with tier
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIER: ${{ steps.classify.outputs.tier }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create "tier-$TIER" --force --repo "${{ github.repository }}" >/dev/null 2>&1 || true
+          gh pr edit "$PR_NUMBER" --repo "${{ github.repository }}" --add-label "tier-$TIER" || true
 
   # static-analysis (stage check) ran `detekt lintDebug` in one
   # invocation. Split into detekt + lint jobs that run in PARALLEL; the
