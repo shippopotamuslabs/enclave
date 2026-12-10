@@ -25,9 +25,9 @@ class ApiModelAssetUiMapper
     constructor() {
         fun map(asset: ApiModelAsset): ApiModelAssetUi =
             ApiModelAssetUi(
-                credentialsId = asset.credentials.id,
+                credentialsId = asset.credentials.id.value,
                 displayName = asset.credentials.displayName,
-                provider = asset.credentials.provider,
+                provider = asset.credentials.provider.toAssignmentUi(),
                 baseUrl = asset.credentials.baseUrl ?: asset.credentials.provider.defaultBaseUrl(),
                 credentialAlias = asset.credentials.credentialAlias,
                 configurations = asset.configurations.map(::mapConfig),
@@ -35,7 +35,7 @@ class ApiModelAssetUiMapper
 
         fun mapReusable(asset: ApiModelAsset): ReusableApiCredentialUi =
             ReusableApiCredentialUi(
-                credentialsId = asset.credentials.id,
+                credentialsId = asset.credentials.id.value,
                 displayName = asset.credentials.displayName,
                 providerLabel = asset.credentials.provider.displayName,
                 credentialAlias = asset.credentials.credentialAlias,
@@ -43,8 +43,8 @@ class ApiModelAssetUiMapper
 
         fun mapConfig(config: ApiModelConfiguration): ApiModelConfigUi =
             ApiModelConfigUi(
-                id = config.id,
-                credentialsId = config.apiCredentialsId,
+                id = config.id.value,
+                credentialsId = config.apiCredentialsId.value,
                 modelId = config.modelId,
                 isMultimodal = config.isMultimodal,
                 displayName = config.displayName,
@@ -64,10 +64,10 @@ class ApiModelAssetUiMapper
                 frequencyPenaltyDisabled = config.frequencyPenaltyDisabled,
                 presencePenaltyDisabled = config.presencePenaltyDisabled,
                 customHeaders = config.customHeaders.map { CustomHeaderUi(it.key, it.value) },
-                openRouterRouting = config.openRouterRouting,
+                openRouterRouting = config.openRouterRouting.toAssignmentUi(),
                 thinkingEnabled = false,
                 systemPrompt = config.systemPrompt,
-                reasoningEffort = config.reasoningEffort,
+                reasoningEffort = config.reasoningEffort?.toAssignmentUi(),
                 includeReasoningContentOnRequest = config.includeReasoningContentOnRequest,
                 promptPriceUsdPerMillion =
                     config.pricing.promptUsdPerMillion
@@ -135,14 +135,14 @@ class LocalModelAssetUiMapper
                 asset.configurations.map { config ->
                     val mapped = mapConfig(config)
                     if (mapped.defaultAssignments.isEmpty() && imageGenSlots.isNotEmpty()) {
-                        mapped.copy(defaultAssignments = imageGenSlots)
+                        mapped.copy(defaultAssignments = imageGenSlots.map { it.toAssignmentUi() })
                     } else {
                         mapped
                     }
                 }
 
             return LocalModelAssetUi(
-                metadataId = asset.metadata.id,
+                metadataId = asset.metadata.id.value,
                 huggingFaceModelName = rawName,
                 friendlyName = friendlyName,
                 providerName = providerName,
@@ -158,8 +158,8 @@ class LocalModelAssetUiMapper
 
         fun mapConfig(config: LocalModelConfiguration): LocalModelConfigUi =
             LocalModelConfigUi(
-                id = config.id,
-                localModelId = config.localModelId,
+                id = config.id.value,
+                localModelId = config.localModelId.value,
                 displayName = config.displayName,
                 maxTokens = config.maxTokens.toString(),
                 contextWindow = config.contextWindow.toString(),
@@ -172,6 +172,156 @@ class LocalModelAssetUiMapper
                 thinkingEnabled = config.thinkingEnabled,
                 reasoningBudget = config.reasoningBudget.toString(),
                 isSystemPreset = config.isSystemPreset,
-                defaultAssignments = config.defaultAssignments,
+                defaultAssignments = config.defaultAssignments.map { it.toAssignmentUi() },
             )
     }
+/** Domain → assignment-UI mirror mappings (ENC-524); the only conversion site. */
+fun com.browntowndev.enclave.domain.model.inference.ApiProvider.toAssignmentUi(): ApiProviderUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.inference.ApiProvider.ANTHROPIC -> ApiProviderUi.ANTHROPIC
+        com.browntowndev.enclave.domain.model.inference.ApiProvider.OPENAI -> ApiProviderUi.OPENAI
+        com.browntowndev.enclave.domain.model.inference.ApiProvider.OPENROUTER -> ApiProviderUi.OPENROUTER
+        com.browntowndev.enclave.domain.model.inference.ApiProvider.XAI -> ApiProviderUi.XAI
+        com.browntowndev.enclave.domain.model.inference.ApiProvider.GOOGLE -> ApiProviderUi.GOOGLE
+        com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL -> ApiProviderUi.FAL
+        com.browntowndev.enclave.domain.model.inference.ApiProvider.ZAI -> ApiProviderUi.ZAI
+        com.browntowndev.enclave.domain.model.inference.ApiProvider.DEEPSEEK -> ApiProviderUi.DEEPSEEK
+    }
+
+fun com.browntowndev.enclave.domain.model.config.MediaCapability.toAssignmentUi(): MediaCapabilityUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.config.MediaCapability.IMAGE -> MediaCapabilityUi.IMAGE
+        com.browntowndev.enclave.domain.model.config.MediaCapability.VIDEO -> MediaCapabilityUi.VIDEO
+        com.browntowndev.enclave.domain.model.config.MediaCapability.MUSIC -> MediaCapabilityUi.MUSIC
+    }
+
+fun com.browntowndev.enclave.domain.model.config.MediaTask.toAssignmentUi(): MediaTaskUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE -> MediaTaskUi.TEXT_TO_IMAGE
+        com.browntowndev.enclave.domain.model.config.MediaTask.EDIT_IMAGE -> MediaTaskUi.EDIT_IMAGE
+        com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_VIDEO -> MediaTaskUi.TEXT_TO_VIDEO
+        com.browntowndev.enclave.domain.model.config.MediaTask.IMAGE_TO_VIDEO -> MediaTaskUi.IMAGE_TO_VIDEO
+    }
+
+fun com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.toAssignmentUi(): ApiReasoningEffortUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.NONE -> ApiReasoningEffortUi.NONE
+        com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.LOW -> ApiReasoningEffortUi.LOW
+        com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.MEDIUM -> ApiReasoningEffortUi.MEDIUM
+        com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.HIGH -> ApiReasoningEffortUi.HIGH
+        com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.XHIGH -> ApiReasoningEffortUi.XHIGH
+    }
+
+fun com.browntowndev.enclave.domain.model.inference.ModelType.toAssignmentUi(): AssignmentModelTypeUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.inference.ModelType.VISION -> AssignmentModelTypeUi.VISION
+        com.browntowndev.enclave.domain.model.inference.ModelType.DRAFT_ONE -> AssignmentModelTypeUi.DRAFT_ONE
+        com.browntowndev.enclave.domain.model.inference.ModelType.DRAFT_TWO -> AssignmentModelTypeUi.DRAFT_TWO
+        com.browntowndev.enclave.domain.model.inference.ModelType.MAIN -> AssignmentModelTypeUi.MAIN
+        com.browntowndev.enclave.domain.model.inference.ModelType.FAST -> AssignmentModelTypeUi.FAST
+        com.browntowndev.enclave.domain.model.inference.ModelType.THINKING -> AssignmentModelTypeUi.THINKING
+        com.browntowndev.enclave.domain.model.inference.ModelType.FINAL_SYNTHESIS -> AssignmentModelTypeUi.FINAL_SYNTHESIS
+        com.browntowndev.enclave.domain.model.inference.ModelType.TTS -> AssignmentModelTypeUi.TTS
+        com.browntowndev.enclave.domain.model.inference.ModelType.LIVE_VOICE -> AssignmentModelTypeUi.LIVE_VOICE
+        com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_GENERATION -> AssignmentModelTypeUi.IMAGE_GENERATION
+        com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_EDIT -> AssignmentModelTypeUi.IMAGE_EDIT
+        com.browntowndev.enclave.domain.model.inference.ModelType.VIDEO_GENERATION -> AssignmentModelTypeUi.VIDEO_GENERATION
+        com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_TO_VIDEO -> AssignmentModelTypeUi.IMAGE_TO_VIDEO
+        com.browntowndev.enclave.domain.model.inference.ModelType.MUSIC_GENERATION -> AssignmentModelTypeUi.MUSIC_GENERATION
+        com.browntowndev.enclave.domain.model.inference.ModelType.UNASSIGNED -> AssignmentModelTypeUi.UNASSIGNED
+    }
+
+fun com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration.toAssignmentUi(): OpenRouterRoutingConfigurationUi =
+    OpenRouterRoutingConfigurationUi(
+        providerSort =
+            when (providerSort) {
+                com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort.PRICE -> OpenRouterProviderSortUi.PRICE
+                com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort.LATENCY -> OpenRouterProviderSortUi.LATENCY
+                com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort.THROUGHPUT -> OpenRouterProviderSortUi.THROUGHPUT
+            },
+        allowFallbacks = allowFallbacks,
+        requireParameters = requireParameters,
+        dataCollectionPolicy =
+            when (dataCollectionPolicy) {
+                com.browntowndev.enclave.domain.model.config.OpenRouterDataCollectionPolicy.ALLOW -> OpenRouterDataCollectionPolicyUi.ALLOW
+                com.browntowndev.enclave.domain.model.config.OpenRouterDataCollectionPolicy.DENY -> OpenRouterDataCollectionPolicyUi.DENY
+            },
+        zeroDataRetention = zeroDataRetention,
+        preferredProvider = preferredProvider,
+    )
+
+
+/** Reverse mappings back to domain types for feature-layer handlers (ENC-524). */
+fun ApiProviderUi.toDomain(): com.browntowndev.enclave.domain.model.inference.ApiProvider =
+    when (this) {
+        ApiProviderUi.ANTHROPIC -> com.browntowndev.enclave.domain.model.inference.ApiProvider.ANTHROPIC
+        ApiProviderUi.OPENAI -> com.browntowndev.enclave.domain.model.inference.ApiProvider.OPENAI
+        ApiProviderUi.OPENROUTER -> com.browntowndev.enclave.domain.model.inference.ApiProvider.OPENROUTER
+        ApiProviderUi.XAI -> com.browntowndev.enclave.domain.model.inference.ApiProvider.XAI
+        ApiProviderUi.GOOGLE -> com.browntowndev.enclave.domain.model.inference.ApiProvider.GOOGLE
+        ApiProviderUi.FAL -> com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL
+        ApiProviderUi.ZAI -> com.browntowndev.enclave.domain.model.inference.ApiProvider.ZAI
+        ApiProviderUi.DEEPSEEK -> com.browntowndev.enclave.domain.model.inference.ApiProvider.DEEPSEEK
+    }
+
+fun MediaCapabilityUi.toDomain(): com.browntowndev.enclave.domain.model.config.MediaCapability =
+    when (this) {
+        MediaCapabilityUi.IMAGE -> com.browntowndev.enclave.domain.model.config.MediaCapability.IMAGE
+        MediaCapabilityUi.VIDEO -> com.browntowndev.enclave.domain.model.config.MediaCapability.VIDEO
+        MediaCapabilityUi.MUSIC -> com.browntowndev.enclave.domain.model.config.MediaCapability.MUSIC
+    }
+
+fun MediaTaskUi.toDomain(): com.browntowndev.enclave.domain.model.config.MediaTask =
+    when (this) {
+        MediaTaskUi.TEXT_TO_IMAGE -> com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE
+        MediaTaskUi.EDIT_IMAGE -> com.browntowndev.enclave.domain.model.config.MediaTask.EDIT_IMAGE
+        MediaTaskUi.TEXT_TO_VIDEO -> com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_VIDEO
+        MediaTaskUi.IMAGE_TO_VIDEO -> com.browntowndev.enclave.domain.model.config.MediaTask.IMAGE_TO_VIDEO
+    }
+
+fun ApiReasoningEffortUi.toDomain(): com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort =
+    when (this) {
+        ApiReasoningEffortUi.NONE -> com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.NONE
+        ApiReasoningEffortUi.LOW -> com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.LOW
+        ApiReasoningEffortUi.MEDIUM -> com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.MEDIUM
+        ApiReasoningEffortUi.HIGH -> com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.HIGH
+        ApiReasoningEffortUi.XHIGH -> com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort.XHIGH
+    }
+
+fun AssignmentModelTypeUi.toDomain(): com.browntowndev.enclave.domain.model.inference.ModelType =
+    when (this) {
+        AssignmentModelTypeUi.VISION -> com.browntowndev.enclave.domain.model.inference.ModelType.VISION
+        AssignmentModelTypeUi.DRAFT_ONE -> com.browntowndev.enclave.domain.model.inference.ModelType.DRAFT_ONE
+        AssignmentModelTypeUi.DRAFT_TWO -> com.browntowndev.enclave.domain.model.inference.ModelType.DRAFT_TWO
+        AssignmentModelTypeUi.MAIN -> com.browntowndev.enclave.domain.model.inference.ModelType.MAIN
+        AssignmentModelTypeUi.FAST -> com.browntowndev.enclave.domain.model.inference.ModelType.FAST
+        AssignmentModelTypeUi.THINKING -> com.browntowndev.enclave.domain.model.inference.ModelType.THINKING
+        AssignmentModelTypeUi.FINAL_SYNTHESIS -> com.browntowndev.enclave.domain.model.inference.ModelType.FINAL_SYNTHESIS
+        AssignmentModelTypeUi.TTS -> com.browntowndev.enclave.domain.model.inference.ModelType.TTS
+        AssignmentModelTypeUi.LIVE_VOICE -> com.browntowndev.enclave.domain.model.inference.ModelType.LIVE_VOICE
+        AssignmentModelTypeUi.IMAGE_GENERATION -> com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_GENERATION
+        AssignmentModelTypeUi.IMAGE_EDIT -> com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_EDIT
+        AssignmentModelTypeUi.VIDEO_GENERATION -> com.browntowndev.enclave.domain.model.inference.ModelType.VIDEO_GENERATION
+        AssignmentModelTypeUi.IMAGE_TO_VIDEO -> com.browntowndev.enclave.domain.model.inference.ModelType.IMAGE_TO_VIDEO
+        AssignmentModelTypeUi.MUSIC_GENERATION -> com.browntowndev.enclave.domain.model.inference.ModelType.MUSIC_GENERATION
+        AssignmentModelTypeUi.UNASSIGNED -> com.browntowndev.enclave.domain.model.inference.ModelType.UNASSIGNED
+    }
+
+fun OpenRouterRoutingConfigurationUi.toDomain(): com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration =
+    com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration(
+        providerSort =
+            when (providerSort) {
+                OpenRouterProviderSortUi.PRICE -> com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort.PRICE
+                OpenRouterProviderSortUi.LATENCY -> com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort.LATENCY
+                OpenRouterProviderSortUi.THROUGHPUT -> com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort.THROUGHPUT
+            },
+        allowFallbacks = allowFallbacks,
+        requireParameters = requireParameters,
+        dataCollectionPolicy =
+            when (dataCollectionPolicy) {
+                OpenRouterDataCollectionPolicyUi.ALLOW -> com.browntowndev.enclave.domain.model.config.OpenRouterDataCollectionPolicy.ALLOW
+                OpenRouterDataCollectionPolicyUi.DENY -> com.browntowndev.enclave.domain.model.config.OpenRouterDataCollectionPolicy.DENY
+            },
+        zeroDataRetention = zeroDataRetention,
+        preferredProvider = preferredProvider,
+    )

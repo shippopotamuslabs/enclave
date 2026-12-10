@@ -694,11 +694,11 @@ class ChatViewModel
         }
 
         fun onModelOverrideSelected(
-            localId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId?,
-            apiId: com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId?,
-            @Suppress("UnusedParameter") ttsId: com.browntowndev.enclave.domain.model.config.TtsProviderId?,
-            @Suppress("UnusedParameter") mediaId: com.browntowndev.enclave.domain.model.config.MediaProviderId?,
-            @Suppress("UnusedParameter") liveVoiceId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId?,
+            localId: String?,
+            apiId: String?,
+            @Suppress("UnusedParameter") ttsId: String?,
+            @Suppress("UnusedParameter") mediaId: String?,
+            @Suppress("UnusedParameter") liveVoiceId: String?,
         ) {
             val sheetAssets = modelOverrideSheetAssetsFlow.value
             when {
@@ -714,7 +714,7 @@ class ChatViewModel
                             ?: "Local model"
                     chatInputCoordinator.onModelOverrideSelected(
                         ChatModelOverride.Local(
-                            configId = localId,
+                            configId = com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId(localId),
                             displayName = displayName,
                         ),
                     )
@@ -731,7 +731,7 @@ class ChatViewModel
                             ?: "API model"
                     chatInputCoordinator.onModelOverrideSelected(
                         ChatModelOverride.Api(
-                            configId = apiId,
+                            configId = com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId(apiId),
                             displayName = displayName,
                         ),
                     )
