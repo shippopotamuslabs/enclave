@@ -180,6 +180,7 @@ jobs:
           set -euo pipefail
           apk_name="enclave-v${{ inputs.versionName }}.apk"
           gh release create "v${{ inputs.versionName }}" \
+            --target "$(git rev-parse HEAD)" \
             --title "Enclave v${{ inputs.versionName }}" \
             --notes-file notes.md \
             "$apk_name" "${apk_name}.sha256" latest.json
