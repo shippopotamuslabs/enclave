@@ -85,7 +85,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Room upgrade-path tests
@@ -101,7 +100,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk
@@ -139,7 +137,6 @@ jobs:
           # PR-title harvest needs full tag history for the previous v* tag.
           fetch-depth: 0
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk

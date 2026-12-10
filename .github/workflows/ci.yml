@@ -270,7 +270,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Write CI test init script (base only, no quarantine excludes)
@@ -382,7 +381,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: detekt
@@ -405,7 +403,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: lint
@@ -428,7 +425,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: ktlint
@@ -522,7 +518,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       # Only the native leg configures modules with externalNativeBuild;
@@ -672,7 +667,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Validate screenshot goldens
@@ -699,7 +693,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Re-record screenshot goldens
@@ -907,7 +900,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk
@@ -938,7 +930,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk
@@ -970,7 +961,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk
@@ -1015,7 +1005,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/emulator-avd-setup
@@ -1059,7 +1048,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
-        with:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/pinned-ndk
