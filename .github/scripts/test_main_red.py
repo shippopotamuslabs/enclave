@@ -37,14 +37,14 @@ class SelectTest(unittest.TestCase):
 
     def test_fallback_never_returns_range_without_proof(self):
         commits = [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"]) ]
-        out = mr._heuristic_offender(commits, ["zzz.kt"], base="base0")
+        out = mr._heuristic_offender(commits, ["zzz.kt"])
         self.assertEqual(out["mode"], "single")
         self.assertEqual(out["range_base"], "")
         self.assertEqual(out["confidence"], "unproven-newest")
 
     def test_implicated_single_mode(self):
         commits = [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"]) ]
-        out = mr._heuristic_offender(commits, ["b.kt"], base="base0")
+        out = mr._heuristic_offender(commits, ["b.kt"])
         self.assertEqual(out["mode"], "single")
         self.assertEqual(out["sha"], "bbb")
 
@@ -89,7 +89,7 @@ class ShapeTest(unittest.TestCase):
     def test_consistent_shape_both_modes(self):
         single = mr._heuristic_offender([commit("aaa", ["a.kt"])], ["a.kt"])
         rng = mr._heuristic_offender(
-            [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"])], ["zzz.kt"], base="base0")
+            [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"])], ["zzz.kt"])
         for out in (single, rng):
             for key in ("sha", "subject", "mode", "range_base", "basis",
                         "confidence", "landed_tickets"):

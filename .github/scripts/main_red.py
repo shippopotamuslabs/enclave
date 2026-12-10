@@ -64,7 +64,7 @@ def _offender(sha, subject, mode, range_base, basis, confidence, landed_tickets)
     }
 
 
-def _heuristic_offender(commits, implicated_files, base=""):
+def _heuristic_offender(commits, implicated_files):
     """Heuristic single-offender fallback (bisect unavailable).
 
     NEVER returns range mode: a whole-range offender is reserved for
@@ -314,7 +314,7 @@ def cmd_bisect(args):
     if test_cmd:
         offender, steps = bisect_range(args.repo, base, args.head, test_cmd, commits)
     else:
-        offender = _heuristic_offender(commits, implicated, base=base)
+        offender = _heuristic_offender(commits, implicated)
         offender["basis"] = "bisect unavailable (no derived test cmd); heuristic: " + offender["basis"]
         steps = []
     offender.update({
