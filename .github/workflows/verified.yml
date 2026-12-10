@@ -56,10 +56,8 @@ jobs:
             if [ "$CI_CONCLUSION" = "success" ]; then
               advance=yes
             elif [ "$CI_CONCLUSION" = "failure" ]; then
-              : > "$RUNNER_TEMP/failed.log"
-              for job in $(gh api "repos/${{ github.repository }}/actions/runs/$CI_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
-                gh api "repos/${{ github.repository }}/actions/jobs/$job/logs" >> "$RUNNER_TEMP/failed.log" 2>/dev/null || true
-              done
+              python3 .github/scripts/collect_failed_logs.py \
+                --run-id "$CI_RUN_ID" --out "$RUNNER_TEMP/failed.log"
               verdict=$(python3 .github/scripts/quarantine_gate.py --log-file "$RUNNER_TEMP/failed.log" --verdict-only)
               echo "quarantine attribution all_quarantined=$verdict"
               if [ "$verdict" = "true" ]; then advance=yes; fi
