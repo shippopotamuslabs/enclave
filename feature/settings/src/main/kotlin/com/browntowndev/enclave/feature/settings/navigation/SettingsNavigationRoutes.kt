@@ -105,10 +105,15 @@ internal fun NavGraphBuilder.settingsTtsConfigureRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        TtsConfigureRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the TTS configure detail route (ENC-433,
+        // ENC-431/432 precedent): one shared HazeState for the glazed back
+        // header; the Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            TtsConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
@@ -159,10 +164,15 @@ internal fun NavGraphBuilder.settingsByokCustomHeadersRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        ByokCustomHeadersRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the BYOK custom-headers detail route (ENC-432,
+        // ENC-431 precedent): one shared HazeState for the glazed back
+        // header; the Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            ByokCustomHeadersRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
