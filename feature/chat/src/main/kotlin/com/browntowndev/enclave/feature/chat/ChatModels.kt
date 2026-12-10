@@ -7,7 +7,6 @@ import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
 
@@ -98,7 +97,7 @@ data class ChatMessage(
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val inputText: String = "",
-    val speechState: SpeechState = SpeechState.Idle,
+    val speechState: ChatSpeechStateUi = ChatSpeechStateUi.Idle,
     val selectedImageUris: List<String> = emptyList(),
     val selectedFileName: String? = null,
     val isPhotoAttachmentEnabled: Boolean = false,
@@ -133,6 +132,7 @@ data class ChatUiState(
     val modelOverrideSheetApiAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi> = emptyList(),
     val responseStatsSheet: ResponseStatsSheetUiState = ResponseStatsSheetUiState(),
     val chatStatsSheet: ChatStatsSheetUiState = ChatStatsSheetUiState(),
+    val pendingOutboundToolConfirmation: OutboundToolConfirmationUi? = null,
 )
 
 sealed interface ShareState {

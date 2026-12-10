@@ -6,9 +6,9 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -24,10 +24,10 @@ import javax.inject.Inject
 open class DeleteLocalModelUseCase
     @Inject
     constructor(
-        private val localModelRepository: LocalModelRepositoryPort,
-        private val defaultModelRepository: DefaultModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
+        private val defaultModelRepository: DefaultModelPort,
         private val modelFileScanner: ModelFileScannerPort,
-        private val apiModelRepository: ApiModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
     ) {
         /**
          * Deletes a local model with optional reassignment of its default slot.

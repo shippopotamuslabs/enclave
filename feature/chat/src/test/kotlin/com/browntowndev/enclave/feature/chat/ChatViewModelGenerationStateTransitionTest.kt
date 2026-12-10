@@ -4,7 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -20,7 +20,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collect
@@ -77,7 +77,7 @@ class ChatViewModelGenerationStateTransitionTest {
         val activeModelProvider = FakeActiveModelProvider()
         val toolExecutionEventPort = FakeToolExecutionEventPort()
         val errorHandler = FakeViewModelErrorHandler()
-        val studioRepository = FakeStudioRepository()
+        val studioRepository = FakeStudioPort()
 
         mockSubmitPrompt(
             chatUseCases = chatUseCases,

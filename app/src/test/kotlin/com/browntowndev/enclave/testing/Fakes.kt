@@ -14,7 +14,7 @@ import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -146,7 +146,7 @@ class FakeModelDownloadOrchestrator : ModelDownloadOrchestratorPort {
     }
 }
 
-class FakeLocalModelRepository : LocalModelRepositoryPort {
+class FakeLocalModelPort : LocalModelPort {
     private val assetsFlow = MutableStateFlow<Map<LocalModelId, LocalModelAsset>>(emptyMap())
 
     override suspend fun getAllLocalAssets(): List<LocalModelAsset> = assetsFlow.value.values.toList()

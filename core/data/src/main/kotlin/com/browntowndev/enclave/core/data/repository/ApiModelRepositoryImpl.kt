@@ -25,7 +25,7 @@ import com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.transform
@@ -45,7 +45,7 @@ class ApiModelRepositoryImpl
         private val cryptoManager: CryptoManagerPort,
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
-    ) : ApiModelRepositoryPort {
+    ) : ApiModelPort {
         private fun triggerSync() = syncTrigger.trigger()
 
         override fun observeAllCredentials(): Flow<List<ApiCredentials>> =

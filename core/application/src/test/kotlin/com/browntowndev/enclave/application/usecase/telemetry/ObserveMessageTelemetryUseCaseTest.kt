@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.telemetry
 
 import app.cash.turbine.test
-import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -15,7 +15,7 @@ class ObserveMessageTelemetryUseCaseTest {
         runTest {
             val useCase =
                 ObserveMessageTelemetryUseCase(
-                    FakeInferenceTelemetryRepositoryPort(
+                    FakeInferenceTelemetryPort(
                         messageRows = mapOf(TelemetryTestFixtures.mLegacy1 to emptyList()),
                     ),
                 )
@@ -34,7 +34,7 @@ class ObserveMessageTelemetryUseCaseTest {
         runTest {
             val useCase =
                 ObserveMessageTelemetryUseCase(
-                    FakeInferenceTelemetryRepositoryPort(
+                    FakeInferenceTelemetryPort(
                         messageRows =
                             mapOf(
                                 TelemetryTestFixtures.mAgent1 to
@@ -62,7 +62,7 @@ class ObserveMessageTelemetryUseCaseTest {
         runTest {
             val useCase =
                 ObserveMessageTelemetryUseCase(
-                    FakeInferenceTelemetryRepositoryPort(
+                    FakeInferenceTelemetryPort(
                         messageRows =
                             mapOf(
                                 TelemetryTestFixtures.mAgent1 to

@@ -4,7 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -40,7 +40,7 @@ class MessageTimestampVisibilityTest {
                 errorHandler = FakeViewModelErrorHandler(),
                 activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
                 playbackController = FakeTtsPlaybackController(),
-                studioRepository = FakeStudioRepository(),
+                studioRepository = FakeStudioPort(),
                 shareChatUseCase = shareChatUseCase,
                 chatRepository = FakeChatPort(),
                 exportArtifactDocumentsUseCase = fakeExportArtifactDocumentsUseCase(),

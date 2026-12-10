@@ -28,7 +28,7 @@ class FakesTest {
 
     @Test
     fun fakeMemories_insertUpdateAndCoreFilter() = runTest {
-        val fake = FakeMemoriesRepository()
+        val fake = FakeMemoriesPort()
         val inserted = fake.insertMemory(MemoryCategory.PSYCH_PROFILE, "profile")
         fake.insertMemory(MemoryCategory.FACTS, "fact")
 
@@ -40,7 +40,7 @@ class FakesTest {
 
     @Test
     fun fakeApiModel_seedAndQueryConfigurations() = runTest {
-        val fake = FakeApiModelRepository()
+        val fake = FakeApiModelPort()
         assertTrue(fake.observeAllConfigurations().first().isEmpty())
         assertTrue(fake.getAllCredentials().isEmpty())
 

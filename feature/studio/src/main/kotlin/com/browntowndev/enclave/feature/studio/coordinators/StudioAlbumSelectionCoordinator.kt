@@ -1,7 +1,11 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
-import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
+import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveEphemeralStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMediaUseCase
 import com.browntowndev.enclave.feature.studio.GalleryAlbumUi
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
 import com.browntowndev.enclave.feature.studio.toUi
@@ -22,7 +26,11 @@ import javax.inject.Inject
 class StudioAlbumSelectionCoordinator
     @Inject
     constructor(
-        private val studioRepository: StudioRepositoryPort,
+        private val observeEphemeralStudioMediaUseCase: ObserveEphemeralStudioMediaUseCase,
+        private val observeStudioAlbumsUseCase: ObserveStudioAlbumsUseCase,
+        private val observeStudioMediaUseCase: ObserveStudioMediaUseCase,
+        private val createStudioAlbumUseCase: CreateStudioAlbumUseCase,
+        private val promoteEphemeralMediaUseCase: PromoteEphemeralMediaUseCase,
     ) {
         private val _sessionSavedAssetIds = MutableStateFlow<Set<String>>(emptySet())
         val sessionSavedAssetIds: StateFlow<Set<String>> = _sessionSavedAssetIds.asStateFlow()
@@ -34,8 +42,7 @@ class StudioAlbumSelectionCoordinator
         val isSaveBottomSheetOpen: StateFlow<Boolean> = _isSaveBottomSheetOpen.asStateFlow()
 
         fun sessionMediaFlow(scope: CoroutineScope): StateFlow<List<StudioMediaUi>> =
-            studioRepository
-                .observeEphemeralMedia()
+            observeEphemeralStudioMediaUseCase()
                 .map { assets -> assets.map { it.toUi() } }
                 .stateIn(
                     scope = scope,
@@ -45,8 +52,8 @@ class StudioAlbumSelectionCoordinator
 
         val albumsFlow: Flow<List<GalleryAlbumUi>> =
             combine(
-                studioRepository.observeAllAlbums(),
-                studioRepository.observeAllMedia(),
+                observeStudioAlbumsUseCase(),
+                observeStudioMediaUseCase(),
             ) { albums, allMedia ->
                 val albumItems = mutableMapOf<String, MutableList<StudioMediaUi>>()
                 albumItems[DEFAULT_GALLERY_ALBUM_ID] = mutableListOf()
@@ -96,7 +103,7 @@ class StudioAlbumSelectionCoordinator
             name: String,
         ) {
             scope.launch {
-                studioRepository.createAlbum(name)
+                createStudioAlbumUseCase(name)
             }
         }
 
@@ -108,12 +115,12 @@ class StudioAlbumSelectionCoordinator
             if (selectedIds.isEmpty()) return
 
             scope.launch {
-                val currentEphemeral = studioRepository.observeEphemeralMedia().first()
+                val currentEphemeral = observeEphemeralStudioMediaUseCase().first()
                 currentEphemeral
                     .filter { it.id in selectedIds }
                     .distinctBy { it.id }
                     .forEach { item ->
-                        val savedAsset = studioRepository.promoteEphemeralMedia(item.id, albumId)
+                        val savedAsset = promoteEphemeralMediaUseCase(item.id, albumId)
                         _sessionSavedAssetIds.value = _sessionSavedAssetIds.value + savedAsset.id
                     }
 

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.media
 
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -17,8 +17,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class GenerateMusicUseCaseTest {
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val mediaProviderRepository = FakeMediaProviderPort()
     private val musicGenerationPort = FakeMusicGenerationPort()
     private lateinit var useCase: GenerateMusicUseCase
 

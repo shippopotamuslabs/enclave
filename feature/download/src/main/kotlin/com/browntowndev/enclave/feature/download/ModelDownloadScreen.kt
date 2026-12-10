@@ -66,7 +66,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.core.data.util.formatBytes
 import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
@@ -85,6 +84,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
+import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.feature.download.DownloadViewModel.FileProgressUiModel
 import java.util.Locale
 
@@ -126,9 +126,7 @@ fun ModelDownloadScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
-    val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
-    val fileProgressList by viewModel.fileProgressList.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     // Track lifecycle for foreground state to prevent race condition with WorkManager foreground service
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -200,8 +198,8 @@ fun ModelDownloadScreen(
     }
 
     // Navigate to main UI when ready
-    LaunchedEffect(downloadState.status) {
-        if (downloadState.status == DownloadStatus.READY) {
+    LaunchedEffect(uiState.status) {
+        if (uiState.status == DownloadStatus.READY) {
             onReady()
         }
     }
@@ -222,9 +220,7 @@ fun ModelDownloadScreen(
     }
 
     DownloadScreenContent(
-        downloadState = downloadState,
-        wifiOnly = wifiOnly,
-        files = fileProgressList,
+        uiState = uiState,
         hasPermission = hasNotificationPermission,
         onPause = { viewModel.pauseDownloads() },
         onResume = { viewModel.resumeDownloads() },
@@ -249,9 +245,7 @@ fun ModelDownloadScreen(
  */
 @Composable
 internal fun DownloadScreenContent(
-    downloadState: DownloadState,
-    wifiOnly: Boolean,
-    files: List<FileProgressUiModel>,
+    uiState: DownloadUiState,
     hasPermission: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -265,8 +259,8 @@ internal fun DownloadScreenContent(
         overlayBottomBar = true,
         bottomBar = {
             DownloadControls(
-                status = downloadState.status,
-                wifiOnly = wifiOnly,
+                status = uiState.status,
+                wifiOnly = uiState.wifiOnly,
                 onPause = onPause,
                 onResume = onResume,
                 onCancel = onCancel,
@@ -285,29 +279,29 @@ internal fun DownloadScreenContent(
         ) {
             // Header
             DownloadHeader(
-                status = downloadState.status,
-                progress = { downloadState.overallProgress },
-                postProcessProgress = downloadState.postProcessProgress,
-                modelsComplete = downloadState.modelsComplete,
-                modelsTotal = downloadState.modelsTotal,
-                speedMBs = downloadState.currentSpeedMBs,
-                eta = downloadState.estimatedTimeRemaining,
+                status = uiState.status,
+                progress = { uiState.overallProgress },
+                postProcessProgress = uiState.postProcessProgress,
+                modelsComplete = uiState.modelsComplete,
+                modelsTotal = uiState.modelsTotal,
+                speedMBs = uiState.currentSpeedMBs,
+                eta = uiState.estimatedTimeRemaining,
             )
 
             Spacer(modifier = Modifier.height(24.dp))
 
             // File list
             FileProgressList(
-                files = files,
-                downloadStatus = downloadState.status,
-                postProcessProgress = downloadState.postProcessProgress,
+                files = uiState.files,
+                downloadStatus = uiState.status,
+                postProcessProgress = uiState.postProcessProgress,
                 modifier = Modifier.weight(1f),
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
             // Error message
-            downloadState.errorMessage?.let { error ->
+            uiState.errorMessage?.let { error ->
                 ErrorBanner(
                     message = error,
                     onRetry = onRetry,

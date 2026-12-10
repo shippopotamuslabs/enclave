@@ -1,19 +1,20 @@
 package com.browntowndev.enclave.core.data.profile.analysis
 
+import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
+import com.browntowndev.enclave.application.port.profile.ProfileAnalysisRunnerPort
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.core.data.local.ProfileAnalysisRunDao
 import com.browntowndev.enclave.core.data.local.ProfileAnalysisRunEntity
 import com.browntowndev.enclave.core.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.data.local.ProfileFindingsDao
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.ProfileAnalysisTools
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,15 +31,15 @@ class ProfileAnalysisOrchestrator
         private val corpusDao: ProfileCorpusDao,
         private val findingsDao: ProfileFindingsDao,
         private val runDao: ProfileAnalysisRunDao,
-        private val memoriesRepository: MemoriesRepository,
+        private val memoriesRepository: MemoriesPort,
         private val loggingPort: LoggingPort,
-    ) {
+    ) : ProfileAnalysisRunnerPort {
         private val analysisTools = ProfileAnalysisTools.ALL_PROFILE_TOOLS
 
-        suspend fun runAnalysis(
+        override suspend fun runAnalysis(
             corpusRunId: String,
             configId: ApiModelConfigurationId,
-            onProgress: suspend (current: Int, total: Int) -> Unit = { _, _ -> },
+            onProgress: suspend (current: Int, total: Int) -> Unit,
         ) {
             val existing = withContext(Dispatchers.IO) { runDao.getByRunId(corpusRunId) }
             if (existing?.status == STATUS_COMPLETE) {

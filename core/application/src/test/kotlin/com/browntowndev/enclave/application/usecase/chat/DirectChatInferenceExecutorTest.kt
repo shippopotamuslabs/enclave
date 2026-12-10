@@ -1,15 +1,20 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLlmInferencePort
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
@@ -21,13 +26,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
@@ -40,11 +40,11 @@ class DirectChatInferenceExecutorTest {
     private lateinit var activeModelProvider: FakeActiveModelProvider
     private lateinit var messageRepository: FakeMessagePort
     private lateinit var settingsRepository: FakeSettingsPort
-    private lateinit var memoriesRepository: FakeMemoriesRepository
+    private lateinit var memoriesRepository: FakeMemoriesPort
     private lateinit var embeddingEnginePort: FakeEmbeddingEngine
     private lateinit var promptComposer: FakePromptComposer
-    private lateinit var defaultModelRepository: FakeDefaultModelRepository
-    private lateinit var mediaProviderRepository: FakeMediaProviderRepository
+    private lateinit var defaultModelRepository: FakeDefaultModelPort
+    private lateinit var mediaProviderRepository: FakeMediaProviderPort
     private lateinit var mediaToolDefinitionFactory: MediaToolDefinitionFactory
     private lateinit var getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase
     private lateinit var inferenceService: FakeLlmInferencePort
@@ -60,11 +60,11 @@ class DirectChatInferenceExecutorTest {
         activeModelProvider = FakeActiveModelProvider(configuration = null)
         messageRepository = FakeMessagePort()
         settingsRepository = FakeSettingsPort()
-        memoriesRepository = FakeMemoriesRepository()
+        memoriesRepository = FakeMemoriesPort()
         embeddingEnginePort = FakeEmbeddingEngine()
         promptComposer = FakePromptComposer().apply { resultOverride = "" }
-        defaultModelRepository = FakeDefaultModelRepository()
-        mediaProviderRepository = FakeMediaProviderRepository()
+        defaultModelRepository = FakeDefaultModelPort()
+        mediaProviderRepository = FakeMediaProviderPort()
         getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
         mediaToolDefinitionFactory = MediaToolDefinitionFactory(getProviderCapabilitiesUseCase)
 
@@ -83,6 +83,7 @@ class DirectChatInferenceExecutorTest {
                 getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
                 searchIntentClassifier = FakeSearchIntentClassifier(),
                 toolExecutor = FakeToolExecutor(),
+                ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
             )
     }
 
@@ -106,6 +107,7 @@ class DirectChatInferenceExecutorTest {
             getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
             searchIntentClassifier = FakeSearchIntentClassifier(),
             toolExecutor = FakeToolExecutor(),
+            ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
         )
 
     @Test
@@ -141,6 +143,7 @@ class DirectChatInferenceExecutorTest {
                     getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
                     searchIntentClassifier = classifier,
                     toolExecutor = FakeToolExecutor(),
+                    ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
 
             executor
@@ -555,6 +558,5 @@ class DirectChatInferenceExecutorTest {
 
     private fun fakeMessageRepository(): FakeMessagePort = FakeMessagePort()
 
-    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort =
-        FakeSettingsPort(initial = settings)
+    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort = FakeSettingsPort(initial = settings)
 }

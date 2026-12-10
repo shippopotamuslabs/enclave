@@ -4,7 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -48,7 +48,7 @@ class ActiveTurnSnapshotThrottleTest {
     private val activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort()
     private val toolExecutionEventPort = FakeToolExecutionEventPort()
     private val errorHandler = FakeViewModelErrorHandler()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val activeModelProvider = FakeActiveModelProvider()
 
     private fun buildViewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()): ChatViewModel {

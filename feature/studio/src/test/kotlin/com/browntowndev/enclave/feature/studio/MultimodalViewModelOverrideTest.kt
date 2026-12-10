@@ -1,6 +1,27 @@
 package com.browntowndev.enclave.feature.studio
 
-import app.cash.turbine.test
+import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.StudioTtsPlaybackUseCase
+import com.browntowndev.enclave.application.usecase.studio.AddEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
+import com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveEphemeralStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase
+import com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
+import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeShareMediaPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
+import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -8,35 +29,17 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
-import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
-import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
-import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
-import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
-import com.browntowndev.enclave.application.port.media.SpeechState
-import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
-import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
-import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCapabilitiesUseCase
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioMediaActionsCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioModelOverrideCoordinator
-import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPlaybackCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioPromptCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioRemoteCapabilitiesCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioResolvedModelCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioSpeechCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioUiStateReducer
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
@@ -62,10 +65,10 @@ import org.junit.jupiter.api.Test
 class MultimodalViewModelOverrideTest {
     private val testDispatcher = UnconfinedTestDispatcher()
 
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
-    private val studioRepository = FakeStudioRepository()
-    private val localModelRepository = FakeLocalModelRepository()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val mediaProviderRepository = FakeMediaProviderPort()
+    private val studioRepository = FakeStudioPort()
+    private val localModelRepository = FakeLocalModelPort()
     private val uiSelectionRepository = FakeUiSelectionRepository()
     private val shareMediaPort = FakeShareMediaPort()
     private val playbackController = FakeTtsPlaybackController()
@@ -128,25 +131,45 @@ class MultimodalViewModelOverrideTest {
         }
 
         overrideCoordinator = StudioModelOverrideCoordinator()
-        generationCoordinator = StudioGenerationCoordinator(studioRepository, fakeDispatcher)
+        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, fakeDispatcher))
         getStudioCapablePresetsUseCase =
             GetStudioCapablePresetsUseCase(
                 localModelRepository = localModelRepository,
                 mediaProviderRepository = mediaProviderRepository,
             )
 
-        val albumSelectionCoordinator = StudioAlbumSelectionCoordinator(studioRepository)
+        val albumSelectionCoordinator =
+            StudioAlbumSelectionCoordinator(
+                ObserveEphemeralStudioMediaUseCase(studioRepository),
+                ObserveStudioAlbumsUseCase(studioRepository),
+                ObserveStudioMediaUseCase(studioRepository),
+                CreateStudioAlbumUseCase(studioRepository),
+                PromoteEphemeralMediaUseCase(studioRepository),
+            )
         val chatUseCases = FakeChatUseCases(listenToSpeechUseCase)
         val speechCoordinator = StudioSpeechCoordinator(chatUseCases)
-        val playbackCoordinator = StudioPlaybackCoordinator(playbackController)
-        val promptCoordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
+        val playbackCoordinator = StudioPlaybackCoordinator(StudioTtsPlaybackUseCase(playbackController))
+        val promptCoordinator =
+            StudioPromptCoordinator(generationCoordinator)
         val mediaActionsCoordinator =
-            StudioMediaActionsCoordinator(shareMediaPort, studioRepository, generationCoordinator)
+            StudioMediaActionsCoordinator(
+                ShareStudioMediaUseCase(shareMediaPort),
+                GetStudioMediaByIdUseCase(studioRepository),
+                AddEphemeralMediaUseCase(studioRepository),
+                DeleteStudioMediaUseCase(studioRepository),
+                RemoveEphemeralMediaUseCase(studioRepository),
+                generationCoordinator,
+            )
 
         viewModel =
             MultimodalViewModel(
-                observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-                getMediaProviders = com.browntowndev.enclave.application.usecase.studio.GetMediaProvidersUseCase(mediaProviderRepository),
+                observeDefaultModelAssignments =
+                    com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(
+                        defaultModelRepository,
+                    ),
+                getMediaProviders =
+                    com.browntowndev.enclave.application.usecase.studio
+                        .GetMediaProvidersUseCase(mediaProviderRepository),
                 getImageGenerationCapabilitiesUseCase = GetImageGenerationCapabilitiesUseCase(localModelRepository),
                 generationCoordinator = generationCoordinator,
                 albumSelectionCoordinator = albumSelectionCoordinator,
@@ -157,13 +180,22 @@ class MultimodalViewModelOverrideTest {
                 remoteCapabilitiesCoordinator = StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase),
                 promptCoordinator = promptCoordinator,
                 mediaActionsCoordinator = mediaActionsCoordinator,
-                getSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
-                    setSelectedStudioMediaType = com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(uiSelectionRepository),
+                getSelectedStudioMediaType =
+                    com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMediaTypeUseCase(
+                        uiSelectionRepository,
+                    ),
+                setSelectedStudioMediaType =
+                    com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase(
+                        uiSelectionRepository,
+                    ),
                 overrideCoordinator = overrideCoordinator,
                 resolvedModelCoordinator =
                     StudioResolvedModelCoordinator(
                         resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase(),
-                        mediaProviderRepository = mediaProviderRepository,
+                        getMediaProvidersUseCase =
+                            com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase(
+                                mediaProviderRepository,
+                            ),
                     ),
                 getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
             )
@@ -185,15 +217,16 @@ class MultimodalViewModelOverrideTest {
     inner class S01OverrideDisplayName {
         @Test
         @DisplayName("S01 — Setting override reflects override.displayName in uiState")
-        fun s01_overrideDisplayNameReflected() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun s01_overrideDisplayNameReflected() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
-            advanceUntilIdle()
+                commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
+                advanceUntilIdle()
 
-            assertEquals("Fal Aura", viewModel.uiState.value.activeModelDisplayName)
-        }
+                assertEquals("Fal Aura", viewModel.uiState.value.activeModelDisplayName)
+            }
     }
 
     @Nested
@@ -201,20 +234,21 @@ class MultimodalViewModelOverrideTest {
     inner class S02ClearRestoresDefault {
         @Test
         @DisplayName("S02 — Setting override shows override name; clearing restores default")
-        fun s02_clearRestoresDefault() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun s02_clearRestoresDefault() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
-            advanceUntilIdle()
+                commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
+                advanceUntilIdle()
 
-            assertEquals("Fal Aura", viewModel.uiState.value.activeModelDisplayName)
+                assertEquals("Fal Aura", viewModel.uiState.value.activeModelDisplayName)
 
-            overrideCoordinator.clearCommittedOverride()
-            advanceUntilIdle()
+                overrideCoordinator.clearCommittedOverride()
+                advanceUntilIdle()
 
-            assertEquals("Default Image", viewModel.uiState.value.activeModelDisplayName)
-        }
+                assertEquals("Default Image", viewModel.uiState.value.activeModelDisplayName)
+            }
     }
 
     @Nested
@@ -222,19 +256,20 @@ class MultimodalViewModelOverrideTest {
     inner class S03MediaTypeChangeClears {
         @Test
         @DisplayName("S03 — onMediaTypeChange(VIDEO) clears override")
-        fun s03_mediaTypeChangeClearsOverride() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun s03_mediaTypeChangeClearsOverride() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
-            advanceUntilIdle()
+                commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
+                advanceUntilIdle()
 
-            viewModel.onMediaTypeChange(MediaCapability.VIDEO.toUi())
-            advanceUntilIdle()
+                viewModel.onMediaTypeChange(MediaCapability.VIDEO.toUi())
+                advanceUntilIdle()
 
-            assertNull(overrideCoordinator.state.value.committedOverride)
-            assertFalse(overrideCoordinator.state.value.picker.isVisible)
-        }
+                assertNull(overrideCoordinator.state.value.committedOverride)
+                assertFalse(overrideCoordinator.state.value.picker.isVisible)
+            }
     }
 
     @Nested
@@ -242,23 +277,24 @@ class MultimodalViewModelOverrideTest {
     inner class S04GenerateCarriesOverride {
         @Test
         @DisplayName("S04 — generate() forwards committed override to dispatcher")
-        fun s04_generateCarriesOverride() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun s04_generateCarriesOverride() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
-            viewModel.onPromptChange("sunset")
-            advanceUntilIdle()
+                commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
+                viewModel.onPromptChange("sunset")
+                advanceUntilIdle()
 
-            viewModel.generate()
-            advanceUntilIdle()
+                viewModel.generate()
+                advanceUntilIdle()
 
-            val expectedOverride =
-                StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura")
+                val expectedOverride =
+                    StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura")
 
-            assertEquals(expectedOverride, fakeDispatcher.lastStarted?.override)
-            assertEquals(expectedOverride, activeGenerationFlow.value?.override)
-        }
+                assertEquals(expectedOverride, fakeDispatcher.lastStarted?.override)
+                assertEquals(expectedOverride, activeGenerationFlow.value?.override)
+            }
     }
 
     @Nested
@@ -266,33 +302,40 @@ class MultimodalViewModelOverrideTest {
     inner class S06PickerModelType {
         @Test
         @DisplayName("S06 — onOpenModelPicker with reference image resolves IMAGE_EDIT")
-        fun s06_pickerResolvesImageEdit() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun s06_pickerResolvesImageEdit() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            viewModel.onUpdateReferenceImage("content://.../ref.jpg")
-            advanceUntilIdle()
+                viewModel.onUpdateReferenceImage("content://.../ref.jpg")
+                advanceUntilIdle()
 
-            viewModel.onOpenModelPicker()
-            advanceUntilIdle()
+                viewModel.onOpenModelPicker()
+                advanceUntilIdle()
 
-            assertEquals(ModelType.IMAGE_EDIT, overrideCoordinator.state.value.picker.modelType)
-            val providerIds = viewModel.uiState.value.modelPickerAssets.mediaAssets.map { it.id }
-            assertTrue(providerIds.contains("fal-edit"))
-            assertFalse(providerIds.contains("fal-t2i"))
-        }
+                assertEquals(ModelType.IMAGE_EDIT, overrideCoordinator.state.value.picker.modelType)
+                val providerIds =
+                    viewModel.uiState.value.modelPickerAssets.mediaAssets
+                        .map { it.id }
+                assertTrue(providerIds.contains("fal-edit"))
+                assertFalse(providerIds.contains("fal-t2i"))
+            }
 
         @Test
         @DisplayName("S06b — picker never surfaces API rows")
-        fun s06b_pickerExcludesApiRows() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun s06b_pickerExcludesApiRows() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            viewModel.onOpenModelPicker()
-            advanceUntilIdle()
+                viewModel.onOpenModelPicker()
+                advanceUntilIdle()
 
-            assertTrue(viewModel.uiState.value.modelPickerAssets.apiAssets.isEmpty())
-        }
+                assertTrue(
+                    viewModel.uiState.value.modelPickerAssets.apiAssets
+                        .isEmpty(),
+                )
+            }
     }
 
     @Nested
@@ -300,60 +343,63 @@ class MultimodalViewModelOverrideTest {
     inner class ModelTypeTransitionRevalidation {
         @Test
         @DisplayName("TEXT_TO_IMAGE override cleared when reference image flips slot to IMAGE_EDIT")
-        fun imageGenerationToEditClearsTextToImageOverride() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun imageGenerationToEditClearsTextToImageOverride() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal T2I"))
-            advanceUntilIdle()
+                commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal T2I"))
+                advanceUntilIdle()
 
-            viewModel.onUpdateReferenceImage("content://.../ref.jpg")
-            advanceUntilIdle()
+                viewModel.onUpdateReferenceImage("content://.../ref.jpg")
+                advanceUntilIdle()
 
-            assertNull(overrideCoordinator.state.value.committedOverride)
-        }
+                assertNull(overrideCoordinator.state.value.committedOverride)
+            }
 
         @Test
         @DisplayName("EDIT_IMAGE override cleared when reference image removed flips slot to IMAGE_GENERATION")
-        fun imageEditToGenerationClearsEditOverride() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun imageEditToGenerationClearsEditOverride() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            viewModel.onUpdateReferenceImage("content://.../ref.jpg")
-            advanceUntilIdle()
-            overrideCoordinator.openPicker(ModelType.IMAGE_EDIT, null)
-            overrideCoordinator.stageSelection(
-                StudioModelOverride.MediaProvider(MediaProviderId("fal-edit"), "Fal Edit"),
-            )
-            overrideCoordinator.confirmSelection()
-            advanceUntilIdle()
+                viewModel.onUpdateReferenceImage("content://.../ref.jpg")
+                advanceUntilIdle()
+                overrideCoordinator.openPicker(ModelType.IMAGE_EDIT, null)
+                overrideCoordinator.stageSelection(
+                    StudioModelOverride.MediaProvider(MediaProviderId("fal-edit"), "Fal Edit"),
+                )
+                overrideCoordinator.confirmSelection()
+                advanceUntilIdle()
 
-            viewModel.onUpdateReferenceImage(null)
-            advanceUntilIdle()
+                viewModel.onUpdateReferenceImage(null)
+                advanceUntilIdle()
 
-            assertNull(overrideCoordinator.state.value.committedOverride)
-        }
+                assertNull(overrideCoordinator.state.value.committedOverride)
+            }
 
         @Test
         @DisplayName("TEXT_TO_VIDEO override cleared when reference image flips slot to IMAGE_TO_VIDEO")
-        fun videoGenerationToImageToVideoClearsOverride() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun videoGenerationToImageToVideoClearsOverride() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            viewModel.onMediaTypeChange(MediaCapability.VIDEO.toUi())
-            advanceUntilIdle()
-            overrideCoordinator.openPicker(ModelType.VIDEO_GENERATION, null)
-            overrideCoordinator.stageSelection(
-                StudioModelOverride.MediaProvider(MediaProviderId("fal-t2v"), "Fal T2V"),
-            )
-            overrideCoordinator.confirmSelection()
-            advanceUntilIdle()
+                viewModel.onMediaTypeChange(MediaCapability.VIDEO.toUi())
+                advanceUntilIdle()
+                overrideCoordinator.openPicker(ModelType.VIDEO_GENERATION, null)
+                overrideCoordinator.stageSelection(
+                    StudioModelOverride.MediaProvider(MediaProviderId("fal-t2v"), "Fal T2V"),
+                )
+                overrideCoordinator.confirmSelection()
+                advanceUntilIdle()
 
-            viewModel.onUpdateReferenceImage("content://.../ref.jpg")
-            advanceUntilIdle()
+                viewModel.onUpdateReferenceImage("content://.../ref.jpg")
+                advanceUntilIdle()
 
-            assertNull(overrideCoordinator.state.value.committedOverride)
-        }
+                assertNull(overrideCoordinator.state.value.committedOverride)
+            }
     }
 
     @Nested
@@ -361,19 +407,20 @@ class MultimodalViewModelOverrideTest {
     inner class S10ClearSession {
         @Test
         @DisplayName("S10 — clearSession clears override and hides picker")
-        fun s10_clearSessionClearsOverride() = runTest {
-            backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
-            advanceUntilIdle()
+        fun s10_clearSessionClearsOverride() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
 
-            commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
-            advanceUntilIdle()
+                commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
+                advanceUntilIdle()
 
-            viewModel.clearSession()
-            advanceUntilIdle()
+                viewModel.clearSession()
+                advanceUntilIdle()
 
-            assertNull(overrideCoordinator.state.value.committedOverride)
-            assertFalse(overrideCoordinator.state.value.picker.isVisible)
-        }
+                assertNull(overrideCoordinator.state.value.committedOverride)
+                assertFalse(overrideCoordinator.state.value.picker.isVisible)
+            }
     }
 
     private fun provider(

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.application.usecase.media.test.FakeDefaultModelRepositoryWithCalls
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test
 class GenerateVideoMusicOverrideTest {
     private val defaultModelRepository = FakeDefaultModelRepositoryWithCalls()
     private val resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
+    private val mediaProviderRepository = FakeMediaProviderPort()
     private val videoGenerationPort = FakeVideoGenerationPort()
     private val musicGenerationPort = FakeMusicGenerationPort()
 

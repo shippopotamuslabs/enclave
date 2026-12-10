@@ -3,8 +3,8 @@ package com.browntowndev.enclave.feature.studio
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeAudioCapture
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeWhisperInference
@@ -104,7 +104,7 @@ class FakeChatUseCases(
 }
 
 class FakeGenerateMusicUseCase :
-    GenerateMusicUseCase(FakeDefaultModelRepository(), FakeMediaProviderRepository(), FakeMusicGenerationPort()) {
+    GenerateMusicUseCase(FakeDefaultModelPort(), FakeMediaProviderPort(), FakeMusicGenerationPort()) {
     var result: Result<ByteArray> = Result.success(ByteArray(0))
     val calls = mutableListOf<Pair<String, GenerationSettings>>()
 

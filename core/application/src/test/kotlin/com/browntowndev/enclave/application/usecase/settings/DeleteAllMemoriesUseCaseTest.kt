@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.application.usecase.FakeMemoriesRepository
+import com.browntowndev.enclave.application.usecase.FakeMemoriesPort
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import kotlinx.coroutines.test.runTest
@@ -13,12 +13,12 @@ import org.junit.jupiter.api.assertThrows
 
 @DisplayName("DeleteAllMemoriesUseCase")
 class DeleteAllMemoriesUseCaseTest {
-    private lateinit var memoriesRepository: FakeMemoriesRepository
+    private lateinit var memoriesRepository: FakeMemoriesPort
     private lateinit var useCase: DeleteAllMemoriesUseCase
 
     @BeforeEach
     fun setup() {
-        memoriesRepository = FakeMemoriesRepository()
+        memoriesRepository = FakeMemoriesPort()
         useCase = DeleteAllMemoriesUseCase(memoriesRepository)
     }
 

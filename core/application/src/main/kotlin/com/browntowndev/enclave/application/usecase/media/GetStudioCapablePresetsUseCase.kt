@@ -6,8 +6,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPolicy
 import com.browntowndev.enclave.domain.model.media.studioCapability
 import com.browntowndev.enclave.domain.model.media.studioRequiredMediaTask
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
@@ -20,8 +20,8 @@ data class StudioCapablePresets(
 class GetStudioCapablePresetsUseCase
     @Inject
     constructor(
-        private val localModelRepository: LocalModelRepositoryPort,
-        private val mediaProviderRepository: MediaProviderRepositoryPort,
+        private val localModelRepository: LocalModelPort,
+        private val mediaProviderRepository: MediaProviderPort,
     ) {
         /** Emits whenever any of the three catalogs change, filtered for [modelType]. */
         operator fun invoke(modelType: ModelType): Flow<StudioCapablePresets> =

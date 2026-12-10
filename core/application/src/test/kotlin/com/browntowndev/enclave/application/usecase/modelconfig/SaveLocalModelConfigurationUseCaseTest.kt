@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -11,7 +11,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class SaveLocalModelConfigurationUseCaseTest {
-    private val repository = FakeLocalModelRepository()
+    private val repository = FakeLocalModelPort()
     private lateinit var useCase: SaveLocalModelConfigurationUseCase
 
     @BeforeEach

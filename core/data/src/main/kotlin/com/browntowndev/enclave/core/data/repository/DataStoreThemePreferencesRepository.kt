@@ -7,13 +7,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.domain.theme.ColorMode
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import com.browntowndev.enclave.domain.theme.ThemePreferences
-import com.browntowndev.enclave.application.port.repository.ThemePreferencesRepository
+import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /**
- * DataStore-backed [ThemePreferencesRepository] over the shared settings store (ENC-7).
+ * DataStore-backed [ThemePreferencesPort] over the shared settings store (ENC-7).
  * When no explicit color mode is stored yet, the legacy `settings_theme` value
  * (AppTheme) is honoured as a migration fallback so existing users keep their mode.
  * When no family is stored yet (fresh install), the family falls back to
@@ -22,7 +22,7 @@ import javax.inject.Inject
  */
 class DataStoreThemePreferencesRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
-) : ThemePreferencesRepository {
+) : ThemePreferencesPort {
     override fun observe(): Flow<ThemePreferences> =
         dataStore.data.map { prefs ->
             ThemePreferences(

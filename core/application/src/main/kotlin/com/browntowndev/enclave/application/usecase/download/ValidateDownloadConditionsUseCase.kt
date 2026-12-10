@@ -2,13 +2,13 @@ package com.browntowndev.enclave.application.usecase.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.DownloadCheckResult
-import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import javax.inject.Inject
 
 class ValidateDownloadConditionsUseCase
     @Inject
     constructor(
-        private val deviceEnvironmentRepository: DeviceEnvironmentRepositoryPort,
+        private val deviceEnvironmentRepository: DeviceEnvironmentPort,
     ) {
         suspend operator fun invoke(
             missingModels: List<LocalModelAsset>,

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 
+/** Pure input controller (ENC-525 classification): owns speech-recognition state and forwards final text to the input coordinator; recognition runs behind ChatUseCases. */
 class SpeechInputCoordinator
     @Inject
     constructor(

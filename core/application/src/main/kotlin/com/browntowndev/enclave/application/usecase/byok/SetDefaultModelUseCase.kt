@@ -19,9 +19,9 @@ import com.browntowndev.enclave.domain.model.media.LocalStableDiffusionModelPoli
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
-import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import java.io.File
 import javax.inject.Inject
 
@@ -41,9 +41,9 @@ interface SetDefaultModelUseCase {
 class SetDefaultModelUseCaseImpl
     @Inject
     constructor(
-        private val defaultModelRepository: DefaultModelRepositoryPort,
-        private val apiModelRepository: ApiModelRepositoryPort,
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val defaultModelRepository: DefaultModelPort,
+        private val apiModelRepository: ApiModelPort,
+        private val localModelRepository: LocalModelPort,
         private val verifyModelPackCompleteness: VerifyModelPackCompletenessUseCase,
         private val resolveModelCatalog: ResolveModelCatalogUseCase,
         private val gpuCapabilityPort: GpuCapabilityPort,

@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
-import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import java.util.UUID
 import javax.inject.Inject
 
@@ -21,7 +21,7 @@ import javax.inject.Inject
 open class ReDownloadModelUseCase
     @Inject
     constructor(
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
         private val downloadWorkScheduler: DownloadWorkSchedulerPort,
     ) {
         /**

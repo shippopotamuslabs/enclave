@@ -3,8 +3,8 @@ package com.browntowndev.enclave.feature.inference
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -37,8 +37,8 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 class ImageGenerationPortImplTest {
     private val apiKeyProvider = FakeApiKeyProvider()
-    private val studioRepository = FakeStudioRepository()
-    private val mediaProviderRepository = FakeMediaProviderRepository()
+    private val studioRepository = FakeStudioPort()
+    private val mediaProviderRepository = FakeMediaProviderPort()
     private val gpuCapabilityPort = KnobbedGpuCapabilityPort(supported = true)
     private lateinit var localStableDiffusionImageGenerator: FakeLocalStableDiffusionImageGenerator
     private val openAiAdapter = FakeOpenAiImageGenerationAdapter()

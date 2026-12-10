@@ -5,10 +5,10 @@ import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
+import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
@@ -56,7 +56,7 @@ class TtsPlaybackControllerTest {
                 baseUrl = null,
                 credentialAlias = "openai-key",
             )
-        val defaultModelRepository = FakeDefaultModelRepository()
+        val defaultModelRepository = FakeDefaultModelPort()
         defaultModelRepository.seed(
             DefaultModelAssignment(
                 modelType = ModelType.TTS,
@@ -69,12 +69,12 @@ class TtsPlaybackControllerTest {
             ResolveAssignedModelSelectionUseCase(
                 GetDefaultModelsUseCaseImpl(defaultModelRepository),
                 GetLocalModelAssetsUseCaseImpl(
-                    com.browntowndev.enclave.core.testing.FakeLocalModelRepository(),
+                    com.browntowndev.enclave.core.testing.FakeLocalModelPort(),
                 ),
                 GetApiModelAssetsUseCaseImpl(
-                    com.browntowndev.enclave.core.testing.FakeApiModelRepository(),
+                    com.browntowndev.enclave.core.testing.FakeApiModelPort(),
                 ),
-                GetTtsProvidersUseCase(FakeTtsProviderRepository(listOf(ttsAsset))),
+                GetTtsProvidersUseCase(FakeTtsProviderPort(listOf(ttsAsset))),
                 GetLiveVoiceProvidersUseCase(FakeLiveVoiceProviderRepository()),
             )
         val apiKeyProvider = FakeApiKeyProvider()

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -79,6 +80,7 @@ data class XSearchPaginatedResult(
 )
 
 @Singleton
+@Suppress("LargeClass")
 open class XSearchRepository
     @Inject
     constructor(
@@ -113,9 +115,9 @@ open class XSearchRepository
         private fun buildHttpFailure(
             statusCode: Int,
             errorBody: String,
-        ): IOException {
+        ): UpstreamProviderException {
             val scrubbed = TelemetryPiiScrubber.scrub(errorBody.take(MAX_ERROR_BODY_CHARS)).orEmpty()
-            return IOException("X request failed with HTTP $statusCode: $scrubbed")
+            return UpstreamProviderException("X request failed with HTTP $statusCode: $scrubbed")
         }
 
         private data class ResolvedAuthor(
@@ -177,6 +179,21 @@ open class XSearchRepository
         }
 
         fun searchPaginated(
+            query: String,
+            sortOrder: String = "relevancy",
+            maxPostsPerAuthor: Int = MAX_POSTS_PER_AUTHOR,
+            maxTotalPosts: Int = MAX_TOTAL_POSTS,
+            nextToken: String? = null,
+            ordering: XPostOrdering = XPostOrdering.IMPACT,
+            skipDiscoveryFilters: Boolean = false,
+        ): XSearchPaginatedResult =
+            try {
+                searchPaginatedInternal(query, sortOrder, maxPostsPerAuthor, maxTotalPosts, nextToken, ordering, skipDiscoveryFilters)
+            } catch (e: java.io.IOException) {
+                throw UpstreamProviderException(e.message, e)
+            }
+
+        private fun searchPaginatedInternal(
             query: String,
             sortOrder: String = "relevancy",
             maxPostsPerAuthor: Int = MAX_POSTS_PER_AUTHOR,
@@ -367,7 +384,14 @@ open class XSearchRepository
             return json.encodeToString(distinctPosts)
         }
 
-        fun getThread(tweetUrlOrId: String): String {
+        fun getThread(tweetUrlOrId: String): String =
+            try {
+                getThreadInternal(tweetUrlOrId)
+            } catch (e: java.io.IOException) {
+                throw UpstreamProviderException(e.message, e)
+            }
+
+        private fun getThreadInternal(tweetUrlOrId: String): String {
             val apiKey =
                 apiKeyManager.get(ApiKeyManager.X_SEARCH_ALIAS)
                     ?: throw IllegalStateException("X API key is required when X search is enabled")
@@ -377,7 +401,7 @@ open class XSearchRepository
             val targetResponse = fetchTweetsByIds(listOf(requestedId), apiKey)
             val targetTweet =
                 targetResponse.data?.firstOrNull()
-                    ?: throw IOException("Tweet not found or inaccessible")
+                    ?: throw UpstreamProviderException("Tweet not found or inaccessible")
 
             val anchorId = targetTweet.id
             val tweetsById = linkedMapOf<String, XTweet>()
@@ -706,7 +730,14 @@ open class XSearchRepository
             }
         }
 
-        fun getTrends(location: String): String {
+        fun getTrends(location: String): String =
+            try {
+                getTrendsInternal(location)
+            } catch (e: java.io.IOException) {
+                throw UpstreamProviderException(e.message, e)
+            }
+
+        private fun getTrendsInternal(location: String): String {
             val apiKey =
                 apiKeyManager.get(ApiKeyManager.X_SEARCH_ALIAS)
                     ?: throw IllegalStateException("X API key is required when X search is enabled")

@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -32,7 +32,7 @@ class MemoriesRepositoryTest {
     private lateinit var memoriesDao: FakeMemoriesDao
     private lateinit var embeddingDao: FakeEmbeddingDao
     private lateinit var embeddingEngine: FakeEmbeddingEngine
-    private lateinit var repository: MemoriesRepository
+    private lateinit var repository: MemoriesPort
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort())
 

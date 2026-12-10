@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.data.FakeChatDao
 import com.browntowndev.enclave.core.data.FakeMessageDaos
@@ -17,10 +18,10 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.application.port.repository.SettingsData
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -169,12 +170,12 @@ class ExtractToolExecutorTest {
         }
 
     @Test
-    fun `execute returns error JSON when Tavily repository throws IOException`() =
+    fun `execute returns error JSON when Tavily repository throws UpstreamProviderException`() =
         runTest {
             val settingsRepository =
                 FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
             val tavilySearchRepository = FakeTavilySearchRepository(apiKeyManager)
-            tavilySearchRepository.extractFailure = java.io.IOException("DNS resolution failed")
+            tavilySearchRepository.extractFailure = UpstreamProviderException("DNS resolution failed")
             val exaSearchRepository = FakeExaSearchRepository(apiKeyManager)
             allowedExtractUrlStore.registerUrls(null, listOf("https://example.com"))
 

@@ -38,7 +38,6 @@ dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
-    implementation(project(":core:data"))
     implementation(project(":core:ui"))
     implementation(libs.androidx.compose.foundation)
 

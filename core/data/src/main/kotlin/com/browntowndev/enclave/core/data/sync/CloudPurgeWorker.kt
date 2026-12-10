@@ -4,18 +4,24 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.browntowndev.enclave.application.usecase.sync.CloudPurgeType
+import com.browntowndev.enclave.application.usecase.sync.PurgeCloudDataUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
+/**
+ * Thin driving adapter (ENC-262): translates the purge-type input into
+ * a [CloudPurgeType], calls [PurgeCloudDataUseCase] once, and maps the
+ * outcome to a WorkManager result.
+ */
 @HiltWorker
 class CloudPurgeWorker
     @AssistedInject
     constructor(
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
-        private val cloudSyncPort: CloudSyncPort,
+        private val purgeCloudDataUseCase: PurgeCloudDataUseCase,
         private val loggingPort: LoggingPort,
         private val userIdProvider: () -> String?,
     ) : CoroutineWorker(context, params) {
@@ -37,28 +43,28 @@ class CloudPurgeWorker
                 tag = TAG,
             ) ?: return Result.failure()
 
-            val purgeType = inputData.getString(KEY_PURGE_TYPE) ?: return Result.failure()
-            loggingPort.debug(TAG, "Starting cloud purge for type: $purgeType")
-
-            val result =
-                when (purgeType) {
-                    TYPE_CHATS -> cloudSyncPort.deleteAllChatsFromCloud()
-                    TYPE_MEDIA -> cloudSyncPort.deleteAllMediaFromCloud()
-                    TYPE_MEMORIES -> cloudSyncPort.deleteAllMemoriesFromCloud()
-                    TYPE_ARTIFACTS -> cloudSyncPort.deleteAllArtifactsFromCloud()
+            val purgeType =
+                when (inputData.getString(KEY_PURGE_TYPE)) {
+                    TYPE_CHATS -> CloudPurgeType.CHATS
+                    TYPE_MEDIA -> CloudPurgeType.MEDIA
+                    TYPE_MEMORIES -> CloudPurgeType.MEMORIES
+                    TYPE_ARTIFACTS -> CloudPurgeType.ARTIFACTS
                     else -> {
-                        loggingPort.error(TAG, "Unknown purge type: $purgeType")
+                        loggingPort.error(TAG, "Unknown purge type: ${inputData.getString(KEY_PURGE_TYPE)}")
                         return Result.failure()
                     }
                 }
+            loggingPort.debug(TAG, "Starting cloud purge for type: $purgeType")
 
-            return if (result.isSuccess) {
-                loggingPort.debug(TAG, "Cloud purge successful for type: $purgeType")
-                Result.success()
-            } else {
-                val error = result.exceptionOrNull()?.message
-                loggingPort.warning(TAG, "Cloud purge failed for type: $purgeType, error: $error")
-                Result.retry()
+            return when (val outcome = purgeCloudDataUseCase(purgeType)) {
+                PurgeCloudDataUseCase.Outcome.Success -> {
+                    loggingPort.debug(TAG, "Cloud purge successful for type: $purgeType")
+                    Result.success()
+                }
+                is PurgeCloudDataUseCase.Outcome.Failed -> {
+                    loggingPort.warning(TAG, "Cloud purge failed for type: $purgeType, error: ${outcome.cause?.message}")
+                    Result.retry()
+                }
             }
         }
     }

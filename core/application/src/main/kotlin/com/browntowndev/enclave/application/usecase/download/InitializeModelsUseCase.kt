@@ -30,7 +30,7 @@ open class InitializeModelsUseCase
         private val modelConfigFetcher: ModelConfigFetcherPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val syncLocalModelRegistryUseCase: SyncLocalModelRegistryUseCase,
-        private val localModelRepository: com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort,
+        private val localModelRepository: com.browntowndev.enclave.application.port.repository.LocalModelPort,
         private val modelDownloadOrchestrator: ModelDownloadOrchestratorPort,
         private val checkModelsUseCase: CheckModelsUseCase,
         private val syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase,

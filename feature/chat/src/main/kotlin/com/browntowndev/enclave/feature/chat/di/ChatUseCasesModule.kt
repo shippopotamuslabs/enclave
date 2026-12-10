@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.chat.di
 
-import com.browntowndev.enclave.data.chat.BreakIteratorSentenceBoundaryDetector
+import com.browntowndev.enclave.feature.chat.BreakIteratorSentenceBoundaryDetector
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCasesImpl
 import com.browntowndev.enclave.application.usecase.chat.SafetyProbe
