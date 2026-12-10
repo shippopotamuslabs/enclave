@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
@@ -25,7 +25,7 @@ open class SearchToolExecutorImpl
     @Inject
     constructor(
         private val loggingPort: LoggingPort,
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
         private val tavilySearchRepository: TavilySearchRepository,
         private val exaSearchRepository: ExaSearchRepository,
         private val telemetryEventPort: TelemetryEventPort? = null,

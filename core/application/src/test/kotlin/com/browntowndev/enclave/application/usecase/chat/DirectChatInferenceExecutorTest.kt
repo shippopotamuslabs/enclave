@@ -10,10 +10,10 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLlmInferencePort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -25,9 +25,9 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
@@ -38,8 +38,8 @@ import org.junit.jupiter.api.Test
 
 class DirectChatInferenceExecutorTest {
     private lateinit var activeModelProvider: FakeActiveModelProvider
-    private lateinit var messageRepository: FakeMessageRepository
-    private lateinit var settingsRepository: FakeSettingsRepository
+    private lateinit var messageRepository: FakeMessagePort
+    private lateinit var settingsRepository: FakeSettingsPort
     private lateinit var memoriesRepository: FakeMemoriesRepository
     private lateinit var embeddingEnginePort: FakeEmbeddingEngine
     private lateinit var promptComposer: FakePromptComposer
@@ -58,8 +58,8 @@ class DirectChatInferenceExecutorTest {
         inferenceFactory.serviceMap[ModelType.FAST] = inferenceService
         inferenceFactory.serviceMap[ModelType.VISION] = inferenceService
         activeModelProvider = FakeActiveModelProvider(configuration = null)
-        messageRepository = FakeMessageRepository()
-        settingsRepository = FakeSettingsRepository()
+        messageRepository = FakeMessagePort()
+        settingsRepository = FakeSettingsPort()
         memoriesRepository = FakeMemoriesRepository()
         embeddingEnginePort = FakeEmbeddingEngine()
         promptComposer = FakePromptComposer().apply { resultOverride = "" }
@@ -89,8 +89,8 @@ class DirectChatInferenceExecutorTest {
     private fun createExecutor(
         inferenceFactory: FakeInferenceFactory,
         activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(),
-        messageRepository: MessageRepository = fakeMessageRepository(),
-        settingsRepository: SettingsRepository = fakeSettingsRepository(),
+        messageRepository: MessagePort = fakeMessageRepository(),
+        settingsRepository: SettingsPort = fakeSettingsRepository(),
     ): DirectChatInferenceExecutor =
         DirectChatInferenceExecutor(
             inferenceFactory = inferenceFactory,
@@ -553,8 +553,8 @@ class DirectChatInferenceExecutorTest {
             ),
     ): FakeActiveModelProvider = FakeActiveModelProvider(configuration = fastConfig)
 
-    private fun fakeMessageRepository(): FakeMessageRepository = FakeMessageRepository()
+    private fun fakeMessageRepository(): FakeMessagePort = FakeMessagePort()
 
-    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsRepository =
-        FakeSettingsRepository(initial = settings)
+    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort =
+        FakeSettingsPort(initial = settings)
 }

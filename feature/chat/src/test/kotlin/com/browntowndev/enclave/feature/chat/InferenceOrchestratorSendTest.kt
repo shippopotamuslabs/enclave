@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.chat
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 
 import androidx.lifecycle.SavedStateHandle
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -65,7 +65,7 @@ class InferenceOrchestratorSendTest {
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = FakeCancelInferenceUseCase(),
                 activeChatTurnSnapshotPort = ActiveChatTurnStore(),
-                chatRepository = FakeChatRepository(),
+                chatRepository = FakeChatPort(),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
                 pipelineExecutor = FakePipelineExecutorPort(),

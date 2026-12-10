@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test
 class FakesTest {
     @Test
     fun fakeSettings_updatesFlowAndHonoursFailureToggle() = runTest {
-        val fake = FakeSettingsRepository()
+        val fake = FakeSettingsPort()
         fake.updateTheme(AppTheme.DARK)
         assertEquals(AppTheme.DARK, fake.settingsFlow.first().theme)
 

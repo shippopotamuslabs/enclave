@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -13,14 +13,14 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 class CreateAssistantPlaceholderUseCaseTest {
-    private lateinit var messageRepository: FakeMessageRepository
-    private lateinit var chatRepository: FakeChatRepository
+    private lateinit var messageRepository: FakeMessagePort
+    private lateinit var chatRepository: FakeChatPort
     private lateinit var useCase: CreateAssistantPlaceholderUseCase
 
     @BeforeEach
     fun setUp() {
-        messageRepository = FakeMessageRepository()
-        chatRepository = FakeChatRepository()
+        messageRepository = FakeMessagePort()
+        chatRepository = FakeChatPort()
         useCase = CreateAssistantPlaceholderUseCase(messageRepository, chatRepository)
     }
 

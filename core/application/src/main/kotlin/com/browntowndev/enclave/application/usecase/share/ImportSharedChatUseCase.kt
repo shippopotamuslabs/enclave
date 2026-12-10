@@ -8,8 +8,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.browntowndev.enclave.application.port.repository.ChatRepository
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
@@ -17,8 +17,8 @@ import javax.inject.Inject
 open class ImportSharedChatUseCase
     @Inject
     constructor(
-        private val chatRepository: ChatRepository,
-        private val messageRepository: MessageRepository,
+        private val chatRepository: ChatPort,
+        private val messageRepository: MessagePort,
     ) {
         open suspend operator fun invoke(sharedChat: SharedChat): ChatId {
             // The payload sourceChatId is untrusted external input. Importing always

@@ -3,8 +3,8 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.application.port.repository.ChatRepository
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import java.util.Date
 import java.util.UUID
@@ -35,8 +35,8 @@ open class CreateUserMessageUseCase
     @Inject
     constructor(
         private val transactionProvider: TransactionProvider,
-        private val messageRepository: MessageRepository,
-        private val chatRepository: ChatRepository,
+        private val messageRepository: MessagePort,
+        private val chatRepository: ChatPort,
     ) {
         /**
          * Processes a prompt by saving the user message to the database.

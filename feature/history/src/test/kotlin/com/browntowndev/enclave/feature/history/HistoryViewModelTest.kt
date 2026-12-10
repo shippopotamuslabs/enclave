@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.history
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -40,8 +40,8 @@ class HistoryViewModelTest {
     val mainDispatcherRule = MainDispatcherRule(testDispatcher)
 
     // ENC-28: real use cases over :core:testing fakes; recorded invocations live on the fakes.
-    private lateinit var fakeChatRepository: FakeChatRepository
-    private lateinit var fakeMessageRepository: FakeMessageRepository
+    private lateinit var fakeChatRepository: FakeChatPort
+    private lateinit var fakeMessageRepository: FakeMessagePort
     private lateinit var fakeEmbeddingEngine: FakeEmbeddingEngine
     private lateinit var getAllChatsUseCase: GetAllChatsUseCase
     private lateinit var searchChatsUseCase: SearchChatsUseCase
@@ -126,8 +126,8 @@ class HistoryViewModelTest {
 
     @BeforeEach
     fun setup() {
-        fakeChatRepository = FakeChatRepository()
-        fakeMessageRepository = FakeMessageRepository()
+        fakeChatRepository = FakeChatPort()
+        fakeMessageRepository = FakeMessagePort()
         fakeEmbeddingEngine = FakeEmbeddingEngine()
         getAllChatsUseCase = GetAllChatsUseCase(fakeChatRepository)
         searchChatsUseCase = SearchChatsUseCase(fakeChatRepository, fakeMessageRepository, fakeEmbeddingEngine)
@@ -782,7 +782,7 @@ class HistoryViewModelTest {
             // Verify that search was only invoked exactly once with the final string.
             // ENC-27: invocation-count assertion — debounced intermediate queries
             // produce identical empty UiState, so this cannot be a state assertion;
-            // the queries are recorded by FakeChatRepository instead of MockK verify.
+            // the queries are recorded by FakeChatPort instead of MockK verify.
             assertEquals(1, fakeChatRepository.searchQueries.count { it == "hello" })
             assertTrue(fakeChatRepository.searchQueries.none { it in listOf("h", "he", "hel", "hell") })
         }

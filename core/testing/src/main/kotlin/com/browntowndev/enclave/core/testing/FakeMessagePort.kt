@@ -7,19 +7,19 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageVisionAnalysis
 import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * In-memory [MessageRepository] fake (ENC-28). Vector search cannot rank by a raw
+ * In-memory [MessagePort] fake (ENC-28). Vector search cannot rank by a raw
  * FloatArray meaningfully in a fake, so [searchSimilarMessages] returns the
  * test-controlled [similarMessageIds]; the text/vector plumbing above it (embedding
  * engine + use case) still runs for real.
  */
 @Suppress("TooManyFunctions")
-class FakeMessageRepository(
+class FakeMessagePort(
     initial: List<Message> = emptyList(),
-) : MessageRepository {
+) : MessagePort {
     private val messagesState = MutableStateFlow(initial)
     private val summaries = mutableMapOf<ChatId, ChatSummary>()
     private val visionAnalyses = mutableMapOf<MessageId, List<MessageVisionAnalysis>>()

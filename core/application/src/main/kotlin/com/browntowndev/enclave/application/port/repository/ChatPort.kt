@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.Flow
  * this interface agnostic of transaction lifecycle.
  */
 @Suppress("TooManyFunctions")
-interface ChatRepository {
+interface ChatPort {
     /**
      * Returns all chats as a Flow.
      * Listens to database changes.

@@ -7,9 +7,9 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -28,8 +28,8 @@ import org.junit.jupiter.api.Test
 
 class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
     private lateinit var activeModelProvider: FakeActiveModelProvider
-    private lateinit var settingsRepository: FakeSettingsRepository
-    private lateinit var messageRepository: FakeMessageRepository
+    private lateinit var settingsRepository: FakeSettingsPort
+    private lateinit var messageRepository: FakeMessagePort
     private lateinit var memoriesRepository: FakeMemoriesRepository
     private lateinit var embeddingEnginePort: FakeEmbeddingEngine
     private val promptComposer = SearchToolPromptComposer()
@@ -62,7 +62,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
     ) {
         activeModelProvider = FakeActiveModelProvider(configuration = fastConfig)
         settingsRepository =
-            FakeSettingsRepository(
+            FakeSettingsPort(
                 initial =
                     SettingsData(
                         xSearchEnabled = xSearchEnabled,
@@ -70,7 +70,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                     ),
             )
         messageRepository =
-            FakeMessageRepository(
+            FakeMessagePort(
                 initial =
                     listOf(
                         Message(

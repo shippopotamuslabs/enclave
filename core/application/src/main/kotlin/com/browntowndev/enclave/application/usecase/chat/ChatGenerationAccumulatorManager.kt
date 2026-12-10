@@ -16,14 +16,14 @@ import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 
 internal class ChatGenerationAccumulatorManager(
     private val mode: Mode,
     private val chatId: ChatId,
     private val userMessageId: MessageId,
     private val defaultAssistantMessageId: MessageId,
-    private val chatRepository: ChatRepository,
+    private val chatRepository: ChatPort,
 ) {
     private val assistantMessageIds = mutableMapOf(ModelType.DRAFT_ONE to defaultAssistantMessageId)
     private val _messages = mutableMapOf<MessageId, MessageAccumulator>()

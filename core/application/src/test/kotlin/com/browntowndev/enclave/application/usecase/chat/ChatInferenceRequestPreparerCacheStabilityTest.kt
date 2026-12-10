@@ -7,8 +7,8 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -83,10 +83,10 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             configurationsByType[ModelType.VISION] = null
         }
 
-    private fun fakeSettingsRepository(settings: SettingsData): FakeSettingsRepository = FakeSettingsRepository(initial = settings)
+    private fun fakeSettingsRepository(settings: SettingsData): FakeSettingsPort = FakeSettingsPort(initial = settings)
 
-    private fun fakeMessageRepository(): FakeMessageRepository =
-        FakeMessageRepository(
+    private fun fakeMessageRepository(): FakeMessagePort =
+        FakeMessagePort(
             initial =
                 listOf(
                     Message(

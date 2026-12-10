@@ -5,7 +5,7 @@ import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -21,7 +21,7 @@ class VaultSessionInteractorTest {
     private val cloudSyncPort = FakeCloudSyncPort()
     private val vaultMetadataPort = FakeVaultMetadataPort()
     private val biometricPort = FakeBiometricPort()
-    private val settingsRepository = FakeSettingsRepository()
+    private val settingsRepository = FakeSettingsPort()
     private val syncOrchestrator = FakeSyncOrchestrator()
     private val loggingPort = FakeLoggingPort()
 
@@ -118,7 +118,7 @@ class VaultSessionInteractorTest {
                     cloudSyncPort,
                     vaultMetadataPort,
                     biometricPort,
-                    FakeSettingsRepository(SettingsData(onboardingCompleted = false)),
+                    FakeSettingsPort(SettingsData(onboardingCompleted = false)),
                     syncOrchestrator,
                 ).onboardingCompleted(),
             )

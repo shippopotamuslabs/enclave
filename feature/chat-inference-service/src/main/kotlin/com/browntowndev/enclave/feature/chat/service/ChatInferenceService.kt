@@ -39,8 +39,8 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.MemoriesRepository
-import com.browntowndev.enclave.application.port.repository.MessageRepository
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
@@ -86,10 +86,10 @@ class ChatInferenceService : Service() {
     lateinit var activeModelProvider: ActiveModelProviderPort
 
     @Inject
-    lateinit var messageRepository: MessageRepository
+    lateinit var messageRepository: MessagePort
 
     @Inject
-    lateinit var settingsRepository: SettingsRepository
+    lateinit var settingsRepository: SettingsPort
 
     @Inject
     lateinit var memoriesRepository: MemoriesRepository

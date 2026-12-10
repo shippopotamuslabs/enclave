@@ -19,7 +19,7 @@ import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionServ
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -87,7 +87,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     private fun buildWorker(
         coordinator: EmbeddingRegenerationCoordinator,
-        messageRepository: FakeMessageRepository = FakeMessageRepository(),
+        messageRepository: FakeMessagePort = FakeMessagePort(),
         embeddingEngine: EmbeddingEnginePort = FakeEmbeddingEngine(),
         documentDao: FakeDocumentDao = FakeDocumentDao(),
         progressManager: EmbeddingProgressManager = EmbeddingProgressManager(workManager, TestScope()),
@@ -203,7 +203,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `SCENARIO-11 Embedding worker propagates cancellation and retries recoverable failures`() =
         runTest {
             val coordinator = newWorkerCoordinator()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             // Recoverable database error: the read itself throws.
             messageRepository.getMessageByIdFailure = RuntimeException("DB locked timeout")
             coordinator.enqueueMessage("msg1")
@@ -234,7 +234,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `SCENARIO-12 Embedding worker writes progress through WorkManager progress data`() =
         runTest {
             val coordinator = newWorkerCoordinator()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             messageRepository.seed(
                 listOf("m1", "m2", "m3", "m4").map { Message(MessageId(it), ChatId("chat1"), Content("hello")) },
             )
@@ -330,7 +330,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `SCENARIO-14 Embedding worker serializes engine calls by default`() =
         runTest {
             val coordinator = newWorkerCoordinator()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             messageRepository.seed(
                 listOf("m1", "m2", "m3", "m4", "m5").map { Message(MessageId(it), ChatId("chat1"), Content("hello")) },
             )
@@ -354,7 +354,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `SCENARIO-15 Embedding worker processes in parallel only when engine supports concurrent embeddings`() =
         runTest {
             val coordinator = newWorkerCoordinator()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             messageRepository.seed(
                 (1..10).map { Message(MessageId("m$it"), ChatId("chat1"), Content("hello")) },
             )

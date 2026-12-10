@@ -5,16 +5,16 @@ import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.application.port.repository.ChatRepository
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import javax.inject.Inject
 
 open class CreateAssistantPlaceholderUseCase
     @Inject
     constructor(
-        private val messageRepository: MessageRepository,
+        private val messageRepository: MessagePort,
         @Suppress("UnusedPrivateProperty")
-        private val chatRepository: ChatRepository,
+        private val chatRepository: ChatPort,
     ) {
         open suspend operator fun invoke(
             chatId: ChatId,

@@ -148,7 +148,7 @@ import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelRepositoryPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
@@ -158,11 +158,11 @@ import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderRep
 import com.browntowndev.enclave.application.port.repository.LocalModelRepositoryPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
 import com.browntowndev.enclave.application.port.repository.MemoriesRepository
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigProvider
 import com.browntowndev.enclave.application.port.repository.PipelineStateRepository
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
 import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPort
 import com.browntowndev.enclave.application.port.repository.ThemePreferencesRepository
@@ -574,7 +574,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindChatRepository(impl: ChatRepositoryImpl): ChatRepository
+    abstract fun bindChatRepository(impl: ChatRepositoryImpl): ChatPort
 
     @Binds
     @Singleton
@@ -582,7 +582,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindMessageRepository(impl: MessageRepositoryImpl): MessageRepository
+    abstract fun bindMessageRepository(impl: MessageRepositoryImpl): MessagePort
 
     @Binds
     @Singleton
@@ -662,7 +662,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
+    abstract fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsPort
 
     @Binds
     @Singleton

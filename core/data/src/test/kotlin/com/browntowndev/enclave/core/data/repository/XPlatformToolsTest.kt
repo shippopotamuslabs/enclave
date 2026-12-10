@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -42,7 +42,7 @@ class XPlatformToolsTest {
     private val interceptor = StubHttpInterceptor()
     private val okHttpClient = stubHttpClient(interceptor)
     private lateinit var apiKeyManager: ApiKeyManager
-    private val settingsRepository = FakeSettingsRepository(SettingsData(xSearchEnabled = true, xApiKeyPresent = true))
+    private val settingsRepository = FakeSettingsPort(SettingsData(xSearchEnabled = true, xApiKeyPresent = true))
     private val loggingPort = FakeLoggingPort()
 
     private lateinit var xSearchRepository: XSearchRepository

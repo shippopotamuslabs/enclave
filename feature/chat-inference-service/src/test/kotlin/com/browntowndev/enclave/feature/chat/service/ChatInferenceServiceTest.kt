@@ -8,7 +8,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
@@ -16,10 +16,10 @@ import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
@@ -90,8 +90,8 @@ class ChatInferenceServiceTest {
     private val inferenceFactory = FakeInferenceFactory()
     private val llm = inferenceFactory.llm
     private val activeModelProvider = FakeActiveModelProvider()
-    private val messageRepository = FakeMessageRepository()
-    private val settingsRepository = FakeSettingsRepository()
+    private val messageRepository = FakeMessagePort()
+    private val settingsRepository = FakeSettingsPort()
     private val memoriesRepository = FakeMemoriesRepository()
     private val embeddingEnginePort = FakeEmbeddingEngine()
     private val promptComposer = FakePromptComposer()
@@ -104,7 +104,7 @@ class ChatInferenceServiceTest {
     private val mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase())
     private val getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
     private val extractedUrlTracker = FakeExtractedUrlTracker()
-    private val chatRepository = FakeChatRepository()
+    private val chatRepository = FakeChatPort()
     private val chatGenerationProgressPersister =
         ChatGenerationProgressPersister(
             chatRepository = chatRepository,

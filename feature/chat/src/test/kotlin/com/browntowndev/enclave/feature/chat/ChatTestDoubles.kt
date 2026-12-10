@@ -4,7 +4,7 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
 import com.browntowndev.enclave.core.testing.FakeAudioCapture
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -13,7 +13,7 @@ import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
 import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
 import com.browntowndev.enclave.core.testing.FakeOnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
@@ -299,9 +299,9 @@ class FakeShareRepositoryPort : ShareRepositoryPort {
 /** Recording [SubmitPromptUseCase] fake (ENC-28). */
 class FakeSubmitPromptUseCase :
     SubmitPromptUseCase(
-        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessageRepository(), FakeChatRepository()),
+        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessagePort(), FakeChatPort()),
         FakeCreateAssistantPlaceholderUseCase(),
-        RollbackPromptSubmissionUseCase(FakeMessageRepository(), FakeChatRepository(), FakeTransactionProvider()),
+        RollbackPromptSubmissionUseCase(FakeMessagePort(), FakeChatPort(), FakeTransactionProvider()),
         FakeCloudSyncPort(),
         FakeGenerateChatTitleUseCase(),
     ) {
@@ -331,7 +331,7 @@ class FakeSubmitPromptUseCase :
 
 /** Recording [CreateAssistantPlaceholderUseCase] fake (ENC-28). */
 class FakeCreateAssistantPlaceholderUseCase :
-    CreateAssistantPlaceholderUseCase(FakeMessageRepository(), FakeChatRepository()) {
+    CreateAssistantPlaceholderUseCase(FakeMessagePort(), FakeChatPort()) {
     val calls = mutableListOf<MessageId>()
 
     override suspend fun invoke(
@@ -349,8 +349,8 @@ class FakeCreateAssistantPlaceholderUseCase :
 class FakeGenerateChatResponseUseCase :
     GenerateChatResponseUseCase(
         pipelineExecutor = FakePipelineExecutorPort(),
-        chatRepository = FakeChatRepository(),
-        messageRepository = FakeMessageRepository(),
+        chatRepository = FakeChatPort(),
+        messageRepository = FakeMessagePort(),
         activeModelProvider = FakeActiveModelProvider(),
         extractedUrlTracker = FakeExtractedUrlTracker(),
         chatInferenceExecutor = FakeChatInferenceExecutorPort(),
@@ -384,7 +384,7 @@ class FakeGenerateChatResponseUseCase :
 }
 
 /** Flow-backed [GetChatUseCase] fake (ENC-28). */
-class FakeGetChatUseCase : GetChatUseCase(FakeChatRepository()) {
+class FakeGetChatUseCase : GetChatUseCase(FakeChatPort()) {
     var flow: Flow<List<Message>> = MutableStateFlow(emptyList())
 
     /** Per-chat flows; consulted before [flow] so navigation tests can serve distinct chats. */
@@ -412,7 +412,7 @@ class FakeGetChatCapablePresetsUseCase :
 
 /** Recording [GenerateChatTitleUseCase] fake (ENC-28). */
 class FakeGenerateChatTitleUseCase :
-    GenerateChatTitleUseCase(FakeChatTitleGeneratorPort, FakeChatRepository()) {
+    GenerateChatTitleUseCase(FakeChatTitleGeneratorPort, FakeChatPort()) {
     val calls = mutableListOf<ChatId>()
 
     override suspend fun invoke(chatId: ChatId, prompt: String) {
@@ -505,9 +505,9 @@ class FakeLiveVoiceSessionUseCase :
 /** Recording [PersistVoiceTurnUseCase] fake (ENC-28). */
 class FakePersistVoiceTurnUseCase :
     PersistVoiceTurnUseCase(
-        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessageRepository(), FakeChatRepository()),
-        FakeMessageRepository(),
-        FakeChatRepository(),
+        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessagePort(), FakeChatPort()),
+        FakeMessagePort(),
+        FakeChatPort(),
         FakeGenerateChatTitleUseCase(),
     ) {
     data class Args(
@@ -603,7 +603,7 @@ class FakeExportArtifactDocumentsUseCase :
 }
 
 /** Recording [ImportSharedChatUseCase] fake (ENC-28). */
-class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatRepository(), FakeMessageRepository()) {
+class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatPort(), FakeMessagePort()) {
     val calls = mutableListOf<SharedChat>()
     var result: ChatId = ChatId("imported-chat")
 
@@ -634,7 +634,7 @@ fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.application.u
 
 /** Flow-backed [GetSettingsUseCase] fake for chat tests (ENC-28). */
 class FakeChatGetSettingsUseCase :
-    GetSettingsUseCase(com.browntowndev.enclave.application.usecase.FakeSettingsRepository()) {
+    GetSettingsUseCase(com.browntowndev.enclave.application.usecase.FakeSettingsPort()) {
     var flow: Flow<SettingsData> = MutableStateFlow(SettingsData())
 
     override fun invoke(): Flow<SettingsData> = flow
@@ -798,7 +798,7 @@ class RecordingInferenceOrchestrator(
     settingsUseCases: SettingsUseCases,
     cancelInferenceUseCase: CancelInferenceUseCase,
     activeChatTurnSnapshotPort: com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort,
-    chatRepository: com.browntowndev.enclave.application.port.repository.ChatRepository,
+    chatRepository: com.browntowndev.enclave.application.port.repository.ChatPort,
     errorHandler: com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler,
     savedStateHandle: androidx.lifecycle.SavedStateHandle,
     pipelineExecutor: PipelineExecutorPort,

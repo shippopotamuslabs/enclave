@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.usecase.FakeChatRepository
-import com.browntowndev.enclave.application.usecase.FakeMessageRepository
+import com.browntowndev.enclave.application.usecase.FakeChatPort
+import com.browntowndev.enclave.application.usecase.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -175,8 +175,8 @@ class SubmitPromptUseCaseTest {
     @DisplayName("SP-M-01 — Use case with real repos creates user + placeholder messages")
     fun spM01_useCaseWithRealReposCreatesMessages() =
         runTest {
-            val messageRepository = FakeMessageRepository()
-            val chatRepository = FakeChatRepository()
+            val messageRepository = FakeMessagePort()
+            val chatRepository = FakeChatPort()
             val transactionProvider = FakeTransactionProvider()
             val realCreateUser =
                 CreateUserMessageUseCase(transactionProvider, messageRepository, chatRepository)

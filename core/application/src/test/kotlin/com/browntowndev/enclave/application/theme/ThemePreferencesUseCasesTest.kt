@@ -41,7 +41,7 @@ class ThemePreferencesUseCasesTest {
             // Existing installs keep their persisted choice (ENC-430): a stored
             // NeoBrutalist family is never overridden by the new default.
             val fake =
-                FakeThemePreferencesRepository(
+                FakeThemePreferencesPort(
                     ThemePreferences(ThemeFamily.NeoBrutalist, ColorMode.System),
                 )
             val observe = ObserveThemePreferencesUseCase(fake)

@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -24,7 +24,7 @@ class SearchToolExecutorImplTest {
     fun `execute delegates to Tavily repository when search is enabled and Tavily is selected`() =
         runTest {
             val settingsRepository =
-                FakeSettingsRepository(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
+                FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
             val tavilySearchRepository = FakeTavilySearchRepository()
             val exaSearchRepository = FakeExaSearchRepository()
             tavilySearchRepository.resultsByQuery =
@@ -55,7 +55,7 @@ class SearchToolExecutorImplTest {
     fun `execute delegates to Exa repository when search is enabled and Exa is selected`() =
         runTest {
             val settingsRepository =
-                FakeSettingsRepository(SettingsData(searchEnabled = true, searchProvider = SearchProvider.EXA))
+                FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.EXA))
             val tavilySearchRepository = FakeTavilySearchRepository()
             val exaSearchRepository = FakeExaSearchRepository()
             exaSearchRepository.resultsByQuery =
@@ -85,7 +85,7 @@ class SearchToolExecutorImplTest {
     @Test
     fun `execute throws IllegalStateException when search is disabled`() =
         runTest {
-            val settingsRepository = FakeSettingsRepository(SettingsData(searchEnabled = false))
+            val settingsRepository = FakeSettingsPort(SettingsData(searchEnabled = false))
 
             val executor =
                 SearchToolExecutorImpl(
@@ -113,7 +113,7 @@ class SearchToolExecutorImplTest {
             val executor =
                 SearchToolExecutorImpl(
                     loggingPort = FakeLoggingPort(),
-                    settingsRepository = FakeSettingsRepository(),
+                    settingsRepository = FakeSettingsPort(),
                     tavilySearchRepository = FakeTavilySearchRepository(),
                     exaSearchRepository = FakeExaSearchRepository(),
                 )
@@ -135,7 +135,7 @@ class SearchToolExecutorImplTest {
             val executor =
                 SearchToolExecutorImpl(
                     loggingPort = FakeLoggingPort(),
-                    settingsRepository = FakeSettingsRepository(),
+                    settingsRepository = FakeSettingsPort(),
                     tavilySearchRepository = FakeTavilySearchRepository(),
                     exaSearchRepository = FakeExaSearchRepository(),
                 )
@@ -155,7 +155,7 @@ class SearchToolExecutorImplTest {
     fun `execute preserves escaped quotes in query arguments`() =
         runTest {
             val settingsRepository =
-                FakeSettingsRepository(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
+                FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
             val tavilySearchRepository = FakeTavilySearchRepository()
             val exaSearchRepository = FakeExaSearchRepository()
             tavilySearchRepository.resultsByQuery =
@@ -186,7 +186,7 @@ class SearchToolExecutorImplTest {
     fun `execute returns error JSON when Tavily repository throws IOException`() =
         runTest {
             val settingsRepository =
-                FakeSettingsRepository(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
+                FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
             val tavilySearchRepository = FakeTavilySearchRepository()
             val exaSearchRepository = FakeExaSearchRepository()
             tavilySearchRepository.searchFailure = java.io.IOException("Connection timed out")
@@ -216,7 +216,7 @@ class SearchToolExecutorImplTest {
     fun `execute registers returned search result urls in allowed extract url store`() =
         runTest {
             val settingsRepository =
-                FakeSettingsRepository(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
+                FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
             val tavilySearchRepository = FakeTavilySearchRepository()
             val allowedStore = FakeAllowedExtractUrlStore()
             val chatId = ChatId("chat-search-1")

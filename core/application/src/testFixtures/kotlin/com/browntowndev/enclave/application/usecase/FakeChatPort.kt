@@ -11,17 +11,17 @@ import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import org.junit.jupiter.api.Assertions
 
 /**
- * Fake implementation of ChatRepository for testing.
+ * Fake implementation of ChatPort for testing.
  * Allows controlling chat creation and verifying method calls.
  */
-class FakeChatRepository : ChatRepository {
+class FakeChatPort : ChatPort {
     private val createdChats = mutableListOf<Chat>()
     private var nextChatId = 1
     var shouldThrowOnCreateChat = false

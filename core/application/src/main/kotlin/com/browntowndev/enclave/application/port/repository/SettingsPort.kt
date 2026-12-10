@@ -33,7 +33,7 @@ data class SettingsData(
  * Implemented by the data layer.
  */
 @Suppress("TooManyFunctions")
-interface SettingsRepository {
+interface SettingsPort {
     /**
      * Flow of settings data that emits whenever preferences change.
      */

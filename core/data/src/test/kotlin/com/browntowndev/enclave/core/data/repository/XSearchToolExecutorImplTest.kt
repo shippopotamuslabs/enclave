@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -21,7 +21,7 @@ class XSearchToolExecutorImplTest {
     @Test
     fun `execute delegates to XSearchRepository when X Search is enabled`() =
         runTest {
-            val settingsRepository = FakeSettingsRepository(SettingsData(xSearchEnabled = true))
+            val settingsRepository = FakeSettingsPort(SettingsData(xSearchEnabled = true))
             val xSearchRepository = FakeXSearchRepository()
             xSearchRepository.defaultResult = """{"query":"AI news","result_count":1,"posts":[]}"""
 
@@ -49,7 +49,7 @@ class XSearchToolExecutorImplTest {
     @Test
     fun `execute throws IllegalStateException when X Search is disabled`() =
         runTest {
-            val settingsRepository = FakeSettingsRepository(SettingsData(xSearchEnabled = false))
+            val settingsRepository = FakeSettingsPort(SettingsData(xSearchEnabled = false))
 
             val executor =
                 XSearchToolExecutorImpl(
@@ -77,7 +77,7 @@ class XSearchToolExecutorImplTest {
             val executor =
                 XSearchToolExecutorImpl(
                     loggingPort = FakeLoggingPort(),
-                    settingsRepository = FakeSettingsRepository(),
+                    settingsRepository = FakeSettingsPort(),
                     xSearchRepository = FakeXSearchRepository(),
                     buildXQueryUseCase = BuildXQueryUseCase(),
                 )
@@ -96,7 +96,7 @@ class XSearchToolExecutorImplTest {
     @Test
     fun `execute returns error JSON when search throws IOException`() =
         runTest {
-            val settingsRepository = FakeSettingsRepository(SettingsData(xSearchEnabled = true))
+            val settingsRepository = FakeSettingsPort(SettingsData(xSearchEnabled = true))
             val xSearchRepository = FakeXSearchRepository()
             xSearchRepository.searchFailure = java.io.IOException("Connection refused")
 

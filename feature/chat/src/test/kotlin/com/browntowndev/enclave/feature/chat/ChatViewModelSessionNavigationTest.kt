@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
@@ -82,7 +82,7 @@ class ChatViewModelSessionNavigationTest {
                 playbackController = FakeTtsPlaybackController(),
                 studioRepository = FakeStudioRepository(),
                 shareChatUseCase = FakeShareChatUseCase(),
-                chatRepository = FakeChatRepository(),
+                chatRepository = FakeChatPort(),
                 exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
             )

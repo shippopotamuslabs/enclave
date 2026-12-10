@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
@@ -71,7 +71,7 @@ object ChatViewModelTestSupport {
         studioRepository: StudioRepositoryPort,
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
-        chatRepository: ChatRepository,
+        chatRepository: ChatPort,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
         uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
@@ -116,7 +116,7 @@ object ChatViewModelTestSupport {
         studioRepository: StudioRepositoryPort,
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
-        chatRepository: ChatRepository,
+        chatRepository: ChatPort,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
         uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),

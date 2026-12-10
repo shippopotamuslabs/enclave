@@ -22,7 +22,7 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
-import com.browntowndev.enclave.application.usecase.FakeSettingsRepository
+import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
@@ -44,7 +44,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
 class OnboardingViewModelTest {
-    private lateinit var fakeSettingsRepository: FakeSettingsRepository
+    private lateinit var fakeSettingsRepository: FakeSettingsPort
     private lateinit var fakeBulkAssign: FakeBulkAssignApiProviderUseCase
     private lateinit var fakeLogging: FakeLoggingPort
 
@@ -62,7 +62,7 @@ class OnboardingViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        fakeSettingsRepository = FakeSettingsRepository()
+        fakeSettingsRepository = FakeSettingsPort()
         fakeBulkAssign = FakeBulkAssignApiProviderUseCase()
         fakeLogging = FakeLoggingPort()
         fakeTtsRepository = FakeTtsProviderRepository()

@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.XSearchParams
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -17,7 +17,7 @@ open class XSearchToolExecutorImpl
     @Inject
     constructor(
         private val loggingPort: LoggingPort,
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
         private val xSearchRepository: XSearchRepository,
         private val buildXQueryUseCase: BuildXQueryUseCase,
     ) : ToolExecutorPort {

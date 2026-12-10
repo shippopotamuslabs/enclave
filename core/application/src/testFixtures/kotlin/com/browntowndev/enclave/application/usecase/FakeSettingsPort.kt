@@ -3,17 +3,17 @@ import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.junit.jupiter.api.Assertions
 
 /**
- * Fake implementation of SettingsRepository for testing.
+ * Fake implementation of SettingsPort for testing.
  * Allows controlling the settings flow and verifying method calls.
  */
-class FakeSettingsRepository : SettingsRepository {
+class FakeSettingsPort : SettingsPort {
     private val _settingsFlow = MutableStateFlow(SettingsData())
     override val settingsFlow: Flow<SettingsData> = _settingsFlow.asStateFlow()
 

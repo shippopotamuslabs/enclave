@@ -32,8 +32,8 @@ import com.browntowndev.enclave.application.port.repository.DefaultModelReposito
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.MediaProviderRepositoryPort
 import com.browntowndev.enclave.application.port.repository.MemoriesRepository
-import com.browntowndev.enclave.application.port.repository.MessageRepository
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
@@ -52,8 +52,8 @@ import java.util.Locale
 
 class ChatInferenceRequestPreparer(
     private val activeModelProvider: ActiveModelProviderPort,
-    private val settingsRepository: SettingsRepository,
-    private val messageRepository: MessageRepository,
+    private val settingsRepository: SettingsPort,
+    private val messageRepository: MessagePort,
     private val memoriesRepository: MemoriesRepository,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val promptComposer: PromptComposerPort,

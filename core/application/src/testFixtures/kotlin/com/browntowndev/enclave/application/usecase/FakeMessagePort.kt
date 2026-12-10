@@ -7,14 +7,14 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageVisionAnalysis
 import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import org.junit.jupiter.api.Assertions
 
 /**
- * Fake implementation of MessageRepository for testing.
+ * Fake implementation of MessagePort for testing.
  * Allows controlling message saving and verifying method calls.
  */
-class FakeMessageRepository : MessageRepository {
+class FakeMessagePort : MessagePort {
     private val savedMessages = mutableListOf<Message>()
     private val softDeletedMessageIds = mutableSetOf<MessageId>()
     private var getMessageByIdResult: Message? = null

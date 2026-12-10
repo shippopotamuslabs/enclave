@@ -14,7 +14,7 @@ import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,15 +24,15 @@ import java.util.Date
 import java.util.UUID
 
 /**
- * In-memory [ChatRepository] fake (ENC-28). Chats and messages live in StateFlows so
+ * In-memory [ChatPort] fake (ENC-28). Chats and messages live in StateFlows so
  * collectors see updates exactly as with the Room-backed implementation. Chat-level
  * operations (pin, delete, rename, search) carry real semantics; message-content
  * mutators update the stored message. Invocation lists are recorded for assertions.
  */
 @Suppress("TooManyFunctions")
-class FakeChatRepository(
+class FakeChatPort(
     initialChats: List<Chat> = emptyList(),
-) : ChatRepository {
+) : ChatPort {
     private val chatsState = MutableStateFlow(initialChats)
     private val messagesState = MutableStateFlow<List<Message>>(emptyList())
 

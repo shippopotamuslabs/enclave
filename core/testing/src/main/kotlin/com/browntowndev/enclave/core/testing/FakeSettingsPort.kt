@@ -4,16 +4,16 @@ import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** In-memory [SettingsRepository] fake with failure toggle (ENC-17). */
-class FakeSettingsRepository(
+/** In-memory [SettingsPort] fake with failure toggle (ENC-17). */
+class FakeSettingsPort(
     initial: SettingsData = SettingsData(),
-) : SettingsRepository {
+) : SettingsPort {
     private val state = MutableStateFlow(initial)
 
     var shouldFail: Boolean = false
@@ -34,7 +34,7 @@ class FakeSettingsRepository(
     }
 
     private fun mutate(transform: (SettingsData) -> SettingsData) {
-        check(!shouldFail) { "FakeSettingsRepository: shouldFail" }
+        check(!shouldFail) { "FakeSettingsPort: shouldFail" }
         state.update(transform)
     }
 

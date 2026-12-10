@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -30,7 +30,7 @@ class ImageInspectToolExecutorTest {
         )
 
     private fun executor(
-        messageRepository: FakeMessageRepository,
+        messageRepository: FakeMessagePort,
         factory: FakeInferenceFactory,
     ) = ImageInspectToolExecutor(
         loggingPort = FakeLoggingPort(),
@@ -51,7 +51,7 @@ class ImageInspectToolExecutorTest {
     @Test
     fun `attached_image_inspect validates question`() =
         runTest {
-            val executor = executor(FakeMessageRepository(), FakeInferenceFactory())
+            val executor = executor(FakeMessagePort(), FakeInferenceFactory())
 
             assertFailsWith<IllegalArgumentException> {
                 executor.execute(
@@ -68,7 +68,7 @@ class ImageInspectToolExecutorTest {
     @Test
     fun `attached_image_inspect loads resolved URI and calls AnalyzeImageUseCase`() =
         runTest {
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             messageRepository.resolvedImageTarget =
                 ResolvedImageTarget(
                     userMessageId = MessageId("msg-1"),
@@ -100,7 +100,7 @@ class ImageInspectToolExecutorTest {
     fun `attached_image_inspect falls back to latest image when user message id is unavailable`() =
         runTest {
             val messageRepository =
-                FakeMessageRepository(
+                FakeMessagePort(
                     listOf(
                         Message(
                             id = MessageId("msg-2"),
@@ -142,7 +142,7 @@ class ImageInspectToolExecutorTest {
     @Test
     fun `returns expected JSON payload with resolved message metadata and analysis`() =
         runTest {
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             messageRepository.resolvedImageTarget =
                 ResolvedImageTarget(
                     userMessageId = MessageId("msg-1"),
@@ -174,7 +174,7 @@ class ImageInspectToolExecutorTest {
     @Test
     fun `returns controlled error payload when vision analysis throws`() =
         runTest {
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             messageRepository.resolvedImageTarget =
                 ResolvedImageTarget(
                     userMessageId = MessageId("msg-1"),
@@ -204,7 +204,7 @@ class ImageInspectToolExecutorTest {
     @Test
     fun `produces controlled failure when no image is resolvable`() =
         runTest {
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             val executor = executor(messageRepository, FakeInferenceFactory())
 
             val result =
@@ -229,7 +229,7 @@ class ImageInspectToolExecutorTest {
     @Test
     fun `search tool behavior remains unchanged - rejects unsupported tool name`() =
         runTest {
-            val executor = executor(FakeMessageRepository(), FakeInferenceFactory())
+            val executor = executor(FakeMessagePort(), FakeInferenceFactory())
 
             assertFailsWith<IllegalArgumentException> {
                 executor.execute(
@@ -246,7 +246,7 @@ class ImageInspectToolExecutorTest {
     @Test
     fun `handles special characters in question and analysis`() =
         runTest {
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             messageRepository.resolvedImageTarget =
                 ResolvedImageTarget(
                     userMessageId = MessageId("msg-1"),

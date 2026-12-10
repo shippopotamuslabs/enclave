@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.XMentionSearchParams
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -18,7 +18,7 @@ open class XMentionSearchToolExecutor
     @Inject
     constructor(
         private val loggingPort: LoggingPort,
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
         private val xSearchRepository: XSearchRepository,
     ) : ToolExecutorPort {
         companion object {

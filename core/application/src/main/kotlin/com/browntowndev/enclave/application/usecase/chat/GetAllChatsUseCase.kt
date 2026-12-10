@@ -17,7 +17,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.Chat
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -29,7 +29,7 @@ import javax.inject.Inject
 class GetAllChatsUseCase
     @Inject
     constructor(
-        private val chatRepository: ChatRepository,
+        private val chatRepository: ChatPort,
     ) {
         /**
          * Returns all chats as a Flow, sorted by pinned first, then by lastModified descending.

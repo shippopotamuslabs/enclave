@@ -31,7 +31,7 @@ class EnclaveRulesTest {
         Files.writeString(
             file,
             """
-            class ChatViewModel(private val repo: ChatRepository)
+            class ChatViewModel(private val repo: ChatPort)
             """.trimIndent(),
         )
         val ktFile = KtCompiler().compile(file.parent, file)

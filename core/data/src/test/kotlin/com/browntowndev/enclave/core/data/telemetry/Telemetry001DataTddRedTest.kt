@@ -50,7 +50,7 @@ import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.data.sync.TelemetryUploadWorker
 import com.browntowndev.enclave.core.data.testWorkerParameters
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeDocumentValidationPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -64,9 +64,9 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
@@ -757,7 +757,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val telemetryPort = FakeTelemetryEventPort()
             val settingsRepository =
-                FakeSettingsRepository(
+                FakeSettingsPort(
                     com.browntowndev.enclave.application.port.repository.SettingsData(
                         searchEnabled = true,
                         searchProvider = SearchProvider.TAVILY,
@@ -794,7 +794,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val telemetryPort = FakeTelemetryEventPort()
             val settingsRepository =
-                FakeSettingsRepository(
+                FakeSettingsPort(
                     com.browntowndev.enclave.application.port.repository.SettingsData(
                         searchEnabled = true,
                         searchProvider = SearchProvider.TAVILY,
@@ -1005,7 +1005,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 SearchChatHistoryToolExecutor(
                     loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                 ),
             searchChatToolExecutor =
@@ -1096,7 +1096,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     /** Extract executor whose [execute] result/failure is scripted per test. */
     private class ScriptedExtractToolExecutor(
         loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
-        settingsRepository: com.browntowndev.enclave.application.port.repository.SettingsRepository,
+        settingsRepository: com.browntowndev.enclave.application.port.repository.SettingsPort,
         tavilySearchRepository: TavilySearchRepository,
         exaSearchRepository: ExaSearchRepository,
         webSearchSourceDao: com.browntowndev.enclave.core.data.local.WebSearchSourceDao,
@@ -1150,8 +1150,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val apiKeyManager: ApiKeyManager = testApiKeyManager(context, scope, "tel_composite_prefs")
         val loggingPort = FakeLoggingPort()
-        val settingsRepository = FakeSettingsRepository()
-        val messageRepository = FakeMessageRepository()
+        val settingsRepository = FakeSettingsPort()
+        val messageRepository = FakeMessagePort()
         val tavilySearchRepository = TavilySearchRepository(OkHttpClient(), apiKeyManager)
         val exaSearchRepository = ExaSearchRepository(OkHttpClient(), apiKeyManager)
         val xSearchRepository =

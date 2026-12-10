@@ -29,8 +29,8 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.MemoriesRepository
-import com.browntowndev.enclave.application.port.repository.MessageRepository
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -50,8 +50,8 @@ open class DirectChatInferenceExecutor
     constructor(
         private val inferenceFactory: InferenceFactoryPort,
         private val activeModelProvider: ActiveModelProviderPort,
-        private val messageRepository: MessageRepository,
-        private val settingsRepository: SettingsRepository,
+        private val messageRepository: MessagePort,
+        private val settingsRepository: SettingsPort,
         private val memoriesRepository: MemoriesRepository,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val promptComposer: PromptComposerPort,

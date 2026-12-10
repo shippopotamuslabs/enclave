@@ -24,9 +24,9 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -52,8 +52,8 @@ open class GenerateChatResponseUseCase
     @Inject
     constructor(
         private val pipelineExecutor: PipelineExecutorPort,
-        private val chatRepository: ChatRepository,
-        private val messageRepository: MessageRepository,
+        private val chatRepository: ChatPort,
+        private val messageRepository: MessagePort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
         private val chatInferenceExecutor: ChatInferenceExecutorPort,

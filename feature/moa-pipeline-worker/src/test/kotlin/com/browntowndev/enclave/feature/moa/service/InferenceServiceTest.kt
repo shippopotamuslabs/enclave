@@ -3,12 +3,12 @@ package com.browntowndev.enclave.feature.moa.service
 import android.app.NotificationManager
 import android.content.Intent
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePipelineStateRepository
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
@@ -115,8 +115,8 @@ class InferenceServiceTest {
         service.inferenceEventBus = inferenceEventBus
         service.chatGenerationProgressPersister =
             ChatGenerationProgressPersister(
-                chatRepository = FakeChatRepository(),
-                messageRepository = FakeMessageRepository(),
+                chatRepository = FakeChatPort(),
+                messageRepository = FakeMessagePort(),
                 embeddingEngine = FakeEmbeddingEngine(),
                 extractedUrlTracker = FakeExtractedUrlTracker(),
             )

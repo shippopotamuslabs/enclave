@@ -6,16 +6,16 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import javax.inject.Inject
 
 class ChatGenerationProgressPersister
     @Inject
     constructor(
-        private val chatRepository: ChatRepository,
-        private val messageRepository: MessageRepository,
+        private val chatRepository: ChatPort,
+        private val messageRepository: MessagePort,
         private val embeddingEngine: EmbeddingEnginePort,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
     ) {
@@ -45,8 +45,8 @@ class ChatGenerationProgressPersister
 
 class ChatGenerationProgressSession internal constructor(
     private val accumulatorManager: ChatGenerationAccumulatorManager,
-    private val chatRepository: ChatRepository,
-    private val messageRepository: MessageRepository,
+    private val chatRepository: ChatPort,
+    private val messageRepository: MessagePort,
     private val embeddingEngine: EmbeddingEnginePort,
     private val extractedUrlTracker: ExtractedUrlTrackerPort,
 ) {

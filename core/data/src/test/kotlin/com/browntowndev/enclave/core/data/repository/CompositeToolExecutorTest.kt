@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
@@ -18,9 +18,9 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
@@ -384,8 +384,8 @@ class CompositeToolExecutorTest {
         apiKeyManager: ApiKeyManager,
     ) {
         val loggingPort = FakeLoggingPort()
-        val settingsRepository = FakeSettingsRepository()
-        val messageRepository = FakeMessageRepository()
+        val settingsRepository = FakeSettingsPort()
+        val messageRepository = FakeMessagePort()
         val tavilySearchRepository = TavilySearchRepository(OkHttpClient(), apiKeyManager)
         val exaSearchRepository = ExaSearchRepository(OkHttpClient(), apiKeyManager)
         val xSearchRepository =
@@ -504,7 +504,7 @@ class CompositeToolExecutorTest {
     ) : SearchChatHistoryToolExecutor(
             loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
-            chatRepository = FakeChatRepository(),
+            chatRepository = FakeChatPort(),
             embeddingEngine = FakeEmbeddingEngine(),
         ) {
         val script = ExecutorScript()

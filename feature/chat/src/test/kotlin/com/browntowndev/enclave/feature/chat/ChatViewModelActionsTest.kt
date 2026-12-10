@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
@@ -79,7 +79,7 @@ class ChatViewModelActionsTest {
     private val studioRepository = FakeStudioRepository()
     private val activeModelProvider = PerTypeActiveModelProvider()
     private val shareChatUseCase = FakeShareChatUseCase()
-    private val chatRepository = FakeChatRepository()
+    private val chatRepository = FakeChatPort()
     private val exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase()
 
     private lateinit var chatViewModel: ChatViewModel

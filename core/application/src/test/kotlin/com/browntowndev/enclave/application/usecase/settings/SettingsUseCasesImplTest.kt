@@ -17,7 +17,7 @@ import com.browntowndev.enclave.application.usecase.modelconfig.GetModelPacksFor
 import com.browntowndev.enclave.application.usecase.modelconfig.ObserveActiveUtilityModelsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import kotlinx.coroutines.flow.Flow
@@ -129,7 +129,7 @@ private class StubSettingsDataControlsUseCases : SettingsDataControlsUseCases {
 class SettingsUseCasesImplTest {
     @Test
     fun `root settings use cases expose grouped collaborators and getSettings shortcut`() {
-        val getSettings = GetSettingsUseCase(FakeSettingsRepository())
+        val getSettings = GetSettingsUseCase(FakeSettingsPort())
         val preferences = StubSettingsPreferencesUseCases(getSettings)
         val localModels = StubSettingsLocalModelUseCases()
         val apiProviders = StubSettingsApiProviderUseCases()

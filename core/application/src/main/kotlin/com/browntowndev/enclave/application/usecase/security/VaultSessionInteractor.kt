@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
 import com.browntowndev.enclave.application.port.repository.SyncProgress
 import com.browntowndev.enclave.application.port.security.BiometricPort
@@ -33,7 +33,7 @@ class VaultSessionInteractor
         private val cloudSyncPort: CloudSyncPort,
         private val vaultMetadataPort: VaultMetadataPort,
         private val biometricPort: BiometricPort,
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
         private val syncOrchestrator: SyncOrchestrator,
     ) {
         fun isVaultLocked(): Boolean = !cryptoManager.hasCachedKey()

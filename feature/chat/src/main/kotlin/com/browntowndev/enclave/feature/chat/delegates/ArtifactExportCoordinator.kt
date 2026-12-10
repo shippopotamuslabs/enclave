@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
@@ -33,7 +33,7 @@ import javax.inject.Inject
 class ArtifactExportCoordinator
     @Inject
     constructor(
-        private val chatRepository: ChatRepository,
+        private val chatRepository: ChatPort,
         private val exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         private val loggingPort: LoggingPort,
     ) {

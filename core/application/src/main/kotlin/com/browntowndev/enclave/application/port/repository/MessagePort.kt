@@ -17,7 +17,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * delegated to the use case layer to keep this interface agnostic
  * of transaction lifecycle.
  */
-interface MessageRepository {
+interface MessagePort {
     /**
      * Saves a message to the database.
      *

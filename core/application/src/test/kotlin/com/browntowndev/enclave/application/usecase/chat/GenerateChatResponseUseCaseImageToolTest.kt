@@ -7,15 +7,15 @@ import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
 import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
@@ -33,11 +33,11 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.application.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -279,7 +279,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                     )
                 }
             inferenceFactory.serviceMap[ModelType.FAST] = inferenceService
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
 
             val messageRepository =
                 fakeMessageRepository(
@@ -411,11 +411,11 @@ class GenerateChatResponseUseCaseImageToolTest {
 
     private fun createUseCase(
         inferenceFactory: FakeInferenceFactory,
-        messageRepository: MessageRepository,
+        messageRepository: MessagePort,
         activeModelProvider: ActiveModelProviderPort,
-        settingsRepository: SettingsRepository,
+        settingsRepository: SettingsPort,
         pipelineExecutor: FakePipelineExecutor = FakePipelineExecutor(),
-        chatRepository: ChatRepository = FakeChatRepository(),
+        chatRepository: ChatPort = FakeChatPort(),
     ): GenerateChatResponseUseCase {
         val directExecutor =
             DirectChatInferenceExecutor(
@@ -510,9 +510,9 @@ class GenerateChatResponseUseCaseImageToolTest {
         resolvedImageTarget: ResolvedImageTarget? = null,
         chatMessages: List<Message> = emptyList(),
         visionAnalyses: Map<MessageId, List<MessageVisionAnalysis>> = emptyMap(),
-    ): FakeMessageRepository {
+    ): FakeMessagePort {
         val seed = (chatMessages + currentMessage).distinctBy { it.id }
-        val repository = FakeMessageRepository(initial = seed)
+        val repository = FakeMessagePort(initial = seed)
         repository.resolvedImageTarget = resolvedImageTarget
         visionAnalyses.values.flatten().forEach { analysis ->
             repository.saveVisionAnalysis(
@@ -526,6 +526,6 @@ class GenerateChatResponseUseCaseImageToolTest {
         return repository
     }
 
-    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsRepository =
-        FakeSettingsRepository(initial = settings)
+    private fun fakeSettingsRepository(settings: SettingsData = SettingsData()): FakeSettingsPort =
+        FakeSettingsPort(initial = settings)
 }

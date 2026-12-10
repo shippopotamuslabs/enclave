@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -58,12 +58,12 @@ class ChatViewModelGenerationStateTransitionTest {
     private lateinit var viewModel: ChatViewModel
     private lateinit var inferenceOrchestrator: com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
     private lateinit var cancelInferenceUseCase: FakeCancelInferenceUseCase
-    private lateinit var chatRepository: FakeChatRepository
+    private lateinit var chatRepository: FakeChatPort
 
     @BeforeEach
     fun setup() {
         turnStore = ActiveChatTurnStore()
-        chatRepository = FakeChatRepository()
+        chatRepository = FakeChatPort()
         cancelInferenceUseCase = FakeCancelInferenceUseCase()
 
         val settingsUseCases = FakeChatSettingsUseCases()

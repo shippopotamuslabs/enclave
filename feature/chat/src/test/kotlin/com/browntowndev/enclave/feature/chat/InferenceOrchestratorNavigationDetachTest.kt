@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -58,7 +58,7 @@ class InferenceOrchestratorNavigationDetachTest {
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = cancelInferenceUseCase,
                 activeChatTurnSnapshotPort = ActiveChatTurnStore(),
-                chatRepository = FakeChatRepository(),
+                chatRepository = FakeChatPort(),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
                 pipelineExecutor = FakePipelineExecutorPort(),

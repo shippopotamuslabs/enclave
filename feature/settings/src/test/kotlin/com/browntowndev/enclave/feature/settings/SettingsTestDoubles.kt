@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelRepository
 import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
@@ -22,7 +22,7 @@ import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.core.testing.FakeTtsProviderRepository
@@ -173,7 +173,7 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
 }
 
 /** Flow-backed [GetSettingsUseCase] fake (ENC-28). */
-class FakeGetSettingsUseCase : GetSettingsUseCase(FakeSettingsRepository()) {
+class FakeGetSettingsUseCase : GetSettingsUseCase(FakeSettingsPort()) {
     var flow: Flow<SettingsData> = MutableStateFlow(SettingsData())
 
     override fun invoke(): Flow<SettingsData> = flow
@@ -266,7 +266,7 @@ private fun nullUsageSpendSummary(period: UsagePeriod): UsageSpendSummary =
     )
 
 /** Recording [UpdateThemeUseCase] fake (ENC-28). */
-class FakeUpdateThemeUseCase : UpdateThemeUseCase(FakeSettingsRepository()) {
+class FakeUpdateThemeUseCase : UpdateThemeUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<AppTheme>()
 
     override suspend fun invoke(theme: AppTheme) {
@@ -275,7 +275,7 @@ class FakeUpdateThemeUseCase : UpdateThemeUseCase(FakeSettingsRepository()) {
 }
 
 /** Recording [UpdateHapticResponseUseCase] fake (ENC-28). */
-class FakeUpdateHapticResponseUseCase : UpdateHapticResponseUseCase(FakeSettingsRepository()) {
+class FakeUpdateHapticResponseUseCase : UpdateHapticResponseUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -284,7 +284,7 @@ class FakeUpdateHapticResponseUseCase : UpdateHapticResponseUseCase(FakeSettings
 }
 
 /** Recording [UpdateCustomizationEnabledUseCase] fake (ENC-28). */
-class FakeUpdateCustomizationEnabledUseCase : UpdateCustomizationEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateCustomizationEnabledUseCase : UpdateCustomizationEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -293,7 +293,7 @@ class FakeUpdateCustomizationEnabledUseCase : UpdateCustomizationEnabledUseCase(
 }
 
 /** Recording [UpdateSelectedPromptOptionUseCase] fake (ENC-28). */
-class FakeUpdateSelectedPromptOptionUseCase : UpdateSelectedPromptOptionUseCase(FakeSettingsRepository()) {
+class FakeUpdateSelectedPromptOptionUseCase : UpdateSelectedPromptOptionUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<SystemPromptOption>()
 
     override suspend fun invoke(option: SystemPromptOption) {
@@ -302,7 +302,7 @@ class FakeUpdateSelectedPromptOptionUseCase : UpdateSelectedPromptOptionUseCase(
 }
 
 /** Recording [UpdateCustomPromptTextUseCase] fake (ENC-28). */
-class FakeUpdateCustomPromptTextUseCase : UpdateCustomPromptTextUseCase(FakeSettingsRepository()) {
+class FakeUpdateCustomPromptTextUseCase : UpdateCustomPromptTextUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(text: String) {
@@ -311,7 +311,7 @@ class FakeUpdateCustomPromptTextUseCase : UpdateCustomPromptTextUseCase(FakeSett
 }
 
 /** Recording [UpdateAllowMemoriesUseCase] fake (ENC-28). */
-class FakeUpdateAllowMemoriesUseCase : UpdateAllowMemoriesUseCase(FakeSettingsRepository()) {
+class FakeUpdateAllowMemoriesUseCase : UpdateAllowMemoriesUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(allowed: Boolean) {
@@ -320,7 +320,7 @@ class FakeUpdateAllowMemoriesUseCase : UpdateAllowMemoriesUseCase(FakeSettingsRe
 }
 
 /** Recording [UpdateSearchEnabledUseCase] fake (ENC-28). */
-class FakeUpdateSearchEnabledUseCase : UpdateSearchEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateSearchEnabledUseCase : UpdateSearchEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -329,7 +329,7 @@ class FakeUpdateSearchEnabledUseCase : UpdateSearchEnabledUseCase(FakeSettingsRe
 }
 
 /** Recording [UpdateSearchProviderUseCase] fake (ENC-28). */
-class FakeUpdateSearchProviderUseCase : UpdateSearchProviderUseCase(FakeSettingsRepository()) {
+class FakeUpdateSearchProviderUseCase : UpdateSearchProviderUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<SearchProvider>()
 
     override suspend fun invoke(provider: SearchProvider) {
@@ -338,7 +338,7 @@ class FakeUpdateSearchProviderUseCase : UpdateSearchProviderUseCase(FakeSettings
 }
 
 /** Recording [SaveTavilyApiKeyUseCase] fake (ENC-28). */
-class FakeSaveTavilyApiKeyUseCase : SaveTavilyApiKeyUseCase(FakeSettingsRepository()) {
+class FakeSaveTavilyApiKeyUseCase : SaveTavilyApiKeyUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(apiKey: String) {
@@ -347,7 +347,7 @@ class FakeSaveTavilyApiKeyUseCase : SaveTavilyApiKeyUseCase(FakeSettingsReposito
 }
 
 /** Recording [ClearTavilyApiKeyUseCase] fake (ENC-28). */
-class FakeClearTavilyApiKeyUseCase : ClearTavilyApiKeyUseCase(FakeSettingsRepository()) {
+class FakeClearTavilyApiKeyUseCase : ClearTavilyApiKeyUseCase(FakeSettingsPort()) {
     var callCount = 0
 
     override suspend fun invoke() {
@@ -356,7 +356,7 @@ class FakeClearTavilyApiKeyUseCase : ClearTavilyApiKeyUseCase(FakeSettingsReposi
 }
 
 /** Recording [SaveExaApiKeyUseCase] fake (ENC-28). */
-class FakeSaveExaApiKeyUseCase : SaveExaApiKeyUseCase(FakeSettingsRepository()) {
+class FakeSaveExaApiKeyUseCase : SaveExaApiKeyUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(apiKey: String) {
@@ -365,7 +365,7 @@ class FakeSaveExaApiKeyUseCase : SaveExaApiKeyUseCase(FakeSettingsRepository()) 
 }
 
 /** Recording [ClearExaApiKeyUseCase] fake (ENC-28). */
-class FakeClearExaApiKeyUseCase : ClearExaApiKeyUseCase(FakeSettingsRepository()) {
+class FakeClearExaApiKeyUseCase : ClearExaApiKeyUseCase(FakeSettingsPort()) {
     var callCount = 0
 
     override suspend fun invoke() {
@@ -374,7 +374,7 @@ class FakeClearExaApiKeyUseCase : ClearExaApiKeyUseCase(FakeSettingsRepository()
 }
 
 /** Recording [UpdateXSearchEnabledUseCase] fake (ENC-28). */
-class FakeUpdateXSearchEnabledUseCase : UpdateXSearchEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateXSearchEnabledUseCase : UpdateXSearchEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -383,7 +383,7 @@ class FakeUpdateXSearchEnabledUseCase : UpdateXSearchEnabledUseCase(FakeSettings
 }
 
 /** Recording [SaveXApiKeyUseCase] fake (ENC-28). */
-class FakeSaveXApiKeyUseCase : SaveXApiKeyUseCase(FakeSettingsRepository()) {
+class FakeSaveXApiKeyUseCase : SaveXApiKeyUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<String>()
 
     override suspend fun invoke(apiKey: String) {
@@ -392,7 +392,7 @@ class FakeSaveXApiKeyUseCase : SaveXApiKeyUseCase(FakeSettingsRepository()) {
 }
 
 /** Recording [ClearXApiKeyUseCase] fake (ENC-28). */
-class FakeClearXApiKeyUseCase : ClearXApiKeyUseCase(FakeSettingsRepository()) {
+class FakeClearXApiKeyUseCase : ClearXApiKeyUseCase(FakeSettingsPort()) {
     var callCount = 0
 
     override suspend fun invoke() {
@@ -401,7 +401,7 @@ class FakeClearXApiKeyUseCase : ClearXApiKeyUseCase(FakeSettingsRepository()) {
 }
 
 /** Recording [UpdateShowSearchProviderSwitchAlertUseCase] fake (ENC-28). */
-class FakeUpdateShowSearchProviderSwitchAlertUseCase : UpdateShowSearchProviderSwitchAlertUseCase(FakeSettingsRepository()) {
+class FakeUpdateShowSearchProviderSwitchAlertUseCase : UpdateShowSearchProviderSwitchAlertUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(show: Boolean) {
@@ -410,7 +410,7 @@ class FakeUpdateShowSearchProviderSwitchAlertUseCase : UpdateShowSearchProviderS
 }
 
 /** Recording [UpdateBackgroundInferenceEnabledUseCase] fake (ENC-28). */
-class FakeUpdateBackgroundInferenceEnabledUseCase : UpdateBackgroundInferenceEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateBackgroundInferenceEnabledUseCase : UpdateBackgroundInferenceEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -419,7 +419,7 @@ class FakeUpdateBackgroundInferenceEnabledUseCase : UpdateBackgroundInferenceEna
 }
 
 /** Recording [UpdateAutomaticErrorTrackingEnabledUseCase] fake (ENC-28). */
-class FakeUpdateAutomaticErrorTrackingEnabledUseCase : UpdateAutomaticErrorTrackingEnabledUseCase(FakeSettingsRepository()) {
+class FakeUpdateAutomaticErrorTrackingEnabledUseCase : UpdateAutomaticErrorTrackingEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
 
     override suspend fun invoke(enabled: Boolean) {
@@ -984,7 +984,7 @@ class FakeStartCloudSyncListeningUseCase(
 }
 
 /** Recording [DeleteAllChatsUseCase] fake (ENC-28). */
-class FakeDeleteAllChatsUseCase : DeleteAllChatsUseCase(FakeChatRepository()) {
+class FakeDeleteAllChatsUseCase : DeleteAllChatsUseCase(FakeChatPort()) {
     var callCount = 0
 
     /** When set, invoke throws this after recording the call. */
