@@ -26,10 +26,10 @@ android {
 }
 
 dependencies {
-    implementation(project(":core:logging"))
+    implementation(project(":core:infrastructure:logging"))
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
-    implementation(project(":core:ui"))
+    implementation(project(":core:presentation:ui"))
 
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
@@ -47,7 +47,7 @@ dependencies {
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
-    testImplementation(project(":core:testing"))
+    testImplementation(project(":core:support:testing"))
     testImplementation(libs.robolectric)
     testRuntimeOnly(libs.junit.vintage.engine)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPor
  *
  * Each method records its inputs and returns a programmable canned response.
  * Used by both the K-XX scenarios in `ToolEnvelopeParserTest` and the LI-XX
- * scenarios in `:feature:inference` tests.
+ * scenarios in `:core:infrastructure:inference` tests.
  */
 class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
     val parseCalls: MutableList<String> = mutableListOf()

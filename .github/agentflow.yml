@@ -26,11 +26,11 @@ harness_paths:
   - "detekt-rules/**"
   - "config/**"
   - "gradle/libs.versions.toml"
-  # core/testing/** is harness EXCEPT purely additive changes (new
+  # core/support/testing/** is harness EXCEPT purely additive changes (new
   # fake files): the classifier's status-aware exception (ENC-531)
   # tiers those by the normal rules (typically Tier 1). Modifying
   # or deleting existing fixtures stays Tier 2 via this entry.
-  - "core/testing/**"
+  - "core/support/testing/**"
   - "scripts/gland"
   - "scripts/build-agent-bindings.sh"
   - "scripts/build-classifier-bindings.sh"
@@ -51,8 +51,8 @@ tier2_paths:
   - "storage.rules"
   - "**/EnclaveDatabaseMigrations.kt"
   - "**/EnclaveDatabase.kt"
-  - "core/data/schemas/**"
-  - "core/data/src/main/kotlin/com/browntowndev/enclave/core/data/security/**"
+  - "core/infrastructure/data/schemas/**"
+  - "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/security/**"
   - "functions/src/security/**"
   - "functions/src/entitlement/**"
   - "functions/src/*entitlement*"
@@ -62,8 +62,8 @@ tier2_paths:
   - "**/agent_core.kt"
   - "**/classifier_core.kt"
   - "**/docgen_core.kt"
-  - "core/agent/src/main/jniLibs/**"
-  - "core/docgen/src/main/jniLibs/**"
+  - "core/infrastructure/agent/src/main/jniLibs/**"
+  - "core/infrastructure/docgen/src/main/jniLibs/**"
   - "third_party/classifier_core/**"
 
 # Screenshot goldens: a standalone re-record is Tier 2; goldens that
@@ -90,4 +90,4 @@ submodule_paths:
 # (Tier 1 trigger in the classifier's exported-diff rule).
 exported_api_modules:
   - "core/domain/**"
-  - "core/ui/**"
+  - "core/presentation/ui/**"

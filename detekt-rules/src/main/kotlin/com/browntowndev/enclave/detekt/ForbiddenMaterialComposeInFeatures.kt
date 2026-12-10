@@ -36,7 +36,7 @@ class ForbiddenMaterialComposeInFeatures(config: Config) : Rule(config) {
             description =
                 "Feature and app modules must not import raw Material Compose UI APIs or read " +
                     "MaterialTheme chrome tokens. Use EnclaveThemeAccessor and Enclave* components " +
-                    "from :core:ui instead; bridge-fed container color slots remain allowed.",
+                    "from :core:presentation:ui instead; bridge-fed container color slots remain allowed.",
             debt = Debt.FIVE_MINS,
         )
 

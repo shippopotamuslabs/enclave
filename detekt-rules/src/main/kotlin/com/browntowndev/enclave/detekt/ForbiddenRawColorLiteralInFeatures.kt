@@ -20,7 +20,7 @@ class ForbiddenRawColorLiteralInFeatures(config: Config) : Rule(config) {
             severity = Severity.CodeSmell,
             description =
                 "Feature and app modules must not use raw Color(0x…) literals. " +
-                    "Use EnclaveTheme.colors semantic roles from :core:ui/theme.",
+                    "Use EnclaveTheme.colors semantic roles from :core:presentation:ui/theme.",
             debt = Debt.FIVE_MINS,
         )
 

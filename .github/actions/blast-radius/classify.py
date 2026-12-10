@@ -259,7 +259,7 @@ def classify(files, diff_text, config):
         # they classify by the normal exported-symbol rules below.
         # Modifications/deletions of existing fixtures stay Tier 2.
         is_testing_add = (
-            f.startswith("core/testing/") and statuses.get(f) == "A")
+            f.startswith("core/support/testing/") and statuses.get(f) == "A")
         # Harness-exempt exact paths from the data file (ENC-587):
         # contracts/AGENTFLOW.md itself is not harness Tier 2, so
         # amendments to the landing contract classify like any

@@ -126,17 +126,17 @@ jobs:
       test_infra: ${{ steps.filter.outputs.test_infra }}
       app: ${{ steps.filter.outputs.app }}
       core_domain: ${{ steps.filter.outputs.core_domain }}
-      core_data: ${{ steps.filter.outputs.core_data }}
-      core_ui: ${{ steps.filter.outputs.core_ui }}
-      core_testing: ${{ steps.filter.outputs.core_testing }}
-      core_docgen: ${{ steps.filter.outputs.core_docgen }}
-      core_agent: ${{ steps.filter.outputs.core_agent }}
+      core_infrastructure_data: ${{ steps.filter.outputs.core_infrastructure_data }}
+      core_presentation_ui: ${{ steps.filter.outputs.core_presentation_ui }}
+      core_support_testing: ${{ steps.filter.outputs.core_support_testing }}
+      core_infrastructure_docgen: ${{ steps.filter.outputs.core_infrastructure_docgen }}
+      core_infrastructure_agent: ${{ steps.filter.outputs.core_infrastructure_agent }}
       detekt_rules: ${{ steps.filter.outputs.detekt_rules }}
       feature_chat: ${{ steps.filter.outputs.feature_chat }}
       feature_download: ${{ steps.filter.outputs.feature_download }}
       feature_history: ${{ steps.filter.outputs.feature_history }}
       feature_settings: ${{ steps.filter.outputs.feature_settings }}
-      feature_inference: ${{ steps.filter.outputs.feature_inference }}
+      core_infrastructure_inference: ${{ steps.filter.outputs.core_infrastructure_inference }}
       feature_chat_inference_service: ${{ steps.filter.outputs.feature_chat_inference_service }}
       feature_moa_pipeline_worker: ${{ steps.filter.outputs.feature_moa_pipeline_worker }}
       feature_onboarding: ${{ steps.filter.outputs.feature_onboarding }}
@@ -151,14 +151,14 @@ jobs:
         with:
           filters: |
             ui:
-              - 'core/ui/**/*'
+              - 'core/presentation/ui/**/*'
               - 'feature/**/src/main/**/*'
               - 'feature/**/src/screenshotTest*/**'
               - 'app/src/main/**/*'
               - 'app/src/screenshotTest*/**'
               - 'app/build.gradle.kts'
               - 'feature/*/build.gradle.kts'
-              - 'core/ui/build.gradle.kts'
+              - 'core/presentation/ui/build.gradle.kts'
               - '.github/workflows/ci.yml'
             rust:
               - 'third_party/agent_core'
@@ -171,7 +171,7 @@ jobs:
             agent_assemble:
               - 'third_party/agent_core'
               - 'third_party/agent_core/**/*'
-              - 'core/agent/**/*'
+              - 'core/infrastructure/agent/**/*'
               - 'scripts/build-agent-bindings.sh'
             functions:
               - 'functions/**/*'
@@ -183,21 +183,21 @@ jobs:
               - 'gradle.properties'
               - 'gradle/**'
               - '.github/workflows/ci.yml'
-              - 'core/testing/**'
+              - 'core/support/testing/**'
             app:
               - 'app/**'
             core_domain:
               - 'core/domain/**'
-            core_data:
-              - 'core/data/**'
-            core_ui:
-              - 'core/ui/**'
-            core_testing:
-              - 'core/testing/**'
-            core_docgen:
-              - 'core/docgen/**'
-            core_agent:
-              - 'core/agent/**'
+            core_infrastructure_data:
+              - 'core/infrastructure/data/**'
+            core_presentation_ui:
+              - 'core/presentation/ui/**'
+            core_support_testing:
+              - 'core/support/testing/**'
+            core_infrastructure_docgen:
+              - 'core/infrastructure/docgen/**'
+            core_infrastructure_agent:
+              - 'core/infrastructure/agent/**'
             detekt_rules:
               - 'detekt-rules/**'
             feature_chat:
@@ -208,8 +208,8 @@ jobs:
               - 'feature/history/**'
             feature_settings:
               - 'feature/settings/**'
-            feature_inference:
-              - 'feature/inference/**'
+            core_infrastructure_inference:
+              - 'core/infrastructure/inference/**'
             feature_chat_inference_service:
               - 'feature/chat-inference-service/**'
             feature_moa_pipeline_worker:
@@ -489,21 +489,21 @@ jobs:
           - leg: core-domain
             tasks: ":core:domain:testDebugUnitTest"
             fast: ":core:domain:testFastDebugUnitTest"
-          - leg: core-data
-            tasks: ":core:data:testDebugUnitTest"
-            fast: ":core:data:testFastDebugUnitTest"
-          - leg: core-ui
-            tasks: ":core:ui:testDebugUnitTest"
-            fast: ":core:ui:testFastDebugUnitTest"
+          - leg: core-infrastructure-data
+            tasks: ":core:infrastructure:data:testDebugUnitTest"
+            fast: ":core:infrastructure:data:testFastDebugUnitTest"
+          - leg: core-presentation-ui
+            tasks: ":core:presentation:ui:testDebugUnitTest"
+            fast: ":core:presentation:ui:testFastDebugUnitTest"
           - leg: core-misc
-            tasks: ":core:testing:testDebugUnitTest :core:docgen:testDebugUnitTest :core:agent:testDebugUnitTest :detekt-rules:test"
-            fast: ":core:testing:testFastDebugUnitTest :core:docgen:testFastDebugUnitTest :core:agent:testFastDebugUnitTest :detekt-rules:testFast"
+            tasks: ":core:support:testing:testDebugUnitTest :core:infrastructure:docgen:testDebugUnitTest :core:infrastructure:agent:testDebugUnitTest :detekt-rules:test"
+            fast: ":core:support:testing:testFastDebugUnitTest :core:infrastructure:docgen:testFastDebugUnitTest :core:infrastructure:agent:testFastDebugUnitTest :detekt-rules:testFast"
           - leg: features-a
             tasks: ":feature:chat:testDebugUnitTest :feature:download:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest"
             fast: ":feature:chat:testFastDebugUnitTest :feature:download:testFastDebugUnitTest :feature:history:testFastDebugUnitTest :feature:settings:testFastDebugUnitTest"
           - leg: features-b
-            tasks: ":feature:inference:testDebugUnitTest :feature:chat-inference-service:testDebugUnitTest :feature:moa-pipeline-worker:testDebugUnitTest :feature:onboarding:testDebugUnitTest"
-            fast: ":feature:inference:testFastDebugUnitTest :feature:chat-inference-service:testFastDebugUnitTest :feature:moa-pipeline-worker:testFastDebugUnitTest :feature:onboarding:testFastDebugUnitTest"
+            tasks: ":core:infrastructure:inference:testDebugUnitTest :feature:chat-inference-service:testDebugUnitTest :feature:moa-pipeline-worker:testDebugUnitTest :feature:onboarding:testDebugUnitTest"
+            fast: ":core:infrastructure:inference:testFastDebugUnitTest :feature:chat-inference-service:testFastDebugUnitTest :feature:moa-pipeline-worker:testFastDebugUnitTest :feature:onboarding:testFastDebugUnitTest"
           - leg: features-c
             tasks: ":feature:studio:testDebugUnitTest :feature:studio-generation-service:testDebugUnitTest"
             fast: ":feature:studio:testFastDebugUnitTest :feature:studio-generation-service:testFastDebugUnitTest"
@@ -531,7 +531,7 @@ jobs:
       #   processors/2). This runner keeps one fork, a 3g heap, and up to 4
       #   Test tasks so a multi-module leg stays parallel. Local runs do not
       #   pass these properties.
-      # - forkEvery=1 for :core:data only (ENC-253) lives in the checked-in
+      # - forkEvery=1 for :core:infrastructure:data only (ENC-253) lives in the checked-in
       #   template .github/scripts/ci-test-init-base.gradle: Robolectric's
       #   native SQLite loader can poison a shared sandbox on first load;
       #   a fresh JVM per test class confines a failure to one class.
@@ -570,16 +570,16 @@ jobs:
               core-domain)
                 add_slow "${{ needs.changes.outputs.core_domain }}" ":core:domain:testSlowDebugUnitTest"
                 ;;
-              core-data)
-                add_slow "${{ needs.changes.outputs.core_data }}" ":core:data:testSlowDebugUnitTest"
+              core-infrastructure-data)
+                add_slow "${{ needs.changes.outputs.core_infrastructure_data }}" ":core:infrastructure:data:testSlowDebugUnitTest"
                 ;;
-              core-ui)
-                add_slow "${{ needs.changes.outputs.core_ui }}" ":core:ui:testSlowDebugUnitTest"
+              core-presentation-ui)
+                add_slow "${{ needs.changes.outputs.core_presentation_ui }}" ":core:presentation:ui:testSlowDebugUnitTest"
                 ;;
               core-misc)
-                add_slow "${{ needs.changes.outputs.core_testing }}" ":core:testing:testSlowDebugUnitTest"
-                add_slow "${{ needs.changes.outputs.core_docgen }}" ":core:docgen:testSlowDebugUnitTest"
-                add_slow "${{ needs.changes.outputs.core_agent }}" ":core:agent:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.core_support_testing }}" ":core:support:testing:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.core_infrastructure_docgen }}" ":core:infrastructure:docgen:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.core_infrastructure_agent }}" ":core:infrastructure:agent:testSlowDebugUnitTest"
                 add_slow "${{ needs.changes.outputs.detekt_rules }}" ":detekt-rules:testSlow"
                 ;;
               features-a)
@@ -589,7 +589,7 @@ jobs:
                 add_slow "${{ needs.changes.outputs.feature_settings }}" ":feature:settings:testSlowDebugUnitTest"
                 ;;
               features-b)
-                add_slow "${{ needs.changes.outputs.feature_inference }}" ":feature:inference:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.core_infrastructure_inference }}" ":core:infrastructure:inference:testSlowDebugUnitTest"
                 add_slow "${{ needs.changes.outputs.feature_chat_inference_service }}" ":feature:chat-inference-service:testSlowDebugUnitTest"
                 add_slow "${{ needs.changes.outputs.feature_moa_pipeline_worker }}" ":feature:moa-pipeline-worker:testSlowDebugUnitTest"
                 add_slow "${{ needs.changes.outputs.feature_onboarding }}" ":feature:onboarding:testSlowDebugUnitTest"
@@ -641,7 +641,7 @@ jobs:
 
   # screenshot-tests (stage test, ENC-19/ENC-23) — PR UI paths + every main push,
   # changes-gated on UI paths. Every UI module carries screenshotTest
-  # source sets (:app, :core:ui, :feature:chat, :feature:download,
+  # source sets (:app, :core:presentation:ui, :feature:chat, :feature:download,
   # :feature:history, :feature:settings, :feature:studio,
   # :feature:onboarding — ENC-447) on AGP test suites (ENC-624; goldens
   # under screenshotTestDefaultDebug), so the single root suite test task
@@ -762,7 +762,7 @@ jobs:
           python3 scripts/check-catalog-schema-parity.py
 
   # core-agent-assemble (stage check) — NDK cross-compile of the
-  # Rust agent core + :core:agent assemble smoke, changes-gated.
+  # Rust agent core + :core:infrastructure:agent assemble smoke, changes-gated.
   # scripts/build-agent-bindings.sh hardcodes NDK 27.0.11718014 and the
   # aarch64-linux-android target; both are installed explicitly here
   # (a docker image previously bundled them).
@@ -794,11 +794,11 @@ jobs:
         with:
           ndk_versions: "27.0.11718014"
           cmake_version: ""
-      - name: Build agent bindings and assemble :core:agent
+      - name: Build agent bindings and assemble :core:infrastructure:agent
         run: |
           chmod +x scripts/build-agent-bindings.sh
           ./scripts/build-agent-bindings.sh
-          ./gradlew :core:agent:assembleDebug
+          ./gradlew :core:infrastructure:agent:assembleDebug
 
   # functions-tests (stage test, image node:20) — changes-gated
   # on PRs. Node version follows functions/package.json engines (22);

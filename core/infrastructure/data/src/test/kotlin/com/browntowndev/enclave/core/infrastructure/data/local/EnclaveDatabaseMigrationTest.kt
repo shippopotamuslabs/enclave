@@ -1,0 +1,530 @@
+package com.browntowndev.enclave.core.infrastructure.data.local
+
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
+import org.robolectric.junit.jupiter.RobolectricExtension
+
+/**
+ * Each case opens its own database (ENC-400). [MigrationTestHelper] and the
+ * schema checks need a fresh database at a specific version. Clearing one
+ * shared database would hide the migration under test.
+ */
+@ExtendWith(RobolectricExtension::class)
+@Tag("slow")
+class EnclaveDatabaseMigrationTest {
+    @Test
+    fun `database exposes expected tables and omits legacy ones`() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+
+        val sqliteDb = db.openHelper.writableDatabase
+
+        fun hasTable(tableName: String): Boolean {
+            val cursor =
+                sqliteDb.query(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                    arrayOf(tableName),
+                )
+            return cursor.use { it.count == 1 }
+        }
+
+        assertTrue(hasTable("local_models"))
+        assertTrue(hasTable("local_model_configurations"))
+        assertTrue(hasTable("api_credentials"))
+        assertTrue(hasTable("api_model_configurations"))
+        assertTrue(hasTable("default_models"))
+        assertTrue(hasTable("chat_summary"))
+        assertTrue(hasTable("message_transcript_segment"))
+        assertFalse(hasTable("models"))
+        assertFalse(hasTable("api_models"))
+
+        val cursor = sqliteDb.query("SELECT COUNT(*) FROM local_models")
+        cursor.moveToFirst()
+        assertEquals(0, cursor.getInt(0))
+        cursor.close()
+
+        val credentialsColumns = sqliteDb.query("PRAGMA table_info('api_credentials')")
+        val credentialColumnNames =
+            buildList {
+                credentialsColumns.use {
+                    while (it.moveToNext()) {
+                        add(it.getString(it.getColumnIndexOrThrow("name")))
+                    }
+                }
+            }
+        assertTrue(credentialColumnNames.contains("api_key_signature"))
+
+        val indexCursor = sqliteDb.query("PRAGMA index_list('api_credentials')")
+        val indexNames =
+            buildList {
+                indexCursor.use {
+                    while (it.moveToNext()) {
+                        add(it.getString(it.getColumnIndexOrThrow("name")))
+                    }
+                }
+            }
+        assertTrue(indexNames.contains("index_api_credentials_api_key_signature"))
+
+        val localModelsColumns = sqliteDb.query("PRAGMA table_info('local_models')")
+        val localModelColumnNames =
+            buildList {
+                localModelsColumns.use {
+                    while (it.moveToNext()) {
+                        add(it.getString(it.getColumnIndexOrThrow("name")))
+                    }
+                }
+            }
+        assertTrue(localModelColumnNames.contains("display_name"))
+
+        val localConfigColumns = sqliteDb.query("PRAGMA table_info('local_model_configurations')")
+        val localConfigColumnDefaults =
+            buildMap {
+                localConfigColumns.use {
+                    while (it.moveToNext()) {
+                        put(
+                            it.getString(it.getColumnIndexOrThrow("name")),
+                            it.getString(it.getColumnIndexOrThrow("dflt_value")),
+                        )
+                    }
+                }
+            }
+        assertEquals("1024", localConfigColumnDefaults["reasoning_budget"])
+
+        db.close()
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-SCHEMA-001")
+    fun scnSchema001_freshVersion1DatabaseCreatesUtilityModelsTable() {
+        val db =
+            Room
+                .databaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                    "utility_models_schema_v1.db",
+                ).fallbackToDestructiveMigration(dropAllTables = true)
+                .allowMainThreadQueries()
+                .build()
+        try {
+            val sqliteDb = db.openHelper.writableDatabase
+            val columns =
+                buildList {
+                    val cursor = sqliteDb.query("PRAGMA table_info(utility_models)")
+                    cursor.use {
+                        while (it.moveToNext()) {
+                            add(it.getString(it.getColumnIndexOrThrow("name")))
+                        }
+                    }
+                }
+            assertTrue(columns.contains("utility_type"))
+            assertTrue(columns.contains("sha256"))
+            assertTrue(columns.contains("pending_sync"))
+            assertTrue(columns.contains("deleted"))
+
+            val indexCursor = sqliteDb.query("PRAGMA index_list('utility_models')")
+            var uniqueUtilityType = false
+            indexCursor.use {
+                while (it.moveToNext()) {
+                    val indexName = it.getString(it.getColumnIndexOrThrow("name"))
+                    val unique = it.getInt(it.getColumnIndexOrThrow("unique")) == 1
+                    if (indexName == "index_utility_models_utility_type" && unique) {
+                        uniqueUtilityType = true
+                    }
+                }
+            }
+            assertTrue(uniqueUtilityType)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `api credentials schema does not keep identity uniqueness index`() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+        try {
+            val sqliteDb = db.openHelper.readableDatabase
+            val cursor = sqliteDb.query("PRAGMA index_list('api_credentials')")
+            val indexNames =
+                buildList {
+                    cursor.use {
+                        while (it.moveToNext()) {
+                            add(it.getString(it.getColumnIndexOrThrow("name")))
+                        }
+                    }
+                }
+
+            assertFalse(indexNames.contains("index_api_credentials_provider_model_id_base_url"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `migration 5-6 adds pending_sync column to all syncable tables`() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+
+        try {
+            val sqliteDb = db.openHelper.readableDatabase
+            val syncableTables =
+                listOf(
+                    "message_file",
+                    "message_vision_analysis",
+                    "studio_gallery",
+                    "studio_albums",
+                    "api_credentials",
+                    "api_model_configurations",
+                    "local_model_configurations",
+                    "default_models",
+                    "local_models",
+                    "memories",
+                    "web_search_source",
+                    "message_transcript_segment",
+                    "tts_providers",
+                    "media_providers",
+                )
+            for (table in syncableTables) {
+                val cursor = sqliteDb.query("PRAGMA table_info('$table')")
+                val columnNames =
+                    buildList {
+                        cursor.use {
+                            while (it.moveToNext()) {
+                                add(it.getString(it.getColumnIndexOrThrow("name")))
+                            }
+                        }
+                    }
+                assertTrue(columnNames.contains("pending_sync"), "$table should have pending_sync column")
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `migration 5-6 pending_sync column defaults to 0`() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+
+        try {
+            val sqliteDb = db.openHelper.readableDatabase
+            val cursor = sqliteDb.query("PRAGMA table_info('memories')")
+            val pendingSyncDefault =
+                buildMap {
+                    cursor.use {
+                        while (it.moveToNext()) {
+                            val name = it.getString(it.getColumnIndexOrThrow("name"))
+                            val dflt = it.getString(it.getColumnIndexOrThrow("dflt_value"))
+                            put(name, dflt)
+                        }
+                    }
+                }
+            assertEquals("0", pendingSyncDefault["pending_sync"])
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `web_search_source table has extracted column with default false`() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+
+        try {
+            val sqliteDb = db.openHelper.readableDatabase
+
+            val cursor = sqliteDb.query("PRAGMA table_info('web_search_source')")
+            val extractedColumn =
+                buildMap {
+                    cursor.use {
+                        while (it.moveToNext()) {
+                            val name = it.getString(it.getColumnIndexOrThrow("name"))
+                            val defaultValue = it.getString(it.getColumnIndexOrThrow("dflt_value"))
+                            put(name, defaultValue)
+                        }
+                    }
+                }
+
+            assertTrue(extractedColumn.containsKey("extracted"), "extracted column should exist")
+            assertEquals("0", extractedColumn["extracted"], "extracted should default to 0 (false)")
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun scnPersist001_committedInferencePromptTableStructure() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+
+        try {
+            val sqliteDb = db.openHelper.readableDatabase
+            val cursor = sqliteDb.query("PRAGMA table_info('message_committed_inference_prompt')")
+            val columns =
+                buildMap {
+                    cursor.use {
+                        while (it.moveToNext()) {
+                            val name = it.getString(it.getColumnIndexOrThrow("name"))
+                            val type = it.getString(it.getColumnIndexOrThrow("type"))
+                            put(name, type)
+                        }
+                    }
+                }
+
+            assertTrue(columns.containsKey("message_id"), "message_id column must exist")
+            assertTrue(columns.containsKey("inference_content"), "inference_content column must exist")
+            assertTrue(columns.containsKey("updated_at"), "updated_at column must exist")
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("LV-DB-001")
+    fun lvDb001_liveVoiceProvidersTableExists() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+
+        try {
+            val sqliteDb = db.openHelper.writableDatabase
+            val cursor =
+                sqliteDb.query(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                    arrayOf("live_voice_providers"),
+                )
+            assertTrue(cursor.use { it.count == 1 })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("LV-DB-002")
+    fun lvDb002_defaultModelsHasLiveVoiceProviderIdColumn() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+
+        try {
+            val sqliteDb = db.openHelper.writableDatabase
+            val cursor = sqliteDb.query("PRAGMA table_info('default_models')")
+            val columnNames =
+                buildList {
+                    cursor.use {
+                        while (it.moveToNext()) {
+                            add(it.getString(it.getColumnIndexOrThrow("name")))
+                        }
+                    }
+                }
+            assertTrue(columnNames.contains("live_voice_provider_id"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("LV-DB-VERSION-001")
+    fun lvDbVersion001_databaseVersionIsFour() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+
+        try {
+            assertEquals(5, db.openHelper.writableDatabase.version)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-3-4-001")
+    fun scnMigration3To4001_databaseMigration3To4SuccessfullyAddsColumn() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db",
+                3,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_3_4),
+                targetVersion = 4,
+            )
+
+        assertEquals(4, migratedDb.version)
+        val cursor = migratedDb.query("PRAGMA table_info('api_model_configurations')")
+        var columnExists = false
+        var columnType = ""
+        var defaultValue: String? = null
+        cursor.use {
+            while (it.moveToNext()) {
+                val name = it.getString(it.getColumnIndexOrThrow("name"))
+                if (name == "openrouter_preferred_provider") {
+                    columnExists = true
+                    columnType = it.getString(it.getColumnIndexOrThrow("type"))
+                    defaultValue = it.getString(it.getColumnIndexOrThrow("dflt_value"))
+                }
+            }
+        }
+        assertTrue(columnExists)
+        assertEquals("TEXT", columnType.uppercase())
+        assertNull(defaultValue)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-4-5-001")
+    fun scnMigration4To5001_databaseMigration4To5SuccessfullyAddsColumn() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-4-5",
+                4,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_4_5),
+                targetVersion = 5,
+            )
+
+        assertEquals(5, migratedDb.version)
+        val cursor = migratedDb.query("PRAGMA table_info('api_model_configurations')")
+        var columnExists = false
+        var columnType = ""
+        var defaultValue: String? = null
+        cursor.use {
+            while (it.moveToNext()) {
+                val name = it.getString(it.getColumnIndexOrThrow("name"))
+                if (name == "include_reasoning_content_on_request") {
+                    columnExists = true
+                    columnType = it.getString(it.getColumnIndexOrThrow("type"))
+                    defaultValue = it.getString(it.getColumnIndexOrThrow("dflt_value"))
+                }
+            }
+        }
+        assertTrue(columnExists)
+        assertEquals("INTEGER", columnType.uppercase())
+        assertEquals("0", defaultValue)
+    }
+
+    // ENC-506 certification: every prior release schema with a
+    // non-destructive path (2, 3, 4) upgrades cleanly to current (5).
+    // Version 1 has no explicit migration in production
+    // (DataModule registers 2->3, 3->4, 4->5 plus destructive fallback),
+    // so it is deliberately not exercised as a preserved-data path here.
+    private fun runMigrationPath(
+        dbName: String,
+        startVersion: Int,
+        migrations: List<androidx.room.migration.Migration>,
+        targetVersion: Int = 5,
+    ): androidx.sqlite.db.SupportSQLiteDatabase {
+        val helper =
+            MigrationTestHelper(
+                InstrumentationRegistry.getInstrumentation(),
+                EnclaveDatabase::class.java,
+                emptyList(),
+                FrameworkSQLiteOpenHelperFactory(),
+            )
+        helper.createDatabase(dbName, startVersion).close()
+        return helper.runMigrationsAndValidate(
+            dbName,
+            targetVersion,
+            true,
+            *migrations.toTypedArray(),
+        )
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-2-3-001")
+    fun scnMigration2To3001_databaseMigration2To3AddsReasoningBudget() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-2-3",
+                2,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_2_3),
+                targetVersion = EnclaveDatabaseMigrations.MIGRATION_2_3.endVersion,
+            )
+        assertEquals(EnclaveDatabaseMigrations.MIGRATION_2_3.endVersion, migratedDb.version)
+        val cursor = migratedDb.query("PRAGMA table_info('local_model_configurations')")
+        var columnType = ""
+        var defaultValue: String? = null
+        cursor.use {
+            while (it.moveToNext()) {
+                if (it.getString(it.getColumnIndexOrThrow("name")) == "reasoning_budget") {
+                    columnType = it.getString(it.getColumnIndexOrThrow("type"))
+                    defaultValue = it.getString(it.getColumnIndexOrThrow("dflt_value"))
+                }
+            }
+        }
+        assertEquals("INTEGER", columnType.uppercase())
+        assertEquals("1024", defaultValue)
+    }
+
+    @ParameterizedTest(name = "SCN-UPGRADE-{0}-CURRENT-001")
+    @MethodSource("priorSchemaVersions")
+    fun upgradePathToCurrent(startVersion: Int) {
+        val migrations =
+            EnclaveDatabaseMigrations.ALL_MIGRATIONS.filter { it.startVersion >= startVersion }
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-$startVersion-current",
+                startVersion,
+                migrations,
+                targetVersion = EnclaveDatabaseMigrations.CURRENT_VERSION,
+            )
+        assertEquals(EnclaveDatabaseMigrations.CURRENT_VERSION, migratedDb.version)
+    }
+
+    companion object {
+        @JvmStatic
+        fun priorSchemaVersions(): List<Int> =
+            EnclaveDatabaseMigrations.ALL_MIGRATIONS.map { it.startVersion }
+    }
+
+}

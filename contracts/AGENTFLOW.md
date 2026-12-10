@@ -59,10 +59,10 @@ the classifier, not an ownership construct.
 
 The **harness set** is every path where an agent would be editing its
 own grading machinery, with two exceptions: purely additive changes
-under `core/testing/` (new fake files, nothing modified or
+under `core/support/testing/` (new fake files, nothing modified or
 deleted) are not harness Tier 2 and classify by the normal rules
 below (typically Tier 1), while modifying or deleting existing
-`core/testing/` fixtures stays Tier 2 (ENC-531); and this contract
+`core/support/testing/` fixtures stays Tier 2 (ENC-531); and this contract
 file itself (`contracts/AGENTFLOW.md`) is not harness Tier 2
 (ENC-587) — an amendment to it classifies like any other change
 (§3), typically Tier 0 for a wording/process amendment, while

@@ -1,6 +1,6 @@
 **Enclave – Inference Layer Contract v2.6**
 
-Non-negotiable rules for the `:feature:inference` module and all model/runtime operations.
+Non-negotiable rules for the `:core:infrastructure:inference` module and all model/runtime operations.
 Always enforce together with `ARCHITECTURE_RULES.md` and the defined **Always/Never** Kotlin standards.
 
 ---
@@ -91,6 +91,6 @@ The "Max 1 model instance loaded" pipeline constraint (§5) applies to the LiteR
 not to this auxiliary ONNX lane.
 
 ## 8. Executable Validation
-1. **Compile Inference Module:** Run `./gradlew :feature:inference:assembleDebug`. Must pass.
-2. **Architectural Isolation:** Run `./gradlew :feature:inference:dependencies --configuration debugRuntimeClasspath` and verify no Compose UI dependency is introduced.
+1. **Compile Inference Module:** Run `./gradlew :core:infrastructure:inference:assembleDebug`. Must pass.
+2. **Architectural Isolation:** Run `./gradlew :core:infrastructure:inference:dependencies --configuration debugRuntimeClasspath` and verify no Compose UI dependency is introduced.
 3. **State Management:** Ensure all UI-facing inference results are handled via `collectAsStateWithLifecycle()` in the UI layer, with state hoisted to the `ViewModel`.

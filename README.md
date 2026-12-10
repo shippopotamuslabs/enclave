@@ -50,8 +50,8 @@ Module map, by layer:
 | Layer | Modules | Notes |
 | --- | --- | --- |
 | App shell | `:app` | applicationId `com.browntowndev.enclave` |
-| Core | `:core:domain`, `:core:data`, `:core:ui`, `:core:testing`, `:core:agent`, `:core:docgen`, `:detekt-rules` | `:core:data` carries the Room database. `:detekt-rules` carries custom detekt rules |
-| Features | `:feature:chat`, `:feature:inference`, `:feature:chat-inference-service`, `:feature:studio`, `:feature:studio-generation-service`, `:feature:moa-pipeline-worker`, `:feature:download`, `:feature:history`, `:feature:settings`, `:feature:onboarding` | One module per feature area, including the three foreground-service modules |
+| Core | `:core:domain`, `:core:application`, `:core:infrastructure:data`, `:core:infrastructure:inference`, `:core:infrastructure:agent`, `:core:infrastructure:docgen`, `:core:infrastructure:logging`, `:core:presentation:ui`, `:core:support:testing`, `:detekt-rules` | `:core:infrastructure:data` carries the Room database; `:core:infrastructure:inference` carries provider/engine adapters. `:detekt-rules` carries custom detekt rules |
+| Features | `:feature:chat`, `:feature:chat-inference-service`, `:feature:studio`, `:feature:studio-generation-service`, `:feature:moa-pipeline-worker`, `:feature:download`, `:feature:history`, `:feature:settings`, `:feature:onboarding` | One module per feature area, including the three foreground-service modules |
 | Native | `:llama-android`, `:local-image-gen-android` | llama.cpp JNI bridge, and the QNN and MNN image generation engines |
 | Composite build | `third_party/whisper-android` | Substituted for the published Maven coordinates during development |
 
@@ -60,12 +60,12 @@ Three Rust codebases sit under the Kotlin:
 | Crate | Job |
 | --- | --- |
 | `agent_core` | The agent loop: the turn state machine, context compaction at 80 percent full (Micro, then FIFO, then ArtifactSquash, then an LLM summary), tool-call repair with fuzzy name matching, guardrails, and session accounting. The plan in `plans/FEAT-agent-core-rust/` states the goal plainly: one agent loop implementation, Android first, with plain Rust traits exposed so a desktop host can run the same loop later |
-| `docgen_core` | Document generation, extraction, and schema validation. `:core:docgen` wraps it |
+| `docgen_core` | Document generation, extraction, and schema validation. `:core:infrastructure:docgen` wraps it |
 | `classifier_core` | Classifies search intent from an embedding vector. Its source lives in this repo at `third_party/classifier_core` |
 
 A fourth Rust codebase sits beside the Android app: the desktop companion in `desktop/`, a four-crate Cargo workspace (presentation, domain, data, inference) under the root `Cargo.toml`. It consumes `agent_core` directly, with no UniFFI boundary in between. See Status and distribution for its state.
 
-Kotlin reaches the Rust through UniFFI-generated bindings. The generated Kotlin bindings and the compiled libraries for `agent_core` and `classifier_core` are checked into `:core:agent`, so a normal app build never runs Cargo. The binding policy is written down in `core/agent/README.md`.
+Kotlin reaches the Rust through UniFFI-generated bindings. The generated Kotlin bindings and the compiled libraries for `agent_core` and `classifier_core` are checked into `:core:infrastructure:agent`, so a normal app build never runs Cargo. The binding policy is written down in `core/infrastructure/agent/README.md`.
 
 Long work runs outside the UI. Foreground services carry the chat inference session, the Mixture-of-Agents pipeline, Studio generation, and TTS playback, and WorkManager carries resumable background state between the services and the screens. Android gives a dataSync foreground service a 6-hour cumulative budget, so the workers checkpoint and resume.
 
@@ -134,13 +134,13 @@ This repo builds the author's phone builds today. A public cold clone hits gaps 
 - `third_party/llama.cpp` and `third_party/kleidiai-1.22.0` are absent from the repo and are not submodules. `scripts/fetch-native-deps.sh` fetches both at pinned revisions (llama.cpp `b8241`, KleidiAI `v1.22.0`) and applies the tracked I8MM runtime patch from `llama-android/patches/`. `:llama-android` skips its CMake build when llama.cpp is missing, and its build file registers a packaging check that requires both llama JNI libraries: the NEON library comes from the CMake build, and the SVE library is checked in at `llama-android/src/main/jniLibs/arm64-v8a/libllama-jni-sve.so`. A clone that ran the fetch script passes the check.
 - `build-kleidiai.sh` builds the SVE and NEON llama variants into `llama-android/src/main/jniLibs/`. Its header calls the script optional for development builds. It reads the SDK location from `ANDROID_HOME` or `local.properties` and wants the same NDK version the module pins.
 - The diffusion engine in `:local-image-gen-android` reads `QNN_SDK_ROOT`, or `qnn.sdk.dir` in `local.properties`, and falls back to a hardcoded path from the author's machine. The QNN runtime libraries the engine loads at runtime sit in `src/main/assets/qnnlibs/`, which holds only a `.gitkeep` in this repo. The Qualcomm SDK section above covers the account, the download, and the sync script that fills the directory. The MNN CPU backend carries no SDK dependency; it needs its model package in app-private storage.
-- `:core:docgen` ships its UniFFI bindings as source, and the compiled library is checked in at `core/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so`, so a clone receives it and docgen calls load at runtime. `scripts/build-docgen-bindings.sh` rebuilds the library from `third_party/docgen_core`.
+- `:core:infrastructure:docgen` ships its UniFFI bindings as source, and the compiled library is checked in at `core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so`, so a clone receives it and docgen calls load at runtime. `scripts/build-docgen-bindings.sh` rebuilds the library from `third_party/docgen_core`.
 - `vulkan_sdk.sh` at the repo root is an empty file.
 - `.github/workflows/` holds a CodeQL workflow whose Analyze job currently fails, and a GitHub Actions pipeline waiting in a pull request. `app/build.gradle.kts` applies the Google Services and Crashlytics plugins only when `app/google-services.json` exists, so a clone that deletes the file builds with Firebase dark. The file itself is committed in the repo, and CI builds against the committed copy.
 
 ## Tests
 
-The repo carries 867 unit test files. Suites concentrate in `:core:domain` (267 files), `:core:data` (199), `:feature:inference` (184), and `:feature:chat` (73). Tests run on JUnit 5, with Robolectric for the Android-facing ones and Turbine for flows, per `contracts/UNIT_TESTING.md`.
+The repo carries 867 unit test files. Suites concentrate in `:core:domain` (267 files), `:core:infrastructure:data` (199), `:core:infrastructure:inference` (184), and `:feature:chat` (73). Tests run on JUnit 5, with Robolectric for the Android-facing ones and Turbine for flows, per `contracts/UNIT_TESTING.md`.
 
 Run the unit tests with:
 
@@ -165,17 +165,17 @@ It prints `tier=N`.
 Skip this section unless you changed a Rust crate's public UniFFI types. The checked-in bindings cover normal development.
 
 - `scripts/build-agent-bindings.sh` regenerates the `agent_core` bindings and library.
-- `scripts/build-docgen-bindings.sh` does the same for `docgen_core`. The compiled library is checked into `core/docgen/src/main/jniLibs/arm64-v8a/`, so a clone builds `:core:docgen` without running Cargo. Run the script after changing docgen_core's UniFFI types, and commit the library with the generated bindings.
+- `scripts/build-docgen-bindings.sh` does the same for `docgen_core`. The compiled library is checked into `core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/`, so a clone builds `:core:infrastructure:docgen` without running Cargo. Run the script after changing docgen_core's UniFFI types, and commit the library with the generated bindings.
 - `scripts/build-classifier-bindings.sh` does the same for `classifier_core`.
 
-`core/agent/README.md` gives the requirements and the order of operations: NDK 27.0.11718014, `sdk.dir` set, `cargo test` in the crate, then the module build, with the Rust source change, the generated Kotlin, and the generated libraries committed together.
+`core/infrastructure/agent/README.md` gives the requirements and the order of operations: NDK 27.0.11718014, `sdk.dir` set, `cargo test` in the crate, then the module build, with the Rust source change, the generated Kotlin, and the generated libraries committed together.
 
 ## Repository layout
 
 | Path | Holds |
 | --- | --- |
 | `app/` | The application module and the manifest that declares the foreground services |
-| `core/` | The domain, data, UI, testing, agent bridge, and docgen bridge modules, plus the custom detekt rules |
+| `core/` | The domain and application layers, the infrastructure modules (data, inference, agent, docgen, logging), presentation UI, and support testing modules |
 | `feature/` | One module per feature area, including the three service modules |
 | `desktop/` | The Rust desktop companion: four crates (presentation, domain, data, inference) in the Cargo workspace rooted at the repo's `Cargo.toml`. Unfinished; local inference does not run yet |
 | `llama-android/`, `local-image-gen-android/` | The two native inference engines and their JNI bridges |

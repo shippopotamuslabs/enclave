@@ -3,7 +3,7 @@ package com.browntowndev.enclave.domain.model.inference
 /**
  * Pure-domain projection of the Rust `tool_parse::result::ToolParseBatch`.
  *
- * The Rust side returns FFI types; the `:core:agent` adapter maps them to
+ * The Rust side returns FFI types; the `:core:infrastructure:agent` adapter maps them to
  * these pure-Kotlin records so that `:core:domain` stays free of UniFFI /
  * Android dependencies (per `AGENTS.md` §2.1).
  */

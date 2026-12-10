@@ -70,7 +70,7 @@ import org.robolectric.shadows.ShadowNotificationManager
  * @HiltAndroidApp). Dependencies are injected manually; [ChatInferenceService.onCreate] is not
  * invoked because it triggers Hilt injection.
  *
- * ENC-28: all Enclave ports are :core:testing fakes and the progress persister,
+ * ENC-28: all Enclave ports are :core:support:testing fakes and the progress persister,
  * rehydrator, and request preparer are the real objects wired over those fakes.
  * Session behavior is asserted through its observable effects: the snapshots the
  * service publishes for every applied state, the messages persisted into the

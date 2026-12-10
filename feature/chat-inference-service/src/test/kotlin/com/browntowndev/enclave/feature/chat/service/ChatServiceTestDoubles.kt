@@ -85,7 +85,7 @@ class FakeChatInferenceServiceStarter : ChatInferenceServiceStarter(ContextWrapp
     }
 }
 
-/** Recording [DirectChatInferenceExecutor] fake (ENC-28), wired with :core:testing fakes. */
+/** Recording [DirectChatInferenceExecutor] fake (ENC-28), wired with :core:support:testing fakes. */
 class FakeDirectChatInferenceExecutor :
     DirectChatInferenceExecutor(
         inferenceFactory = FakeInferenceFactory(),

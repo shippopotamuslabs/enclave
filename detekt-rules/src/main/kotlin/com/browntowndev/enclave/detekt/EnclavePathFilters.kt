@@ -3,8 +3,8 @@ package com.browntowndev.enclave.detekt
 internal object EnclavePathFilters {
     private val EXEMPT_PATH_MARKERS =
         listOf(
-            "/core/ui/theme/",
-            "/core/ui/component/",
+            "/core/presentation/ui/theme/",
+            "/core/presentation/ui/component/",
             "/detekt-rules/",
             "/test/",
             "/androidTest/",

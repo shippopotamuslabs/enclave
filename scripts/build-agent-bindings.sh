@@ -34,17 +34,17 @@ TARGET_DIR="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import j
 LIBRARY_PATH="$TARGET_DIR/$TARGET_ARCH/release/libagent_core.so"
 
 echo "Generating Kotlin bindings..."
-mkdir -p "$PROJECT_ROOT/core/agent/src/main/kotlin"
+mkdir -p "$PROJECT_ROOT/core/infrastructure/agent/src/main/kotlin"
 cargo run --release --bin uniffi-bindgen generate \
     --library "$LIBRARY_PATH" \
     --language kotlin \
-    --out-dir "$PROJECT_ROOT/core/agent/src/main/kotlin" \
-    --config "$PROJECT_ROOT/core/agent/uniffi.toml" \
+    --out-dir "$PROJECT_ROOT/core/infrastructure/agent/src/main/kotlin" \
+    --config "$PROJECT_ROOT/core/infrastructure/agent/uniffi.toml" \
     --no-format
 
 echo "Copying library to jniLibs..."
-mkdir -p "$PROJECT_ROOT/core/agent/src/main/jniLibs/arm64-v8a"
+mkdir -p "$PROJECT_ROOT/core/infrastructure/agent/src/main/jniLibs/arm64-v8a"
 cp "$LIBRARY_PATH" \
-    "$PROJECT_ROOT/core/agent/src/main/jniLibs/arm64-v8a/"
+    "$PROJECT_ROOT/core/infrastructure/agent/src/main/jniLibs/arm64-v8a/"
 
 echo "Agent bindings build complete."

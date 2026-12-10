@@ -7,8 +7,8 @@ import androidx.activity.ComponentActivity
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
-import com.browntowndev.enclave.feature.inference.titlegen.TitleGenHarnessDiagnostics
-import com.browntowndev.enclave.feature.inference.titlegen.TitleGenHarnessSeed
+import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenHarnessDiagnostics
+import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenHarnessSeed
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers

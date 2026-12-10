@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.app
 
-import com.browntowndev.enclave.core.data.download.DownloadWorkScheduler
-import com.browntowndev.enclave.core.data.repository.ModelConfigProviderImpl
+import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkScheduler
+import com.browntowndev.enclave.core.infrastructure.data.repository.ModelConfigProviderImpl
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigProvider

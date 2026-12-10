@@ -80,13 +80,13 @@ Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §7.
 Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §8 (JUnit 5 + Turbine + hand-written fakes; Compose UI tests with
 `createComposeRule()`; test naming; fakes placement). Enclave specifics:
 
-- Unit tests: JUnit 5 + Turbine for Flow testing + **fakes from `:core:testing`** for Enclave-owned ports (see `UNIT_TESTING.md`). MockK only for third-party SDK boundaries with `@Suppress` + justification; no `verify` in ViewModel tests.
+- Unit tests: JUnit 5 + Turbine for Flow testing + **fakes from `:core:support:testing`** for Enclave-owned ports (see `UNIT_TESTING.md`). MockK only for third-party SDK boundaries with `@Suppress` + justification; no `verify` in ViewModel tests.
 - Architecture/style is machine-enforced by the `enclave` Detekt rule set (`:detekt-rules`, ENC-2): ViewModels use-case-only, no domain types in composables/UiState, no raw Material/hex in features. `./gradlew detekt` must pass at `maxIssues: 0`.
 - All work is ticketed in Linear (team `ENC`) per `AGENTS.md` §3.7 — one PR per sub-issue, `Fixes ENC-xx` in the PR description.
 
 ### 8.1 Test Coverage Discipline (Agent Mandate)
 
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §8.1. Enclave's mandate applies to new or modified production code in `:core:domain`, `:core:data`, `:feature:inference`, and to ViewModels, repositories, mappers, and use cases; Enclave instantiation and gates: `contracts/UNIT_TESTING.md`.
+Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §8.1. Enclave's mandate applies to new or modified production code in `:core:domain`, `:core:infrastructure:data`, `:core:infrastructure:inference`, and to ViewModels, repositories, mappers, and use cases; Enclave instantiation and gates: `contracts/UNIT_TESTING.md`.
 
 - Trivial styling-only or preview-only changes are exempt from new tests, but the full test suite must still pass.
 
@@ -95,8 +95,8 @@ Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §8.1. Enclave's mandate applies 
 ## 9. Executable Validation (Agent MUST run before declaring a task complete)
 
 1. **Check Formatting:** Run `./gradlew ktlintCheck` or a module-scoped ktlint task when iterating. Fix any reported styling errors.
-2. **Run Tests:** Run the narrowest affected test task, e.g. `./gradlew :feature:inference:testDebugUnitTest --tests "*ChangedClass*"`, then broaden to `./gradlew testDebugUnitTest` before merge-sized changes.
-3. **Run Build:** Run the narrowest affected assemble task, e.g. `./gradlew :app:assembleDebug` or `./gradlew :core:data:assembleDebug`.
+2. **Run Tests:** Run the narrowest affected test task, e.g. `./gradlew :core:infrastructure:inference:testDebugUnitTest --tests "*ChangedClass*"`, then broaden to `./gradlew testDebugUnitTest` before merge-sized changes.
+3. **Run Build:** Run the narrowest affected assemble task, e.g. `./gradlew :app:assembleDebug` or `./gradlew :core:infrastructure:data:assembleDebug`.
 
 ## 10. 2026 Exception & Notification Discipline
 

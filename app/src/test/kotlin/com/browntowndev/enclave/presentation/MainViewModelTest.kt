@@ -73,7 +73,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.extension.RegisterExtension
 
 /**
- * ENC-28: collaborators are :core:testing fakes and recording use-case fakes
+ * ENC-28: collaborators are :core:support:testing fakes and recording use-case fakes
  * (app test doubles); the auth use cases are the real ones over FakeAuthManager.
  * Base64 goes through FakeCryptoManagerPort, so no Android runtime is needed.
  * Assertions read the fakes' recorded state (ENC-27 state-based style).

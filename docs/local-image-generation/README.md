@@ -12,13 +12,13 @@ GGML Vulkan on Adreno (including Razr Fold 2026-class devices) hit `vk::DeviceLo
 | MNN CPU | `CPU_MNN` | Fallback | No | Full MNN CPU pipeline (CLIP + UNet + VAE) |
 | Vulkan / GGML | — | No | No | Removed |
 
-Backend selection lives in `SelectLocalImageGenerationBackendUseCase` (domain). Runtime wiring is `LocalImageGenerationEngine` in `:feature:inference`.
+Backend selection lives in `SelectLocalImageGenerationBackendUseCase` (domain). Runtime wiring is `LocalImageGenerationEngine` in `:core:infrastructure:inference`.
 
 ## Module layout (Enclave architecture)
 
 - `:local-image-gen-android` — JNI (`local_image_gen_jni`, `qnn_bridge.cpp`, `mnn_bridge.cpp`)
 - `:core:domain` — `LocalImageGenerationModelRegistry`, capabilities, errors, selection use case
-- `:feature:inference` — `LocalImageGenerationCapabilityPortImpl`, `GpuCapabilityPortImpl`, `LocalStableDiffusionImageGenerator`
+- `:core:infrastructure:inference` — `LocalImageGenerationCapabilityPortImpl`, `GpuCapabilityPortImpl`, `LocalStableDiffusionImageGenerator`
 - Existing `ImageGenerationPortImpl` + Studio flow unchanged at the port boundary
 
 ## Install model files

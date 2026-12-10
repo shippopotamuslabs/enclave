@@ -48,17 +48,17 @@ echo "Generating Kotlin bindings..."
 cargo run --release --bin uniffi-bindgen generate \
     --library "$LIBRARY_PATH" \
     --language kotlin \
-    --out-dir "$PROJECT_ROOT/core/docgen/src/main/kotlin" \
-    --config "$PROJECT_ROOT/core/docgen/uniffi.toml" \
+    --out-dir "$PROJECT_ROOT/core/infrastructure/docgen/src/main/kotlin" \
+    --config "$PROJECT_ROOT/core/infrastructure/docgen/uniffi.toml" \
     --no-format
 
 # Copy .so to jniLibs
 echo "Copying library to jniLibs..."
-mkdir -p "$PROJECT_ROOT/core/docgen/src/main/jniLibs/arm64-v8a"
+mkdir -p "$PROJECT_ROOT/core/infrastructure/docgen/src/main/jniLibs/arm64-v8a"
 cp "$LIBRARY_PATH" \
-    "$PROJECT_ROOT/core/docgen/src/main/jniLibs/arm64-v8a/"
+    "$PROJECT_ROOT/core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/"
 
-JNI_LIB="$PROJECT_ROOT/core/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so"
+JNI_LIB="$PROJECT_ROOT/core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so"
 if ! readelf --program-headers --wide "$JNI_LIB" | awk '/ LOAD / { if ($NF != "0x4000") exit 1 } END { exit 0 }'; then
     echo "ERROR: $JNI_LIB is not 16 KB page-size aligned (expected LOAD Align 0x4000)."
     echo "Ensure CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS includes max-page-size=16384."

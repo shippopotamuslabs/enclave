@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Portable agent loop API (Rust engine behind `:core:agent`).
+ * Portable agent loop API (Rust engine behind `:core:infrastructure:agent`).
  */
 interface AgentLoopPort {
     fun execute(

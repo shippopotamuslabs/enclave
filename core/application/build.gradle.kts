@@ -42,7 +42,7 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation(project(":core:domain"))
-    testImplementation(project(":core:logging"))
+    testImplementation(project(":core:infrastructure:logging"))
     implementation("org.jetbrains.kotlin:kotlin-stdlib")
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
@@ -55,7 +55,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlin.reflect)
     testImplementation(libs.turbine)
-    testImplementation(project(":core:testing"))
+    testImplementation(project(":core:support:testing"))
     testImplementation(testFixtures(project(":core:domain")))
 
     testFixturesApi(libs.junit.jupiter)

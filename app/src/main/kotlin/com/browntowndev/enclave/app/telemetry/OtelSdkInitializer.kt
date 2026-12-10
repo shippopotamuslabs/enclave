@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.app.telemetry
 
 import android.content.Context
-import com.browntowndev.enclave.core.data.FirebaseAvailability
-import com.browntowndev.enclave.core.data.remote.telemetry.FirebaseIdTokenCache
-import com.browntowndev.enclave.core.data.remote.telemetry.otlpProxyBaseUrl
+import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
+import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenCache
+import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.otlpProxyBaseUrl
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort

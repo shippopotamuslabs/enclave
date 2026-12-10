@@ -19,7 +19,7 @@ class EnclaveRulesTest {
     fun pathFilters_enforceFeatureAndApp_exemptCoreUiAndTests() {
         assertTrue(EnclavePathFilters.isEnforced("/repo/feature/chat/src/main/Foo.kt"))
         assertTrue(EnclavePathFilters.isEnforced("/repo/app/src/main/Foo.kt"))
-        assertTrue(!EnclavePathFilters.isEnforced("/repo/core/ui/src/main/Foo.kt"))
+        assertTrue(!EnclavePathFilters.isEnforced("/repo/core/presentation/ui/src/main/Foo.kt"))
         assertTrue(!EnclavePathFilters.isEnforced("/repo/feature/chat/src/test/Foo.kt"))
     }
 
@@ -105,7 +105,7 @@ class EnclaveRulesTest {
     fun materialChromeReads_exemptCoreUiImplementationZone() {
         val findings =
             materialChromeFindings(
-                "core/ui/src/main/kotlin",
+                "core/presentation/ui/src/main/kotlin",
                 """
                 fun f() {
                     val a = MaterialTheme.colorScheme.primary
@@ -173,7 +173,7 @@ class EnclaveRulesTest {
         val dir = Files.createTempDirectory("enclave-detekt")
         val file =
             dir.resolve(
-                "core/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/assignment/AssignmentSelectionModels.kt",
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/presentation/ui/component/assignment/AssignmentSelectionModels.kt",
             )
         Files.createDirectories(file.parent)
         Files.writeString(
@@ -194,7 +194,7 @@ class EnclaveRulesTest {
         val dir = Files.createTempDirectory("enclave-detekt")
         val file =
             dir.resolve(
-                "core/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/assignment/AssignmentSelectionModels.kt",
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/presentation/ui/component/assignment/AssignmentSelectionModels.kt",
             )
         Files.createDirectories(file.parent)
         Files.writeString(

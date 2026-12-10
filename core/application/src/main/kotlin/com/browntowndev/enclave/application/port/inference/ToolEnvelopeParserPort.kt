@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
 
 /**
  * Pure-domain port exposing the canonical tool-call parser implemented in
- * Rust `agent_core`. The `:core:agent` module provides the UniFFI-backed
+ * Rust `agent_core`. The `:core:infrastructure:agent` module provides the UniFFI-backed
  * adapter; tests provide a Fake.
  */
 interface ToolEnvelopeParserPort {

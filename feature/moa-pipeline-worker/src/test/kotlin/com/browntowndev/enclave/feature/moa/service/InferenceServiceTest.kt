@@ -53,7 +53,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 /**
  * ENC-28: this suite now runs the real [InferenceService] under Robolectric.
  * Framework interactions are asserted through shadows (stopped-by-self,
- * foreground state), Enclave ports are :core:testing fakes, and pipeline
+ * foreground state), Enclave ports are :core:support:testing fakes, and pipeline
  * emissions are observed on the real [InferenceEventBus]. Thermal headroom is
  * scripted through [HeadroomPowerManagerShadow].
  */

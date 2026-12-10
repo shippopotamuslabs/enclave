@@ -16,9 +16,9 @@ import agentflow_quarantine as aq
 SAMPLE = json.dumps({
     "version": 1,
     "quarantined": [
-        {"test": "com/example/GatedTest.class", "module": ":core:data",
+        {"test": "com/example/GatedTest.class", "module": ":core:infrastructure:data",
          "scope": "land_gate", "ticket": "ENC-999", "reason": "flaky"},
-        {"test": "com/example/DeadTest.class", "module": ":core:agent",
+        {"test": "com/example/DeadTest.class", "module": ":core:infrastructure:agent",
          "scope": "land_gate", "ticket": "ENC-216", "reason": "arch"},
     ],
 })
@@ -80,18 +80,18 @@ class RenderTest(unittest.TestCase):
 
     def test_single_quoted_strings(self):
         script = aq.render_excludes(self.entries, "pull_request")
-        self.assertIn("':core:data'", script)
+        self.assertIn("':core:infrastructure:data'", script)
 
 
 class CheckAgainstRepoTest(unittest.TestCase):
     def test_real_target_passes_and_typo_fails(self):
         with tempfile.TemporaryDirectory() as root:
-            os.makedirs(os.path.join(root, "core", "agent", "src", "test", "kotlin", "com", "example"))
+            os.makedirs(os.path.join(root, "core", "infrastructure", "agent", "src", "test", "kotlin", "com", "example"))
             with open(os.path.join(root, "settings.gradle.kts"), "w") as fh:
-                fh.write('include(":core:agent")\n')
-            with open(os.path.join(root, "core", "agent", "src", "test", "kotlin", "com", "example", "DeadTest.kt"), "w") as fh:
+                fh.write('include(":core:infrastructure:agent")\n')
+            with open(os.path.join(root, "core", "infrastructure", "agent", "src", "test", "kotlin", "com", "example", "DeadTest.kt"), "w") as fh:
                 fh.write("package com.example\nclass DeadTest {}\n")
-            good = [{"test": "com/example/DeadTest.class", "module": ":core:agent",
+            good = [{"test": "com/example/DeadTest.class", "module": ":core:infrastructure:agent",
                      "scope": "land_gate", "ticket": "ENC-216"}]
             aq.check_against_repo(good, root)
             bad = [dict(good[0], test="com/example/GhostTest.class")]
@@ -102,7 +102,7 @@ class CheckAgainstRepoTest(unittest.TestCase):
 class SidecarTest(unittest.TestCase):
     def test_fqcn_conversion(self):
         import run_quarantined as rq
-        entry = {"test": "com/example/DeadTest.class", "module": ":core:agent",
+        entry = {"test": "com/example/DeadTest.class", "module": ":core:infrastructure:agent",
                  "scope": "land_gate", "ticket": "ENC-216"}
         self.assertEqual(rq.fqcn_of(entry), "com.example.DeadTest")
 

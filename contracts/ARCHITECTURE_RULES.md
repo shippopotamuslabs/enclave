@@ -49,38 +49,50 @@ resumption) and the exact module-graph rule are local.
 ## 1. Module Boundaries
 
 
-Primary modules: `:app`, `:core:domain`, `:core:application`, `:core:data`, `:core:ui`,
-`:core:testing`, `:core:logging`, `:core:agent`, `:core:docgen`, `:feature:*`,
-`:llama-android`, `:whisper-android`, and `:detekt-rules` (JVM-only static analysis;
-tracked in ENC-10, not an app runtime dependency). `:core:logging` is the cross-cutting
+Primary modules: `:app`, `:core:domain`, `:core:application`, `:core:infrastructure:data`, `:core:presentation:ui`,
+`:core:support:testing`, `:core:infrastructure:logging`, `:core:infrastructure:agent`, `:core:infrastructure:docgen`, `:core:infrastructure:inference`, `:feature:*`,
+`:llama-android`, `:local-image-gen-android`, `:whisper-android`, and `:detekt-rules` (JVM-only static analysis;
+tracked in ENC-10, not an app runtime dependency). `:core:infrastructure:logging` is the cross-cutting
 logging-port host module created by ENC-270 (the domain module carries no logging
 capability); it is infrastructure, not a layer.
 
 ### 1.1 Dependency Direction (Strict)
 
-The dependency-direction principle is canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §1. The gospel module template (§6) owns the canonical layering — outbound ports live in the application layer (§4) and `:core:data` is a legacy label for the infrastructure modules, not a canonical peer layer. Enclave's exact module graph (the local instantiation):
+The dependency-direction principle is canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §1. The gospel module template (§6) owns the canonical layering — outbound ports live in the application layer (§4) and persistence is the `data` package inside the infrastructure modules, not a canonical peer layer (ENC-276). Enclave's exact module graph (the local instantiation):
 
 ```text
-:app                 → :core:domain, :core:application, :core:data, :core:ui, :core:agent, :core:docgen, :feature:*
-:feature:*           → :core:domain, :core:application, :core:ui, and only the core/feature modules declared in that module's Gradle file
-:core:application    → :core:domain
-:core:data           → :core:application, :core:domain, :core:docgen
-:core:ui             → :core:domain, :core:application
-:core:agent          → :core:domain, :core:application
-:core:docgen         → :core:domain, :core:application
-:feature:inference   → :core:domain, :core:application, :llama-android
-:llama-android       → native C/C++ wrapper
-:whisper-android     → :core:domain plus native C/C++ wrapper
-:core:domain         → no app, feature, data, application, UI, or native bridge modules
-:core:testing        → :core:domain, :core:application, :core:ui, :core:logging (fakes, MainDispatcherRule, fixtures)
-:detekt-rules        → isolated (Detekt API only; not a runtime dependency)
+:app                              -> :core:domain, :core:application, :core:infrastructure:data,
+                                     :core:infrastructure:inference, :core:infrastructure:agent,
+                                     :core:infrastructure:docgen, :core:infrastructure:logging,
+                                     :core:presentation:ui, :feature:*
+:feature:*                        -> :core:domain, :core:application, :core:presentation:ui,
+                                     :core:infrastructure:logging (where declared)
+:core:application                 -> :core:domain
+:core:infrastructure:data         -> :core:application, :core:domain, :core:infrastructure:docgen,
+                                     :core:infrastructure:logging
+:core:infrastructure:inference    -> :core:application, :core:domain, :core:infrastructure:logging,
+                                     :llama-android, :local-image-gen-android
+:core:infrastructure:agent        -> :core:application, :core:domain, :core:infrastructure:logging
+:core:infrastructure:docgen       -> :core:application, :core:domain
+:core:infrastructure:logging      -> (pure JVM; javax.inject only)
+:core:presentation:ui             -> :core:application, :core:domain, :core:infrastructure:logging
+:llama-android                    -> native C/C++ wrapper (standalone library module)
+:local-image-gen-android          -> native C/C++ wrapper (standalone library module)
+:whisper-android                  -> :core:domain plus native C/C++ wrapper
+:core:domain                      -> no app, feature, infrastructure, application, UI, or native bridge modules
+:core:support:testing             -> :core:domain, :core:application, :core:presentation:ui,
+                                     :core:infrastructure:logging (fakes, MainDispatcherRule, fixtures)
+:detekt-rules                     -> isolated (Detekt API only; not a runtime dependency)
 ```
 
-**Feature dependency tightening (ENC-2 target):** `:feature:*` depends on `:core:domain`,
-`:core:application`, and `:core:ui` only (plus the sanctioned `:feature:inference` /
-`:llama-android` edges recorded in the graph). Direct `:core:data` imports in feature code
-are forbidden — data implementations are wired in `:app` DI behind application ports/use
-cases. Existing direct imports are remediation debt under ENC-11/ENC-12, not precedent.
+**Feature dependency tightening (ENC-2, landed):** `:feature:*` depends on
+`:core:domain`, `:core:application`, and `:core:presentation:ui` only (plus
+`:core:infrastructure:logging` in the modules that declare it). Feature code
+must not import infrastructure implementations (`:core:infrastructure:data`,
+`:core:infrastructure:inference`, native bridges): implementations are wired
+in `:app` DI behind application ports/use cases. There are no sanctioned
+feature -> inference/llama edges; `:core:infrastructure:inference` is the
+only module that depends on `:llama-android` / `:local-image-gen-android`.
 
 No reverse dependencies into `:core:domain` are allowed.
 
@@ -93,10 +105,10 @@ Enclave's module table:
 |--------|----------------|
 | `:core:domain` | App, feature, data, application, UI, native bridge modules, Android UI/framework types in public APIs, Compose, Hilt, Room, LiteRT |
 | `:core:application` | Infrastructure, presentation, feature, app shell, Compose, Android framework types in public APIs |
-| `:core:data` | Compose UI |
-| `:feature:inference` | Compose UI |
+| `:core:infrastructure:data` | Compose UI |
+| `:core:infrastructure:inference` | Compose UI |
 
-Reusable UI code lives in `:core:ui`; feature UI lives in feature modules and is
+Reusable UI code lives in `:core:presentation:ui`; feature UI lives in feature modules and is
 wired by `:app`.
 
 ---
@@ -108,9 +120,9 @@ Layer responsibilities are canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §3
 
 - **`:core:domain`** — Domain models, domain rules/policies/services, and test fixtures only. No use cases or outbound ports live here (ENC-260). Keep domain APIs free of Android/UI/storage/native implementation types.
 - **`:core:application`** — Every use case/interactor and every outbound `*Port` interface (gospel §3.2/§4). Depends on `:core:domain` only; pure Kotlin/JVM, no Android/storage/network types in APIs.
-- **`:core:data`** — Infrastructure: implements the `*Port` interfaces (implementation classes may carry the `*Repository` name, gospel §4), Room persistence, network/Firebase integration, WorkManager, and entity/domain mapping. No Compose UI.
-- **`:feature:inference`** — Infrastructure adapters implementing application inference ports. No Compose UI.
-- **`:core:ui` and `:feature:*`** — Compose UI and presentation logic. ViewModels map domain to presentation models.
+- **`:core:infrastructure:data`** — Infrastructure: implements the `*Port` interfaces (implementation classes may carry the `*Repository` name, gospel §4), Room persistence, network/Firebase integration, WorkManager, and entity/domain mapping. No Compose UI.
+- **`:core:infrastructure:inference`** — Infrastructure adapters implementing application inference ports. No Compose UI.
+- **`:core:presentation:ui` and `:feature:*`** — Compose UI and presentation logic. ViewModels map domain to presentation models.
 - **`:app`** — Application shell, navigation wiring, DI composition, app resources, and platform entrypoints.
 
 ---

@@ -16,7 +16,7 @@
 
 ## Decision
 
-Move the entire agent tool loop into a shared Rust crate (`third_party/agent_core`). Expose it to Android Kotlin via UniFFI (same pattern as `docgen_core` → `:core:docgen`). Design around native Rust host traits so a desktop app can consume the same crate directly without UniFFI.
+Move the entire agent tool loop into a shared Rust crate (`third_party/agent_core`). Expose it to Android Kotlin via UniFFI (same pattern as `docgen_core` → `:core:infrastructure:docgen`). Design around native Rust host traits so a desktop app can consume the same crate directly without UniFFI.
 
 ---
 
@@ -27,8 +27,8 @@ Move the entire agent tool loop into a shared Rust crate (`third_party/agent_cor
 | Layer | Responsibility | Lives in |
 |-------|---------------|----------|
 | **Engine** (`agent_core`) | Turn state machine, compaction, repair, guardrails, token ledger | Rust crate |
-| **Transport** | One provider inference pass (mapping `ModelRequest` → `ModelResponse`) | Kotlin (`:feature:inference`) |
-| **Tool executor** | Execute repaired tool calls via `CompositeToolExecutor` | Kotlin (`:core:data`) |
+| **Transport** | One provider inference pass (mapping `ModelRequest` → `ModelResponse`) | Kotlin (`:core:infrastructure:inference`) |
+| **Tool executor** | Execute repaired tool calls via `CompositeToolExecutor` | Kotlin (`:core:infrastructure:data`) |
 | **Summarizer** | Invoke `RollingSummarizer` for LLM summary compaction tier | Kotlin (`:feature:chat-inference-service`) |
 
 ### State machine API
