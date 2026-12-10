@@ -13,9 +13,10 @@ IMPORTANT — do NOT use fp16 or q4f16 variants:
 Architecture: decoder-only (LFM2.5 liquid foundation model), unlike the previous T5 encoder-
 decoder pair. Single ONNX session with external data file; prompt uses ChatML format.
 
-Packaging is download-on-demand: upload the three dist files to the R2 model host and register
-them in the root model_config.json with utilityType title_generator_encoder (model graph),
-title_generator_decoder (external weights), and title_generator_tokenizer. Files are NOT bundled
+Packaging is download-on-demand: the root model_config.json points straight at this
+existing public HF repo (source HF, huggingFacePath onnx/) with utilityType
+title_generator_encoder (model graph), title_generator_decoder (external
+weights), and title_generator_tokenizer. Files are NOT bundled
 in the APK; until downloaded the app falls back to truncated titles.
 """
 
@@ -204,7 +205,7 @@ def print_dist_summary(dist_dir: Path) -> None:
         print(f"  {name}: size={size} sha256={digest}")
     print()
     print("Next steps:")
-    print("  1. Upload the three dist files to the R2 model host under chat_title_generator/")
+    print("  1. No upload needed: model_config.json points directly at LiquidAI/LFM2.5-350M-ONNX.")
     print("  2. Ensure root model_config.json entries (title_generator_encoder,")
     print("     title_generator_decoder, title_generator_tokenizer) match the printed hashes.")
 

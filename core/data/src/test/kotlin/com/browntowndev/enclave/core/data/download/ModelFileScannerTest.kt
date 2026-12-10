@@ -381,7 +381,7 @@ class ModelFileScannerTest {
                     sha256 = "sha-$localFileName",
                     sizeInBytes = sizeBytes,
                     modelFileFormat = ModelFileFormat.ONNX,
-                    source = DownloadSource.CLOUDFLARE_R2,
+                    source = DownloadSource.HUGGING_FACE,
                     utilityType = utilityType,
                 ),
             configurations = emptyList(),

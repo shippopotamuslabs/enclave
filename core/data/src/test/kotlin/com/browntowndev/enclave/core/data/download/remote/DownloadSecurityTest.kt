@@ -8,32 +8,33 @@ import org.junit.jupiter.api.assertThrows
 
 class DownloadSecurityTest {
     @Test
-    fun `requireTrustedDownloadUrl accepts presigned R2 host over https`() {
+    fun `requireTrustedDownloadUrl accepts HF CDN signed host over https`() {
         val url =
             DownloadSecurity.requireTrustedDownloadUrl(
-                "https://abc123.r2.cloudflarestorage.com/models/foo.gguf?X-Amz-Expires=900&X-Amz-Signature=test",
+                "https://us.aws.cdn.hf.co/xet-bridge-us/abc/gemma-4-E4B-it.litertlm?Expires=1796843902&Signature=test",
             )
-        assertEquals("abc123.r2.cloudflarestorage.com", url.host)
+        assertEquals("us.aws.cdn.hf.co", url.host)
     }
 
     @Test
     fun `requireTrustedDownloadUrl rejects http scheme`() {
         assertThrows<SecurityException> {
             DownloadSecurity.requireTrustedDownloadUrl(
-                "http://r2.cloudflarestorage.com.evil.com/models/foo.gguf",
+                "http://us.aws.cdn.hf.co.evil.com/gemma-4-E4B-it.litertlm?sig=test",
             )
         }
         assertThrows<SecurityException> {
             DownloadSecurity.requireTrustedDownloadUrl(
-                "http://abc123.r2.cloudflarestorage.com/models/foo.gguf?sig=test",
+                "http://huggingface.co/user/repo/resolve/main/model.gguf",
             )
         }
     }
 
     @Test
-    fun `requireTrustedRedirect allows presigned host redirecting to itself`() {
-        val original = "https://abc123.r2.cloudflarestorage.com/models/foo.gguf?sig=1".toHttpUrl()
-        val final = "https://abc123.r2.cloudflarestorage.com/models/foo.gguf?sig=2".toHttpUrl()
+    fun `requireTrustedRedirect allows huggingface resolve redirecting to HF CDN`() {
+        val original =
+            "https://huggingface.co/LiquidAI/LFM2.5-350M-ONNX/resolve/main/onnx/model_q4.onnx".toHttpUrl()
+        val final = "https://us.aws.cdn.hf.co/xet-bridge-us/abc/model_q4.onnx?sig=1".toHttpUrl()
 
         assertDoesNotThrow {
             DownloadSecurity.requireTrustedRedirect(original, final)
@@ -41,9 +42,19 @@ class DownloadSecurityTest {
     }
 
     @Test
-    fun `requireTrustedRedirect rejects presigned host redirecting to another account`() {
-        val original = "https://abc123.r2.cloudflarestorage.com/models/foo.gguf?sig=1".toHttpUrl()
-        val final = "https://xyz999.r2.cloudflarestorage.com/models/foo.gguf?sig=1".toHttpUrl()
+    fun `requireTrustedRedirect allows HF CDN redirecting to itself`() {
+        val original = "https://us.aws.cdn.hf.co/xet/gemma.litertlm?sig=1".toHttpUrl()
+        val final = "https://us.aws.cdn.hf.co/xet/gemma.litertlm?sig=2".toHttpUrl()
+
+        assertDoesNotThrow {
+            DownloadSecurity.requireTrustedRedirect(original, final)
+        }
+    }
+
+    @Test
+    fun `requireTrustedRedirect rejects HF host redirecting to evil lookalike`() {
+        val original = "https://huggingface.co/user/repo/resolve/main/model.gguf".toHttpUrl()
+        val final = "https://hf.co.evil.com/model.gguf".toHttpUrl()
 
         assertThrows<SecurityException> {
             DownloadSecurity.requireTrustedRedirect(original, final)
@@ -51,9 +62,9 @@ class DownloadSecurityTest {
     }
 
     @Test
-    fun `requireTrustedRedirect rejects evil lookalike host`() {
-        val original = "https://abc123.r2.cloudflarestorage.com/models/foo.gguf?sig=1".toHttpUrl()
-        val final = "https://r2.cloudflarestorage.com.evil.com/models/foo.gguf".toHttpUrl()
+    fun `requireTrustedRedirect rejects HF CDN redirecting to http`() {
+        val original = "https://us.aws.cdn.hf.co/xet/gemma.litertlm?sig=1".toHttpUrl()
+        val final = "http://us.aws.cdn.hf.co/xet/gemma.litertlm?sig=1".toHttpUrl()
 
         assertThrows<SecurityException> {
             DownloadSecurity.requireTrustedRedirect(original, final)
@@ -61,17 +72,7 @@ class DownloadSecurityTest {
     }
 
     @Test
-    fun `requireTrustedRedirect rejects presigned host redirecting to http`() {
-        val original = "https://abc123.r2.cloudflarestorage.com/models/foo.gguf?sig=1".toHttpUrl()
-        val final = "http://abc123.r2.cloudflarestorage.com/models/foo.gguf?sig=1".toHttpUrl()
-
-        assertThrows<SecurityException> {
-            DownloadSecurity.requireTrustedRedirect(original, final)
-        }
-    }
-
-    @Test
-    fun `requireTrustedRedirect keeps existing R2 rule unchanged`() {
+    fun `requireTrustedRedirect keeps same-origin rule for config host`() {
         val original = "https://config.enclave-app.com/model.gguf".toHttpUrl()
 
         assertDoesNotThrow {
@@ -80,7 +81,7 @@ class DownloadSecurityTest {
         assertThrows<SecurityException> {
             DownloadSecurity.requireTrustedRedirect(
                 original,
-                "https://abc123.r2.cloudflarestorage.com/model.gguf?sig=1".toHttpUrl(),
+                "https://us.aws.cdn.hf.co/model.gguf?sig=1".toHttpUrl(),
             )
         }
     }

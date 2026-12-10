@@ -29,7 +29,7 @@ import com.browntowndev.enclave.core.data.download.Sd15QnnPackInstaller
 import com.browntowndev.enclave.core.data.download.UtilityModelFileResolver
 import com.browntowndev.enclave.core.data.download.remote.DynamicModelUrlProvider
 import com.browntowndev.enclave.core.data.download.remote.HttpFileDownloader
-import com.browntowndev.enclave.core.data.download.remote.FirebaseModelDownloadUrlMinter
+import com.browntowndev.enclave.core.data.download.remote.FirebaseGemmaModelDownloadUrlResolver
 import com.browntowndev.enclave.core.data.inference.MiniLMEmbeddingEngine
 import com.browntowndev.enclave.core.data.inference.RoomCommittedInferencePromptStore
 import com.browntowndev.enclave.core.data.local.ApiCredentialsDao
@@ -514,9 +514,9 @@ object DataModule {
     @Singleton
     fun provideModelUrlProvider(functions: FirebaseFunctions): ModelUrlProviderPort =
         // The FirebaseFunctions handle is dark-build safe (its own provider installs the
-        // placeholder app first), and the minter only holds the reference:
+        // placeholder app first), and the resolver only holds the reference:
         // construction never touches the network, so provider construction cannot crash.
-        DynamicModelUrlProvider(FirebaseModelDownloadUrlMinter(functions))
+        DynamicModelUrlProvider(FirebaseGemmaModelDownloadUrlResolver(functions))
 
     @Provides
     @Singleton

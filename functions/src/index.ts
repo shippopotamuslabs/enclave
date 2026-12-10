@@ -19,7 +19,7 @@ export {
 } from './syncEventFeed';
 export { stripeWebhook } from './billing/stripeWebhook';
 export { createCheckoutSession, createPortalSession } from './billing/checkoutSessions';
-export { mintModelDownloadUrl } from './models/modelDownloadUrl';
+export { resolveGemmaDownloadUrl } from './models/gemmaDownloadUrl';
 export { deleteUserAccount } from './deleteUserAccount';
 
 admin.initializeApp();
