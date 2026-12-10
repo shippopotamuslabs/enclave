@@ -114,7 +114,7 @@ internal fun TtsProvidersSheetContent(
                 modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
             ) {
-                items(assets, key = { it.id.value }) { asset ->
+                items(assets, key = { it.id }) { asset ->
                     val dismissState =
                         rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
@@ -182,7 +182,7 @@ internal fun TtsProvidersSheetContent(
                 message = "Delete ${asset.displayName}? This TTS provider will be removed.",
                 confirmLabel = "Delete",
                 onConfirm = {
-                    onDeleteAsset(asset.id)
+                    onDeleteAsset(TtsProviderId(asset.id))
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },

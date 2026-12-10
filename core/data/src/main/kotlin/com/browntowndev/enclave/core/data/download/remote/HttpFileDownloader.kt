@@ -434,6 +434,31 @@ class HttpFileDownloader
                 )
             }
 
+        override fun isDownloadCompleteOnDisk(
+            targetDirPath: String,
+            filename: String,
+            expectedSizeBytes: Long,
+        ): Boolean {
+            val targetFile = DownloadSecurity.resolveDownloadPaths(java.io.File(targetDirPath), filename).targetFile
+            return targetFile.exists() && targetFile.length() == expectedSizeBytes
+        }
+
+        override fun downloadedFileExists(
+            targetDirPath: String,
+            filename: String,
+        ): Boolean = DownloadSecurity.resolveDownloadPaths(java.io.File(targetDirPath), filename).targetFile.isFile
+
+        override fun prepareResumeOffset(
+            targetDirPath: String,
+            filename: String,
+        ): Long {
+            val paths = DownloadSecurity.resolveDownloadPaths(java.io.File(targetDirPath), filename)
+            val tempLength = if (paths.tempFile.exists()) paths.tempFile.length() else 0L
+            val committedOffset = DownloadMetaFile.safeResumeOffset(paths.metaFile, tempLength)
+            DownloadMetaFile.truncateTempToCommittedOffset(paths.tempFile, committedOffset)
+            return if (paths.tempFile.exists()) committedOffset else 0L
+        }
+
         override suspend fun getServerFileSize(url: String): Long? =
             withContext(Dispatchers.IO) {
                 try {

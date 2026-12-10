@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
@@ -28,7 +27,7 @@ class ByokPresetDefaultsTest {
     fun `applyProviderPresetDefaultsIfFresh clears fresh flag for auto created default preset`() {
         val normalized =
             ApiModelConfigUi(
-                id = ApiModelConfigurationId("preset-1"),
+                id = "preset-1",
                 displayName = "Default Preset",
                 modelId = "",
                 isFreshPreset = true,
@@ -72,7 +71,7 @@ class ByokPresetDefaultsTest {
     fun `applyProviderPresetDefaultsIfFresh preserves saved preset with model selected`() {
         val normalized =
             ApiModelConfigUi(
-                id = ApiModelConfigurationId("preset-1"),
+                id = "preset-1",
                 displayName = "Creative",
                 modelId = "glm-4.6",
                 temperature = 0.7,

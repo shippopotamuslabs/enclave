@@ -11,12 +11,13 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.usecase.sync.SyncStudioMediaToCloudUseCase
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -248,14 +249,20 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             MediaCloudSyncWorker(
                 appContext,
                 workerParameters,
-                database.studioMediaDao(),
-                storage,
+                SyncStudioMediaToCloudUseCase(
+                    StudioMediaCloudSyncAdapter(
+                        appContext,
+                        database.studioMediaDao(),
+                        localEncryption,
+                        EncryptedMediaFileStore(cryptoManager),
+                    ),
+                    FirebaseCloudStorageAdapter(storage, loggingPort),
+                    cryptoManager,
+                    userIdProvider,
+                ),
                 loggingPort,
-                cryptoManager,
                 userIdProvider,
                 syncTrigger,
-                localEncryption,
-                EncryptedMediaFileStore(cryptoManager),
             )
     }
 }

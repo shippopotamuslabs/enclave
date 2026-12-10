@@ -1,11 +1,12 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.core.testing.FakeStudioPort
-import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -14,11 +15,12 @@ import org.junit.jupiter.api.Test
 class StudioPromptCoordinatorTest {
     private val studioRepository = FakeStudioPort()
     private val generationCoordinator =
-        StudioGenerationCoordinator(studioRepository, FakeStudioGenerationDispatcher())
+        StudioGenerationCoordinator(StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()))
 
     @Test
     fun `restoreLastMediaType sets media type and matching default settings`() {
-        val coordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
+        val coordinator =
+            StudioPromptCoordinator(generationCoordinator)
 
         coordinator.restoreLastMediaType(MediaCapability.VIDEO)
 
@@ -28,7 +30,8 @@ class StudioPromptCoordinatorTest {
 
     @Test
     fun `restoreLastMediaType for music sets music settings`() {
-        val coordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
+        val coordinator =
+            StudioPromptCoordinator(generationCoordinator)
 
         coordinator.restoreLastMediaType(MediaCapability.MUSIC)
 
@@ -38,7 +41,8 @@ class StudioPromptCoordinatorTest {
 
     @Test
     fun `restoreLastMediaType is a no-op when current type already matches`() {
-        val coordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
+        val coordinator =
+            StudioPromptCoordinator(generationCoordinator)
         // Default mediaType is IMAGE; restoring IMAGE should not replace settings reference.
         val initialSettings = coordinator.settings.value
 
@@ -50,7 +54,8 @@ class StudioPromptCoordinatorTest {
 
     @Test
     fun `restoreLastMediaType is skipped once an active generation has been restored`() {
-        val coordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
+        val coordinator =
+            StudioPromptCoordinator(generationCoordinator)
         coordinator.restoreActiveGeneration(
             ActiveStudioGeneration(
                 id = "gen-1",
@@ -69,7 +74,8 @@ class StudioPromptCoordinatorTest {
 
     @Test
     fun `restoreActiveGeneration sets media type and settings`() {
-        val coordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
+        val coordinator =
+            StudioPromptCoordinator(generationCoordinator)
         val musicSettings = MusicGenerationSettings()
 
         coordinator.restoreActiveGeneration(
@@ -87,7 +93,8 @@ class StudioPromptCoordinatorTest {
 
     @Test
     fun `restoreLastMediaType applies when no active generation is restored`() {
-        val coordinator = StudioPromptCoordinator(generationCoordinator, studioRepository)
+        val coordinator =
+            StudioPromptCoordinator(generationCoordinator)
 
         coordinator.restoreLastMediaType(MediaCapability.VIDEO)
         coordinator.restoreLastMediaType(MediaCapability.IMAGE)

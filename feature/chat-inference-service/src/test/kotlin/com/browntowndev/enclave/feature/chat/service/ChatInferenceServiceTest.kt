@@ -6,6 +6,18 @@ import android.content.Intent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.NoopOnDeviceInferenceCancellationPort
+import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.DirectChatInferenceExecutor
+import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
+import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
+import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -28,17 +40,6 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
-import com.browntowndev.enclave.application.port.inference.NoopOnDeviceInferenceCancellationPort
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
-import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
-import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
-import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,8 +62,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowNotificationManager
 import org.robolectric.junit.jupiter.RobolectricExtension
+import org.robolectric.shadows.ShadowNotificationManager
 
 /**
  * Exercises [ChatInferenceService] without Hilt component creation (feature module has no
@@ -129,60 +130,34 @@ class ChatInferenceServiceTest {
         attachBaseContextMethod.isAccessible = true
         attachBaseContextMethod.invoke(service, baseContext)
 
-        service.inferenceFactory = inferenceFactory
-        service.activeModelProvider = activeModelProvider
-        service.messageRepository = messageRepository
-        service.settingsRepository = settingsRepository
-        service.memoriesRepository = memoriesRepository
-        service.embeddingEnginePort = embeddingEnginePort
-        service.promptComposer = promptComposer
-        service.loggingPort = loggingPort
-        service.searchIntentClassifier = searchIntentClassifier
-        service.toolExecutor = toolExecutor
-        service.activeChatTurnSnapshotPort = activeChatTurnSnapshotPort
-        service.defaultModelRepository = defaultModelRepository
-        service.mediaProviderRepository = mediaProviderRepository
-        service.mediaToolDefinitionFactory = mediaToolDefinitionFactory
-        service.getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase
-        service.chatGenerationProgressPersister = chatGenerationProgressPersister
-        service.monotonicToolActivation = monotonicToolActivation
-        service.committedInferencePrompts = committedInferencePrompts
-        service.onDeviceInferenceCancellation = NoopOnDeviceInferenceCancellationPort
-        service.inferenceLockManager = inferenceLockManager
-
-        val scopeField = ChatInferenceService::class.java.getDeclaredField("serviceScope")
-        scopeField.isAccessible = true
-        scopeField.set(service, CoroutineScope(testDispatcher + SupervisorJob()))
-
-        val historyRehydrator =
-            ChatHistoryRehydrator(
-                messageRepository = messageRepository,
-                committedInferencePrompts = committedInferencePrompts,
-            )
-        val inferenceRequestPreparer =
-            ChatInferenceRequestPreparer(
+        service.directChatInferenceExecutor =
+            DirectChatInferenceExecutor(
+                inferenceFactory,
                 activeModelProvider,
-                settingsRepository,
                 messageRepository,
+                settingsRepository,
                 memoriesRepository,
                 embeddingEnginePort,
-                promptComposer = promptComposer,
+                promptComposer,
                 defaultModelRepository,
                 mediaProviderRepository,
                 mediaToolDefinitionFactory,
                 getProviderCapabilitiesUseCase,
                 searchIntentClassifier = searchIntentClassifier,
                 toolExecutor = toolExecutor,
+                ioDispatcher = testDispatcher,
                 monotonicToolActivation = monotonicToolActivation,
+                committedInferencePrompts = committedInferencePrompts,
+                onDeviceInferenceCancellation = NoopOnDeviceInferenceCancellationPort,
             )
+        service.chatGenerationProgressPersister = chatGenerationProgressPersister
+        service.publishActiveChatTurnSnapshotUseCase = PublishActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort)
+        service.cancelChatInferenceUseCase = CancelChatInferenceUseCase(NoopOnDeviceInferenceCancellationPort, inferenceLockManager)
+        service.loggingPort = loggingPort
 
-        val hrField = ChatInferenceService::class.java.getDeclaredField("historyRehydrator")
-        hrField.isAccessible = true
-        hrField.set(service, historyRehydrator)
-
-        val irpField = ChatInferenceService::class.java.getDeclaredField("inferenceRequestPreparer")
-        irpField.isAccessible = true
-        irpField.set(service, inferenceRequestPreparer)
+        val scopeField = ChatInferenceService::class.java.getDeclaredField("serviceScope")
+        scopeField.isAccessible = true
+        scopeField.set(service, CoroutineScope(testDispatcher + SupervisorJob()))
 
         val channelsMethod = ChatInferenceService::class.java.getDeclaredMethod("createNotificationChannels")
         channelsMethod.isAccessible = true

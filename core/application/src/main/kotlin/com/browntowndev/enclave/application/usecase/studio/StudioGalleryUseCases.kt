@@ -1,8 +1,5 @@
 package com.browntowndev.enclave.application.usecase.studio
 
-import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
@@ -10,6 +7,9 @@ import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.UiSelectionPort
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -129,4 +129,47 @@ class SetSelectedStudioMediaTypeUseCase
         private val repository: UiSelectionPort,
     ) {
         suspend operator fun invoke(type: MediaCapability) = repository.setStudioMediaType(type)
+    }
+
+class ObserveEphemeralStudioMediaUseCase
+    @Inject
+    constructor(
+        private val repository: StudioPort,
+    ) {
+        operator fun invoke(): Flow<List<StudioMediaAsset>> = repository.observeEphemeralMedia()
+    }
+
+class PromoteEphemeralMediaUseCase
+    @Inject
+    constructor(
+        private val repository: StudioPort,
+    ) {
+        suspend operator fun invoke(
+            mediaId: String,
+            targetAlbumId: String,
+        ) = repository.promoteEphemeralMedia(mediaId, targetAlbumId)
+    }
+
+class AddEphemeralMediaUseCase
+    @Inject
+    constructor(
+        private val repository: StudioPort,
+    ) {
+        suspend operator fun invoke(asset: StudioMediaAsset) = repository.addEphemeralMedia(asset)
+    }
+
+class GetStudioMediaByIdUseCase
+    @Inject
+    constructor(
+        private val repository: StudioPort,
+    ) {
+        suspend operator fun invoke(id: String) = repository.getMediaById(id)
+    }
+
+class RemoveEphemeralMediaUseCase
+    @Inject
+    constructor(
+        private val repository: StudioPort,
+    ) {
+        suspend operator fun invoke(id: String) = repository.removeEphemeralMedia(id)
     }
