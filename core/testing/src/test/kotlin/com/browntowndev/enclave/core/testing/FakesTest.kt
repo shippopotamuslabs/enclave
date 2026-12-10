@@ -28,7 +28,7 @@ class FakesTest {
 
     @Test
     fun fakeMemories_insertUpdateAndCoreFilter() = runTest {
-        val fake = FakeMemoriesRepository()
+        val fake = FakeMemoriesPort()
         val inserted = fake.insertMemory(MemoryCategory.PSYCH_PROFILE, "profile")
         fake.insertMemory(MemoryCategory.FACTS, "fact")
 

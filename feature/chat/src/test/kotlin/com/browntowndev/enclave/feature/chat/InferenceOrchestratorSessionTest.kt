@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

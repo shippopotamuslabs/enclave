@@ -12,7 +12,7 @@ import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
 import com.browntowndev.enclave.core.testing.FakeOnDeviceInferenceCancellationPort
@@ -53,7 +53,7 @@ import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.ShareRepositoryPort
+import com.browntowndev.enclave.application.port.repository.SharePort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -284,8 +284,8 @@ class FakeVoiceChatAudioRoutePort : VoiceChatAudioRoutePort {
     }
 }
 
-/** Dummy [ShareRepositoryPort] (ENC-28). */
-class FakeShareRepositoryPort : ShareRepositoryPort {
+/** Dummy [SharePort] (ENC-28). */
+class FakeShareRepositoryPort : SharePort {
     var sharedChat: SharedChat =
         SharedChat(id = "share-1", messages = emptyList(), createdAt = 0L, expiresAt = 0L, shareUrl = "https://share.example/1", sourceChatId = null)
 
@@ -760,7 +760,7 @@ class FakeChatSettingsUseCases(
     override val preferences: FakeChatSettingsPreferencesUseCases = FakeChatSettingsPreferencesUseCases(),
     override val assignments: FakeChatSettingsAssignmentUseCases = FakeChatSettingsAssignmentUseCases(),
     override val memories: SettingsMemoriesUseCases =
-        com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl(FakeMemoriesRepository()),
+        com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl(FakeMemoriesPort()),
 ) : SettingsUseCases {
     private fun unused(): Nothing = throw UnsupportedOperationException("Not used by chat tests")
 
@@ -775,12 +775,12 @@ class FakeChatSettingsUseCases(
 }
 
 /**
- * [com.browntowndev.enclave.application.port.repository.UiSelectionRepository] wrapper that
+ * [com.browntowndev.enclave.application.port.repository.UiSelectionPort] wrapper that
  * delegates to [FakeUiSelectionRepository] and records setChatMode calls (ENC-28).
  */
 class RecordingUiSelectionRepository(
     private val delegate: FakeUiSelectionRepository = FakeUiSelectionRepository(),
-) : com.browntowndev.enclave.application.port.repository.UiSelectionRepository by delegate {
+) : com.browntowndev.enclave.application.port.repository.UiSelectionPort by delegate {
     val setChatModeCalls = mutableListOf<com.browntowndev.enclave.domain.model.chat.Mode>()
 
     override suspend fun setChatMode(mode: com.browntowndev.enclave.domain.model.chat.Mode) {

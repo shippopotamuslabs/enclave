@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.download
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
@@ -11,7 +12,6 @@ import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -66,10 +66,18 @@ class DownloadViewModelActionsTest {
     ): DownloadViewModel =
         DownloadViewModel(
             modelDownloadOrchestrator = orchestrator,
-            observeDownloadWork = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-            parseDownloadProgress = com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
-                override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) = null
-            }),
+            observeDownloadWork =
+                com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
+                    com.browntowndev.enclave.core.testing.download
+                        .FakeDownloadWorkObserverPort(),
+                ),
+            parseDownloadProgress =
+                com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase(
+                    object : com.browntowndev.enclave.application.port.download.DownloadProgressParserPort {
+                        override fun parseProgress(currentDownloads: List<com.browntowndev.enclave.domain.model.download.FileProgress>) =
+                            null
+                    },
+                ),
             errorHandler = errorHandler,
             modelsResult = modelsResult,
             initialErrorMessage = initialErrorMessage,
@@ -175,12 +183,12 @@ class DownloadViewModelActionsTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            assertTrue(viewModel.wifiOnly.value)
+            assertTrue(viewModel.uiState.value.wifiOnly)
 
             viewModel.downloadOnMobileData()
             advanceUntilIdle()
 
-            assertFalse(viewModel.wifiOnly.value)
+            assertFalse(viewModel.uiState.value.wifiOnly)
             assertEquals(1, orchestrator.downloadOnMobileDataCount)
         }
 
@@ -190,13 +198,13 @@ class DownloadViewModelActionsTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            assertTrue(viewModel.wifiOnly.value)
+            assertTrue(viewModel.uiState.value.wifiOnly)
 
             viewModel.setWifiOnly(false)
-            assertEquals(false, viewModel.wifiOnly.value)
+            assertEquals(false, viewModel.uiState.value.wifiOnly)
 
             viewModel.setWifiOnly(true)
-            assertEquals(true, viewModel.wifiOnly.value)
+            assertEquals(true, viewModel.uiState.value.wifiOnly)
         }
 
     @Test
@@ -265,7 +273,7 @@ class DownloadViewModelActionsTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            assertEquals(DownloadStatus.IDLE, viewModel.downloadState.value.status)
+            assertEquals(DownloadStatus.IDLE, viewModel.uiState.value.status)
 
             downloadStateFlow.value =
                 downloadStateFlow.value.copy(
@@ -274,8 +282,8 @@ class DownloadViewModelActionsTest {
                 )
             advanceUntilIdle()
 
-            assertEquals(DownloadStatus.DOWNLOADING, viewModel.downloadState.value.status)
-            assertEquals(0.5f, viewModel.downloadState.value.overallProgress)
+            assertEquals(DownloadStatus.DOWNLOADING, viewModel.uiState.value.status)
+            assertEquals(0.5f, viewModel.uiState.value.overallProgress)
         }
 
     @Test
@@ -298,9 +306,17 @@ class DownloadViewModelActionsTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            assertEquals(1, viewModel.fileProgressList.value.size)
-            assertEquals("Fast", viewModel.fileProgressList.value[0].displayName)
-            assertEquals(0.5f, viewModel.fileProgressList.value[0].progress)
+            assertEquals(1, viewModel.uiState.value.files.size)
+            assertEquals(
+                "Fast",
+                viewModel.uiState.value.files[0]
+                    .displayName,
+            )
+            assertEquals(
+                0.5f,
+                viewModel.uiState.value.files[0]
+                    .progress,
+            )
         }
 
     @Test

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.data.repository
 
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -51,7 +52,14 @@ open class TavilySearchRepository
             private val json = Json { ignoreUnknownKeys = true }
         }
 
-        open fun search(query: String): String {
+        open fun search(query: String): String =
+            try {
+                searchInternal(query)
+            } catch (e: java.io.IOException) {
+                throw UpstreamProviderException(e.message, e)
+            }
+
+        private fun searchInternal(query: String): String {
             val apiKey =
                 apiKeyManager.get(ApiKeyManager.TAVILY_SEARCH_ALIAS)
                     ?: throw IllegalStateException("Tavily API key is required when search is enabled")
@@ -70,7 +78,7 @@ open class TavilySearchRepository
 
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw IOException("Tavily request failed with HTTP ${response.code}")
+                    throw UpstreamProviderException("Tavily request failed with HTTP ${response.code}")
                 }
 
                 val body = response.body.string()
@@ -87,6 +95,17 @@ open class TavilySearchRepository
         }
 
         open fun extract(
+            urls: List<String>,
+            extractDepth: String = "basic",
+            format: String = "markdown",
+        ): String =
+            try {
+                extractInternal(urls, extractDepth, format)
+            } catch (e: java.io.IOException) {
+                throw UpstreamProviderException(e.message, e)
+            }
+
+        private fun extractInternal(
             urls: List<String>,
             extractDepth: String = "basic",
             format: String = "markdown",
@@ -110,7 +129,7 @@ open class TavilySearchRepository
 
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw IOException("Tavily request failed with HTTP ${response.code}")
+                    throw UpstreamProviderException("Tavily request failed with HTTP ${response.code}")
                 }
 
                 val body = response.body.string()

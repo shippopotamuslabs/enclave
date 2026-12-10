@@ -17,7 +17,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -538,7 +538,7 @@ class CompositeToolExecutorTest {
     private class FakeManageMemoriesToolExecutor(
         deps: InertDeps,
     ) : ManageMemoriesToolExecutor(
-            memoriesRepository = FakeMemoriesRepository(),
+            memoriesRepository = FakeMemoriesPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
         ) {
         val script = ExecutorScript()

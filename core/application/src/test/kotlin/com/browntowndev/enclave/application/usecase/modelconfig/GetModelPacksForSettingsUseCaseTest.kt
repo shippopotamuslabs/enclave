@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
-import com.browntowndev.enclave.core.testing.FakeUtilityModelRepository
+import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
@@ -31,7 +31,7 @@ class GetModelPacksForSettingsUseCaseTest {
     private lateinit var modelConfigFetcher: FakeModelConfigFetcher
     private lateinit var modelPackVerifier: FakeModelPackVerifierPort
     private lateinit var localModelRepository: FakeLocalModelPort
-    private lateinit var utilityModelRepository: FakeUtilityModelRepository
+    private lateinit var utilityModelRepository: FakeUtilityModelPort
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
     private lateinit var useCase: GetModelPacksForSettingsUseCase
 
@@ -43,7 +43,7 @@ class GetModelPacksForSettingsUseCaseTest {
             }
         modelPackVerifier = FakeModelPackVerifierPort()
         localModelRepository = FakeLocalModelPort()
-        utilityModelRepository = FakeUtilityModelRepository()
+        utilityModelRepository = FakeUtilityModelPort()
         capabilityPort = FakeLocalImageGenerationCapability()
         val resolveModelCatalog = ResolveModelCatalogUseCase(modelConfigFetcher)
         useCase =

@@ -3,20 +3,24 @@ package com.browntowndev.enclave.feature.studio.service
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
-import com.browntowndev.enclave.core.data.R
+import com.browntowndev.enclave.application.usecase.media.CancelLocalImageGenerationUseCase
+import com.browntowndev.enclave.application.usecase.studio.ClearOwnedStudioGenerationUseCase
+import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationErrorUseCase
+import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationProgressUseCase
+import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCancelPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.ui.R
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
-import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCancelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioPort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.jupiter.api.Tag
@@ -41,8 +45,10 @@ class MultimediaGenerationServiceTest {
         attachBaseContext(service, RuntimeEnvironment.getApplication())
         invokeCreateNotificationChannel(service)
         inject("generateMediaUseCase", generateMediaUseCase)
-        inject("studioRepository", studioRepository)
-        inject("localImageGenerationCancelPort", localImageGenerationCancelPort)
+        inject("reportStudioGenerationProgressUseCase", ReportStudioGenerationProgressUseCase(studioRepository))
+        inject("reportStudioGenerationErrorUseCase", ReportStudioGenerationErrorUseCase(studioRepository))
+        inject("clearOwnedStudioGenerationUseCase", ClearOwnedStudioGenerationUseCase(studioRepository))
+        inject("cancelLocalImageGenerationUseCase", CancelLocalImageGenerationUseCase(localImageGenerationCancelPort))
         inject("logger", logger)
     }
 

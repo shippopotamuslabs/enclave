@@ -1,20 +1,20 @@
 package com.browntowndev.enclave.feature.history
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.domain.model.chat.Content
-import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.chat.Chat
-import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.application.usecase.chat.DeleteChatUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetAllChatsUseCase
 import com.browntowndev.enclave.application.usecase.chat.RenameChatUseCase
 import com.browntowndev.enclave.application.usecase.chat.SearchChatsUseCase
 import com.browntowndev.enclave.application.usecase.chat.TogglePinChatUseCase
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.chat.Chat
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.Content
+import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -48,6 +48,7 @@ class HistoryViewModelTest {
     private lateinit var deleteChatUseCase: DeleteChatUseCase
     private lateinit var renameChatUseCase: RenameChatUseCase
     private lateinit var togglePinChatUseCase: TogglePinChatUseCase
+
     private data class RecordedError(
         val tag: String,
         val message: String,
@@ -62,14 +63,23 @@ class HistoryViewModelTest {
             override val errorEvents =
                 kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
 
-            override fun handleError(tag: String, message: String, throwable: Throwable, userMessage: String, classification: FailureClassification) {
+            override fun handleError(
+                tag: String,
+                message: String,
+                throwable: Throwable,
+                userMessage: String,
+                classification: FailureClassification,
+            ) {
                 recordedErrors += RecordedError(tag, message, throwable, userMessage)
             }
 
-            override fun coroutineExceptionHandler(tag: String, message: String, userMessage: String) =
-                kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
-                    handleError(tag, message, throwable, userMessage)
-                }
+            override fun coroutineExceptionHandler(
+                tag: String,
+                message: String,
+                userMessage: String,
+            ) = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
+                handleError(tag, message, throwable, userMessage)
+            }
         }
 
     private lateinit var errorHandler: ViewModelErrorHandler
@@ -502,7 +512,7 @@ class HistoryViewModelTest {
             try {
                 val testChat = createTestChat(ChatId("1"), "Test", utcDate, pinned = false)
                 fakeChatRepository.seedChats(emptyList())
-    
+
                 viewModel = createViewModel()
                 backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }
 
@@ -687,7 +697,7 @@ class HistoryViewModelTest {
             backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }
 
             // Initial state has empty search query
-            assertEquals("", viewModel.searchQuery.value)
+            assertEquals("", viewModel.uiState.value.searchQuery)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -827,7 +837,6 @@ class HistoryViewModelTest {
             // special character query to the use case without crashing.
             // The actual crash prevention (Sanitization) is verified in FtsSanitizerTest.
             val invalidQuery = "\"*^\" OR AND"
-
 
             viewModel = createViewModel()
             backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }

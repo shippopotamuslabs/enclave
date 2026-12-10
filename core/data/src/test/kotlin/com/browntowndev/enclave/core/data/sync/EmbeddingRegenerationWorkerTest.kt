@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseTest
@@ -16,7 +17,7 @@ import com.browntowndev.enclave.core.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -48,7 +49,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
 
     private val embeddingEngine = FakeEmbeddingEngine()
     private val messageRepository = FakeMessagePort()
-    private val memoriesRepository = FakeMemoriesRepository()
+    private val memoriesRepository = FakeMemoriesPort()
     private val documentDao = FakeDocumentDao()
     private val embeddingDao = FakeEmbeddingDao()
     private val loggingPort = FakeLoggingPort()
@@ -164,16 +165,21 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                 appContext,
                 workerParameters,
                 coordinator,
-                messageRepository,
-                memoriesRepository,
-                messageDao(),
-                database.memoriesDao(),
-                documentDao,
-                embeddingDao,
-                embeddingEngine,
+                RegenerateEmbeddingsUseCase(
+                    EmbeddingRegenerationStoreAdapter(
+                        messageDao(),
+                        database.memoriesDao(),
+                        documentDao,
+                        embeddingDao,
+                        messageRepository,
+                        FakeLocalDataEncryptionService(),
+                    ),
+                    messageRepository,
+                    memoriesRepository,
+                    embeddingEngine,
+                ),
                 progressManager,
                 loggingPort,
-                FakeLocalDataEncryptionService(),
             )
     }
 }

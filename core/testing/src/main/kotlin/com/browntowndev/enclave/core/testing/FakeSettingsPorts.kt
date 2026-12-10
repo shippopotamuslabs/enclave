@@ -14,9 +14,9 @@ import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
-import com.browntowndev.enclave.application.port.repository.InferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.port.repository.InferenceTelemetryPort
 import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderPort
-import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.flow.Flow
@@ -104,8 +104,8 @@ class FakeModelPackVerifierPort : ModelPackVerifierPort {
     ): ModelPackCompleteness? = completenessByPackId[packId] ?: completeness
 }
 
-/** Flow-backed [InferenceTelemetryRepositoryPort] fake (ENC-28). */
-class FakeInferenceTelemetryRepositoryPort : InferenceTelemetryRepositoryPort {
+/** Flow-backed [InferenceTelemetryPort] fake (ENC-28). */
+class FakeInferenceTelemetryPort : InferenceTelemetryPort {
     var usageSpendSummary: UsageSpendSummary? = null
 
     override fun observeMessageTelemetry(messageId: MessageId): Flow<MessageTelemetrySummary> =

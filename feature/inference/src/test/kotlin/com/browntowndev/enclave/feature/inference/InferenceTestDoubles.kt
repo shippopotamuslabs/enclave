@@ -497,7 +497,7 @@ class FakeLlamaChatSessionManager(
 
 /** Fake device-environment repository. */
 class FakeDeviceEnvironmentRepositoryPort :
-    com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort {
+    com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort {
     var wifiConnected = true
     var storageAvailable = true
     var networkAvailable = true

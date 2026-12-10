@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
-import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import java.io.File
 
 /**
@@ -21,7 +21,7 @@ object TitleGenHarnessSeed {
     /** World-readable staging dir populated by [scripts/run_title_gen_harness.sh]. */
     private const val STAGING_DIR = "/data/local/tmp/titlegen"
 
-    suspend fun ensureRegistry(utilityModelRepository: UtilityModelRepositoryPort) {
+    suspend fun ensureRegistry(utilityModelRepository: UtilityModelPort) {
         harnessCatalog.forEach { metadata ->
             utilityModelRepository.upsert(metadata)
         }

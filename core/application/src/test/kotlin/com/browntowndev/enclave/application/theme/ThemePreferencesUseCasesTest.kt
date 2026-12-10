@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.theme
 
-import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesRepository
+import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.domain.theme.ColorMode
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import com.browntowndev.enclave.domain.theme.ThemePreferences
@@ -20,7 +20,7 @@ class ThemePreferencesUseCasesTest {
     @Test
     fun observeEmitsDefaults_thenWritesFlowThrough() =
         runTest {
-            val fake = FakeThemePreferencesRepository()
+            val fake = FakeThemePreferencesPort()
             val observe = ObserveThemePreferencesUseCase(fake)
 
             assertEquals(ThemePreferences(), observe().first())

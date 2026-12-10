@@ -13,39 +13,20 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.application.usecase.chat.DirectChatInferenceExecutor
+import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
-import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
-
-
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.application.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
-import com.browntowndev.enclave.application.port.inference.PromptComposerPort
-import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
-import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
-import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
-import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
-import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -80,76 +61,23 @@ class ChatInferenceService : Service() {
     }
 
     @Inject
-    lateinit var inferenceFactory: InferenceFactoryPort
-
-    @Inject
-    lateinit var activeModelProvider: ActiveModelProviderPort
-
-    @Inject
-    lateinit var messageRepository: MessagePort
-
-    @Inject
-    lateinit var settingsRepository: SettingsPort
-
-    @Inject
-    lateinit var memoriesRepository: MemoriesRepository
-
-    @Inject
-    lateinit var embeddingEnginePort: EmbeddingEnginePort
-
-    @Inject
-    lateinit var promptComposer: PromptComposerPort
-
-    @Inject
-    lateinit var loggingPort: LoggingPort
-
-    @Inject
-    lateinit var searchIntentClassifier: SearchIntentClassifierPort
-
-    @Inject
-    lateinit var toolExecutor: ToolExecutorPort
-
-    @Inject
-    lateinit var activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort
-
-    @Inject
-    lateinit var defaultModelRepository: com.browntowndev.enclave.application.port.repository.DefaultModelPort
-
-    @Inject
-    lateinit var mediaProviderRepository: com.browntowndev.enclave.application.port.repository.MediaProviderPort
-
-    @Inject
-    lateinit var mediaToolDefinitionFactory: com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
-
-    @Inject
-    lateinit var getProviderCapabilitiesUseCase: com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+    lateinit var directChatInferenceExecutor: DirectChatInferenceExecutor
 
     @Inject
     lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister
 
     @Inject
-    lateinit var monotonicToolActivation: MonotonicToolActivationPort
+    lateinit var publishActiveChatTurnSnapshotUseCase: PublishActiveChatTurnSnapshotUseCase
 
     @Inject
-    lateinit var toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort
+    lateinit var cancelChatInferenceUseCase: CancelChatInferenceUseCase
 
     @Inject
-    lateinit var committedInferencePrompts: CommittedInferencePromptPort
-
-    @Inject
-    lateinit var onDeviceInferenceCancellation: OnDeviceInferenceCancellationPort
-
-    @Inject
-    lateinit var inferenceLockManager: InferenceLockManager
-
-    @Inject
-    lateinit var allowedExtractUrlStore: com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
-
-    private lateinit var historyRehydrator: ChatHistoryRehydrator
-    private lateinit var inferenceRequestPreparer: ChatInferenceRequestPreparer
+    lateinit var loggingPort: LoggingPort
 
     private val job = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Default + job)
+
     @Volatile
     private var currentJob: Job? = null
 
@@ -171,34 +99,6 @@ class ChatInferenceService : Service() {
         super.onCreate()
         loggingPort.info(TAG, "onCreate")
         createNotificationChannels()
-        historyRehydrator =
-            ChatHistoryRehydrator(
-                messageRepository = messageRepository,
-                committedInferencePrompts = committedInferencePrompts,
-            )
-        inferenceRequestPreparer =
-            ChatInferenceRequestPreparer(
-                activeModelProvider,
-                settingsRepository,
-                messageRepository,
-                memoriesRepository,
-                embeddingEnginePort,
-                promptComposer = promptComposer,
-                defaultModelRepository,
-                mediaProviderRepository,
-                mediaToolDefinitionFactory,
-                getProviderCapabilitiesUseCase,
-                searchIntentClassifier = searchIntentClassifier,
-                toolExecutor = toolExecutor,
-                monotonicToolActivation = monotonicToolActivation,
-                toolSearchEmbeddingCache = toolSearchEmbeddingCache,
-                allowedExtractUrlStore =
-                    if (::allowedExtractUrlStore.isInitialized) {
-                        allowedExtractUrlStore
-                    } else {
-                        com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
-                    },
-            )
     }
 
     override fun onStartCommand(
@@ -304,47 +204,51 @@ class ChatInferenceService : Service() {
                         TAG,
                         "service job started chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
                     )
-                    if (userHasImage) {
-                        loggingPort.debug(
-                            TAG,
-                            "emitting initial Processing state for image request " +
-                                "chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
-                        )
-                        publishState(
-                            chatId = chatId,
-                            assistantMessageId = assistantMessageId,
-                            state = MessageGenerationState.Processing(effectiveModelType),
-                            persistenceSession = persistenceSession,
-                        )
-                    }
-                    runChatInferenceWithService(
-                        inferenceFactory = inferenceFactory,
-                        activeModelProvider = activeModelProvider,
-                        loggingPort = loggingPort,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                        modelType = effectiveModelType,
-                        modelOverride = modelOverride,
-                        generateWithService = { service, explicitConfiguration ->
-                            generateWithService(
+                    val states =
+                        if (modelOverride != null) {
+                            directChatInferenceExecutor.executeWithResolvedModelOverride(
                                 prompt = prompt,
                                 userMessageId = userMessageId,
                                 assistantMessageId = assistantMessageId,
                                 chatId = chatId,
-                                service = service,
-                                modelType = effectiveModelType,
-                                persistenceSession = persistenceSession,
-                                explicitConfiguration = explicitConfiguration,
+                                userHasImage = userHasImage,
+                                modelOverride = modelOverride,
                             )
-                        },
-                    )
+                        } else {
+                            directChatInferenceExecutor.execute(
+                                prompt = prompt,
+                                userMessageId = userMessageId,
+                                assistantMessageId = assistantMessageId,
+                                chatId = chatId,
+                                userHasImage = userHasImage,
+                                modelType = effectiveModelType,
+                                backgroundInferenceEnabled = false,
+                            )
+                        }
+                    states.collect { state ->
+                        val failedError = (state as? MessageGenerationState.Failed)?.error
+                        val mappedState =
+                            if (failedError is ActiveModelConfigurationDecryptException) {
+                                ChatInferenceDecryptFailureMapper.toFailedState(failedError, effectiveModelType)
+                            } else {
+                                state
+                            }
+                        if (mappedState is MessageGenerationState.Finished) {
+                            maybeShowCompletionNotification(chatId)
+                        }
+                        publishState(
+                            chatId = chatId,
+                            assistantMessageId = assistantMessageId,
+                            state = mappedState,
+                            persistenceSession = persistenceSession,
+                        )
+                    }
                 } catch (e: CancellationException) {
                     loggingPort.info(
                         TAG,
                         "Inference cancelled in service chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
                     )
-                    onDeviceInferenceCancellation.cancelActiveGeneration()
-                    inferenceLockManager.forceReleaseOnDeviceLock()
+                    cancelChatInferenceUseCase()
                     withContext(NonCancellable) {
                         persistenceSession.flush(markIncompleteAsCancelled = true)
                         publishCancelledTerminalSnapshot(
@@ -354,14 +258,6 @@ class ChatInferenceService : Service() {
                         )
                     }
                     throw e
-                } catch (e: ActiveModelConfigurationDecryptException) {
-                    loggingPort.error(TAG, "Model configuration decrypt failed in service", e)
-                    publishState(
-                        chatId = chatId,
-                        assistantMessageId = assistantMessageId,
-                        state = ChatInferenceDecryptFailureMapper.toFailedState(e, effectiveModelType),
-                        persistenceSession = persistenceSession,
-                    )
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Inference failed in service", e)
                     publishState(
@@ -390,132 +286,6 @@ class ChatInferenceService : Service() {
         currentJob = inferenceJob
     }
 
-    private suspend fun generateWithService(
-        prompt: String,
-        userMessageId: MessageId,
-        assistantMessageId: MessageId,
-        chatId: ChatId,
-        service: LlmInferencePort,
-        modelType: ModelType,
-        persistenceSession: ChatGenerationProgressSession,
-        explicitConfiguration: ActiveModelConfiguration? = null,
-    ) {
-        val config = explicitConfiguration ?: activeModelProvider.getActiveConfiguration(modelType)
-        loggingPort.info(
-            TAG,
-            "generateWithService start chat=${chatId.value} " +
-                "assistantMessageId=${assistantMessageId.value} " +
-                "modelType=${modelType.name} configAvailable=${config != null}",
-        )
-        val preparedRequest =
-            inferenceRequestPreparer(
-                prompt = prompt,
-                chatId = chatId,
-                userMessageId = userMessageId,
-                assistantMessageId = assistantMessageId,
-                modelType = modelType,
-                explicitConfiguration = explicitConfiguration,
-            )
-
-        if (preparedRequest.preRetrievalSources.isNotEmpty()) {
-            publishState(
-                chatId = chatId,
-                assistantMessageId = assistantMessageId,
-                state =
-                    MessageGenerationState.WebSearchSourcesAttached(
-                        preparedRequest.preRetrievalSources,
-                        modelType,
-                    ),
-                persistenceSession = persistenceSession,
-            )
-        }
-
-        loggingPort.debug(
-            TAG,
-            "request prepared chat=${chatId.value} " +
-                "assistantMessageId=${assistantMessageId.value} " +
-                "promptLength=${preparedRequest.prompt.length}",
-        )
-
-        try {
-            loggingPort.debug(TAG, "rehydrating history chat=${chatId.value} assistantMessageId=${assistantMessageId.value}")
-            historyRehydrator(
-                chatId = chatId,
-                userMessageId = userMessageId,
-                assistantMessageId = assistantMessageId,
-                service = service,
-            )
-            loggingPort.debug(TAG, "history rehydration complete chat=${chatId.value} assistantMessageId=${assistantMessageId.value}")
-        } catch (e: Throwable) {
-            loggingPort.error(TAG, "Failed to rehydrate history", e)
-        }
-
-        loggingPort.info(TAG, "sendPrompt begin chat=${chatId.value} assistantMessageId=${assistantMessageId.value}")
-        service
-            .sendPrompt(
-                preparedRequest.prompt,
-                preparedRequest.options,
-                closeConversation = false,
-            ).collect { event ->
-                loggingPort.debug(
-                    TAG,
-                    "stream event chat=${chatId.value} assistantMessageId=${assistantMessageId.value} event=${event::class.simpleName}",
-                )
-                val state =
-                    when (event) {
-                        is InferenceEvent.EngineLoading -> MessageGenerationState.EngineLoading(event.modelType)
-                        is InferenceEvent.Processing -> MessageGenerationState.Processing(event.modelType)
-                        is InferenceEvent.Thinking -> MessageGenerationState.ThinkingLive(event.chunk, modelType)
-                        is InferenceEvent.PartialResponse -> MessageGenerationState.GeneratingText(event.chunk, event.modelType)
-                        is InferenceEvent.AnswerStreamBoundary ->
-                            MessageGenerationState.AnswerStreamBoundary(event.modelType)
-                        is InferenceEvent.WebSearchResults ->
-                            MessageGenerationState.WebSearchSourcesAttached(
-                                event.sources,
-                                event.modelType,
-                            )
-                        is InferenceEvent.Artifacts -> MessageGenerationState.ArtifactsAttached(event.artifacts, event.modelType)
-                        is InferenceEvent.Media ->
-                            MessageGenerationState.MediaAttached(
-                                mediaUris = event.mediaUris,
-                                mediaIds = event.mediaIds,
-                                mediaTypes = event.mediaTypes,
-                                prompts = event.prompts,
-                                modelType = event.modelType,
-                            )
-                        is InferenceEvent.CompactionApplied -> null
-                        is InferenceEvent.PreCompact -> null
-                        is InferenceEvent.PostCompact -> null
-                        is InferenceEvent.ToolRepaired -> null
-                        is InferenceEvent.ModelApiRetryScheduled ->
-                            MessageGenerationState.ModelApiRetryScheduled(
-                                attempt = event.attempt,
-                                maxAttempts = event.maxAttempts,
-                                delayMs = event.delayMs,
-                                modelType = event.modelType,
-                            )
-                        is InferenceEvent.TelemetryCaptured ->
-                            MessageGenerationState.TelemetryCaptured(
-                                telemetry = event.telemetry,
-                                modelType = event.modelType,
-                            )
-                        is InferenceEvent.Finished -> {
-                            maybeShowCompletionNotification(chatId)
-                            MessageGenerationState.Finished(event.modelType)
-                        }
-                        is InferenceEvent.SafetyBlocked -> MessageGenerationState.Blocked(event.reason, event.modelType)
-                        is InferenceEvent.Error -> MessageGenerationState.Failed(event.cause, event.modelType)
-                    }
-                publishState(
-                    chatId = chatId,
-                    assistantMessageId = assistantMessageId,
-                    state = state ?: return@collect,
-                    persistenceSession = persistenceSession,
-                )
-            }
-        loggingPort.info(TAG, "sendPrompt complete chat=${chatId.value} assistantMessageId=${assistantMessageId.value}")
-    }
-
     private suspend fun publishCancelledTerminalSnapshot(
         chatId: ChatId,
         assistantMessageId: MessageId,
@@ -524,7 +294,7 @@ class ChatInferenceService : Service() {
         val snapshot = persistenceSession.accumulatedMessages()
         if (snapshot.messages.isEmpty()) return
         val key = ActiveChatTurnKey(chatId, assistantMessageId)
-        activeChatTurnSnapshotPort.publish(key, snapshot)
+        publishActiveChatTurnSnapshotUseCase(key, snapshot)
         loggingPort.debug(
             TAG,
             "Published cancelled terminal snapshot chat=${chatId.value} " +
@@ -547,7 +317,7 @@ class ChatInferenceService : Service() {
                 "snapState=${snapMessage?.messageState} " +
                 "segs=${snapMessage?.transcriptSegments?.size}",
         )
-        activeChatTurnSnapshotPort.publish(
+        publishActiveChatTurnSnapshotUseCase(
             key = ActiveChatTurnKey(chatId, assistantMessageId),
             snapshot = snapshot,
         )
@@ -555,8 +325,7 @@ class ChatInferenceService : Service() {
 
     private fun stopInference() {
         loggingPort.info(TAG, "stopInference requested")
-        onDeviceInferenceCancellation.cancelActiveGeneration()
-        inferenceLockManager.forceReleaseOnDeviceLock()
+        cancelChatInferenceUseCase()
         currentJob?.cancel()
 
         // No duplicate flush here (ENC-221): cancelling the inference job runs

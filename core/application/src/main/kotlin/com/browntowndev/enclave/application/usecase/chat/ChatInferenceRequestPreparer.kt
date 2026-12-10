@@ -1,7 +1,25 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.PromptComposerPort
+import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
+import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
+import com.browntowndev.enclave.application.util.isWebSearchSkillConfigured
+import com.browntowndev.enclave.application.util.isXSearchSkillConfigured
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -19,27 +37,10 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.inference.XSearchParams
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.port.inference.PromptComposerPort
-import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.repository.DefaultModelPort
-import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.repository.MediaProviderPort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
-import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
-import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
-import com.browntowndev.enclave.application.util.isWebSearchSkillConfigured
-import com.browntowndev.enclave.application.util.isXSearchSkillConfigured
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -54,7 +55,7 @@ class ChatInferenceRequestPreparer(
     private val activeModelProvider: ActiveModelProviderPort,
     private val settingsRepository: SettingsPort,
     private val messageRepository: MessagePort,
-    private val memoriesRepository: MemoriesRepository,
+    private val memoriesRepository: MemoriesPort,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val promptComposer: PromptComposerPort,
     private val defaultModelRepository: DefaultModelPort,

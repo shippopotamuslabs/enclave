@@ -13,6 +13,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.usecase.profile.RunProfileAnalysisUseCase
 import com.browntowndev.enclave.core.data.R
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
@@ -27,7 +28,7 @@ class ProfileAnalysisWorker
     constructor(
         @Assisted private val context: Context,
         @Assisted params: WorkerParameters,
-        private val orchestrator: ProfileAnalysisOrchestrator,
+        private val runProfileAnalysisUseCase: RunProfileAnalysisUseCase,
     ) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
             val corpusRunId = inputData.getString(KEY_CORPUS_RUN_ID) ?: return Result.failure()
@@ -37,7 +38,7 @@ class ProfileAnalysisWorker
             setForeground(buildForegroundInfo("Analysing your conversations…"))
 
             return try {
-                orchestrator.runAnalysis(
+                runProfileAnalysisUseCase(
                     corpusRunId = corpusRunId,
                     configId = ApiModelConfigurationId(configId),
                     onProgress = { current, total ->

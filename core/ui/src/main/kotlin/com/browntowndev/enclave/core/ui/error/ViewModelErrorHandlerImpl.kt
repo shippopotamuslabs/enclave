@@ -1,14 +1,13 @@
 package com.browntowndev.enclave.core.ui.error
 
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,13 +18,8 @@ class ViewModelErrorHandlerImpl
         private val loggingPort: LoggingPort,
         private val clock: Clock,
     ) : ViewModelErrorHandler {
-        private val _errorEvents =
-            MutableSharedFlow<String>(
-                replay = 0,
-                extraBufferCapacity = 1,
-                onBufferOverflow = BufferOverflow.DROP_OLDEST,
-            )
-        override val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
+        private val _errorEvents = Channel<String>(Channel.BUFFERED)
+        override val errorEvents: Flow<String> = _errorEvents.receiveAsFlow()
 
         private var lastErrorTime = -5000L
         private val DEBOUNCE_MILLIS = 5000L
@@ -53,7 +47,7 @@ class ViewModelErrorHandlerImpl
             val currentTime = clock.currentTimeMillis()
             if (currentTime - lastErrorTime >= DEBOUNCE_MILLIS) {
                 lastErrorTime = currentTime
-                _errorEvents.tryEmit(userMessage)
+                _errorEvents.trySend(userMessage)
             }
         }
 

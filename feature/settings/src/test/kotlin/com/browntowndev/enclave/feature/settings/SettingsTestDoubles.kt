@@ -13,12 +13,12 @@ import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
-import com.browntowndev.enclave.core.testing.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.core.testing.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
@@ -26,7 +26,7 @@ import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
-import com.browntowndev.enclave.core.testing.FakeUtilityModelRepository
+import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -241,14 +241,14 @@ class FakeGetAuthStateUseCase : GetAuthStateUseCase(FakeAuthManager()) {
 }
 
 /** Flow-backed [ObserveActiveUtilityModelsUseCase] fake (ENC-28). */
-class FakeObserveActiveUtilityModelsUseCase : ObserveActiveUtilityModelsUseCase(FakeUtilityModelRepository()) {
+class FakeObserveActiveUtilityModelsUseCase : ObserveActiveUtilityModelsUseCase(FakeUtilityModelPort()) {
     var flow: Flow<List<UtilityModelMetadata>> = MutableStateFlow(emptyList())
 
     override fun invoke(): Flow<List<UtilityModelMetadata>> = flow
 }
 
 /** Flow-backed [ObserveUsageSpendSummaryUseCase] fake (ENC-28). */
-class FakeObserveUsageSpendSummaryUseCase : ObserveUsageSpendSummaryUseCase(FakeInferenceTelemetryRepositoryPort()) {
+class FakeObserveUsageSpendSummaryUseCase : ObserveUsageSpendSummaryUseCase(FakeInferenceTelemetryPort()) {
     var flowFactory: (UsagePeriod) -> Flow<UsageSpendSummary> = { MutableStateFlow(nullUsageSpendSummary(it)) }
 
     override fun invoke(period: UsagePeriod): Flow<UsageSpendSummary> = flowFactory(period)
@@ -483,7 +483,7 @@ class FakeGetModelPacksForSettingsUseCase :
         ),
         FakeModelPackVerifierPort(),
         FakeLocalModelPort(),
-        FakeUtilityModelRepository(),
+        FakeUtilityModelPort(),
         FakeLocalImageGenerationCapability(),
     ) {
     var result: List<ModelPackSettingsRow> = emptyList()
@@ -714,7 +714,7 @@ class FakeExecuteModelDeletionWithReassignmentUseCase :
                 FakeModelFileScanner(),
                 FakeApiModelPort(),
             ),
-            FakeUtilityModelRepository(),
+            FakeUtilityModelPort(),
             FakeModelFileScanner(),
             com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
         ),
@@ -751,7 +751,7 @@ class FakeDeleteModelPackUseCase :
             FakeModelFileScanner(),
             FakeApiModelPort(),
         ),
-        FakeUtilityModelRepository(),
+        FakeUtilityModelPort(),
         FakeModelFileScanner(),
         com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
     ) {
@@ -1006,7 +1006,7 @@ class FakeDeleteAllMediaUseCase : DeleteAllMediaUseCase(FakeStudioPort()) {
 }
 
 /** Recording [DeleteAllMemoriesUseCase] fake (ENC-28). */
-class FakeDeleteAllMemoriesUseCase : DeleteAllMemoriesUseCase(FakeMemoriesRepository()) {
+class FakeDeleteAllMemoriesUseCase : DeleteAllMemoriesUseCase(FakeMemoriesPort()) {
     var callCount = 0
 
     override suspend fun invoke() {
@@ -1143,9 +1143,9 @@ class FakeSettingsAuthUseCases(
     override val getAuthState: FakeGetAuthStateUseCase = FakeGetAuthStateUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 
-/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases] over [FakeMemoriesRepository] (ENC-28). */
+/** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases] over [FakeMemoriesPort] (ENC-28). */
 class FakeSettingsMemoriesUseCases(
-    val repository: FakeMemoriesRepository = FakeMemoriesRepository(),
+    val repository: FakeMemoriesPort = FakeMemoriesPort(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases {
     override fun getAllMemoriesFlow(): Flow<List<com.browntowndev.enclave.domain.model.memory.Memory>> =
         repository.getAllMemoriesFlow()

@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -473,7 +473,7 @@ class ChatInferenceRequestPreparerTest {
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = false)),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository =
-                        FakeMemoriesRepository().apply {
+                        FakeMemoriesPort().apply {
                             seed(coreMemories + retrievedMemories)
                         },
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -521,7 +521,7 @@ class ChatInferenceRequestPreparerTest {
                     settingsRepository = fakeSettingsRepository(SettingsData(searchEnabled = true)),
                     messageRepository = fakeMessageRepository(resolvedImageTarget = null),
                     memoriesRepository =
-                        FakeMemoriesRepository().apply {
+                        FakeMemoriesPort().apply {
                             seed(coreMemories)
                         },
                     embeddingEnginePort = fakeEmbeddingEngine(),
@@ -585,7 +585,7 @@ class ChatInferenceRequestPreparerTest {
             this.resolvedImageTarget = resolvedImageTarget
         }
 
-    private fun fakeMemoriesRepository(): FakeMemoriesRepository = FakeMemoriesRepository()
+    private fun fakeMemoriesRepository(): FakeMemoriesPort = FakeMemoriesPort()
 
     private fun fakeEmbeddingEngine(): FakeEmbeddingEngine =
         FakeEmbeddingEngine().apply {

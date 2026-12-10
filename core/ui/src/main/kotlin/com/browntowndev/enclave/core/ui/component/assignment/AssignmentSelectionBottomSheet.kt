@@ -29,11 +29,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,11 +41,11 @@ fun AssignmentSelectionBottomSheet(
     mediaAssets: List<MediaProviderAssetUi>,
     onDismiss: () -> Unit,
     onSelect: (
-        localId: LocalModelConfigurationId?,
-        apiId: ApiModelConfigurationId?,
-        ttsId: TtsProviderId?,
-        mediaId: MediaProviderId?,
-        liveVoiceId: LiveVoiceProviderId?,
+        localId: String?,
+        apiId: String?,
+        ttsId: String?,
+        mediaId: String?,
+        liveVoiceId: String?,
     ) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -101,18 +96,18 @@ fun AssignmentSelectionContent(
     onDismiss: () -> Unit,
     onBack: (() -> Unit)? = null,
     onSelect: (
-        localId: LocalModelConfigurationId?,
-        apiId: ApiModelConfigurationId?,
-        ttsId: TtsProviderId?,
-        mediaId: MediaProviderId?,
-        liveVoiceId: LiveVoiceProviderId?,
+        localId: String?,
+        apiId: String?,
+        ttsId: String?,
+        mediaId: String?,
+        liveVoiceId: String?,
     ) -> Unit,
 ) {
-    var selectedLocalId by remember { mutableStateOf<LocalModelConfigurationId?>(null) }
-    var selectedApiId by remember { mutableStateOf<ApiModelConfigurationId?>(null) }
-    var selectedTtsId by remember { mutableStateOf<TtsProviderId?>(null) }
-    var selectedMediaId by remember { mutableStateOf<MediaProviderId?>(null) }
-    var selectedLiveVoiceId by remember { mutableStateOf<LiveVoiceProviderId?>(null) }
+    var selectedLocalId by remember { mutableStateOf<String?>(null) }
+    var selectedApiId by remember { mutableStateOf<String?>(null) }
+    var selectedTtsId by remember { mutableStateOf<String?>(null) }
+    var selectedMediaId by remember { mutableStateOf<String?>(null) }
+    var selectedLiveVoiceId by remember { mutableStateOf<String?>(null) }
     val hasLocalTab = localAssets.isNotEmpty()
     val hasApiTab = apiAssets.isNotEmpty()
     val hasTtsTab = ttsAssets.isNotEmpty()
@@ -205,7 +200,7 @@ fun AssignmentSelectionContent(
                             ) {
                                 when (currentTabTitle) {
                                     "Local Models" -> {
-                                        items(localAssets, key = { "local_${it.metadataId.value}" }) { asset ->
+                                        items(localAssets, key = { "local_${it.metadataId}" }) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.friendlyName,
                                                 subtitle = "${asset.providerName} • ${asset.format}",
@@ -217,7 +212,7 @@ fun AssignmentSelectionContent(
                                         }
                                     }
                                     "API Models" -> {
-                                        items(apiAssets, key = { "api_${it.credentialsId.value}" }) { asset ->
+                                        items(apiAssets, key = { "api_${it.credentialsId}" }) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.displayName,
                                                 subtitle = asset.provider.displayName,
@@ -229,7 +224,7 @@ fun AssignmentSelectionContent(
                                         }
                                     }
                                     "TTS Providers" -> {
-                                        items(ttsAssets, key = { "tts_${it.id.value}" }) { asset ->
+                                        items(ttsAssets, key = { "tts_${it.id}" }) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.displayName,
                                                 subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
@@ -246,7 +241,7 @@ fun AssignmentSelectionContent(
                                         }
                                     }
                                     "Live Voice Providers" -> {
-                                        items(liveVoiceAssets, key = { "live_voice_${it.id.value}" }) { asset ->
+                                        items(liveVoiceAssets, key = { "live_voice_${it.id}" }) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.displayName,
                                                 subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
@@ -263,7 +258,7 @@ fun AssignmentSelectionContent(
                                         }
                                     }
                                     "Media Providers" -> {
-                                        items(mediaAssets, key = { "media_${it.id.value}" }) { asset ->
+                                        items(mediaAssets, key = { "media_${it.id}" }) { asset ->
                                             EnclaveChevronCard(
                                                 title = asset.displayName,
                                                 subtitle = "${asset.provider.displayName} • ${asset.modelName}",
@@ -304,7 +299,7 @@ fun AssignmentSelectionContent(
                                 .padding(top = 16.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(state.asset.configurations, key = { it.id.value }) { config ->
+                        items(state.asset.configurations, key = { it.id }) { config ->
                             ConfigSelectionCard(
                                 label = config.displayName,
                                 isSelected = selectedLocalId == config.id,
@@ -326,7 +321,7 @@ fun AssignmentSelectionContent(
                                 .padding(top = 16.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(state.asset.configurations, key = { it.id.value }) { config ->
+                        items(state.asset.configurations, key = { it.id }) { config ->
                             ConfigSelectionCard(
                                 label = config.displayName,
                                 subtitle = config.modelId.takeIf { it.isNotBlank() },

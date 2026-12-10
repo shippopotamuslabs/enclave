@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
-import com.browntowndev.enclave.core.testing.FakeUtilityModelRepository
+import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -26,14 +26,14 @@ import org.junit.jupiter.api.Test
 
 class DeleteModelPackUseCaseTest {
     private lateinit var deleteLocalModel: RecordingDeleteLocalModelUseCase
-    private lateinit var utilityModelRepository: FakeUtilityModelRepository
+    private lateinit var utilityModelRepository: FakeUtilityModelPort
     private lateinit var modelFileScanner: FakeModelFileScanner
     private lateinit var useCase: DeleteModelPackUseCase
 
     @BeforeEach
     fun setup() {
         deleteLocalModel = RecordingDeleteLocalModelUseCase()
-        utilityModelRepository = FakeUtilityModelRepository()
+        utilityModelRepository = FakeUtilityModelPort()
         modelFileScanner = FakeModelFileScanner()
         val modelConfigFetcher =
             FakeModelConfigFetcher().apply {

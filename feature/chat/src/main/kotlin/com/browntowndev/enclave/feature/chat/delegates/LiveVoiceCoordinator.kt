@@ -30,7 +30,7 @@ import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
-import com.browntowndev.enclave.feature.inference.media.RealtimeAudioCaptureGain
+import com.browntowndev.enclave.domain.util.RealtimeAudioCaptureGain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +58,7 @@ import javax.inject.Inject
 import kotlin.math.min
 import kotlin.math.sqrt
 
+/** Realtime voice controller (ENC-525 classification): session/persistence run behind use cases; realtime capture/playback/tool ports are device-streaming ports consumed directly. */
 class LiveVoiceCoordinator
     @Inject
     constructor(
