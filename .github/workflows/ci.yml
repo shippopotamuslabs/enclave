@@ -64,15 +64,24 @@ name: CI
         type: boolean
         default: false
 
-# Cancel superseded PR runs only. Main-push runs are never cancelled
-# (ENC-493): cancelling intermediate push runs would silently skip
-# validation of merged commits; instead one push run queues behind the
-# running one (a newer push replaces the queued one). Schedule runs
-# are never cancelled (ENC-15); the event is part of the group so a
-# push can never cancel a nightly run either.
+# Concurrency (ENC-502, reversing ENC-493's never-cancel-main-runs
+# choice): the post-merge suite validates trees, not individual
+# commits, and `verified` only ever needs the newest main tree green.
+# So a push to main cancels the in-progress push run for the same
+# ref (validating a superseded tree is wasted compute), and the
+# group keeps at most one pending push run: a newer push replaces
+# the queued one. Under a burst, intermediate trees are simply
+# skipped, `verified` lags, and the last push's completed run moves
+# it straight to the newest green tree — starvation is accepted and
+# bounded (releases wait for the burst to end). PR runs keep their
+# cancel-in-progress behavior. Schedule runs are never cancelled
+# (ENC-15); the event is part of the group so a push can never
+# cancel a nightly run either. A run cancelled by this rule is not
+# a failure: main-red (ENC-504) only fires on completed-and-failed
+# push runs.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 permissions:
   contents: read
