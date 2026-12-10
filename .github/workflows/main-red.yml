@@ -1,24 +1,19 @@
 name: Main Red
 
-# main-red (ENC-504, contracts/AGENTFLOW.md §6): on CI failure for a
-# push to main, bisect verified..head against the failed job logs,
-# file a Linear ticket with trace + bisect, and reopen the landed
-# ticket to In Progress. Alert-only since ENC-566 (ENC-546 item 11,
-# Wave 2 ruling DEMOTE): main-red never reverts, re-lands, or opens
-# a fallback PR — the least-exercised paths failed mid-incident on
-# its only real firing (2026-12-10), recovery is human fix-forward,
-# and `verified` containment (§5) bounds the blast radius meanwhile.
+# Main-red (ENC-583, contracts/AGENTFLOW.md section 6): a plain
+# failure signal, nothing automated beyond it. When a push-to-main
+# CI run completes and fails, this workflow runs and fails visibly,
+# naming the failing commit and the failed jobs. There is no
+# bisect, no automatic Linear ticket, no reopened ticket, and no
+# automatic revert: fixing forward (or reverting by hand) is a
+# human/agent decision on the day. `verified` does not advance
+# past a red range (section 5), so releases stay contained while
+# main is red.
 #
-# Cancellation guard (ENC-504/ENC-502): only completed-and-failed
-# push runs trigger this workflow. Runs cancelled by the ci.yml
-# main-push concurrency rule (superseded by a newer push) complete
-# with conclusion `cancelled`, not `failure` — they are not
-# failures and must never spawn a bisect/ticket cycle. The job
-# condition below is the guard; do not widen it to cancelled.
-#
-# Quarantine (§7): failures wholly attributed to quarantined tests
-# are reported on their fix tickets by the guard step and skip the
-# bisect/ticket cycle entirely.
+# Cancellation guard: only completed-and-failed push runs trigger
+# this workflow. Runs cancelled because a newer push superseded
+# them conclude `cancelled`, not `failure` — they are not failures
+# and must never signal. The job condition below is the guard.
 
 on:
   workflow_run:
@@ -37,10 +32,7 @@ jobs:
   main-red:
     name: main-red
     runs-on: ubuntu-latest
-    # 120: bisect re-runs the derived test_cmd at candidate commits.
-    timeout-minutes: 120
-    # Guard: completed-and-failed main pushes only (see header).
-    # `cancelled` conclusions from superseded push runs skip this job.
+    timeout-minutes: 10
     if: >-
       ${{
         github.event.workflow_run.conclusion == 'failure' &&
@@ -48,83 +40,19 @@ jobs:
         github.event.workflow_run.event == 'push'
       }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          fetch-depth: 0
-
-      - name: Collect failed job logs
-        id: collect
+      - name: Signal the failed main run
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          BASE=$(git ls-remote origin refs/heads/verified | awk '{print $1}')
-          echo "verified base: ${BASE:-<none>}"
-          echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          python3 .github/scripts/collect_failed_logs.py \
-            --run-id "$RUN_ID" --out "$RUNNER_TEMP/failed.log"
-
-      # Quarantine attribution (contracts/AGENTFLOW.md sections 5-7):
-      # wholly-quarantined failures are reported on their fix tickets
-      # and are a no-op for bisect/ticket. Backstop only since
-      # ENC-528: legs exclude quarantined tests on every event and
-      # the quarantine-tests sidecar attributes them in the job log,
-      # so this fires only if a wholly-quarantined failure somehow
-      # still reds a leg (e.g. exclusion-pattern drift).
-      - name: Quarantine attribution guard
-        id: quarantine
-        run: |
-          verdict=$(python3 .github/scripts/quarantine_gate.py --log-file "$RUNNER_TEMP/failed.log" --verdict-only)
-          echo "all_quarantined=$verdict"
-          if [ "$verdict" = "true" ]; then
-            echo "::notice::all failures attributed to quarantined tests; reporting to fix tickets, main-red otherwise no-op"
-            { echo "Quarantined failure on main (run ${{ github.event.workflow_run.html_url }}):"; tail -n 200 "$RUNNER_TEMP/failed.log"; } > "$RUNNER_TEMP/quarantine-trace.txt"
-            python3 .github/scripts/main_red.py report-quarantined \
-              --log-file "$RUNNER_TEMP/failed.log" \
-              --body-file "$RUNNER_TEMP/quarantine-trace.txt" || echo "::warning::quarantine reporting failed (see above)"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Bisect failed range
-        id: select
-        if: steps.quarantine.outputs.skip != 'true'
-        env:
-          SHA: ${{ github.event.workflow_run.head_sha }}
-          BASE: ${{ steps.collect.outputs.base }}
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/main_red.py bisect --repo . \
-            --base "${BASE:-}" --head "$SHA" \
-            --log-file "$RUNNER_TEMP/failed.log" --out "$RUNNER_TEMP/offender.json"
-
-      - name: File Linear ticket and reopen landed tickets
-        if: ${{ always() && steps.quarantine.outputs.skip != 'true' }}
-        env:
-          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
-          OFFENDER_SHA: ${{ steps.select.outputs.offender_sha }}
-        run: |
-          set -euo pipefail
-          {
-            echo "Main-red failure: ${{ github.event.workflow_run.html_url }}"
-            echo ""
-            echo "## Bisect result"
-            echo '```json'
-            cat "$RUNNER_TEMP/offender.json"
-            echo '```'
-            echo ""
-            echo "Alert-only (ENC-566): no automated revert was attempted; recovery is human fix-forward on main. `verified` has not advanced past this range."
-            echo ""
-            echo "## Failure trace"
-            echo '```'
-            tail -n 300 "$RUNNER_TEMP/failed.log"
-            echo '```'
-          } > "$RUNNER_TEMP/ticket.md"
-          python3 .github/scripts/agentflow_linear.py create-ticket \
-            --title "main-red: fix forward failed landing $OFFENDER_SHA" \
-            --description-file "$RUNNER_TEMP/ticket.md" --parent ENC-497
-          python3 .github/scripts/main_red.py reopen \
-            --offender "$RUNNER_TEMP/offender.json" --body-file "$RUNNER_TEMP/ticket.md"
+          echo "::error title=Main red::CI failed on main at ${HEAD_SHA}"
+          echo "Failing commit: ${HEAD_SHA}"
+          echo "Failed run: ${RUN_URL}"
+          echo "Failed jobs:"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs" \
+            --jq '.jobs[] | select(.conclusion == "failure") | "- " + .name' || true
+          echo "Fix forward on main (or revert by hand); verified has not advanced past this range."
+          exit 1
