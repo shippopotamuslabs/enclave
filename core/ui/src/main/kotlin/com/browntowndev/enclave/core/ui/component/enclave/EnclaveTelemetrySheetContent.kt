@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -17,7 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,11 +45,11 @@ fun EnclaveTelemetryStatsSheet(
             bannerMessage?.let { message ->
                 Text(
                     text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                     modifier =
                         Modifier
-                            .padding(bottom = EnclaveNeoTokens.rowSpacing)
+                            .padding(bottom = 4.dp)
                             .then(
                                 bannerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                             ),
@@ -69,9 +68,9 @@ fun EnclaveTelemetrySectionTitle(
 ) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        style = EnclaveThemeAccessor.spec.typography.titleSmall,
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = EnclaveThemeAccessor.colors.textPrimary,
         modifier =
             modifier
                 .padding(top = 4.dp, bottom = 8.dp)
@@ -84,7 +83,7 @@ fun EnclaveTelemetryMetricPanel(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    EnclavePanel(modifier = modifier.padding(bottom = EnclaveNeoTokens.rowSpacing)) {
+    EnclavePanel(modifier = modifier.padding(bottom = 4.dp)) {
         Column(
             modifier = Modifier.padding(vertical = 4.dp),
             content = content,
@@ -109,17 +108,17 @@ fun EnclaveTelemetryMetricRow(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
             modifier = Modifier.weight(1f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = EnclaveThemeAccessor.colors.textPrimary,
             textAlign = TextAlign.End,
             modifier =
                 Modifier
@@ -160,23 +159,23 @@ fun EnclaveTelemetryBreakdownRow(
         ) {
             Text(
                 text = primaryLabel,
-                style = MaterialTheme.typography.bodyMedium,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = EnclaveThemeAccessor.colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = costLabel,
-                style = MaterialTheme.typography.bodyMedium,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = EnclaveThemeAccessor.colors.textPrimary,
                 textAlign = TextAlign.End,
             )
         }
         Text(
             text = secondaryLabel,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.labelMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
             modifier = Modifier.padding(top = 2.dp),
         )
     }

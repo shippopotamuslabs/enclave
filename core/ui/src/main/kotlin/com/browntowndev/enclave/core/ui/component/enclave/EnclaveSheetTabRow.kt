@@ -10,17 +10,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
- * Sheet tabs using [MaterialTheme.colorScheme.surface] so they match [EnclaveModalBottomSheet].
+ * Sheet tabs on the spec's `surfaceRaised` role so they match
+ * [EnclaveModalBottomSheet]'s spec-sourced container (ENC-443). The tab
+ * indicator and divider thickness read the spec's outlined border width
+ * (Tonal 1.dp, Neo 2.dp — the former neo border width).
  */
 @Composable
 fun EnclaveSheetTabRow(
@@ -29,8 +31,10 @@ fun EnclaveSheetTabRow(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val background = MaterialTheme.colorScheme.surface
+    val spec = EnclaveThemeAccessor.spec
+    val background = spec.colors.surfaceRaised
     val borderColor = enclaveBorderColor()
+    val indicatorThickness = spec.surfacePolicy.outlinedBorderWidth
 
     Column(
         modifier =
@@ -51,13 +55,13 @@ fun EnclaveSheetTabRow(
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = spec.typography.titleSmall,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color =
                             if (selected) {
-                                MaterialTheme.colorScheme.primary
+                                spec.colors.accent
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                spec.colors.textMuted
                             },
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -66,15 +70,15 @@ fun EnclaveSheetTabRow(
                             modifier =
                                 Modifier
                                     .fillMaxWidth(0.6f)
-                                    .height(EnclaveNeoTokens.borderWidth)
-                                    .background(MaterialTheme.colorScheme.primary),
+                                    .height(indicatorThickness)
+                                    .background(spec.colors.accent),
                         )
                     } else {
-                        Spacer(modifier = Modifier.height(EnclaveNeoTokens.borderWidth))
+                        Spacer(modifier = Modifier.height(indicatorThickness))
                     }
                 }
             }
         }
-        HorizontalDivider(thickness = EnclaveNeoTokens.borderWidth, color = borderColor)
+        HorizontalDivider(thickness = indicatorThickness, color = borderColor)
     }
 }
