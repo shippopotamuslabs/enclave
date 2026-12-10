@@ -51,7 +51,7 @@ def parse_config(text):
         if not stripped or stripped.startswith("#"):
             continue
         item = re.match(r'^-\s+"?([^"]+?)"?\s*$', stripped)
-        key = re.match(r"^([A-Za-z_]+):\s*(.*)$", stripped)
+        key = re.match(r"^([A-Za-z0-9_]+):\s*(.*)$", stripped)
         if item and current is not None:
             config[current].append(item.group(1))
         elif key and not stripped.startswith("-"):

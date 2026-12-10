@@ -34,6 +34,24 @@ COMPOSABLE_DIFF = """+++ b/core/ui/src/main/kotlin/com/example/Card.kt
 """
 
 
+class ParseConfigTest(unittest.TestCase):
+    def test_digit_bearing_keys_parse(self):
+        # Regression: tier2_paths / submodule_tier2_paths contain digits;
+        # a letter-only key regex silently merged them into prior lists.
+        text = """version: 1
+tier2_paths:
+  - "x/**"
+submodule_tier2_paths:
+  - "third_party/agent_core"
+submodule_paths:
+  - "third_party/whisper.cpp"
+"""
+        cfg = cl.parse_config(text)
+        self.assertEqual(cfg["tier2_paths"], ["x/**"])
+        self.assertEqual(cfg["submodule_tier2_paths"], ["third_party/agent_core"])
+        self.assertEqual(cfg["submodule_paths"], ["third_party/whisper.cpp"])
+
+
 class ClassifyTest(unittest.TestCase):
     def tier(self, files, diff=""):
         return cl.classify(files, diff, CONFIG)[0]
