@@ -3,6 +3,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
@@ -84,6 +85,6 @@ class ConversationManagerImplHistoryTest {
 
     private fun debugLogCount(messagePart: String): Int =
         loggingPort.debugCalls.count { (tag, message) ->
-            tag == "ConversationManager" && message.contains(messagePart)
+            tag == "ConversationManagerPort" && message.contains(messagePart)
         }
 }

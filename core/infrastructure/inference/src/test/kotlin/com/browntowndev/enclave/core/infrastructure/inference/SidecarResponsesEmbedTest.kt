@@ -1,18 +1,18 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.FrozenSidecarSnapshot
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ResolvedSidecar
+import com.browntowndev.enclave.domain.model.inference.appendonly.FrozenSidecarSnapshot
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
 import com.openai.models.responses.ResponseInputImage
 import com.openai.models.responses.ResponseInputItem
+import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import java.io.File
 
 class SidecarResponsesEmbedTest {
     private val loggingPort = FakeLoggingPort()

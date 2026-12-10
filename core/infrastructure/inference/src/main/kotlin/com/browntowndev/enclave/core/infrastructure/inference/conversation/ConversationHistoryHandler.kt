@@ -1,20 +1,21 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
-import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.google.ai.edge.litertlm.Message as LiteRtMessage
 import com.google.ai.edge.litertlm.SamplerConfig as LiteRtSamplerConfig
 
 internal object ConversationHistoryHandler {
-    private const val TAG = "ConversationManager"
+    private const val TAG = "ConversationManagerPort"
 
     fun applyHistoryUpdate(
         cache: ConversationSignatureCache,

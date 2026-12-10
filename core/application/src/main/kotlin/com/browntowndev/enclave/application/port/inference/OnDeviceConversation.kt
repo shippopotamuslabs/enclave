@@ -1,15 +1,17 @@
-package com.browntowndev.enclave.core.infrastructure.inference
+package com.browntowndev.enclave.application.port.inference
 
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Internal abstraction for conversation-based LLM inference within the inference module.
- * This interface defines the contract for sending messages and receiving streaming responses.
+ * A single on-device LLM conversation session.
  *
- * Implementations wrap LiteRT-LM or other inference runtimes.
+ * Implementations wrap a native conversation runtime (the LiteRT-LM
+ * realization lives in `:core:infrastructure:inference`). Callers depend
+ * only on this port: sending messages, cancelling the in-flight
+ * generation, and reading benchmark metrics from the most recent turn.
  */
-interface LiteRtConversation {
+interface OnDeviceConversation {
     /**
      * Sends a message to the LLM and returns a flow of response segments.
      * @param message The message to send to the LLM.
@@ -22,23 +24,23 @@ interface LiteRtConversation {
     ): Flow<ConversationResponse>
 
     /**
-     * Cancels the current ongoing generation on the LiteRT Conversation.
-     * This signals the native C++ engine to stop producing tokens immediately.
+     * Cancels the current ongoing generation on the native conversation.
+     * This signals the native engine to stop producing tokens immediately.
      * The active [sendMessageAsync] flow will receive a CancellationException via
-     * its MessageCallback.onError callback, which the caller should handle gracefully.
+     * its completion callback, which the caller should handle gracefully.
      */
     fun cancelProcess()
 
     /**
      * Returns benchmark metrics from the most recent completed turn, if available.
      */
-    fun benchmarkInfo(): LiteRtBenchmarkSnapshot?
+    fun benchmarkInfo(): ConversationBenchmarkSnapshot?
 }
 
 /**
- * Snapshot of LiteRT [com.google.ai.edge.litertlm.BenchmarkInfo] for telemetry.
+ * Benchmark snapshot of the most recent completed turn, for telemetry.
  */
-data class LiteRtBenchmarkSnapshot(
+data class ConversationBenchmarkSnapshot(
     val initTimeInSecond: Double,
     val timeToFirstTokenInSecond: Double,
     val lastPrefillTokenCount: Int,

@@ -1,34 +1,26 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.domain.model.config.ApiCredentials
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
-import com.browntowndev.enclave.domain.model.error.InferenceIOException
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
-import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
-import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
@@ -36,8 +28,6 @@ import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
-import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
@@ -46,17 +36,28 @@ import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
-import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.config.ApiCredentials
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.domain.model.error.InferenceIOException
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
+import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
+import java.security.MessageDigest
+import javax.inject.Inject
+import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
-import javax.inject.Inject
-import javax.inject.Provider
 
 /**
  * Dynamic InferenceFactoryPort implementation.
@@ -76,7 +77,7 @@ class InferenceFactoryImpl
         private val apiKeyProvider: ApiKeyProviderPort,
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val llamaChatSessionManagerProvider: Provider<LlamaChatSessionManager>,
-        private val conversationManagerProvider: Provider<ConversationManager>,
+        private val conversationManagerProvider: Provider<ConversationManagerPort>,
         private val openAiClientProvider: OpenAiClientProviderPort,
         private val anthropicClientProvider: AnthropicClientProviderPort,
         private val googleGenAiClientProvider: GoogleGenAiClientProviderPort,

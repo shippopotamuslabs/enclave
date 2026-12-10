@@ -1,27 +1,33 @@
-package com.browntowndev.enclave.core.infrastructure.inference
+package com.browntowndev.enclave.application.port.inference
 
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /**
- * Internal interface for managing LLM conversation lifecycle within the inference module.
- * Encapsulates conversation lifecycle and ensures proper initialization.
+ * Outbound port for on-device conversation session management.
+ *
+ * This is the application-layer concept behind the native conversation
+ * lifecycle: resolving (and lazily creating) the active [OnDeviceConversation]
+ * for a model, keeping its history in sync, and owning generation-request
+ * accounting. The LiteRT-backed realization lives in infrastructure
+ * (`ConversationManagerImpl` in `:core:infrastructure:inference`); callers
+ * outside that module depend only on this port.
  */
-interface ConversationManager {
+interface ConversationManagerPort {
     /**
      * Returns the active conversation, initializing it if needed.
      * Thread-safe: concurrent calls will return the same conversation instance.
      *
      * @param modelType The type of model to get the configuration for.
      * @param options Per-request generation options (e.g., sampler overrides).
-     * @return The active LiteRtConversation instance
+     * @return The active [OnDeviceConversation] instance
      */
     suspend fun getConversation(
         modelType: ModelType,
         options: GenerationOptions? = null,
         onLoadingStarted: suspend () -> Unit = {},
-    ): LiteRtConversation
+    ): OnDeviceConversation
 
     /**
      * Closes the current conversation and releases resources.
@@ -41,16 +47,16 @@ interface ConversationManager {
      * Snapshot of conversation context for local telemetry estimation.
      * History excludes the active user/assistant pair; the current prompt is passed separately.
      */
-    fun telemetryContext(): LiteRtTelemetryContext
+    fun telemetryContext(): ConversationTelemetryContext
 
     /**
      * Closes the underlying engine and releases all resources.
-     * After calling this, the ConversationManager should not be used.
+     * After calling this, the manager should not be used.
      */
     suspend fun closeEngine()
 
     /**
-     * Begins a new generation request and returns an ownership token. Each [sendPrompt] flow
+     * Begins a new generation request and returns an ownership token. Each send flow
      * must call this once; [endGenerationRequest] in `finally` only affects state when the
      * token still matches the active request.
      */
@@ -65,15 +71,14 @@ interface ConversationManager {
     /**
      * Cancels the current ongoing generation.
      * This signals the underlying tool executor to abort any ongoing or pending tool calls
-     * to safely interrupt the native C++ engine.
+     * to safely interrupt the native engine.
      */
     fun cancelCurrentGeneration()
 
     /**
-     * Cancels the active LiteRT conversation's generation process.
-     * This immediately signals the native C++ engine to stop producing tokens,
-     * causing the active [LiteRtConversation.sendMessageAsync] flow to terminate
-     * with a CancellationException via MessageCallback.onError.
+     * Cancels the active conversation's generation process.
+     * This signals the native engine to stop producing tokens immediately,
+     * causing the active send flow to terminate with a CancellationException.
      */
     fun cancelProcess()
 }

@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.core.infrastructure.inference.appendonly
+package com.browntowndev.enclave.domain.model.inference.appendonly
 
 import java.util.UUID
 
@@ -32,13 +32,13 @@ object SidecarMarkerRegex {
     val SPAN: Regex = Regex("\\[Sidecar-($UUID_PATTERN):")
 }
 
-internal data class SidecarMarkerSpan(
+data class SidecarMarkerSpan(
     val markerId: String,
     val blockStart: Int,
     val blockEndInclusive: Int,
 )
 
-internal fun findNextSidecarMarkerSpan(
+fun findNextSidecarMarkerSpan(
     content: String,
     startIndex: Int,
 ): SidecarMarkerSpan? {
@@ -56,7 +56,7 @@ internal fun findNextSidecarMarkerSpan(
  * Tracks bracket nesting so JSON arrays or nested marker-like text stay inside the
  * enclosing sidecar block.
  */
-internal fun findSidecarBlockEnd(content: String, openIndex: Int): Int {
+fun findSidecarBlockEnd(content: String, openIndex: Int): Int {
     var depth = 0
     var index = openIndex
     while (index < content.length) {

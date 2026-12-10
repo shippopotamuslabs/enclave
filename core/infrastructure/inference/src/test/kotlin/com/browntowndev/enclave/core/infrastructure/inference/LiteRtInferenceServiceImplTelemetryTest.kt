@@ -1,5 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.inference.ConversationBenchmarkSnapshot
+import com.browntowndev.enclave.application.port.inference.ConversationResponse
+import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -7,9 +13,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -32,7 +35,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
         conversationManager =
             FakeConversationManager().also {
                 it.conversation = conversation
-                it.telemetryContextResult = LiteRtTelemetryContext(emptyList(), "")
+                it.telemetryContextResult = ConversationTelemetryContext(emptyList(), "")
             }
         telemetrySupport = testInferenceTelemetrySupport()
 
@@ -56,7 +59,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
                     ConversationResponse(text = "Hello"),
                 )
             conversation.benchmarkSnapshot =
-                LiteRtBenchmarkSnapshot(
+                ConversationBenchmarkSnapshot(
                     initTimeInSecond = 2.0,
                     timeToFirstTokenInSecond = 0.5,
                     lastPrefillTokenCount = 200,
@@ -91,7 +94,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
         runTest {
             conversation.responseFlow = flowOf(ConversationResponse(text = "Answer"))
             conversation.benchmarkSnapshot =
-                LiteRtBenchmarkSnapshot(
+                ConversationBenchmarkSnapshot(
                     initTimeInSecond = 0.0,
                     timeToFirstTokenInSecond = 13.668,
                     lastPrefillTokenCount = 44,
@@ -100,7 +103,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
                     lastDecodeTokensPerSecond = 50.0,
                 )
             conversationManager.telemetryContextResult =
-                LiteRtTelemetryContext(
+                ConversationTelemetryContext(
                     history =
                         listOf(
                             ChatMessage(Role.USER, "a".repeat(400)),

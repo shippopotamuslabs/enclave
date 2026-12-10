@@ -1,10 +1,10 @@
-package com.browntowndev.enclave.core.infrastructure.inference.appendonly
+package com.browntowndev.enclave.domain.model.inference.appendonly
 
 /**
  * Provider-agnostic normalized message used for append-only digest and log sync.
  * Excludes volatile sidecar SYSTEM messages.
  */
-internal data class ProviderNormalizedMessage(
+data class AppendOnlyMessage(
     val role: String,
     val content: String?,
     val toolCalls: String? = null,

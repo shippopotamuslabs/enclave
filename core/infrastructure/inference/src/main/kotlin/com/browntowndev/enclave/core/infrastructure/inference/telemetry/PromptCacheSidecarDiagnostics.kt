@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SidecarMarkerSpan
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.findNextSidecarMarkerSpan
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerSpan
+import com.browntowndev.enclave.domain.model.inference.appendonly.findNextSidecarMarkerSpan
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam
 import java.security.MessageDigest

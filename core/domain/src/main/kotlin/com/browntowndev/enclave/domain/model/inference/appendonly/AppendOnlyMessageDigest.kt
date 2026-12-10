@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.core.infrastructure.inference.appendonly
+package com.browntowndev.enclave.domain.model.inference.appendonly
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -8,8 +8,8 @@ import kotlinx.serialization.json.put
 /**
  * Pi-aligned FNV-style rolling digest over normalized message fields.
  */
-internal object ProviderMessageDigest {
-    fun compute(messages: List<ProviderNormalizedMessage>): UInt {
+object AppendOnlyMessageDigest {
+    fun compute(messages: List<AppendOnlyMessage>): UInt {
         var hash = 0
         for (message in messages) {
             val payload =
@@ -24,7 +24,7 @@ internal object ProviderMessageDigest {
         return hash.toUInt()
     }
 
-    private fun ProviderNormalizedMessage.digestPayload(): JsonObject =
+    private fun AppendOnlyMessage.digestPayload(): JsonObject =
         buildJsonObject {
             put("r", role)
             put("c", content)

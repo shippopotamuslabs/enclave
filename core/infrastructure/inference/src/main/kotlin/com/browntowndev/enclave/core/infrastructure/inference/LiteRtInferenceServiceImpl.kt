@@ -1,20 +1,23 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
-import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimateLiteRtPromptTokens
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimateTokenCount
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.resolveLiteRtInputTelemetry
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
+import com.browntowndev.enclave.domain.util.WebSearchResultParser
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -22,13 +25,11 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 
 class LiteRtInferenceServiceImpl
     @Inject
     constructor(
-        private val conversationManager: ConversationManager,
+        private val conversationManager: ConversationManagerPort,
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val toolExecutionEventPort: ToolExecutionEventPort,
         private val modelType: ModelType,

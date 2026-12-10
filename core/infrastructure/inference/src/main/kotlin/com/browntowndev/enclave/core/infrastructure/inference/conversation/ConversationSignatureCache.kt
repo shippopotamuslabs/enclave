@@ -1,19 +1,19 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
+import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.core.infrastructure.inference.ConversationImpl
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SamplerConfig
+import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
-import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
-import com.browntowndev.enclave.core.infrastructure.inference.ConversationImpl
-import com.browntowndev.enclave.core.infrastructure.inference.LiteRtConversation
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.Engine
-import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import java.util.concurrent.atomic.AtomicInteger
 
 internal class ConversationSignatureCache {
@@ -45,7 +45,7 @@ internal class ConversationSignatureCache {
     var conversation: Conversation? = null
 
     @Volatile
-    var conversationPort: LiteRtConversation? = null
+    var conversationPort: OnDeviceConversation? = null
 
     @Volatile
     var history: List<DomainChatMessage> = emptyList()
@@ -109,7 +109,7 @@ internal class ConversationSignatureCache {
         liteRtConversation: Conversation,
         loggingPort: LoggingPort,
         imageToPngBytes: suspend (String) -> ByteArray,
-    ): LiteRtConversation {
+    ): OnDeviceConversation {
         val existing = conversationPort
         if (existing != null && conversation === liteRtConversation) {
             return existing

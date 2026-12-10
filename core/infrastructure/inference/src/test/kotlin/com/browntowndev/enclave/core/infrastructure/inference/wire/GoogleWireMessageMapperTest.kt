@@ -1,15 +1,15 @@
 package com.browntowndev.enclave.core.infrastructure.inference.wire
 
+import com.browntowndev.enclave.core.infrastructure.inference.GoogleAgentLoopContentMapper
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.core.infrastructure.inference.GoogleAgentLoopContentMapper
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SidecarMarker
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarker
+import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 /**
  * Direct coverage for [GoogleAgentLoopContentMapper], which implements

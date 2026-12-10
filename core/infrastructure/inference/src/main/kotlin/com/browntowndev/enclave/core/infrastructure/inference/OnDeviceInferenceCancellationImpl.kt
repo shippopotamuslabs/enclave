@@ -1,21 +1,22 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
-import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @Singleton
 class OnDeviceInferenceCancellationImpl
     @Inject
     constructor(
         @param:ApplicationScope private val applicationScope: CoroutineScope,
-        private val conversationManager: ConversationManager,
+        private val conversationManager: ConversationManagerPort,
         private val llamaChatSessionManagerProvider: Provider<LlamaChatSessionManager>,
     ) : OnDeviceInferenceCancellationPort {
         override fun cancelActiveGeneration() {

@@ -2,13 +2,13 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.anthropic.core.JsonValue
 import com.anthropic.models.messages.MessageParam
+import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContextFactory
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContextFactory
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ResolvedSidecar
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
 import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals

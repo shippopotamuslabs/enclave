@@ -1,11 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.anthropic.client.AnthropicClient
-import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
-import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.application.port.inference.ConversationBenchmarkSnapshot
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.application.port.inference.ConversationResponse
+import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalOutputSchemaResolver
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
@@ -14,6 +15,10 @@ import com.browntowndev.enclave.core.infrastructure.inference.telemetry.Provider
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.ProviderTelemetryNormalizer
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.SavedApiModelPricingEstimator
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TelemetryClientBuildProvider
+import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.google.genai.Client
 import com.google.genai.types.Content
@@ -557,10 +562,10 @@ class FakeAgentLoopPort : com.browntowndev.enclave.application.port.inference.Ag
     }
 }
 
-/** Fake [LiteRtConversation]: sendMessageAsync replays [responseFlow]. */
-class FakeLiteRtConversation : LiteRtConversation {
+/** Fake [OnDeviceConversation]: sendMessageAsync replays [responseFlow]. */
+class FakeLiteRtConversation : OnDeviceConversation {
     var responseFlow: kotlinx.coroutines.flow.Flow<ConversationResponse> = kotlinx.coroutines.flow.emptyFlow()
-    var benchmarkSnapshot: LiteRtBenchmarkSnapshot? = null
+    var benchmarkSnapshot: ConversationBenchmarkSnapshot? = null
     val sentMessages = mutableListOf<String>()
     val sendMessageCalls = mutableListOf<Pair<String, GenerationOptions?>>()
     var cancelProcessCount = 0
@@ -575,14 +580,14 @@ class FakeLiteRtConversation : LiteRtConversation {
         cancelProcessCount++
     }
 
-    override fun benchmarkInfo(): LiteRtBenchmarkSnapshot? = benchmarkSnapshot
+    override fun benchmarkInfo(): ConversationBenchmarkSnapshot? = benchmarkSnapshot
 }
 
-/** Fake [ConversationManager]: hands out [conversation] and records lifecycle calls. */
-class FakeConversationManager : ConversationManager {
-    var conversation: LiteRtConversation = FakeLiteRtConversation()
-    var telemetryContextResult: LiteRtTelemetryContext =
-        LiteRtTelemetryContext(history = emptyList(), systemPrompt = "")
+/** Fake [ConversationManagerPort]: hands out [conversation] and records lifecycle calls. */
+class FakeConversationManager : ConversationManagerPort {
+    var conversation: OnDeviceConversation = FakeLiteRtConversation()
+    var telemetryContextResult: ConversationTelemetryContext =
+        ConversationTelemetryContext(history = emptyList(), systemPrompt = "")
     val getConversationCalls = mutableListOf<ModelType>()
     val historyCalls = mutableListOf<List<com.browntowndev.enclave.domain.model.chat.ChatMessage>>()
     var getConversationFailure: Throwable? = null
@@ -598,7 +603,7 @@ class FakeConversationManager : ConversationManager {
         modelType: ModelType,
         options: GenerationOptions?,
         onLoadingStarted: suspend () -> Unit,
-    ): LiteRtConversation {
+    ): OnDeviceConversation {
         getConversationCalls += modelType
         getConversationFailure?.let { throw it }
         return conversation
@@ -612,7 +617,7 @@ class FakeConversationManager : ConversationManager {
         historyCalls += messages
     }
 
-    override fun telemetryContext(): LiteRtTelemetryContext = telemetryContextResult
+    override fun telemetryContext(): ConversationTelemetryContext = telemetryContextResult
 
     override suspend fun closeEngine() {
         closeEngineCount++

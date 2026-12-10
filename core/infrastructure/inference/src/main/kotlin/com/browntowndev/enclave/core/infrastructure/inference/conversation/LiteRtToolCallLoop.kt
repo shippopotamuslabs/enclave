@@ -1,20 +1,21 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCatalogJson
-import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultPolicy
-import kotlinx.coroutines.CancellationException
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCatalogJson
+import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 
 internal class LiteRtToolCallLoop(
     private val cache: ConversationSignatureCache,
@@ -218,7 +219,7 @@ internal class LiteRtToolCallLoop(
     }
 
     companion object {
-        private const val TAG = "ConversationManager"
+        private const val TAG = "ConversationManagerPort"
         private const val TRANSIENT_TOOL_BUFFER_TOKENS = 30
         private const val OUTBOUND_TOOL_BLOCKED_JSON =
             """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""

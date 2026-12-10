@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference.appendonly
 
+import com.browntowndev.enclave.domain.model.inference.appendonly.FrozenSidecarSnapshot
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarker
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName

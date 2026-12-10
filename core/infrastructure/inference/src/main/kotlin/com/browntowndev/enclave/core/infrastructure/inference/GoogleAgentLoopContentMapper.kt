@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SidecarMarker
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SidecarUserContentEmbedder
 import com.browntowndev.enclave.core.infrastructure.inference.wire.ProviderWireMessageMapper
 import com.browntowndev.enclave.core.infrastructure.inference.wire.lastNonToolResultUserIndex as wireLastNonToolResultUserIndex
 import com.browntowndev.enclave.core.infrastructure.inference.wire.toMetadataJsonObject
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarker
 import com.google.genai.types.Content
 import com.google.genai.types.Part
 import kotlinx.serialization.json.JsonArray

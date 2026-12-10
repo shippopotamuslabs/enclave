@@ -1,27 +1,24 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import androidx.annotation.VisibleForTesting
-import com.browntowndev.enclave.domain.model.chat.ChatMessage
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationEngineCreatorHolder
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
@@ -34,14 +31,20 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteR
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.MemoryDiagnostics
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.resolveModelPath
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Thin facade over LiteRT conversation lifecycle. Delegates engine creation, tool execution,
@@ -62,7 +65,7 @@ class ConversationManagerImpl
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
-    ) : ConversationManager {
+    ) : ConversationManagerPort {
         private val cache = ConversationSignatureCache()
         private val memoryDiagnostics = MemoryDiagnostics(nativeHeapAllocatedBytes)
         private val cancellationGate = ConversationCancellationGate()
@@ -152,7 +155,7 @@ class ConversationManagerImpl
             modelType: ModelType,
             options: GenerationOptions?,
             onLoadingStarted: suspend () -> Unit,
-        ): LiteRtConversation =
+        ): OnDeviceConversation =
             withContext(Dispatchers.IO) {
                 cancellationGate.prepareForGetConversation()
                 mutex.withLock {
@@ -213,8 +216,8 @@ class ConversationManagerImpl
             }
         }
 
-        override fun telemetryContext(): LiteRtTelemetryContext =
-            LiteRtTelemetryContext(
+        override fun telemetryContext(): ConversationTelemetryContext =
+            ConversationTelemetryContext(
                 history = cache.history,
                 systemPrompt = cache.currentSystemPrompt,
             )
@@ -321,16 +324,16 @@ class ConversationManagerImpl
             activeConfig: com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration,
         ) {
             if (modelType == ModelType.VISION) {
-                throw IllegalStateException("ConversationManager does not run vision models. Vision is API-only.")
+                throw IllegalStateException("ConversationManagerPort does not run vision models. Vision is API-only.")
             }
             if (!activeConfig.isLocal) {
                 throw IllegalStateException(
-                    "ConversationManager cannot run API models. ModelType $modelType is mapped to an API configuration.",
+                    "ConversationManagerPort cannot run API models. ModelType $modelType is mapped to an API configuration.",
                 )
             }
         }
 
         companion object {
-            private const val TAG = "ConversationManager"
+            private const val TAG = "ConversationManagerPort"
         }
     }

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
@@ -18,13 +19,13 @@ import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
 import com.google.ai.edge.litertlm.ToolParam
 import com.google.ai.edge.litertlm.ToolSet
 import com.google.ai.edge.litertlm.tool
+import java.util.concurrent.CancellationException as JavaCancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json as KJson
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.put
-import java.util.concurrent.CancellationException as JavaCancellationException
-import kotlinx.serialization.json.Json as KJson
 
 /**
  * Native LiteRT [ToolSet] providers for high-frequency and artifact tools.
@@ -33,7 +34,7 @@ import kotlinx.serialization.json.Json as KJson
  * remain callable through the envelope [ToolExecutorPort] path when the model uses text/JSON tools.
  */
 internal object LiteRtNativeToolsets {
-    private const val TAG = "ConversationManager"
+    private const val TAG = "ConversationManagerPort"
 
     fun buildToolList(
         activeToolNames: List<String>,

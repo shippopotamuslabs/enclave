@@ -1,5 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference.appendonly
 
+import com.browntowndev.enclave.domain.model.inference.appendonly.AppendOnlyMessage
+import com.browntowndev.enclave.domain.model.inference.appendonly.AppendOnlyMessageDigest
+import com.browntowndev.enclave.domain.model.inference.appendonly.FrozenSidecarSnapshot
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -55,16 +59,16 @@ class ProviderAppendOnlyContextTest {
         val context = ProviderAppendOnlyContext()
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "Hello"),
-                ProviderNormalizedMessage(role = "assistant", content = "Hi"),
+                AppendOnlyMessage(role = "user", content = "Hello"),
+                AppendOnlyMessage(role = "assistant", content = "Hi"),
             ),
         )
         assertEquals(2, context.committedMessageCount())
 
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "Hello altered"),
-                ProviderNormalizedMessage(role = "assistant", content = "Hi"),
+                AppendOnlyMessage(role = "user", content = "Hello altered"),
+                AppendOnlyMessage(role = "assistant", content = "Hi"),
             ),
         )
 
@@ -77,12 +81,12 @@ class ProviderAppendOnlyContextTest {
     @Test
     fun AOC_05_digest_inequality_triggers_clear() {
         val first =
-            ProviderMessageDigest.compute(
-                listOf(ProviderNormalizedMessage(role = "user", content = "Hello")),
+            AppendOnlyMessageDigest.compute(
+                listOf(AppendOnlyMessage(role = "user", content = "Hello")),
             )
         val second =
-            ProviderMessageDigest.compute(
-                listOf(ProviderNormalizedMessage(role = "user", content = "Hello altered")),
+            AppendOnlyMessageDigest.compute(
+                listOf(AppendOnlyMessage(role = "user", content = "Hello altered")),
             )
         assertNotEquals(first, second)
     }
@@ -92,15 +96,15 @@ class ProviderAppendOnlyContextTest {
         val context = ProviderAppendOnlyContext()
         context.syncMessages(
             List(4) { index ->
-                ProviderNormalizedMessage(role = "user", content = "msg$index")
+                AppendOnlyMessage(role = "user", content = "msg$index")
             },
         )
         assertEquals(4, context.committedMessageCount())
 
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "a"),
-                ProviderNormalizedMessage(role = "user", content = "b"),
+                AppendOnlyMessage(role = "user", content = "a"),
+                AppendOnlyMessage(role = "user", content = "b"),
             ),
         )
 
@@ -130,13 +134,13 @@ class ProviderAppendOnlyContextTest {
         val context = ProviderAppendOnlyContext()
         context.endTurnFreezeSidecar("s1", markerId = "11111111-2222-3333-4444-555555555555", mappedInsertIndex = 1)
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello")),
         )
         context.markTurnBoundaryForReanchor()
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "Hello"),
-                ProviderNormalizedMessage(
+                AppendOnlyMessage(role = "user", content = "Hello"),
+                AppendOnlyMessage(
                     role = "assistant",
                     content = "",
                     toolCalls = """[{"id":"call_1","name":"web_search"}]""",
@@ -153,14 +157,14 @@ class ProviderAppendOnlyContextTest {
     fun turn_boundary_reanchor_does_not_suppress_within_turn_digest_mismatch() {
         val context = ProviderAppendOnlyContext()
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello")),
         )
         context.markTurnBoundaryForReanchor()
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello")),
         )
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello altered")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello altered")),
         )
 
         assertEquals(1, context.clearCount)
@@ -173,18 +177,18 @@ class ProviderAppendOnlyContextTest {
         context.endTurnFreezeSidecar("frozen-ledger", markerId = "11111111-2222-3333-4444-555555555555", mappedInsertIndex = 2)
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "prompt"),
-                ProviderNormalizedMessage(role = "user", content = "budget"),
-                ProviderNormalizedMessage(role = "assistant", content = ""),
-                ProviderNormalizedMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
+                AppendOnlyMessage(role = "user", content = "prompt"),
+                AppendOnlyMessage(role = "user", content = "budget"),
+                AppendOnlyMessage(role = "assistant", content = ""),
+                AppendOnlyMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
             ),
         )
         context.markTurnBoundaryForReanchor()
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "prompt"),
-                ProviderNormalizedMessage(role = "assistant", content = ""),
-                ProviderNormalizedMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
+                AppendOnlyMessage(role = "user", content = "prompt"),
+                AppendOnlyMessage(role = "assistant", content = ""),
+                AppendOnlyMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
             ),
         )
 
@@ -198,10 +202,10 @@ class ProviderAppendOnlyContextTest {
         val context = ProviderAppendOnlyContext()
         context.endTurnFreezeSidecar("s1", markerId = "11111111-2222-3333-4444-555555555555", mappedInsertIndex = 1)
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello")),
         )
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello altered")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello altered")),
         )
 
         assertTrue(context.frozenSidecarsForWireReplay().isEmpty())
@@ -212,11 +216,11 @@ class ProviderAppendOnlyContextTest {
         var clearedReason: String? = null
         val context = ProviderAppendOnlyContext(onLogCleared = { clearedReason = it })
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello")),
         )
         clearedReason = null
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello altered")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello altered")),
         )
         assertEquals("digest_mismatch", clearedReason)
 
@@ -249,19 +253,19 @@ class ProviderAppendOnlyContextTest {
         context.endTurnFreezeSidecar("frozen-ledger", markerId = "11111111-2222-3333-4444-555555555555", mappedInsertIndex = 2)
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "prompt"),
-                ProviderNormalizedMessage(role = "user", content = "budget"),
-                ProviderNormalizedMessage(role = "assistant", content = ""),
-                ProviderNormalizedMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
+                AppendOnlyMessage(role = "user", content = "prompt"),
+                AppendOnlyMessage(role = "user", content = "budget"),
+                AppendOnlyMessage(role = "assistant", content = ""),
+                AppendOnlyMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
             ),
         )
         assertEquals(1, context.committedVolatileSidecarTexts().size)
 
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "prompt"),
-                ProviderNormalizedMessage(role = "assistant", content = ""),
-                ProviderNormalizedMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
+                AppendOnlyMessage(role = "user", content = "prompt"),
+                AppendOnlyMessage(role = "assistant", content = ""),
+                AppendOnlyMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
             ),
         )
 
@@ -275,21 +279,21 @@ class ProviderAppendOnlyContextTest {
         val context = ProviderAppendOnlyContext()
         context.endTurnFreezeSidecar("s1", markerId = "11111111-2222-3333-4444-555555555555", mappedInsertIndex = 0)
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Search")),
+            listOf(AppendOnlyMessage(role = "user", content = "Search")),
         )
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "Search"),
-                ProviderNormalizedMessage(role = "assistant", content = ""),
-                ProviderNormalizedMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
+                AppendOnlyMessage(role = "user", content = "Search"),
+                AppendOnlyMessage(role = "assistant", content = ""),
+                AppendOnlyMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
             ),
         )
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "Search"),
-                ProviderNormalizedMessage(role = "assistant", content = ""),
-                ProviderNormalizedMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
-                ProviderNormalizedMessage(role = "assistant", content = "Summary"),
+                AppendOnlyMessage(role = "user", content = "Search"),
+                AppendOnlyMessage(role = "assistant", content = ""),
+                AppendOnlyMessage(role = "user", content = """{"results":[]}""", toolCallId = "call_1"),
+                AppendOnlyMessage(role = "assistant", content = "Summary"),
             ),
         )
 
@@ -327,10 +331,10 @@ class ProviderAppendOnlyContextTest {
         context.resolveContextSidecarsForWire(sidecar)
         assertNull(context.resolveContextSidecarsForWire(sidecar))
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello")),
         )
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "Hello altered")),
+            listOf(AppendOnlyMessage(role = "user", content = "Hello altered")),
         )
         assertEquals("digest_mismatch", context.lastClearReason)
 
@@ -437,8 +441,8 @@ class ProviderAppendOnlyContextTest {
         )
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "prompt"),
-                ProviderNormalizedMessage(role = "assistant", content = "reply"),
+                AppendOnlyMessage(role = "user", content = "prompt"),
+                AppendOnlyMessage(role = "assistant", content = "reply"),
             ),
             transcriptRevision = 10L,
         )
@@ -457,7 +461,7 @@ class ProviderAppendOnlyContextTest {
         // is already 11, so transcriptRevision(11) > lastSeenRevision(11) is false.
         context.syncMessages(
             listOf(
-                ProviderNormalizedMessage(role = "user", content = "compacted prompt"),
+                AppendOnlyMessage(role = "user", content = "compacted prompt"),
             ),
             transcriptRevision = 11L,
         )
@@ -475,7 +479,7 @@ class ProviderAppendOnlyContextTest {
             mappedInsertIndex = 0,
         )
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "prompt")),
+            listOf(AppendOnlyMessage(role = "user", content = "prompt")),
             transcriptRevision = 10L,
         )
         assertEquals(0, context.clearCount)
@@ -487,7 +491,7 @@ class ProviderAppendOnlyContextTest {
         // syncMessages with a revision bump must still proactively clear since
         // lastSeenRevision was not advanced by the boundary clear.
         context.syncMessages(
-            listOf(ProviderNormalizedMessage(role = "user", content = "compacted")),
+            listOf(AppendOnlyMessage(role = "user", content = "compacted")),
             transcriptRevision = 11L,
         )
 
