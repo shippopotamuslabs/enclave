@@ -68,84 +68,19 @@ fun LiveVoiceProvidersBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
-        EnclaveSheetHeader(
-            title = "Live Voice Models",
-            subtitle = "Manage realtime speech-to-speech providers and API keys.",
+        LiveVoiceProvidersSheetContent(
+            assets = uiState.liveVoiceProvidersSheet.assets,
             onDismiss = onDismiss,
+            onSelectAsset = { asset ->
+                onSelectLiveVoiceProviderAsset(asset)
+                hideAndNavigate(onNavigateToLiveVoiceConfigure)
+            },
+            onAddAsset = {
+                onStartCreateLiveVoiceProviderAsset()
+                hideAndNavigate(onNavigateToLiveVoiceConfigure)
+            },
+            onDeleteAssetRequest = { asset -> pendingDeleteTarget = asset },
         )
-
-        Column(modifier = Modifier.fillMaxWidth()) {
-            LazyColumn(
-                modifier = Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
-            ) {
-                items(uiState.liveVoiceProvidersSheet.assets, key = { it.id.value }) { asset ->
-                    val dismissState =
-                        rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart) {
-                                    pendingDeleteTarget = asset
-                                    false
-                                } else {
-                                    true
-                                }
-                            },
-                        )
-
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
-                        enableDismissFromStartToEnd = false,
-                        backgroundContent = {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(MaterialTheme.colorScheme.errorContainer),
-                                contentAlignment = Alignment.CenterEnd,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Delete",
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(end = 16.dp),
-                                )
-                            }
-                        },
-                    ) {
-                        SettingsProviderCard(
-                            title = asset.displayName,
-                            subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
-                            onClick = {
-                                onSelectLiveVoiceProviderAsset(asset)
-                                hideAndNavigate(onNavigateToLiveVoiceConfigure)
-                            },
-                        )
-                    }
-                }
-
-                if (uiState.liveVoiceProvidersSheet.assets.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No Live Voice providers configured.",
-                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                            color = EnclaveThemeAccessor.colors.textMuted,
-                            modifier = Modifier.padding(vertical = 16.dp),
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            EnclavePrimaryButton(
-                text = "Add Live Voice Provider",
-                icon = Icons.Default.Add,
-                onClick = {
-                    onStartCreateLiveVoiceProviderAsset()
-                    hideAndNavigate(onNavigateToLiveVoiceConfigure)
-                },
-            )
-        }
 
         pendingDeleteTarget?.let { asset ->
             DeleteConfirmationDialog(
@@ -159,6 +94,97 @@ fun LiveVoiceProvidersBottomSheet(
                 onDismiss = { pendingDeleteTarget = null },
             )
         }
+    }
+}
+
+/**
+ * Sheet body extracted so the screenshot harness can stage it (ENC-434,
+ * ENC-445 precedent; a live modal sheet records blank). Renders from the
+ * spec unchanged: [EnclaveSheetHeader] chrome, spec-typed
+ * [SettingsProviderCard] rows on the panel shape, and the sanctioned
+ * bridge-fed `errorContainer` swipe background (same pair ENC-431 left
+ * in `ByokBottomSheet`).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LiveVoiceProvidersSheetContent(
+    assets: List<LiveVoiceProviderAssetUi>,
+    onDismiss: () -> Unit,
+    onSelectAsset: (LiveVoiceProviderAssetUi) -> Unit,
+    onAddAsset: () -> Unit,
+    onDeleteAssetRequest: (LiveVoiceProviderAssetUi) -> Unit,
+) {
+    EnclaveSheetHeader(
+        title = "Live Voice Models",
+        subtitle = "Manage realtime speech-to-speech providers and API keys.",
+        onDismiss = onDismiss,
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+        ) {
+            items(assets, key = { it.id.value }) { asset ->
+                val dismissState =
+                    rememberSwipeToDismissBoxState(
+                        confirmValueChange = { value ->
+                            if (value == SwipeToDismissBoxValue.EndToStart) {
+                                onDeleteAssetRequest(asset)
+                                false
+                            } else {
+                                true
+                            }
+                        },
+                    )
+
+                SwipeToDismissBox(
+                    state = dismissState,
+                    modifier = Modifier.clip(EnclaveThemeAccessor.shapes.panel),
+                    enableDismissFromStartToEnd = false,
+                    backgroundContent = {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.errorContainer),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete",
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(end = 16.dp),
+                            )
+                        }
+                    },
+                ) {
+                    SettingsProviderCard(
+                        title = asset.displayName,
+                        subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
+                        onClick = { onSelectAsset(asset) },
+                    )
+                }
+            }
+
+            if (assets.isEmpty()) {
+                item {
+                    Text(
+                        text = "No Live Voice providers configured.",
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        EnclavePrimaryButton(
+            text = "Add Live Voice Provider",
+            icon = Icons.Default.Add,
+            onClick = onAddAsset,
+        )
     }
 }
 
