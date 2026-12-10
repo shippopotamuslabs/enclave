@@ -147,6 +147,81 @@ val installRobolectricAndroidAll = tasks.register<Copy>("installRobolectricAndro
     )
 }
 
+// ENC-276 (remaining half of ENC-280): mechanical module-graph gate. Fails if
+// the legacy modules (:core:data, :feature:inference) reappear in
+// settings.gradle.kts, if any module build file depends on them, or if a
+// feature module declares an infrastructure/native dependency (features may
+// depend on :core:domain, :core:application, :core:presentation:ui and
+// :core:infrastructure:logging only; implementations are wired in :app).
+// The root build file itself is excluded from the legacy scan because this
+// task definition necessarily names the legacy modules.
+val verifyModuleGraph =
+    tasks.register("verifyModuleGraph") {
+        group = "verification"
+        description =
+            "Fails if legacy modules reappear or a feature module declares an infrastructure/native dependency (ENC-276 gate)."
+
+        val settingsFile = file("settings.gradle.kts")
+        val moduleBuildFiles =
+            listOf(file("app"), file("core"), file("feature"), file("llama-android"), file("local-image-gen-android"), file("detekt-rules"))
+                .flatMap { dir -> dir.walkTopDown().filter { it.name == "build.gradle.kts" && !it.path.contains("/build/") }.toList() }
+
+        inputs.file(settingsFile)
+        inputs.files(moduleBuildFiles)
+
+        doLast {
+            val legacyModules = listOf(":core:data", ":feature:inference")
+            val nativeLibraries = listOf(":llama-android", ":local-image-gen-android")
+            val violations = mutableListOf<String>()
+
+            val settingsText = settingsFile.readText()
+            for (legacy in legacyModules) {
+                if (Regex("""include\(\s*"$legacy"\s*\)""").containsMatchIn(settingsText)) {
+                    violations.add("settings.gradle.kts re-includes legacy module $legacy (ENC-276)")
+                }
+            }
+
+            val infrastructureDep = Regex("""project\(\s*":core:infrastructure:([A-Za-z0-9_-]+)"\s*\)""")
+            for (buildFile in moduleBuildFiles) {
+                val text = buildFile.readText()
+                for (legacy in legacyModules) {
+                    if (text.contains(""""$legacy"""")) {
+                        violations.add("${buildFile.path} depends on legacy module $legacy (ENC-276)")
+                    }
+                }
+                val isFeatureBuild = buildFile.path.contains("${File.separator}feature${File.separator}")
+                if (isFeatureBuild) {
+                    infrastructureDep.findAll(text).forEach { match ->
+                        val submodule = match.groupValues[1]
+                        if (submodule != "logging") {
+                            violations.add(
+                                "${buildFile.path} is a feature module but depends on :core:infrastructure:$submodule; " +
+                                    "feature modules may depend on :core:infrastructure:logging only (ENC-276)",
+                            )
+                        }
+                    }
+                    for (native in nativeLibraries) {
+                        if (text.contains(""""$native"""")) {
+                            violations.add(
+                                "${buildFile.path} is a feature module but depends on native library $native; " +
+                                    "only :core:infrastructure:inference may depend on it (ENC-276)",
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (violations.isNotEmpty()) {
+                throw GradleException(
+                    "Module graph violations (ENC-276 gate, see contracts/ARCHITECTURE_RULES.md section 1.1):\n" +
+                        violations.joinToString("\n") { "- $it" },
+                )
+            }
+            logger.lifecycle("verifyModuleGraph: OK (no legacy modules, no feature -> infrastructure/native edges)")
+        }
+    }
+
+
 // ENC-403: classes that carry @Tag("slow"). JUnit 4 classes keep the
 // annotation, but the Vintage engine does not filter on it, so those class
 // names are listed separately.
