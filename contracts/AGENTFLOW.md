@@ -120,8 +120,8 @@ existing `static-analysis`/`unit-tests` aggregator pattern
   accepted on ENC-501. Until the flip record names (a) or (b), the
   pre-flip pull-request requirement remains the server-side
   enforcement and no Tier 0/1 direct landing is permitted.
-- **Quarantined tests** (§7) leave the land gate but keep running in
-  the post-merge suite on `main`.
+- **Quarantined tests** are defined in §7 (single definition:
+  excluded from land-gate legs, run as a non-blocking sidecar).
 
 The ruleset flip (ENC-501) is a deliberate, ordered step: snapshot
 first, prove `land-gate` green under the old rules, then remove the
@@ -168,8 +168,8 @@ land at any hour.
   CodeQL is a separate workflow, so advancement observes it across
   workflows: it triggers on completion of either workflow, re-checks
   via the API that both the CI and CodeQL runs for the sha concluded
-  success (or the CI failure is wholly attributed to quarantined
-  tests, §7), and only then moves the ref. Whichever finishes second
+  success (or the §7 quarantine carve-out applies), and only then
+  moves the ref. Whichever finishes second
   advances it.
 - Ruleset on `verified`: CI-app pushes only, no force-push, no
   deletion.
@@ -184,17 +184,15 @@ land at any hour.
   must therefore treat the whole `verified..main` range as the
   candidate set, not a single landing.
 - `verified` is the release input (§10) and the bisect base (§6).
-  It does not advance on a red run, except that failures wholly
-  attributed to quarantined tests (§7) neither block advancement nor
-  count as red for this purpose; they are reported against their
-  fix tickets instead.
+  It does not advance on a red run, subject to the §7 quarantine
+  carve-out.
 
 ## 6. Main-red
 
 On failure of the push-to-`main` suite (ENC-504). Only
 completed-and-failed push runs trigger this; runs cancelled because
-a newer push superseded them are not failures (§5). Failures wholly
-attributed to quarantined tests (§7) do not trigger main-red either.
+a newer push superseded them are not failures (§5). The §7
+quarantine carve-out applies here too.
 
 1. Bisect the failed push range against `verified` and identify the
    offending commit. If no single commit is isolated — a
