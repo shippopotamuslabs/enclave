@@ -1,0 +1,89 @@
+name: Verified
+
+# advance-verified (ENC-502, contracts/AGENTFLOW.md §5): when both the
+# CI workflow and CodeQL finish green for a push to main, move the
+# `verified` ref to that commit (fast-forward only, never forced)
+# and move the landed tickets Merged -> Verified (or post the interim
+# "verified at <sha>" comment until the Verified state exists).
+#
+# Triggered by workflow_run completion of either workflow; whichever
+# finishes second re-checks both and advances. A still-pending or red
+# counterpart simply does not advance on this trigger.
+
+on:
+  workflow_run:
+    workflows: ["CI", "CodeQL Analysis"]
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  advance-verified:
+    name: advance-verified
+    runs-on: ubuntu-latest
+    if: >-
+      ${{
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event == 'push'
+      }}
+    steps:
+      - name: Require CI and CodeQL both green for this sha
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          status=0
+          for wf in ci.yml codeql.yml; do
+            conclusion=$(gh api "repos/${{ github.repository }}/actions/workflows/$wf/runs?head_sha=$SHA&per_page=5" \
+              --jq "[.workflow_runs[] | select(.head_branch==\"main\" and .event==\"push\")] | first | .conclusion // \"missing\"")
+            echo "$wf for $SHA: $conclusion"
+            if [ "$conclusion" != "success" ]; then status=1; fi
+          done
+          echo "advance=$([ $status -eq 0 ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+
+      - if: steps.gate.outputs.advance == 'yes'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Mint Tensor app token
+        id: app-token
+        if: steps.gate.outputs.advance == 'yes'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.TENSOR_APP_ID }}
+          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
+          owner: shippopotamuslabs
+          repositories: "enclave"
+
+      - name: Move verified (fast-forward only)
+        if: steps.gate.outputs.advance == 'yes'
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          OLD=$(git ls-remote origin refs/heads/verified | awk '{print $1}')
+          if [ "$OLD" = "$SHA" ]; then echo "verified already at $SHA"; exit 0; fi
+          if [ -n "$OLD" ] && ! git merge-base --is-ancestor "$OLD" "$SHA"; then
+            echo "::error::verified ($OLD) is not an ancestor of $SHA; refusing non-fast-forward move" >&2
+            exit 1
+          fi
+          git -c user.name="tensor[bot]" -c user.email="tensor[bot]@users.noreply.github.com" \
+            push "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" \
+            "$SHA:refs/heads/verified"
+          echo "OLD_VERIFIED=$OLD" >> "$GITHUB_ENV"
+
+      - name: Move landed tickets in Linear
+        if: steps.gate.outputs.advance == 'yes'
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 .github/scripts/agentflow_linear.py verified-move \
+            --repo . --from "${OLD_VERIFIED:-}" --to "$SHA" || true
