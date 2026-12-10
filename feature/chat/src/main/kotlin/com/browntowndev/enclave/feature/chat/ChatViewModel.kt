@@ -7,18 +7,17 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.chat.ActiveTurnSnapshotState
+import com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
+import com.browntowndev.enclave.application.usecase.chat.dbMessagesFingerprint
 import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
-import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase
-import com.browntowndev.enclave.application.usecase.chat.MergeDbMessagesWithOptimisticUseCase
-import com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
@@ -45,8 +44,7 @@ import com.browntowndev.enclave.feature.chat.delegates.LiveVoiceCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.SpeechInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ToolExecutionBannerCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.TtsController
-import com.browntowndev.enclave.feature.chat.delegates.maybeAcknowledgeCompletedTurn
-import com.browntowndev.enclave.feature.chat.delegates.resolveActiveTurnSnapshotObserveKey
+import com.browntowndev.enclave.application.usecase.chat.maybeAcknowledgeCompletedTurn
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicyResolver
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -88,13 +86,11 @@ import javax.inject.Inject
 class ChatViewModel
     @Inject
     constructor(
-        private val settingsUseCases: SettingsUseCases,
         private val chatUseCases: ChatUseCases,
+        private val chatSessionInteractor: ChatSessionInteractor,
         private val savedStateHandle: SavedStateHandle,
         inferenceLockManager: InferenceLockManager,
-        private val modelDisplayNamesUseCase: GetModelDisplayNameUseCase,
         private val clearActiveChatTurnSnapshot: ClearActiveChatTurnSnapshotUseCase,
-        private val observeActiveChatTurnSnapshot: ObserveActiveChatTurnSnapshotUseCase,
         private val markWebSearchSourcesExtracted: MarkWebSearchSourcesExtractedUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
@@ -120,7 +116,6 @@ class ChatViewModel
         private val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase =
             ResolveOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
     ) : ViewModel() {
-        private val mergeDbMessagesWithOptimisticUseCase = MergeDbMessagesWithOptimisticUseCase()
 
         val initialChatId: ChatId?
             get() = savedStateHandle.get<String>("chatId")?.let { ChatId(it) }
@@ -145,20 +140,6 @@ class ChatViewModel
                     initialValue = null,
                 )
 
-        private val modelDisplayNamesFlow =
-            flow {
-                emit(
-                    ModelType.entries.associateWith { type ->
-                        runCatching { modelDisplayNamesUseCase(type) }
-                            .getOrElse { ActiveModelConfigurationDecryptException.USER_MESSAGE }
-                    },
-                )
-            }.stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.Eagerly,
-                initialValue = emptyMap(),
-            )
-
         private val _isModelOverrideSheetVisible = MutableStateFlow(false)
 
         private val modelOverrideSheetAssetsFlow =
@@ -175,36 +156,6 @@ class ChatViewModel
                     initialValue = ModelOverrideSheetAssets(),
                 )
 
-        private val photoAttachmentPolicyFlow =
-            combine(
-                settingsUseCases.getSettings(),
-                chatInputCoordinator.selectedMode,
-                chatInputCoordinator.selectedModelOverride,
-            ) { _, selectedMode, modelOverride ->
-                selectedMode to modelOverride
-            }.mapLatest { (selectedMode, modelOverride) ->
-                photoAttachmentPolicyResolver.resolve(selectedMode, modelOverride)
-            }
-
-        private val hasTtsProviderAssignedFlow =
-            settingsUseCases.assignments
-                .getDefaultModels()
-                .map { assignments ->
-                    assignments.any { assignment ->
-                        assignment.modelType == ModelType.TTS && assignment.ttsProviderId != null
-                    }
-                }.distinctUntilChanged()
-
-        private val hasLiveVoiceProviderAssignedFlow =
-            settingsUseCases.assignments
-                .getDefaultModels()
-                .map { assignments ->
-                    assignments.any { assignment ->
-                        assignment.modelType == ModelType.LIVE_VOICE &&
-                            assignment.liveVoiceProviderId != null
-                    }
-                }.distinctUntilChanged()
-
         private val navigationChatIdFlow =
             savedStateHandle
                 .getStateFlow<String?>(SAVED_STATE_CHAT_ID_KEY, null)
@@ -215,165 +166,45 @@ class ChatViewModel
                     initialValue = initialChatId,
                 )
 
-        private val activeChatIdFlow =
-            combine(
-                navigationChatIdFlow,
-                inferenceOrchestrator.currentChatId,
-            ) { navigationChatId, sessionChatId ->
-                navigationChatId ?: sessionChatId
-            }.distinctUntilChanged()
-
-        private val dbMessagesFlow =
-            activeChatIdFlow
-                .flatMapLatest { id: ChatId? ->
-                    if (id == null) {
-                        flowOf(emptyList())
-                    } else {
-                        chatUseCases.getChat(id)
+        // ENC-525: session read-model flows owned by the application-layer interactor.
+        private val chatSessionFlows =
+            chatSessionInteractor.sessionFlows(
+                scope = viewModelScope,
+                navigationChatId = navigationChatIdFlow,
+                sessionChatId = inferenceOrchestrator.currentChatId,
+                optimisticUserMessage = inferenceOrchestrator.optimisticUserMessage,
+                requestedTurnKey = inferenceOrchestrator.requestedTurnKey,
+                acknowledgedTurnKeys = inferenceOrchestrator.acknowledgedTurnKeys,
+                debugLog = { tag, message ->
+                    if (BuildConfig.DEBUG) {
+                        loggingPort.debug(tag, message)
                     }
-                }.distinctUntilChangedBy { messages -> messages.dbMessagesFingerprint() }
-                .shareIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly,
-                    replay = 1,
-                )
-
-        private val mergedDbMessagesFlow =
-            combine(
-                dbMessagesFlow,
-                inferenceOrchestrator.optimisticUserMessage,
-            ) { dbMessages, optimisticUserMessage ->
-                when {
-                    optimisticUserMessage == null -> dbMessages
-                    dbMessages.any { it.id == optimisticUserMessage.id } -> dbMessages
-                    else ->
-                        mergeDbMessagesWithOptimisticUseCase(
-                            dbMessages = dbMessages,
-                            optimisticUserMessage = optimisticUserMessage,
-                        )
-                }
-            }.distinctUntilChangedBy { messages -> messages.dbMessagesFingerprint() }
-                .shareIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly,
-                    replay = 1,
-                )
-
-        private val activeTurnCandidateFlow =
-            combine(
-                activeChatIdFlow,
-                mergedDbMessagesFlow,
-                inferenceOrchestrator.requestedTurnKey,
-            ) { chatId, messages, requestedTurnKey ->
-                val incompleteKey =
-                    chatId?.let { id ->
-                        messages
-                            .lastOrNull { message ->
-                                message.role == Role.ASSISTANT && message.messageState != MessageState.COMPLETE
-                            }?.let { message -> ActiveChatTurnKey(id, message.id) }
-                    }
-                val requestedKey =
-                    requestedTurnKey?.takeIf { key ->
-                        key.chatId == chatId
-                    }
-                ActiveTurnCandidate(
-                    chatId = chatId,
-                    messages = messages,
-                    key = requestedKey ?: incompleteKey,
-                )
-            }
-
-        private val activeTurnKeyFlow =
-            combine(
-                activeTurnCandidateFlow,
-                inferenceOrchestrator.acknowledgedTurnKeys,
-            ) { candidate, acknowledgedKeys ->
-                candidate to acknowledgedKeys
-            }.scan(null as ActiveChatTurnKey?) { currentKey, (candidate, acknowledgedKeys) ->
-                val candidateKey = candidate.key?.takeUnless { key -> key in acknowledgedKeys }
-                when {
-                    currentKey != null && currentKey in acknowledgedKeys -> null
-                    candidateKey != null -> candidateKey
-                    currentKey != null &&
-                        candidate.chatId == currentKey.chatId &&
-                        candidate.messages.any { message ->
-                            message.id == currentKey.assistantMessageId &&
-                                message.messageState == MessageState.COMPLETE
-                        } -> currentKey
-                    else -> null
-                }
-            }.distinctUntilChanged()
-                .stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                    initialValue = null,
-                )
-
-        private val activeTurnSnapshotObserveKeyFlow =
-            combine(
-                mergedDbMessagesFlow,
-                activeChatIdFlow,
-                inferenceOrchestrator.requestedTurnKey,
-                inferenceOrchestrator.acknowledgedTurnKeys,
-                activeTurnKeyFlow,
-            ) { messages, chatId, requestedTurnKey, acknowledgedKeys, retainedKey ->
-                val incompleteKey =
-                    chatId?.let { id ->
-                        messages
-                            .lastOrNull { message ->
-                                message.role == Role.ASSISTANT && message.messageState != MessageState.COMPLETE
-                            }?.let { message -> ActiveChatTurnKey(id, message.id) }
-                    }
-                val requestedKey =
-                    requestedTurnKey?.takeIf { key ->
-                        key.chatId == chatId
-                    }
-                val resultKey =
-                    resolveActiveTurnSnapshotObserveKey(
-                        requestedKey = requestedKey,
-                        incompleteKey = incompleteKey,
-                        acknowledgedKeys = acknowledgedKeys,
-                        retainedKey = retainedKey,
-                    )
-                val incompleteAssistantId =
-                    messages
-                        .lastOrNull { message ->
-                            message.role == Role.ASSISTANT &&
-                                message.messageState != MessageState.COMPLETE
-                        }?.id
-                        ?.value
-                        ?.take(4)
-                if (BuildConfig.DEBUG) {
-                    loggingPort.debug(
-                        "ObserveKeyCompute",
-                        "chatId=${chatId?.value} dbMsgs=${messages.size}/$incompleteAssistantId " +
-                            "req=${requestedTurnKey?.assistantMessageId?.value?.take(4)}" +
-                            "@${requestedTurnKey?.chatId?.value} " +
-                            "ack=${acknowledgedKeys.map { it.assistantMessageId.value.take(4) }} " +
-                            "retained=${retainedKey?.assistantMessageId?.value?.take(4)} " +
-                            "result=${resultKey?.assistantMessageId?.value?.take(4)}",
-                    )
-                }
-                resultKey
-            }.distinctUntilChanged()
-                .shareIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.Eagerly,
-                    replay = 1,
-                )
-
-        private val _activeTurnSnapshotState =
-            MutableStateFlow(
-                ActiveTurnSnapshotState(
-                    key = null,
-                    snapshot = null,
-                ),
+                },
             )
-        private val activeTurnSnapshotStateFlow = _activeTurnSnapshotState.asStateFlow()
+
+        private val activeChatIdFlow = chatSessionFlows.activeChatId
+        private val dbMessagesFlow = chatSessionFlows.dbMessages
+        private val mergedDbMessagesFlow = chatSessionFlows.mergedDbMessages
+        private val activeTurnKeyFlow = chatSessionFlows.activeTurnKey
+        private val activeTurnSnapshotStateFlow = chatSessionFlows.snapshotStates
+        private val modelDisplayNamesFlow = chatSessionFlows.modelDisplayNames
+        private val hasTtsProviderAssignedFlow = chatSessionFlows.hasTtsProviderAssigned
+        private val hasLiveVoiceProviderAssignedFlow = chatSessionFlows.hasLiveVoiceProviderAssigned
+
+        private val photoAttachmentPolicyFlow =
+            combine(
+                chatSessionFlows.settings,
+                chatInputCoordinator.selectedMode,
+                chatInputCoordinator.selectedModelOverride,
+            ) { _, selectedMode, modelOverride ->
+                selectedMode to modelOverride
+            }.mapLatest { (selectedMode, modelOverride) ->
+                photoAttachmentPolicyResolver.resolve(selectedMode, modelOverride)
+            }
 
         private val uiInputsFlow =
             combine(
-                settingsUseCases.getSettings(),
+                chatSessionFlows.settings,
                 chatInputCoordinator.inputText,
                 chatInputCoordinator.selectedMode,
                 chatInputCoordinator.selectedModelOverride,
@@ -557,48 +388,6 @@ class ChatViewModel
                             acknowledgedTurnKeys = inferenceOrchestrator.acknowledgedTurnKeys.value,
                             onAcknowledge = inferenceOrchestrator::acknowledgeTurn,
                         )
-                    }
-                }
-            }
-
-            viewModelScope.launch {
-                activeTurnSnapshotObserveKeyFlow.collectLatest { key ->
-                    if (key == null) {
-                        if (BuildConfig.DEBUG) {
-                            loggingPort.debug(
-                                "ChatVM",
-                                "snapshotFlow key=null snapshot=null",
-                            )
-                        }
-                        _activeTurnSnapshotState.value =
-                            ActiveTurnSnapshotState(
-                                key = null,
-                                snapshot = null,
-                            )
-                    } else {
-                        _activeTurnSnapshotState.value =
-                            ActiveTurnSnapshotState(
-                                key = key,
-                                snapshot = null,
-                            )
-                        observeActiveChatTurnSnapshot(key)
-                            .conflate()
-                            .distinctUntilChanged()
-                            .collect { snapshot ->
-                                if (BuildConfig.DEBUG) {
-                                    loggingPort.debug(
-                                        "ChatVM",
-                                        "snapshotFlow key=${key.assistantMessageId.value} " +
-                                            "snapshot=${snapshot?.messages?.values?.firstOrNull()?.messageState} " +
-                                            "segs=${snapshot?.messages?.values?.firstOrNull()?.transcriptSegments?.size}",
-                                    )
-                                }
-                                _activeTurnSnapshotState.value =
-                                    ActiveTurnSnapshotState(
-                                        key = key,
-                                        snapshot = snapshot,
-                                    )
-                            }
                     }
                 }
             }
@@ -1091,17 +880,6 @@ private data class TtsPlaybackState(
     val isPausedTts: Boolean,
 )
 
-private data class ActiveTurnCandidate(
-    val chatId: ChatId?,
-    val messages: List<Message>,
-    val key: ActiveChatTurnKey?,
-)
-
-private data class ActiveTurnSnapshotState(
-    val key: ActiveChatTurnKey?,
-    val snapshot: AccumulatedMessages?,
-)
-
 private fun ChatUiState.activeTurnKeyFromIndicator(): ActiveChatTurnKey? {
     val chatId = chatId ?: return null
     val messageId = activeIndicatorMessageId ?: return null
@@ -1112,27 +890,3 @@ private fun ChatUiState.activeTurnKeyFromIndicator(): ActiveChatTurnKey? {
 }
 
 internal fun List<Message>.dbMessagesFingerprintForTesting(): Any = dbMessagesFingerprint()
-
-private data class DbMessagesFingerprint(
-    val messages: List<DbMessageFingerprint>,
-)
-
-private data class DbMessageFingerprint(
-    val id: MessageId,
-    val updatedAt: Long?,
-    val messageState: MessageState,
-    val fallbackMessage: Message?,
-)
-
-private fun List<Message>.dbMessagesFingerprint(): DbMessagesFingerprint =
-    DbMessagesFingerprint(
-        messages =
-            map { message ->
-                DbMessageFingerprint(
-                    id = message.id,
-                    updatedAt = message.updatedAt,
-                    messageState = message.messageState,
-                    fallbackMessage = message.takeIf { it.updatedAt == null },
-                )
-            },
-    )

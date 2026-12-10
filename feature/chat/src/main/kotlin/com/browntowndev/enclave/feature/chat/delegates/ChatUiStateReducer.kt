@@ -27,6 +27,7 @@ import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
 import com.browntowndev.enclave.feature.chat.toChatSpeechStateUi
 import javax.inject.Inject
 
+/** Pure presentation reducer (ENC-525 classification): maps session/input flows to UiState with no port access. */
 class ChatUiStateReducer
     @Inject
     constructor(

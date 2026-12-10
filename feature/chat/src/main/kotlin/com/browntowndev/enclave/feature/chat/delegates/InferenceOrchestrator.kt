@@ -46,6 +46,7 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
+/** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; direct ChatPort/ActiveChatTurnSnapshotPort calls remain a tracked follow-up slice. */
 open class InferenceOrchestrator
     @Inject
     constructor(
