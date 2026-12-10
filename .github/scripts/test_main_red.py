@@ -128,29 +128,6 @@ class BisectTest(unittest.TestCase):
             self.assertEqual(set(offender["landed_tickets"]), {"ENC-901", "ENC-902"})
 
 
-class RelandTest(unittest.TestCase):
-    def test_reland_keeps_only_passing(self):
-        import argparse
-        import tempfile
-        with tempfile.TemporaryDirectory() as td:
-            repo = _init_repo(td)
-            base = _commit(repo, {"f.txt": "good\n"}, "base (ENC-900)")
-            c1 = _commit(repo, {"f.txt": "good1\n", "g.txt": "good\n"}, "clean (ENC-901)")
-            c2 = _commit(repo, {"f.txt": "bad\n"}, "bad (ENC-902)")
-            c3 = _commit(repo, {"h.txt": "good3\n"}, "clean2 (ENC-903)")
-            _git(repo, "checkout", "-f", base, "--quiet")
-            out = os.path.join(td, "reland.json")
-            args = argparse.Namespace(
-                repo=repo, range_base=base, head=c3,
-                test_cmd="grep -q good f.txt || test -f h.txt",
-                log_file="", out=out)
-            self.assertEqual(mr.cmd_reland(args), 0)
-            import json as _json
-            result = _json.load(open(out))
-            self.assertEqual(result["relanded"], [c1, c3])
-            self.assertEqual(result["skipped"][0]["sha"], c2)
-
-
 class AttributedTicketsTest(unittest.TestCase):
     def test_tickets_from_attributed_classes(self):
         entries = [

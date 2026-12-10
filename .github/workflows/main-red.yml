@@ -1,25 +1,24 @@
-name: Main Red
-
+# Main Red
+#
 # main-red (ENC-504, contracts/AGENTFLOW.md §6): on CI failure for a
 # push to main, bisect verified..head against the failed job logs,
-# revert the offending commit (direct bot revert; PR fallback on
-# conflict), file a Linear ticket with trace + bisect + revert link,
-# and reopen the landed ticket to In Progress. Remaining clean
-# commits stay on main; `verified` advances past them once green.
+# file a Linear ticket with trace + bisect, and reopen the landed
+# ticket to In Progress. Alert-only since ENC-566 (ENC-546 item 11,
+# Wave 2 ruling DEMOTE): main-red never reverts, re-lands, or opens
+# a fallback PR — the least-exercised paths failed mid-incident on
+# its only real firing (2026-12-10), recovery is human fix-forward,
+# and `verified` containment (§5) bounds the blast radius meanwhile.
 #
 # Cancellation guard (ENC-504/ENC-502): only completed-and-failed
 # push runs trigger this workflow. Runs cancelled by the ci.yml
 # main-push concurrency rule (superseded by a newer push) complete
 # with conclusion `cancelled`, not `failure` — they are not
-# failures and must never spawn a bisect/revert/ticket cycle. The
-# job condition below is the guard; do not widen it to cancelled.
+# failures and must never spawn a bisect/ticket cycle. The job
+# condition below is the guard; do not widen it to cancelled.
 #
 # Quarantine (§7): failures wholly attributed to quarantined tests
 # are reported on their fix tickets by the guard step and skip the
-# bisect/revert/ticket cycle entirely.
-#
-# All offender data flows between steps via env:/outputs and
-# offender.json — never interpolated into run: script text.
+# bisect/ticket cycle entirely.
 
 on:
   workflow_run:
@@ -27,9 +26,8 @@ on:
     types: [completed]
 
 permissions:
-  contents: write
+  contents: read
   actions: read
-  pull-requests: write
 
 concurrency:
   group: main-red
@@ -53,15 +51,6 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
-      - name: Mint Tensor app token
-        id: app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.TENSOR_APP_ID }}
-          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
-          owner: shippopotamuslabs
-          repositories: "enclave"
-
       - name: Collect failed job logs
         id: collect
         env:
@@ -77,7 +66,7 @@ jobs:
 
       # Quarantine attribution (contracts/AGENTFLOW.md sections 5-7):
       # wholly-quarantined failures are reported on their fix tickets
-      # and are a no-op for bisect/revert/ticket. Backstop only since
+      # and are a no-op for bisect/ticket. Backstop only since
       # ENC-528: legs exclude quarantined tests on every event and
       # the quarantine-tests sidecar attributes them in the job log,
       # so this fires only if a wholly-quarantined failure somehow
@@ -110,99 +99,11 @@ jobs:
             --base "${BASE:-}" --head "$SHA" \
             --log-file "$RUNNER_TEMP/failed.log" --out offender.json
 
-      - name: Revert offender (direct bot commit)
-        id: revert
-        if: steps.quarantine.outputs.skip != 'true'
-        continue-on-error: true
-        env:
-          TOKEN: ${{ steps.app-token.outputs.token }}
-          OFFENDER_SHA: ${{ steps.select.outputs.offender_sha }}
-          OFFENDER_SUBJECT: ${{ steps.select.outputs.offender_subject }}
-          OFFENDER_MODE: ${{ steps.select.outputs.offender_mode }}
-          OFFENDER_RANGE_BASE: ${{ steps.select.outputs.offender_range_base }}
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
-        run: |
-          set -uo pipefail
-          git config user.name "tensor[bot]"
-          git config user.email "tensor[bot]@users.noreply.github.com"
-          RANGE_ARG=()
-          if [ "$OFFENDER_MODE" = "range" ]; then
-            RANGE_ARG=(--range-base "$OFFENDER_RANGE_BASE")
-          fi
-          python3 .github/scripts/main_red.py revert --repo . \
-            --sha "$OFFENDER_SHA" "${RANGE_ARG[@]}" \
-            --message "revert(ci): revert landing $OFFENDER_SHA (ENC-504)
-
-          Main-red selected this offender ($OFFENDER_SUBJECT) for failed run $RUN_URL. See offender.json in that run."
-          code=$?
-          if [ $code -eq 0 ]; then
-            git push "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" HEAD:main
-            push_code=$?
-            if [ $push_code -ne 0 ]; then
-              echo "::error::direct revert push failed (exit $push_code); PR fallback will run"
-              git reset --hard "$OFFENDER_SHA" --quiet || true
-              exit $push_code
-            fi
-          fi
-          exit $code
-
-      - name: Re-land clean commits after range revert
-        id: reland
-        if: steps.quarantine.outputs.skip != 'true' && steps.revert.outcome == 'success' && steps.select.outputs.offender_mode == 'range'
-        env:
-          TOKEN: ${{ steps.app-token.outputs.token }}
-          OFFENDER_SHA: ${{ steps.select.outputs.offender_sha }}
-          OFFENDER_RANGE_BASE: ${{ steps.select.outputs.offender_range_base }}
-          TEST_CMD: ${{ steps.select.outputs.test_cmd }}
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/main_red.py reland --repo . \
-            --range-base "$OFFENDER_RANGE_BASE" --head "$OFFENDER_SHA" \
-            --test-cmd "$TEST_CMD" \
-            --log-file "$RUNNER_TEMP/failed.log" --out reland.json
-          if [ "$(python3 -c 'import json; print(len(json.load(open("reland.json"))["relanded"]))')" != "0" ]; then
-            git push "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" HEAD:main
-          fi
-
-      - name: PR fallback on revert conflict or push failure
-        id: prfallback
-        if: steps.quarantine.outputs.skip != 'true' && steps.revert.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          OFFENDER_SHA: ${{ steps.select.outputs.offender_sha }}
-          OFFENDER_SUBJECT: ${{ steps.select.outputs.offender_subject }}
-          OFFENDER_MODE: ${{ steps.select.outputs.offender_mode }}
-          OFFENDER_RANGE_BASE: ${{ steps.select.outputs.offender_range_base }}
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          # Start from the clean landing head: the direct step may
-          # have left a local revert commit on this checkout.
-          git checkout -f "$HEAD_SHA" --quiet
-          SHORT=$(printf '%s' "$OFFENDER_SHA" | cut -c1-12)
-          RANGE_ARG=()
-          if [ "$OFFENDER_MODE" = "range" ]; then
-            RANGE_ARG=(--range-base "$OFFENDER_RANGE_BASE")
-          fi
-          python3 .github/scripts/main_red.py revert --repo . \
-            --branch "main-red/revert-$SHORT" \
-            --sha "$OFFENDER_SHA" "${RANGE_ARG[@]}" \
-            --message "revert(ci): revert landing $OFFENDER_SHA (ENC-504)"
-          git push origin "main-red/revert-$SHORT"
-          URL=$(gh pr create --repo "${{ github.repository }}" \
-            --base main --head "main-red/revert-$SHORT" \
-            --title "revert(ci): revert landing $SHORT (ENC-504)" \
-            --body "Main-red fallback: direct revert failed or conflicted. Offender: $OFFENDER_SHA ($OFFENDER_SUBJECT). Failed run: $RUN_URL")
-          echo "pr_url=$URL" >> "$GITHUB_OUTPUT"
-
       - name: File Linear ticket and reopen landed tickets
         if: ${{ always() && steps.quarantine.outputs.skip != 'true' }}
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
           OFFENDER_SHA: ${{ steps.select.outputs.offender_sha }}
-          REVERT_SHA: ${{ steps.revert.outputs.revert_sha }}
-          PR_URL: ${{ steps.prfallback.outputs.pr_url }}
         run: |
           set -euo pipefail
           {
@@ -212,22 +113,8 @@ jobs:
             echo '```json'
             cat offender.json
             echo '```'
-            if [ -f reland.json ]; then
-              echo ""
-              echo "## Re-land result"
-              echo '```json'
-              cat reland.json
-              echo '```'
-            fi
             echo ""
-            echo "## Revert"
-            if [ -n "${PR_URL:-}" ]; then
-              echo "$PR_URL"
-            elif [ -n "${REVERT_SHA:-}" ]; then
-              echo "https://github.com/${{ github.repository }}/commit/$REVERT_SHA"
-            else
-              echo "(revert did not complete — see run log)"
-            fi
+            echo "Alert-only (ENC-566): no automated revert was attempted; recovery is human fix-forward on main. `verified` has not advanced past this range."
             echo ""
             echo "## Failure trace"
             echo '```'
