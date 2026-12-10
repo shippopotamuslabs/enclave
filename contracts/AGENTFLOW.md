@@ -12,7 +12,11 @@ AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508). Amended for
 ENC-532 at explicit user direction (2026-12-10, parent design
 CHOMP-84): the §8 Position B text and the §9 outcome row below
 supersede ENC-505/CHOMP-82 (Contract Waiver scoped to the ENC-532
-§8/§9 amendment).
+§8/§9 amendment). Amended for ENC-566 at explicit user direction
+(2026-12-10, ENC-546 item 11 Wave 2 ruling DEMOTE): main-red is
+alert-only — §6 drops automated revert/reland/PR-fallback, and
+the §3/§9 main-red mentions are updated to match (Contract Waiver
+scoped to the ENC-566 §6 amendment and its §3/§9 ripples).
 
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
@@ -111,7 +115,8 @@ existing `static-analysis`/`unit-tests` aggregator pattern
   bypass it. The writers are the named operators (Sean and the CI
   app), and the classifier also runs on push to `main`, labeling
   every landing; a mis-tiered direct landing is detected post-hoc
-  and reverted by main-red (§6), and it cannot become a release
+  and alerted by main-red (§6; human revert/fix-forward), and it
+  cannot become a release
   because releases dispatch only from `verified` (§10). A true
   server-side pre-push refusal for Tier 2 paths is not expressible
   on this repository: GitHub push rulesets (`Restrict file paths`)
@@ -120,7 +125,8 @@ existing `static-analysis`/`unit-tests` aggregator pattern
   paths there would also block pushing the Tier 2 PR branch itself,
   breaking the PR path they are meant to protect. Branch rulesets'
   path-based required checks bind merges, not direct pushes.
-  Detection-plus-revert is therefore the server-side backstop by
+  Detection-plus-alert (with human revert) is therefore the
+  server-side backstop by
   design, not an oversight, and the wrapper refusal is the
   cooperative pre-push gate for the named operators.
 
@@ -132,7 +138,8 @@ existing `static-analysis`/`unit-tests` aggregator pattern
   a bypass actor for PR-branch pushes, a visibility decision for
   Sean that this programme does not make unilaterally — or (b) the
   detection-based backstop above (push-time classifier labeling +
-  main-red revert + `verified`/release gating), explicitly
+  main-red alerting + human revert + `verified`/release gating),
+  explicitly
   accepted on ENC-501. Until the flip record names (a) or (b), the
   pre-flip pull-request requirement remains the server-side
   enforcement and no Tier 0/1 direct landing is permitted.
@@ -205,26 +212,31 @@ land at any hour.
 
 ## 6. Main-red
 
-On failure of the push-to-`main` suite (ENC-504). Only
-completed-and-failed push runs trigger this; runs cancelled because
-a newer push superseded them are not failures (§5). The §7
-quarantine carve-out applies here too.
+On failure of the push-to-`main` suite (ENC-504), alert-only
+(ENC-567, ENC-546 item 11; demoted from automated revert
+2026-12-10). Only completed-and-failed push runs trigger this;
+runs cancelled because a newer push superseded them are not
+failures (§5). The §7 quarantine carve-out applies here too.
 
 1. Bisect the failed push range against `verified` and identify the
    offending commit. If no single commit is isolated — a
    cross-change collision where commits pass alone but fail
    combined, which the ENC-493 foundation explicitly anticipates —
    the whole interacting push range is the offender.
-2. Revert the offending commit, or the whole range in the collision
-   case, with a direct CI-app revert push to `main` (a PR is used
-   only as a fallback if the direct revert conflicts; Tier 0 has no
-   PR by definition, §2). Remaining clean commits stay on `main`
-   and are re-landed individually if the range revert took them;
-   `verified` advances past what remains once green.
-3. File a Linear ticket with the failure trace, the bisect result,
-   and the revert link. Reopen the landed ticket to In Progress
-   (§9); the landed ticket's fix-forward work proceeds from the
-   new ticket.
+2. File a Linear ticket with the failure trace and the bisect
+   result. Reopen the landed ticket to In Progress (§9); the
+   landed ticket's fix-forward work proceeds from the new ticket.
+   Main-red does **not** revert, re-land, or open a fallback PR:
+   recovery is a human fix-forward (or manual revert) on `main` —
+   cheap for the small direct landings this path serves — and
+   `verified` does not advance past the red range until the suite
+   is green again (§5), so release certification contains the
+   blast radius in the meantime. (The former automated revert
+   machinery was deleted because its only real firing,
+   2026-12-10 run 48591363258, failed on both the direct-push and
+   PR-fallback paths mid-incident, while a human fix-forward
+   landed in ~31m; audit counts: 121 triggers / 120 skipped /
+   1 firing / 0 successful reverts.)
 
 Main-red is drilled with a deliberately breaking commit before it is
 called done (ENC-507).
@@ -302,7 +314,7 @@ twice. `Merged` now means *landed on tip, unvalidated*.
 | Tier 0/1 direct push lands on `main` | In Progress → **Merged**, comment carries the landed sha | landing agent (owning this move explicitly, because the automations do not fire on pushes) |
 | Tier 2 PR lands on `main` | → **Merged** (= landed, not yet validated) | Linear automation on merge |
 | `verified` advances past the landing commit | Merged → **Verified** | `advance-verified` automation (ENC-502). **Interim:** until the `Verified` workflow state exists in Linear (see below), the automation posts a "verified at <sha>" comment and leaves the ticket at Merged. |
-| Main-red reverts the landing | Verified/Merged → **In Progress** (reopened), failure trace commented, linked fix ticket in Todo | main-red automation (ENC-504) |
+| Main-red alerts on a failed landing (bisect + ticket; no automated revert, ENC-566) | Verified/Merged → **In Progress** (reopened), failure trace commented, linked fix ticket in Todo | main-red automation (ENC-504) |
 | Chomp range-review finding on a Tier 0/1 landing | new ticket in the Enclave team at severity-mapped priority (Critical → Urgent, High → High, Medium → Medium, Low → Low), linked as related to the landed ticket when the landing commit names one; landed ticket unaffected | Chomp range-review filer (ENC-532, CHOMP-86) |
 | Release cut from `verified` and sideloaded | parent only → Partially Deployed / Deployed / Released | manual, Sean |
 
