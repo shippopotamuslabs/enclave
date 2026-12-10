@@ -1,0 +1,70 @@
+# AgentFlow tier path data (ENC-500) — single source of truth for the
+# blast-radius classifier (.github/actions/blast-radius, ENC-499).
+# contracts/AGENTFLOW.md explains the tiers in prose; this file decides.
+# There is NO CODEOWNERS file: Sean is the only human, and these lists
+# are classifier input, not ownership routing. Changing this file is
+# Tier 2 by construction (it matches harness_paths via .github/**).
+version: 1
+
+# Harness set: paths where an agent would be editing its own grading
+# machinery. Any touch is Tier 2 regardless of anything else in the diff.
+harness_paths:
+  - "contracts/**"
+  - ".github/**"
+  - "detekt-rules/**"
+  - "config/**"
+  - "gradle/libs.versions.toml"
+  - "core/testing/**"
+  - "scripts/gland"
+  - "scripts/build-agent-bindings.sh"
+  - "scripts/build-classifier-bindings.sh"
+  - "scripts/build-docgen-bindings.sh"
+  - "scripts/check-catalog-schema-parity.py"
+  - "scripts/check-tool-catalog-sync.sh"
+
+# Tier 2 by content (in addition to the harness set).
+tier2_paths:
+  - "firestore.rules"
+  - "storage.rules"
+  - "**/EnclaveDatabaseMigrations.kt"
+  - "**/EnclaveDatabase.kt"
+  - "core/data/schemas/**"
+  - "core/data/src/main/kotlin/com/browntowndev/enclave/core/data/security/**"
+  - "functions/src/security/**"
+  - "functions/src/entitlement/**"
+  - "functions/src/*entitlement*"
+  - "functions/src/*Entitlement*"
+  - "**/agent_core.kt"
+  - "**/classifier_core.kt"
+  - "**/docgen_core.kt"
+  - "core/agent/src/main/jniLibs/**"
+  - "core/docgen/src/main/jniLibs/**"
+  - ".github/workflows/release.yml"
+
+# Screenshot goldens: a standalone re-record is Tier 2; goldens that
+# arrive with the UI source change they depict inherit that change's
+# tier (classifier rule, ENC-499).
+golden_paths:
+  - "**/src/screenshotTestDebug/reference/**"
+
+# Submodule pins. agent_core/docgen_core pin bumps are Tier 2
+# (public native API surface). Any other submodule or included-build
+# touch escalates the change to at least Tier 1.
+submodule_tier2_paths:
+  - "third_party/agent_core"
+  - "third_party/docgen_core"
+submodule_paths:
+  - "third_party/agent_core"
+  - "third_party/docgen_core"
+  - "third_party/whisper.cpp"
+  - "third_party/whisper-android"
+  - "contracts/gospel"
+  - "llama-android"
+  - "whisper-android"
+  - "local-image-gen-android"
+
+# Modules whose exported-symbol changes are cross-module API changes
+# (Tier 1 trigger in the classifier's exported-diff rule).
+exported_api_modules:
+  - "core/domain/"
+  - "core/ui/"
