@@ -7,10 +7,13 @@
 #     The branch-protection "up to date" requirement is off: a PR merges
 #     as soon as its own pipeline is green, and cross-PR collisions are
 #     caught post-merge on main (fix forward).
-#   - the nightly schedule runs only the emulator tests.
-#   - assemble jobs never gate PRs: they run on main pushes and on
-#     manual dispatch. PRs stay compile-verified by the unit-test legs;
-#     a release-only break surfaces on main within minutes of merge.
+#   - the nightly schedule runs the emulator tests and assemble-debug
+#     (ENC-552: assemble-debug demoted off push to schedule/dispatch).
+#   - assemble jobs never gate PRs. Triggers are per-job (see each
+#     job below): assemble-release-gate runs on push + dispatch,
+#     assemble-debug on schedule + dispatch (ENC-552). PRs stay
+#     compile-verified by the unit-test legs; a release-only break
+#     surfaces on main within minutes of merge.
 #
 # Enclave scope (AGENTS.md §3.6, ENC-3): NO Google Play, ever. No Play,
 # bundle, or Test Lab lanes exist in this file. The signed release APK is
@@ -32,7 +35,7 @@
 # Trigger model:
 #   - PR targeting the default branch                  -> pull_request: [main]
 #   - push to default branch                           -> push: [main]
-#   - schedule (nightly)                             -> emulator tests only
+#   - schedule (nightly)                             -> emulator tests + assemble-debug
 #   - manual jobs (assemble-release)                   -> workflow_dispatch
 name: CI
 
@@ -944,16 +947,21 @@ jobs:
           exit "$fail"
 
   # ---------------------------------------------------------------------
-  # Assemble jobs — never on PRs (gate-model retier, see header). They
-  # run on main pushes and on dispatch.
+  # Assemble jobs — never on PRs (gate-model retier, see header).
+  # Per-job triggers: release-gate = push/dispatch (below),
+  # assemble-debug = schedule/dispatch, assemble-release =
+  # dispatch-only on main (until ENC-551 lands its deletion).
   # ---------------------------------------------------------------------
 
   # assemble-debug (stage build) — debug APK artifact, 1 day.
+  # Demoted off push (ENC-552, ENC-546 item 6): push already runs
+  # assemble-release-gate, the superset release-variant proof, so
+  # the debug variant only needs the nightly/dispatch home.
   assemble-debug:
     name: assemble-debug
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/create-github-app-token@v2
