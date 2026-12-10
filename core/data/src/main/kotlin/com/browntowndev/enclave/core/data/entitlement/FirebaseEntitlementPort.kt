@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.data.entitlement
 import android.content.Context
 import com.browntowndev.enclave.core.data.FirebaseAvailability
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.port.repository.EntitlementPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.Clock

@@ -7,12 +7,11 @@ import androidx.media3.common.C
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.TtsMediaStream
-import com.browntowndev.enclave.application.port.media.TtsMediaStreamFactoryPort
-import com.browntowndev.enclave.application.port.media.TtsPlaybackRegistryPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.usecase.media.OpenTtsMediaStreamUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveTtsPlaybackRequestUseCase
+import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
@@ -35,9 +34,8 @@ import javax.inject.Inject
  * pattern for DataSource implementations that perform IO.
  */
 class TtsDataSource(
-    private val registry: TtsPlaybackRegistryPort,
-    private val mediaStreamFactory: TtsMediaStreamFactoryPort,
-    private val apiKeyProvider: ApiKeyProviderPort,
+    private val resolveTtsPlaybackRequestUseCase: ResolveTtsPlaybackRequestUseCase,
+    private val openTtsMediaStreamUseCase: OpenTtsMediaStreamUseCase,
     private val logger: LoggingPort,
 ) : BaseDataSource(true) {
     private var openedDataSpec: DataSpec? = null
@@ -56,34 +54,19 @@ class TtsDataSource(
                 ?: throw IOException("Invalid TTS URI format: $uri. Expected: enclave-tts://play/{requestId}")
 
         val request =
-            registry.resolve(requestId)
+            resolveTtsPlaybackRequestUseCase(requestId)
                 ?: throw IOException("TTS request not found in registry: $requestId. It may have expired or been removed.")
-
-        val apiKey =
-            runBlocking { apiKeyProvider.getApiKey(request.credentialAlias) }
-                ?: throw IOException("API key not found for credential alias: ${request.credentialAlias}")
-
-        val streamService =
-            mediaStreamFactory.create(
-                provider = request.provider,
-                apiKey = apiKey,
-                baseUrl = request.baseUrl,
-            ) ?: throw IOException("No TTS media stream adapter for provider: ${request.provider}")
 
         transferInitializing(dataSpec)
 
         // Called on ExoPlayer's loading thread, not the UI thread
         mediaStream =
             try {
-                runBlocking {
-                    streamService.openStream(
-                        text = request.text,
-                        voice = request.voiceName,
-                        modelId = request.modelName,
-                    )
-                }
+                runBlocking { openTtsMediaStreamUseCase(request) }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: IllegalStateException) {
+                throw IOException(e.message, e)
             } catch (e: Exception) {
                 throw IOException("Failed to open TTS stream for provider ${request.provider}: ${e.message}", e)
             }
@@ -171,11 +154,10 @@ class TtsDataSource(
     class Factory
         @Inject
         constructor(
-            private val registry: TtsPlaybackRegistryPort,
-            private val mediaStreamFactory: TtsMediaStreamFactoryPort,
-            private val apiKeyProvider: ApiKeyProviderPort,
+            private val resolveTtsPlaybackRequestUseCase: ResolveTtsPlaybackRequestUseCase,
+            private val openTtsMediaStreamUseCase: OpenTtsMediaStreamUseCase,
             private val logger: LoggingPort,
         ) : DataSource.Factory {
-            override fun createDataSource(): DataSource = TtsDataSource(registry, mediaStreamFactory, apiKeyProvider, logger)
+            override fun createDataSource(): DataSource = TtsDataSource(resolveTtsPlaybackRequestUseCase, openTtsMediaStreamUseCase, logger)
         }
 }

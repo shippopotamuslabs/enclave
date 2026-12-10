@@ -2,8 +2,8 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -19,7 +19,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +47,7 @@ class ChatViewModelStopHappyPathTest {
     private lateinit var toolEvents: MutableSharedFlow<ToolExecutionEvent>
     private lateinit var turnStore: ActiveChatTurnStore
     private lateinit var cancelInferenceUseCase: FakeCancelInferenceUseCase
-    private lateinit var chatRepository: FakeChatRepository
+    private lateinit var chatRepository: FakeChatPort
     private lateinit var viewModel: ChatViewModel
     private lateinit var harness: ChatViewModelTestSupport.Harness
 
@@ -56,7 +56,7 @@ class ChatViewModelStopHappyPathTest {
         messagesFlow = MutableStateFlow(emptyList())
         turnStore = ActiveChatTurnStore()
         cancelInferenceUseCase = FakeCancelInferenceUseCase()
-        chatRepository = FakeChatRepository()
+        chatRepository = FakeChatPort()
 
         val settingsUseCases = FakeChatSettingsUseCases()
         val chatUseCases = FakeChatUseCases()
@@ -65,7 +65,7 @@ class ChatViewModelStopHappyPathTest {
         val toolExecutionEventPort = FakeToolExecutionEventPort()
         toolEvents = toolExecutionEventPort.events
         val errorHandler = FakeViewModelErrorHandler()
-        val studioRepository = FakeStudioRepository()
+        val studioRepository = FakeStudioPort()
 
         harness =
             ChatViewModelTestSupport.createHarness(

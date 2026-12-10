@@ -9,8 +9,8 @@ import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.media.ImageInputRequirement
 import com.browntowndev.enclave.domain.model.media.ModelGenerationInputSchema
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.feature.inference.fal.FalOpenApiInputSchemaParser
 import com.browntowndev.enclave.feature.inference.fal.FalOpenApiOutputSchemaParser
 import com.browntowndev.enclave.feature.inference.google.GoogleGenAiClientProvider

@@ -2,14 +2,14 @@ package com.browntowndev.enclave.core.data.download
 
 import androidx.work.Data
 import androidx.work.workDataOf
-import com.browntowndev.enclave.core.data.util.formatBytes
+import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.totalArtifactSizeInBytes
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 

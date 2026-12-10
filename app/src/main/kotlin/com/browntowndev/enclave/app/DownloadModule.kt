@@ -3,8 +3,8 @@ package com.browntowndev.enclave.app
 import com.browntowndev.enclave.core.data.download.DownloadWorkScheduler
 import com.browntowndev.enclave.core.data.repository.ModelConfigProviderImpl
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.domain.port.download.DownloadWorkSchedulerPort
-import com.browntowndev.enclave.domain.port.repository.ModelConfigProvider
+import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
+import com.browntowndev.enclave.application.port.repository.ModelConfigProvider
 import dagger.Binds
 import dagger.Module
 import dagger.Provides

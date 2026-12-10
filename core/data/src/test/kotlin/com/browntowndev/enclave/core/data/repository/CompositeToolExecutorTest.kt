@@ -6,22 +6,22 @@ import com.browntowndev.enclave.core.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
-import com.browntowndev.enclave.core.testing.FakeSettingsRepository
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
@@ -384,8 +384,8 @@ class CompositeToolExecutorTest {
         apiKeyManager: ApiKeyManager,
     ) {
         val loggingPort = FakeLoggingPort()
-        val settingsRepository = FakeSettingsRepository()
-        val messageRepository = FakeMessageRepository()
+        val settingsRepository = FakeSettingsPort()
+        val messageRepository = FakeMessagePort()
         val tavilySearchRepository = TavilySearchRepository(OkHttpClient(), apiKeyManager)
         val exaSearchRepository = ExaSearchRepository(OkHttpClient(), apiKeyManager)
         val xSearchRepository =
@@ -401,8 +401,8 @@ class CompositeToolExecutorTest {
         val generateMediaUseCase: GenerateMediaUseCase
 
         init {
-            val defaultModelRepository = FakeDefaultModelRepository()
-            val mediaProviderRepository = FakeMediaProviderRepository()
+            val defaultModelRepository = FakeDefaultModelPort()
+            val mediaProviderRepository = FakeMediaProviderPort()
             val resolveMediaModelTypeUseCase = ResolveMediaModelTypeUseCase()
             val resolveAssignedImageGenerationTargetUseCase =
                 ResolveAssignedImageGenerationTargetUseCase(
@@ -410,7 +410,7 @@ class CompositeToolExecutorTest {
                     mediaProviderRepository = mediaProviderRepository,
                     localStableDiffusionTargetResolver =
                         LocalStableDiffusionTargetResolver(
-                            localModelRepository = FakeLocalModelRepository(),
+                            localModelRepository = FakeLocalModelPort(),
                             utilityModelFilePort = FakeUtilityModelFile(),
                             gpuCapabilityPort = FakeGpuCapability(),
                             capabilityPort = FakeLocalImageGenerationCapability(),
@@ -443,7 +443,7 @@ class CompositeToolExecutorTest {
                         ),
                     resolveMediaModelTypeUseCase = resolveMediaModelTypeUseCase,
                     resolveAssignedImageGenerationTargetUseCase = resolveAssignedImageGenerationTargetUseCase,
-                    studioRepository = FakeStudioRepository(),
+                    studioRepository = FakeStudioPort(),
                     clock = TestClock(),
                 )
         }
@@ -504,7 +504,7 @@ class CompositeToolExecutorTest {
     ) : SearchChatHistoryToolExecutor(
             loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
-            chatRepository = FakeChatRepository(),
+            chatRepository = FakeChatPort(),
             embeddingEngine = FakeEmbeddingEngine(),
         ) {
         val script = ExecutorScript()
@@ -538,7 +538,7 @@ class CompositeToolExecutorTest {
     private class FakeManageMemoriesToolExecutor(
         deps: InertDeps,
     ) : ManageMemoriesToolExecutor(
-            memoriesRepository = FakeMemoriesRepository(),
+            memoriesRepository = FakeMemoriesPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
         ) {
         val script = ExecutorScript()

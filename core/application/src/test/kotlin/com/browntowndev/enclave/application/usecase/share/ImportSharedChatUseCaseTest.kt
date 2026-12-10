@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.share
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -16,14 +16,14 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class ImportSharedChatUseCaseTest {
-    private lateinit var chatRepository: FakeChatRepository
-    private lateinit var messageRepository: FakeMessageRepository
+    private lateinit var chatRepository: FakeChatPort
+    private lateinit var messageRepository: FakeMessagePort
     private lateinit var useCase: ImportSharedChatUseCase
 
     @BeforeEach
     fun setUp() {
-        chatRepository = FakeChatRepository()
-        messageRepository = FakeMessageRepository()
+        chatRepository = FakeChatPort()
+        messageRepository = FakeMessagePort()
         useCase = ImportSharedChatUseCase(chatRepository, messageRepository)
     }
 

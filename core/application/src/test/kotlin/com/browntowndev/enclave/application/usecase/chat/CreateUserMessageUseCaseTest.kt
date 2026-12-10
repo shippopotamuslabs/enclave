@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.usecase.FakeTransactionProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -37,15 +37,15 @@ class CreateUserMessageUseCaseTest {
     }
 
     private lateinit var transactionProvider: FakeTransactionProvider
-    private lateinit var messageRepository: FakeMessageRepository
-    private lateinit var chatRepository: FakeChatRepository
+    private lateinit var messageRepository: FakeMessagePort
+    private lateinit var chatRepository: FakeChatPort
     private lateinit var createUserMessageUseCase: CreateUserMessageUseCase
 
     @BeforeEach
     fun setUp() {
         transactionProvider = FakeTransactionProvider()
-        messageRepository = FakeMessageRepository()
-        chatRepository = FakeChatRepository()
+        messageRepository = FakeMessagePort()
+        chatRepository = FakeChatPort()
         createUserMessageUseCase = CreateUserMessageUseCase(transactionProvider, messageRepository, chatRepository)
     }
 

@@ -1,12 +1,15 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -16,20 +19,9 @@ import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
-import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
-import java.math.BigDecimal
-import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
-import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -41,6 +33,7 @@ import org.junit.Test
 import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.math.BigDecimal
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -113,11 +106,11 @@ class SettingsMediaTasksRedTest {
                     MediaProvidersTransientState(
                         assetDraft =
                             MediaProviderAssetUi(
-                                id = MediaProviderId("edit"),
+                                id = "edit",
                                 displayName = "Fal Edit",
-                                provider = ApiProvider.FAL,
-                                capability = MediaCapability.IMAGE,
-                                tasks = setOf(MediaTask.EDIT_IMAGE),
+                                provider = ApiProvider.FAL.toAssignmentUi(),
+                                capability = MediaCapability.IMAGE.toAssignmentUi(),
+                                tasks = setOf(MediaTask.EDIT_IMAGE.toAssignmentUi()),
                                 modelName = "fal-ai/flux-pro/kontext",
                                 credentialAlias = "alias",
                             ),
@@ -135,7 +128,12 @@ class SettingsMediaTasksRedTest {
             advanceUntilIdle()
 
             assertEquals(1, saveMediaProviderUseCase.calls.size)
-            assertEquals(setOf(MediaTask.EDIT_IMAGE), saveMediaProviderUseCase.calls.single().first.tasks)
+            assertEquals(
+                setOf(MediaTask.EDIT_IMAGE),
+                saveMediaProviderUseCase.calls
+                    .single()
+                    .first.tasks,
+            )
             assertEquals(null, saveMediaProviderUseCase.calls.single().second)
         }
 
@@ -152,11 +150,11 @@ class SettingsMediaTasksRedTest {
                     MediaProvidersTransientState(
                         assetDraft =
                             MediaProviderAssetUi(
-                                id = MediaProviderId("edit"),
+                                id = "edit",
                                 displayName = "Fal Edit",
-                                provider = ApiProvider.FAL,
-                                capability = MediaCapability.IMAGE,
-                                tasks = setOf(MediaTask.EDIT_IMAGE),
+                                provider = ApiProvider.FAL.toAssignmentUi(),
+                                capability = MediaCapability.IMAGE.toAssignmentUi(),
+                                tasks = setOf(MediaTask.EDIT_IMAGE.toAssignmentUi()),
                                 modelName = "fal-ai/flux-pro/kontext",
                                 credentialAlias = "alias",
                                 useAsDefault = true,
@@ -280,7 +278,7 @@ class SettingsMediaTasksRedTest {
                 modelPacks = assembled.localModelsSheet.modelPacks,
             )
         assertEquals(
-            listOf(LocalModelConfigurationId(ModelPackTestFixtures.SDXL_CONFIG_ID)),
+            listOf(ModelPackTestFixtures.SDXL_CONFIG_ID),
             selectable.single().configurations.map { it.id },
         )
     }
@@ -363,7 +361,7 @@ class SettingsMediaTasksRedTest {
                 modelPacks = assembled.localModelsSheet.modelPacks,
             )
         assertEquals(
-            listOf(LocalModelConfigurationId(ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID)),
+            listOf(ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID),
             selectable.single().configurations.map { it.id },
         )
         val generationSelectable =
@@ -374,7 +372,7 @@ class SettingsMediaTasksRedTest {
             )
         assertTrue(
             generationSelectable.none { asset ->
-                asset.configurations.any { it.id.value == ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID }
+                asset.configurations.any { it.id == ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID }
             },
         )
     }
@@ -458,12 +456,14 @@ class SettingsMediaTasksRedTest {
             )
         assertTrue(
             selectable.none { asset ->
-                asset.configurations.any { it.id.value == ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID }
+                asset.configurations.any { it.id == ModelPackTestFixtures.JUGGERNAUT_CONFIG_ID }
             },
         )
         assertEquals(
             "Requires Snapdragon 8 Gen 3+ with QNN.",
-            assembled.localModelsSheet.modelPacks.single().disabledReason,
+            assembled.localModelsSheet.modelPacks
+                .single()
+                .disabledReason,
         )
     }
 
@@ -519,7 +519,8 @@ class SettingsMediaTasksRedTest {
             apiProviderUseCases = FakeSettingsApiProviderUseCases(),
             mediaUseCases = mediaUseCases,
             fetchApiProviderModelDetailUseCase =
-                com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase(),
+                com.browntowndev.enclave.core.testing
+                    .FakeFetchApiProviderModelDetailUseCase(),
             errorHandler = errorHandler,
         )
     }
@@ -551,11 +552,11 @@ class SettingsMediaTasksRedTest {
             tasks = tasks,
         ).let {
             MediaProviderAssetUi(
-                id = it.id,
+                id = it.id.value,
                 displayName = it.displayName,
-                provider = it.provider,
-                capability = it.capability,
-                tasks = it.tasks,
+                provider = it.provider.toAssignmentUi(),
+                capability = it.capability.toAssignmentUi(),
+                tasks = it.tasks.map { it.toAssignmentUi() }.toSet(),
                 modelName = it.modelName.orEmpty(),
                 credentialAlias = it.credentialAlias,
             )

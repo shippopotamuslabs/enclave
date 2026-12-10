@@ -14,14 +14,14 @@ import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
-import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
+import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager
@@ -46,7 +46,7 @@ import java.util.concurrent.CancellationException as JavaCancellationException
 /**
  * Implementation of LlmInferencePort using llama.cpp via JNI.
  * Bridges the llama.cpp GenerationEvent to the domain's InferenceEvent.
- * Resolves the active model from [LocalModelRepositoryPort] at runtime, eliminating
+ * Resolves the active model from [LocalModelPort] at runtime, eliminating
  * the need for explicit configure() calls at provision time.
  */
 @Suppress("LargeClass")
@@ -56,7 +56,7 @@ class LlamaInferenceServiceImpl
         private val sessionManager: LlamaChatSessionManager,
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val loggingPort: LoggingPort,
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val files: LlamaInferenceFiles,
         private val modelType: ModelType,

@@ -8,10 +8,11 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.sync.DownloadStudioMediaFromCloudUseCase
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
@@ -33,7 +34,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 class MediaCloudDownloadWorkerTest {
     private lateinit var context: Context
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val loggingPort = FakeLoggingPort()
     private val cryptoManager = FakeCryptoManagerPort()
@@ -185,10 +186,8 @@ class MediaCloudDownloadWorkerTest {
             MediaCloudDownloadWorker(
                 appContext,
                 workerParameters,
-                studioRepository,
-                storage,
+                DownloadStudioMediaFromCloudUseCase(studioRepository, FirebaseCloudStorageAdapter(storage, loggingPort), cryptoManager, userIdProvider),
                 loggingPort,
-                cryptoManager,
                 userIdProvider,
             )
     }

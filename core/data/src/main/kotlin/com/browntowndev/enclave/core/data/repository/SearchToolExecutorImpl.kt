@@ -1,16 +1,18 @@
 package com.browntowndev.enclave.core.data.repository
+
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
-import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.domain.port.repository.SettingsRepository
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -25,7 +27,7 @@ open class SearchToolExecutorImpl
     @Inject
     constructor(
         private val loggingPort: LoggingPort,
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
         private val tavilySearchRepository: TavilySearchRepository,
         private val exaSearchRepository: ExaSearchRepository,
         private val telemetryEventPort: TelemetryEventPort? = null,
@@ -64,7 +66,7 @@ open class SearchToolExecutorImpl
                         SearchProvider.TAVILY -> tavilySearchRepository.search(query)
                         SearchProvider.EXA -> exaSearchRepository.search(query)
                     }
-                } catch (e: java.io.IOException) {
+                } catch (e: UpstreamProviderException) {
                     loggingPort.warning(
                         TAG,
                         "Search failed with network error: ${

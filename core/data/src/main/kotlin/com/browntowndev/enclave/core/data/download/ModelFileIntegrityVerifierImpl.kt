@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.data.download
 
-import com.browntowndev.enclave.domain.port.download.HashingPort
-import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.application.port.download.HashingPort
+import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton

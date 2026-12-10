@@ -10,8 +10,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
-import com.browntowndev.enclave.domain.port.repository.MessageRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -42,8 +42,8 @@ open class SearchChatHistoryToolExecutor
     @Inject
     constructor(
         private val loggingPort: LoggingPort,
-        private val messageRepository: MessageRepository,
-        private val chatRepository: ChatRepository,
+        private val messageRepository: MessagePort,
+        private val chatRepository: ChatPort,
         private val embeddingEngine: EmbeddingEnginePort,
     ) : ToolExecutorPort {
         companion object {

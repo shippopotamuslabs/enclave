@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.util.SearchIntentPolicy
 import com.browntowndev.enclave.domain.util.ArtifactIntentPolicy
 
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
-import com.browntowndev.enclave.domain.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.SettingsData
 
 data class ToolIntentActivationDecision(
     val activateArtifactTools: Boolean,

@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.inference.fal
 
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
-import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject

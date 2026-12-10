@@ -1,14 +1,12 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.domain.model.download.ModelPack
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -102,8 +100,18 @@ class ModelPackSettingsUiTest {
             )
 
         assertEquals(1, state.localModelsSheet.modelPacks.size)
-        assertEquals("1/1", state.localModelsSheet.modelPacks.first().completenessLabel)
-        assertEquals(false, state.localModelsSheet.modelPacks.first().showDownloadAction)
+        assertEquals(
+            "1/1",
+            state.localModelsSheet.modelPacks
+                .first()
+                .completenessLabel,
+        )
+        assertEquals(
+            false,
+            state.localModelsSheet.modelPacks
+                .first()
+                .showDownloadAction,
+        )
         assertTrue(
             state.localModelsSheet.models.any {
                 it.remoteFileName == ModelPackTestFixtures.DIFFUSION_FILE && it.isImageGenerationCapable
@@ -179,10 +187,14 @@ class ModelPackSettingsUiTest {
         assertEquals(1, state.localModelsSheet.models.size)
         assertTrue(
             state.localModelsSheet.models.single().configurations.any {
-                it.id.value == ModelPackTestFixtures.SDXL_CONFIG_ID
+                it.id == ModelPackTestFixtures.SDXL_CONFIG_ID
             },
         )
-        assertTrue(state.localModelsSheet.models.single().isImageGenerationCapable)
+        assertTrue(
+            state.localModelsSheet.models
+                .single()
+                .isImageGenerationCapable,
+        )
     }
 
     @Test
@@ -231,5 +243,4 @@ class ModelPackSettingsUiTest {
 
         assertTrue(state.localModelsSheet.modelPacks.isEmpty())
     }
-
 }

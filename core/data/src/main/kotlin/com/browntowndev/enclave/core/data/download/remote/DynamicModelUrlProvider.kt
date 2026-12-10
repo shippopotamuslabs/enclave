@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.download.remote
 
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
-import com.browntowndev.enclave.domain.port.download.ModelUrlProviderPort
+import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**

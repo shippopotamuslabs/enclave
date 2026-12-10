@@ -9,8 +9,8 @@ import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
+import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
@@ -30,16 +30,16 @@ import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPor
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.DeviceEnvironmentRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.NoopDeviceEnvironmentRepository
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
@@ -69,10 +69,10 @@ class InferenceFactoryImpl
     constructor(
         private val openRouterAppInfo: OpenRouterAppInfo,
         private val llamaInferenceFiles: LlamaInferenceFiles,
-        private val defaultModelRepository: DefaultModelRepositoryPort,
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val defaultModelRepository: DefaultModelPort,
+        private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
-        private val apiModelRepository: ApiModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
         private val apiKeyProvider: ApiKeyProviderPort,
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val llamaChatSessionManagerProvider: Provider<LlamaChatSessionManager>,
@@ -92,7 +92,7 @@ class InferenceFactoryImpl
         private val telemetryEventPort: TelemetryEventPort,
         private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
         private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
-        private val deviceEnvironmentRepository: DeviceEnvironmentRepositoryPort = NoopDeviceEnvironmentRepository,
+        private val deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val monotonicToolActivation: MonotonicToolActivationPort,
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,

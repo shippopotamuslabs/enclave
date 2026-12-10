@@ -4,10 +4,10 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.TransactionProvider
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -26,9 +26,9 @@ interface DeleteApiCredentialsUseCase {
 class DeleteApiCredentialsUseCaseImpl
     @Inject
     constructor(
-        private val apiModelRepository: ApiModelRepositoryPort,
-        private val localModelRepository: LocalModelRepositoryPort,
-        private val defaultModelRepository: DefaultModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
+        private val localModelRepository: LocalModelPort,
+        private val defaultModelRepository: DefaultModelPort,
         private val transactionProvider: TransactionProvider,
     ) : DeleteApiCredentialsUseCase {
         override suspend fun invoke(

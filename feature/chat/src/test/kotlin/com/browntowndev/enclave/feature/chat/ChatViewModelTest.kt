@@ -2,11 +2,17 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
+import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -27,12 +33,6 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
-import com.browntowndev.enclave.application.port.media.SpeechState
-import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
-import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -73,9 +73,9 @@ class ChatViewModelTest {
     private val loggingPort = FakeLoggingPort()
     private val activeChatTurnStore = FakeActiveChatTurnSnapshotPort()
     private val playbackController = FakeTtsPlaybackController()
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val shareChatUseCase = FakeShareChatUseCase()
-    private val chatRepository = FakeChatRepository()
+    private val chatRepository = FakeChatPort()
     private val exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase()
     private val activeModelProvider = FakeActiveModelProvider()
     private lateinit var chatViewModel: ChatViewModel
@@ -131,7 +131,7 @@ class ChatViewModelTest {
             )
     }
 
-    private fun createChatViewModel(uiSelectionRepository: UiSelectionRepository): ChatViewModel =
+    private fun createChatViewModel(uiSelectionRepository: UiSelectionPort): ChatViewModel =
         ChatViewModelTestSupport.createViewModel(
             settingsUseCases = settingsUseCases,
             chatUseCases = chatUseCases,
@@ -180,7 +180,7 @@ class ChatViewModelTest {
     @Test
     fun `initial speech state is Idle`() =
         runTest {
-            assertEquals(SpeechState.Idle, chatViewModel.uiState.value.speechState)
+            assertEquals(ChatSpeechStateUi.Idle, chatViewModel.uiState.value.speechState)
         }
 
     @Test
@@ -299,6 +299,8 @@ class ChatViewModelTest {
                     ),
                 ),
             )
+            // ENC-525: artifact hydration now reads via ChatUseCases; serve the seeded repository flow.
+            chatUseCases.getChatUseCase.flowsByChatId[chatId] = chatRepository.getMessagesForChat(chatId)
 
             chatViewModel.onArtifactCardClick(
                 messageId = MessageId("message-1"),
@@ -721,10 +723,32 @@ class ChatViewModelTest {
 
             val submitPromptRequests = chatUseCases.submitPromptUseCase.calls
             assertEquals(1, submitPromptRequests.size)
-            assertEquals("Hello", submitPromptRequests.single().message.content.text)
-            assertEquals(1, submitPromptRequests.single().message.content.fileAttachments.size)
-            assertEquals("test.txt", submitPromptRequests.single().message.content.fileAttachments[0].name)
-            assertEquals("Extracted content", submitPromptRequests.single().message.content.fileAttachments[0].content)
+            assertEquals(
+                "Hello",
+                submitPromptRequests
+                    .single()
+                    .message.content.text,
+            )
+            assertEquals(
+                1,
+                submitPromptRequests
+                    .single()
+                    .message.content.fileAttachments.size,
+            )
+            assertEquals(
+                "test.txt",
+                submitPromptRequests
+                    .single()
+                    .message.content.fileAttachments[0]
+                    .name,
+            )
+            assertEquals(
+                "Extracted content",
+                submitPromptRequests
+                    .single()
+                    .message.content.fileAttachments[0]
+                    .content,
+            )
         }
 
     @Test

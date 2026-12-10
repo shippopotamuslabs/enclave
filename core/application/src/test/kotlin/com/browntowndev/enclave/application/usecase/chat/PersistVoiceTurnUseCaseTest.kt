@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test
 class PersistVoiceTurnUseCaseTest {
     private fun useCase(
         createUserMessageUseCase: CreateUserMessageUseCase,
-        messageRepository: FakeMessageRepository,
-        chatRepository: FakeChatRepository = FakeChatRepository(),
+        messageRepository: FakeMessagePort,
+        chatRepository: FakeChatPort = FakeChatPort(),
         generateChatTitleUseCase: GenerateChatTitleUseCase = FakeGenerateChatTitleUseCase(),
     ): PersistVoiceTurnUseCase =
         PersistVoiceTurnUseCase(
@@ -31,14 +31,14 @@ class PersistVoiceTurnUseCaseTest {
             generateChatTitleUseCase = generateChatTitleUseCase,
         )
 
-    private fun FakeMessageRepository.savedAssistant(): Message = messages().single { it.role == Role.ASSISTANT }
+    private fun FakeMessagePort.savedAssistant(): Message = messages().single { it.role == Role.ASSISTANT }
 
     @Test
     @DisplayName("LV-PERSIST-001")
     fun lvPersist001_bothTurnsExistingChat() =
         runTest {
             val createUserMessageUseCase = FakeCreateUserMessageUseCase()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
 
             createUserMessageUseCase.result =
                 UserPromptResult(
@@ -68,7 +68,7 @@ class PersistVoiceTurnUseCaseTest {
     fun lvPersist002_chatCreatedOnDemand() =
         runTest {
             val createUserMessageUseCase = FakeCreateUserMessageUseCase()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
 
             createUserMessageUseCase.result =
                 UserPromptResult(
@@ -91,7 +91,7 @@ class PersistVoiceTurnUseCaseTest {
     fun lvPersist003_blankUserSeedsFromAssistant() =
         runTest {
             val createUserMessageUseCase = FakeCreateUserMessageUseCase()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
 
             createUserMessageUseCase.result =
                 UserPromptResult(
@@ -117,7 +117,7 @@ class PersistVoiceTurnUseCaseTest {
     fun lvPersist005_assistantOnlyExistingChatDoesNotCreateUserRow() =
         runTest {
             val createUserMessageUseCase = FakeCreateUserMessageUseCase()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
 
             val result =
                 useCase(createUserMessageUseCase, messageRepository)
@@ -136,7 +136,7 @@ class PersistVoiceTurnUseCaseTest {
     fun lvPersist004_bothBlankPersistsNothing() =
         runTest {
             val createUserMessageUseCase = FakeCreateUserMessageUseCase()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
 
             val result =
                 useCase(createUserMessageUseCase, messageRepository)
@@ -152,7 +152,7 @@ class PersistVoiceTurnUseCaseTest {
     fun lvPersist006_newChatWithUserTextTriggersTitleGen() =
         runTest {
             val createUserMessageUseCase = FakeCreateUserMessageUseCase()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             val generateChatTitleUseCase = FakeGenerateChatTitleUseCase()
 
             createUserMessageUseCase.result =
@@ -180,7 +180,7 @@ class PersistVoiceTurnUseCaseTest {
     fun lvPersist007_existingChatDoesNotTriggerTitleGen() =
         runTest {
             val createUserMessageUseCase = FakeCreateUserMessageUseCase()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             val generateChatTitleUseCase = FakeGenerateChatTitleUseCase()
 
             createUserMessageUseCase.result =
@@ -205,8 +205,8 @@ class PersistVoiceTurnUseCaseTest {
     fun lvPersist009_webSearchSourcesPersistedWithAssistantMessage() =
         runTest {
             val createUserMessageUseCase = FakeCreateUserMessageUseCase()
-            val messageRepository = FakeMessageRepository()
-            val chatRepository = FakeChatRepository()
+            val messageRepository = FakeMessagePort()
+            val chatRepository = FakeChatPort()
             val assistantMessageId = MessageId("assistant-1")
             val sources =
                 listOf(
@@ -248,7 +248,7 @@ class PersistVoiceTurnUseCaseTest {
     fun lvPersist008_assistantOnlyNewChatDoesNotTriggerTitleGen() =
         runTest {
             val createUserMessageUseCase = FakeCreateUserMessageUseCase()
-            val messageRepository = FakeMessageRepository()
+            val messageRepository = FakeMessagePort()
             val generateChatTitleUseCase = FakeGenerateChatTitleUseCase()
 
             createUserMessageUseCase.result =

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.media
 
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
+import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -11,7 +11,7 @@ import javax.inject.Inject
 open class GetMediaProvidersUseCase
     @Inject
     constructor(
-        private val repository: MediaProviderRepositoryPort,
+        private val repository: MediaProviderPort,
     ) {
         open operator fun invoke(): Flow<List<MediaProviderAsset>> = repository.getMediaProviders()
     }

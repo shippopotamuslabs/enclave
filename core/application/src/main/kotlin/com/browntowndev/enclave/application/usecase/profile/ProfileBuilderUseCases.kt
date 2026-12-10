@@ -8,15 +8,15 @@ import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisPort
 import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 class ObserveApiModelConfigurationsUseCase
     @Inject
     constructor(
-        private val repository: ApiModelRepositoryPort,
+        private val repository: ApiModelPort,
     ) {
         operator fun invoke(): Flow<List<ApiModelConfiguration>> = repository.observeAllConfigurations()
     }
@@ -72,7 +72,7 @@ class ClearProfileCorpusUseCase
 class SavePsychProfileUseCase
     @Inject
     constructor(
-        private val memoriesRepository: MemoriesRepository,
+        private val memoriesRepository: MemoriesPort,
     ) {
         suspend operator fun invoke(content: String) {
             val existing: Memory? =

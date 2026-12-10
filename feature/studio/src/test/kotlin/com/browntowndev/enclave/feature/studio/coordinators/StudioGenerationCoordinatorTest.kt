@@ -1,18 +1,19 @@
 package com.browntowndev.enclave.feature.studio.coordinators
 
+import app.cash.turbine.test
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
-import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.feature.studio.ModerationEvent
 import com.browntowndev.enclave.feature.studio.VideoGenerationState
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
-import app.cash.turbine.test
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -29,7 +30,7 @@ import kotlin.coroutines.coroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudioGenerationCoordinatorTest {
-    private val studioRepository = FakeStudioRepository()
+    private val studioRepository = FakeStudioPort()
     private val dispatcher = FakeStudioGenerationDispatcher()
     private val ephemeralMediaFlow get() = studioRepository.ephemeralState
     private val generationErrorFlow get() = studioRepository.generationErrorState
@@ -40,7 +41,7 @@ class StudioGenerationCoordinatorTest {
 
     @BeforeEach
     fun setup() {
-        coordinator = StudioGenerationCoordinator(studioRepository, dispatcher)
+        coordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher))
     }
 
     @Test
@@ -184,7 +185,7 @@ class StudioGenerationCoordinatorTest {
         runTest {
             // Use the real coordinator with a recording fake dispatcher (Fakes preferred over MockK).
             val fakeContinualDispatcher = FakeStudioGenerationDispatcher()
-            val continualCoordinator = StudioGenerationCoordinator(studioRepository, fakeContinualDispatcher)
+            val continualCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, fakeContinualDispatcher))
             continualCoordinator.startObservers(this)
 
             val override = StudioModelOverride.MediaProvider(MediaProviderId("fal-1"), "Fal Aura")

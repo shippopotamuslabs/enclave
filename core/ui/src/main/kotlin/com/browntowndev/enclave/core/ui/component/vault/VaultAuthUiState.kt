@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.ui.component.vault
 
 import androidx.compose.runtime.Immutable
-import com.browntowndev.enclave.domain.port.auth.AuthState
-import com.browntowndev.enclave.domain.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
 
 @Immutable
 data class VaultUserUiState(

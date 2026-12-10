@@ -10,12 +10,12 @@ import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPoli
 import com.browntowndev.enclave.domain.model.download.LocalImagePackMemberFilter
 import com.browntowndev.enclave.domain.model.download.filterForDownload
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.download.ModelDownloadOrchestratorPort
-import com.browntowndev.enclave.domain.port.download.QnnPackInstallerPort
+import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
+import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.ModelConfigFetcherPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -30,7 +30,7 @@ open class InitializeModelsUseCase
         private val modelConfigFetcher: ModelConfigFetcherPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val syncLocalModelRegistryUseCase: SyncLocalModelRegistryUseCase,
-        private val localModelRepository: com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort,
+        private val localModelRepository: com.browntowndev.enclave.application.port.repository.LocalModelPort,
         private val modelDownloadOrchestrator: ModelDownloadOrchestratorPort,
         private val checkModelsUseCase: CheckModelsUseCase,
         private val syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase,

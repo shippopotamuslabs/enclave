@@ -3,10 +3,13 @@ package com.browntowndev.enclave.app
 import android.content.Context
 import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.error.ExceptionalFailureRecorder
 import com.browntowndev.enclave.core.ui.util.EncryptedLocalMediaFetcher
 import com.browntowndev.enclave.core.ui.util.StudioMediaFetcher
-import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,6 +21,14 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object CoilModule {
+    /** Binds the :core:ui exceptional-failure callback to logging (ENC-231 inversion). */
+    @Provides
+    @Singleton
+    fun provideExceptionalFailureRecorder(loggingPort: LoggingPort): ExceptionalFailureRecorder =
+        ExceptionalFailureRecorder { tag, message, throwable ->
+            loggingPort.recordExceptionalFailure(tag, message, throwable)
+        }
+
     @Provides
     @Singleton
     fun provideImageLoader(
@@ -44,7 +55,18 @@ object CoilModule {
                 // Add our custom fetcher for decrypted media
                 // We add it before the default OkHttpNetworkFetcherFactory
                 // so it can intercept the specific Firebase Storage URLs
-                add(StudioMediaFetcher.Factory(cryptoManager, okHttpClient))
+                add(
+                    StudioMediaFetcher.Factory(
+                        decrypt = { ciphertext, aad ->
+                            if (aad != null) {
+                                cryptoManager.decryptBytesLegacyFallback(ciphertext, aad)
+                            } else {
+                                cryptoManager.decryptBytes(ciphertext)
+                            }
+                        },
+                        okHttpClient = okHttpClient,
+                    ),
+                )
                 add(OkHttpNetworkFetcherFactory(okHttpClient))
             }.build()
 }

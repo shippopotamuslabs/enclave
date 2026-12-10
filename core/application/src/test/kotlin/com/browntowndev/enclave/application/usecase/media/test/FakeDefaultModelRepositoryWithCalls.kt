@@ -7,17 +7,17 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 
 /**
- * Fake [DefaultModelRepositoryPort] that records every [getDefault] call by [ModelType]
+ * Fake [DefaultModelPort] that records every [getDefault] call by [ModelType]
  * so MD01 tests can assert that the default-slot path is never reached when an override is set.
  */
-class FakeDefaultModelRepositoryWithCalls : DefaultModelRepositoryPort {
+class FakeDefaultModelRepositoryWithCalls : DefaultModelPort {
     private val _defaults = MutableStateFlow<Map<ModelType, DefaultModelAssignment>>(emptyMap())
     val getDefaultCalls: MutableSet<ModelType> = mutableSetOf()
 

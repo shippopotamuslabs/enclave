@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.download
 
-import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentRepository
+import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -15,12 +15,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class ValidateDownloadConditionsUseCaseTest {
-    private lateinit var mockDeviceEnvironmentRepository: FakeDeviceEnvironmentRepository
+    private lateinit var mockDeviceEnvironmentRepository: FakeDeviceEnvironmentPort
     private lateinit var useCase: ValidateDownloadConditionsUseCase
 
     @BeforeEach
     fun setup() {
-        mockDeviceEnvironmentRepository = FakeDeviceEnvironmentRepository()
+        mockDeviceEnvironmentRepository = FakeDeviceEnvironmentPort()
 
         // Default fake behavior - return true for connected, true for storage
         mockDeviceEnvironmentRepository.wifiConnected = true

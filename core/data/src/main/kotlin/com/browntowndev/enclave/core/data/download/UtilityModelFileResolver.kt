@@ -7,10 +7,10 @@ import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.domain.port.download.ExternalFilesDirectoryPort
-import com.browntowndev.enclave.domain.port.download.HashingPort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
+import com.browntowndev.enclave.application.port.download.HashingPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -22,7 +22,7 @@ class UtilityModelFileResolver
     @Inject
     constructor(
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
-        private val utilityModelRepository: UtilityModelRepositoryPort,
+        private val utilityModelRepository: UtilityModelPort,
         private val hashingPort: HashingPort,
         private val manifestStore: QnnPackManifestStore,
     ) : UtilityModelFilePort {

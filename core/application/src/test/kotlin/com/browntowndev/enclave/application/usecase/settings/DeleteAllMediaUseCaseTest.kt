@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.application.usecase.FakeStudioRepository
-import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.FakeStudioPort
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -12,12 +12,12 @@ import org.junit.jupiter.api.assertThrows
 
 @DisplayName("DeleteAllMediaUseCase")
 class DeleteAllMediaUseCaseTest {
-    private lateinit var studioRepository: FakeStudioRepository
+    private lateinit var studioRepository: FakeStudioPort
     private lateinit var useCase: DeleteAllMediaUseCase
 
     @BeforeEach
     fun setup() {
-        studioRepository = FakeStudioRepository()
+        studioRepository = FakeStudioPort()
         useCase = DeleteAllMediaUseCase(studioRepository)
     }
 

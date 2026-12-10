@@ -1,26 +1,27 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
+import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
-import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
 import com.browntowndev.enclave.feature.chat.ShareState
 import com.browntowndev.enclave.feature.chat.ShareUiEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Pure presentation controller (ENC-525 classification): share/import flows run entirely behind ShareChatUseCase/ImportSharedChatUseCase. */
 class ChatShareCoordinator
     @Inject
     constructor(
@@ -35,8 +36,8 @@ class ChatShareCoordinator
         private val _shareState = MutableStateFlow<ShareState>(ShareState.Idle)
         val shareState: StateFlow<ShareState> = _shareState.asStateFlow()
 
-        private val _shareUiEvents = MutableSharedFlow<ShareUiEvent>(extraBufferCapacity = 1)
-        val shareUiEvents: SharedFlow<ShareUiEvent> = _shareUiEvents.asSharedFlow()
+        private val _shareUiEvents = Channel<ShareUiEvent>(Channel.BUFFERED)
+        val shareUiEvents: Flow<ShareUiEvent> = _shareUiEvents.receiveAsFlow()
 
         private val _isReadOnly = MutableStateFlow(false)
         val isReadOnly: StateFlow<Boolean> = _isReadOnly.asStateFlow()
@@ -99,7 +100,7 @@ class ChatShareCoordinator
                     .onSuccess { sharedChat ->
                         shareUrlCache[option] = sharedChat.shareUrl
                         _shareState.value = ShareState.Success(sharedChat.shareUrl)
-                        _shareUiEvents.emit(ShareUiEvent.OpenShareSheet(sharedChat.shareUrl))
+                        _shareUiEvents.trySend(ShareUiEvent.OpenShareSheet(sharedChat.shareUrl))
                     }.onFailure { error ->
                         _shareState.value =
                             ShareState.Error(
@@ -119,7 +120,7 @@ class ChatShareCoordinator
                 val cachedUrl = shareUrlCache[option]
                 if (cachedUrl != null) {
                     _shareState.value = ShareState.Success(cachedUrl)
-                    _shareUiEvents.emit(ShareUiEvent.OpenShareSheet(cachedUrl))
+                    _shareUiEvents.trySend(ShareUiEvent.OpenShareSheet(cachedUrl))
                     return@launch
                 }
                 _shareState.value = ShareState.Loading
@@ -127,7 +128,7 @@ class ChatShareCoordinator
                     .onSuccess { sharedChat ->
                         shareUrlCache[option] = sharedChat.shareUrl
                         _shareState.value = ShareState.Success(sharedChat.shareUrl)
-                        _shareUiEvents.emit(ShareUiEvent.OpenShareSheet(sharedChat.shareUrl))
+                        _shareUiEvents.trySend(ShareUiEvent.OpenShareSheet(sharedChat.shareUrl))
                     }.onFailure { error ->
                         _shareState.value =
                             ShareState.Error(
@@ -208,7 +209,7 @@ class ChatShareCoordinator
                         importToken = null
                         loadGeneration++
                         _shareState.value = ShareState.Idle
-                        _shareUiEvents.emit(ShareUiEvent.ImportedChat(chatId))
+                        _shareUiEvents.trySend(ShareUiEvent.ImportedChat(chatId))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

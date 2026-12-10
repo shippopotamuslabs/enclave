@@ -3,8 +3,8 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -16,13 +16,13 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.feature.chat.stats.ChatTelemetryUiMapper
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -42,7 +42,7 @@ class ChatViewModelTelemetryTest {
         runTest {
             val useCase =
                 ObserveMessageTelemetryUseCase(
-                    FakeInferenceTelemetryRepositoryPort(
+                    FakeInferenceTelemetryPort(
                         messageRows = mapOf(TelemetryTestFixtures.mOpenAi1 to listOf(TelemetryTestFixtures.telOpenAi1)),
                     ),
                 )
@@ -75,7 +75,7 @@ class ChatViewModelTelemetryTest {
             val inferenceLockManager = FakeInferenceLockManager()
             val toolExecutionEventPort = FakeToolExecutionEventPort()
             val errorHandler = FakeViewModelErrorHandler()
-            val studioRepository = FakeStudioRepository()
+            val studioRepository = FakeStudioPort()
 
             val harness =
                 ChatViewModelTestSupport.createHarness(
@@ -92,10 +92,10 @@ class ChatViewModelTelemetryTest {
                     playbackController = FakeTtsPlaybackController(),
                     studioRepository = studioRepository,
                     shareChatUseCase = FakeShareChatUseCase(),
-                    chatRepository = FakeChatRepository(),
+                    chatRepository = FakeChatPort(),
                     exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                     stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
-                    inferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(messageRows = emptyMap()),
+                    inferenceTelemetryRepositoryPort = FakeInferenceTelemetryPort(messageRows = emptyMap()),
                 )
             val viewModel = harness.viewModel
             harness.inferenceOrchestrator.seedRequestedTurnKey(turnKey)

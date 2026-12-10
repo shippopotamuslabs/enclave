@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.security
 
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test
 /** Recording [UnlockVaultUseCase] fake (ENC-28): captures (password, salt, wrappedDek) per call. */
 private class FakeUnlockVaultUseCase(
     cryptoManager: FakeCryptoManagerPort,
-) : UnlockVaultUseCase(cryptoManager, FakeApiModelRepository(), FakeApiKeyProvider()) {
+) : UnlockVaultUseCase(cryptoManager, FakeApiModelPort(), FakeApiKeyProvider()) {
     data class UnlockCall(
         val password: String,
         val salt: ByteArray,

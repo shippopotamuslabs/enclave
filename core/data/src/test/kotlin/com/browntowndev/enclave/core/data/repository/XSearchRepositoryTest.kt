@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.data.repository
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.data.security.ApiKeyManager
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
-import java.io.IOException
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -422,7 +422,7 @@ class XSearchRepositoryTest {
             )
 
         val thrown =
-            assertThrows(IOException::class.java) {
+            assertThrows(UpstreamProviderException::class.java) {
                 repoWithStubHttp.getTrends("worldwide")
             }
 

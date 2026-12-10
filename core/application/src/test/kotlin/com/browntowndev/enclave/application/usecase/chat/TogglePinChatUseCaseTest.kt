@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import kotlinx.coroutines.test.runTest
@@ -16,12 +16,12 @@ import java.util.Date
  * These tests verify the use case correctly forwards the pin toggle action to the repository.
  */
 class TogglePinChatUseCaseTest {
-    private lateinit var repository: FakeChatRepository
+    private lateinit var repository: FakeChatPort
     private lateinit var useCase: TogglePinChatUseCase
 
     @BeforeEach
     fun setup() {
-        repository = FakeChatRepository()
+        repository = FakeChatPort()
         useCase = TogglePinChatUseCase(repository)
     }
 

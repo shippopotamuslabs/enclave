@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase

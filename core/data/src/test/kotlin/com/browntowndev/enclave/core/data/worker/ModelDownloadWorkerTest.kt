@@ -7,15 +7,16 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.FileDownloaderPort
+import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
+import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
 import com.browntowndev.enclave.core.data.download.DownloadNotificationManager
 import com.browntowndev.enclave.core.data.download.DownloadProgressTracker
 import com.browntowndev.enclave.core.data.download.DownloadWorkKeys
 import com.browntowndev.enclave.core.data.download.ModelDownloadWorker
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
-import com.browntowndev.enclave.domain.port.download.FileDownloaderPort
-import com.browntowndev.enclave.domain.port.download.ModelUrlProviderPort
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -48,6 +49,22 @@ class ModelDownloadWorkerTest {
             )
 
         override suspend fun getServerFileSize(url: String): Long? = null
+
+        override fun isDownloadCompleteOnDisk(
+            targetDirPath: String,
+            filename: String,
+            expectedSizeBytes: Long,
+        ): Boolean = false
+
+        override fun prepareResumeOffset(
+            targetDirPath: String,
+            filename: String,
+        ): Long = 0L
+
+        override fun downloadedFileExists(
+            targetDirPath: String,
+            filename: String,
+        ): Boolean = false
     }
 
     /** Minimal [ModelUrlProviderPort] fake (ENC-28) returning canned URLs. */
@@ -155,8 +172,7 @@ class ModelDownloadWorkerTest {
                 logger = logger,
                 notificationManager = notificationManager,
                 progressTracker = progressTracker,
-                fileDownloader = fileDownloader,
-                modelUrlProvider = modelUrlProvider,
+                downloadModelFilesUseCase = DownloadModelFilesUseCase(fileDownloader, modelUrlProvider),
             )
     }
 }

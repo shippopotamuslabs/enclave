@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.usecase.sync.SyncMessageFilesToCloudUseCase
 import com.browntowndev.enclave.core.data.local.ChatEntity
 import com.browntowndev.enclave.core.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.data.local.InMemoryEnclaveDatabaseExtension
@@ -243,13 +244,15 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             MessageFileCloudSyncWorker(
                 appContext,
                 workerParameters,
-                database.messageFileDao(),
-                storage,
+                SyncMessageFilesToCloudUseCase(
+                    MessageFileCloudSyncAdapter(database.messageFileDao(), localEncryption),
+                    FirebaseCloudStorageAdapter(storage, loggingPort),
+                    cryptoManager,
+                    userIdProvider,
+                ),
                 loggingPort,
-                cryptoManager,
                 userIdProvider,
                 syncTrigger,
-                localEncryption,
             )
     }
 }

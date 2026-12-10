@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
-import com.browntowndev.enclave.application.usecase.FakeUtilityModelRepository
+import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 class SyncUtilityModelRegistryUseCaseTest {
-    private val repository = FakeUtilityModelRepository()
+    private val repository = FakeUtilityModelPort()
     private val logger = FakeLoggingPort()
     private val useCase = SyncUtilityModelRegistryUseCase(repository)
 

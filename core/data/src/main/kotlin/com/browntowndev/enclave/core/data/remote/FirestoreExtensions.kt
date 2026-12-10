@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.data.remote
 
-import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.google.firebase.firestore.Blob
 import java.security.MessageDigest
 

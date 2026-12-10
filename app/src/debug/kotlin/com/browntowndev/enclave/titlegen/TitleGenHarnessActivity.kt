@@ -5,8 +5,8 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.feature.inference.titlegen.TitleGenHarnessDiagnostics
 import com.browntowndev.enclave.feature.inference.titlegen.TitleGenHarnessSeed
 import dagger.hilt.android.AndroidEntryPoint
@@ -32,7 +32,7 @@ class TitleGenHarnessActivity : ComponentActivity() {
     lateinit var utilityModelFilePort: UtilityModelFilePort
 
     @Inject
-    lateinit var utilityModelRepository: UtilityModelRepositoryPort
+    lateinit var utilityModelRepository: UtilityModelPort
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

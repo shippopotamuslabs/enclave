@@ -8,10 +8,10 @@ import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalog
 import com.browntowndev.enclave.application.usecase.media.GetMediaProvidersUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
-import com.browntowndev.enclave.core.testing.FakeMediaProviderRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
@@ -36,17 +36,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class PrepareModelDeletionUseCaseTest {
-    private lateinit var localModelRepository: FakeLocalModelRepository
-    private lateinit var apiModelRepository: FakeApiModelRepository
-    private lateinit var defaultModelRepository: FakeDefaultModelRepository
+    private lateinit var localModelRepository: FakeLocalModelPort
+    private lateinit var apiModelRepository: FakeApiModelPort
+    private lateinit var defaultModelRepository: FakeDefaultModelPort
 
     private lateinit var useCase: PrepareModelDeletionUseCase
 
     @BeforeEach
     fun setUp() {
-        localModelRepository = FakeLocalModelRepository()
-        apiModelRepository = FakeApiModelRepository()
-        defaultModelRepository = FakeDefaultModelRepository()
+        localModelRepository = FakeLocalModelPort()
+        apiModelRepository = FakeApiModelPort()
+        defaultModelRepository = FakeDefaultModelPort()
         val transactionProvider = FakeTransactionProvider()
         useCase =
             PrepareModelDeletionUseCase(
@@ -71,7 +71,7 @@ class PrepareModelDeletionUseCaseTest {
                     transactionProvider,
                 ),
                 ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
-                GetMediaProvidersUseCase(FakeMediaProviderRepository()),
+                GetMediaProvidersUseCase(FakeMediaProviderPort()),
             )
     }
 

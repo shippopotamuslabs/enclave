@@ -17,7 +17,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.port.repository.ChatRepository
+import com.browntowndev.enclave.application.port.repository.ChatPort
 import javax.inject.Inject
 
 /**
@@ -26,7 +26,7 @@ import javax.inject.Inject
 class RenameChatUseCase
     @Inject
     constructor(
-        private val chatRepository: ChatRepository,
+        private val chatRepository: ChatPort,
     ) {
         /**
          * Renames a chat.

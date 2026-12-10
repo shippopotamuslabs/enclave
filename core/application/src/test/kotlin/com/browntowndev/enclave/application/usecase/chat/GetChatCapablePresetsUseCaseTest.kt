@@ -14,8 +14,8 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -26,14 +26,14 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 class GetChatCapablePresetsUseCaseTest {
-    private lateinit var localRepo: FakeLocalModelRepository
-    private lateinit var apiRepo: FakeApiModelRepository
+    private lateinit var localRepo: FakeLocalModelPort
+    private lateinit var apiRepo: FakeApiModelPort
     private lateinit var useCase: GetChatCapablePresetsUseCase
 
     @BeforeEach
     fun setup() {
-        localRepo = FakeLocalModelRepository()
-        apiRepo = FakeApiModelRepository()
+        localRepo = FakeLocalModelPort()
+        apiRepo = FakeApiModelPort()
         useCase = GetChatCapablePresetsUseCase(localRepo, apiRepo)
     }
 
@@ -138,7 +138,7 @@ class GetChatCapablePresetsUseCaseTest {
         )
 }
 
-private class FakeLocalModelRepository : LocalModelRepositoryPort {
+private class FakeLocalModelPort : LocalModelPort {
     var assets: List<LocalModelAsset> = emptyList()
 
     override fun observeAllLocalAssets() = flowOf(assets)
@@ -178,7 +178,7 @@ private class FakeLocalModelRepository : LocalModelRepositoryPort {
     ): LocalModelAsset = assets.first { it.metadata.id == id }
 }
 
-private class FakeApiModelRepository : ApiModelRepositoryPort {
+private class FakeApiModelPort : ApiModelPort {
     var credentials: List<ApiCredentials> = emptyList()
     var configurations: List<ApiModelConfiguration> = emptyList()
 

@@ -6,8 +6,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.domain.port.download.Sha256ModelFileIntegrityVerifier
+import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
@@ -20,8 +20,8 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.feature.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.feature.inference.conversation.ConversationEngineCreatorHolder
 import com.browntowndev.enclave.feature.inference.conversation.ConversationHistoryHandler
@@ -50,7 +50,7 @@ import java.io.File
 class ConversationManagerImpl
     constructor(
         private val externalFilesDir: () -> File?,
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val loggingPort: LoggingPort,
         private val toolExecutor: ToolExecutorPort,

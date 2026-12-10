@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedMode
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
-import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject

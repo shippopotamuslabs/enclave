@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.data.security.PrefixLocalDataEncryptionServ
 import com.browntowndev.enclave.core.data.security.SensitivePersistenceLockedException
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
-import com.browntowndev.enclave.domain.port.repository.ActiveStudioGeneration
+import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals

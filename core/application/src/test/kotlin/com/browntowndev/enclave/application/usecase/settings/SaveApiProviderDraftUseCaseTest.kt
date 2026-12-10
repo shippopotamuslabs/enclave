@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCaseImpl
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
@@ -16,12 +16,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class SaveApiProviderDraftUseCaseTest {
-    private lateinit var apiModelRepository: FakeApiModelRepository
+    private lateinit var apiModelRepository: FakeApiModelPort
     private lateinit var useCase: SaveApiProviderDraftUseCase
 
     @BeforeEach
     fun setUp() {
-        apiModelRepository = FakeApiModelRepository()
+        apiModelRepository = FakeApiModelPort()
         useCase =
             SaveApiProviderDraftUseCase(
                 saveApiCredentialsUseCase = SaveApiCredentialsUseCaseImpl(apiModelRepository),

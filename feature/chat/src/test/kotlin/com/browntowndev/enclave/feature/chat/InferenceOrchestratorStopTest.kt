@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -40,7 +40,7 @@ class InferenceOrchestratorStopTest {
     private lateinit var chatUseCases: FakeChatUseCases
     private lateinit var settingsUseCases: FakeChatSettingsUseCases
     private lateinit var cancelInferenceUseCase: FakeCancelInferenceUseCase
-    private lateinit var chatRepository: FakeChatRepository
+    private lateinit var chatRepository: FakeChatPort
     private lateinit var turnStore: ActiveChatTurnStore
     private lateinit var orchestrator: InferenceOrchestrator
     private lateinit var applicationScope: CoroutineScope
@@ -51,7 +51,7 @@ class InferenceOrchestratorStopTest {
         chatUseCases = FakeChatUseCases()
         settingsUseCases = FakeChatSettingsUseCases()
         cancelInferenceUseCase = FakeCancelInferenceUseCase()
-        chatRepository = FakeChatRepository()
+        chatRepository = FakeChatPort()
         turnStore = ActiveChatTurnStore()
 
         val errorHandler = FakeViewModelErrorHandler()

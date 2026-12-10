@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.domain.port.repository.SettingsRepository
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import javax.inject.Inject
 
 open class ClearTavilyApiKeyUseCase
     @Inject
     constructor(
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
     ) {
         open suspend operator fun invoke() {
             settingsRepository.clearTavilyApiKey()

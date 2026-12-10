@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.usecase.chat.TRANSCRIPT_SEGMENT_SEPARATOR
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeMessageRepository
+import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class PersistAccumulatedChatMessagesUseCaseTest {
-    private fun manager(chatRepository: FakeChatRepository): ChatGenerationAccumulatorManager =
+    private fun manager(chatRepository: FakeChatPort): ChatGenerationAccumulatorManager =
         ChatGenerationAccumulatorManager(
             mode = Mode.FAST,
             chatId = ChatId("chat"),
@@ -29,12 +29,12 @@ class PersistAccumulatedChatMessagesUseCaseTest {
         )
 
     private fun persistUseCase(
-        chatRepository: FakeChatRepository,
+        chatRepository: FakeChatPort,
         extractedUrls: Set<String> = emptySet(),
     ): PersistAccumulatedChatMessagesUseCase =
         PersistAccumulatedChatMessagesUseCase(
             chatRepository = chatRepository,
-            messageRepository = FakeMessageRepository(),
+            messageRepository = FakeMessagePort(),
             embeddingEngine = FakeEmbeddingEngine(),
             extractedUrls = extractedUrls,
         )
@@ -42,7 +42,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
     @Test
     fun `persist use case strips tool traces before storing content`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
             val persistUseCase = persistUseCase(chatRepository)
 
@@ -70,7 +70,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
     @Test
     fun `FAAL-PS-01 sanitize removes tool_call trace`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
             val persistUseCase = persistUseCase(chatRepository)
 
@@ -91,7 +91,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
     @Test
     fun `FAAL-PS-02 content length guard caps before Room write`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
             val persistUseCase = persistUseCase(chatRepository)
             val maxPersistContentChars = 100_000
@@ -115,7 +115,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
     @Test
     fun `persist use case strips CDATA tool traces before storing content`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
             val persistUseCase = persistUseCase(chatRepository)
 
@@ -142,7 +142,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
     @Test
     fun `persist use case keeps incomplete messages in processing state`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
 
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
@@ -156,7 +156,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
     @Test
     fun `persist use case applies extracted flag to sources before persisting`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
 
             val source1 =
@@ -204,7 +204,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
     @Test
     fun `persist passes transcript segments stitched consistently with thinking_raw and content`() =
         runTest {
-            val chatRepository = FakeChatRepository()
+            val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
             manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
             manager.reduce(MessageGenerationState.ThinkingLive("wave-a-", ModelType.FAST))

@@ -2,13 +2,13 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeChatRepository
+import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioRepository
+import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.BeforeEach
@@ -60,9 +60,9 @@ class ChatViewModelFlowTest {
                 loggingPort = loggingPort,
                 activeChatTurnSnapshotPort = ActiveChatTurnStore(),
                 playbackController = FakeTtsPlaybackController(),
-                studioRepository = FakeStudioRepository(),
+                studioRepository = FakeStudioPort(),
                 shareChatUseCase = shareChatUseCase,
-                chatRepository = FakeChatRepository(),
+                chatRepository = FakeChatPort(),
                 exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             )

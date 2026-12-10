@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 
 /** [ActiveModelProviderPort] fake (ENC-28): serves one canned [configuration] for every request. */
 class FakeActiveModelProvider(

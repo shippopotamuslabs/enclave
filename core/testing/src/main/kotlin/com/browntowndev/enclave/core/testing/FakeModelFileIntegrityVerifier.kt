@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 
 /**
  * Test-only [ModelFileIntegrityVerifierPort] fake that records verification calls and optionally fails

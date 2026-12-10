@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.domain.port.repository.EmbeddingProgressPort
+import com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 

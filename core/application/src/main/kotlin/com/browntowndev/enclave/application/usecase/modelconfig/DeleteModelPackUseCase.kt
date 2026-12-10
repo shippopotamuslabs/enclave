@@ -5,15 +5,15 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
-import com.browntowndev.enclave.domain.port.download.ModelFileScannerPort
-import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import javax.inject.Inject
 
 open class DeleteModelPackUseCase
     @Inject
     constructor(
         private val deleteLocalModel: DeleteLocalModelUseCase,
-        private val utilityModelRepository: UtilityModelRepositoryPort,
+        private val utilityModelRepository: UtilityModelPort,
         private val modelFileScanner: ModelFileScannerPort,
         private val resolveModelCatalog: ResolveModelCatalogUseCase,
     ) {

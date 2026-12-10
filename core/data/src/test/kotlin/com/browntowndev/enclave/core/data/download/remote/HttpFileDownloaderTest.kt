@@ -1,8 +1,9 @@
 package com.browntowndev.enclave.core.data.download.remote
 
+import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.data.download.DownloadMetaFile
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.domain.port.download.FileDownloaderPort
+import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -392,9 +393,9 @@ class HttpFileDownloaderTest {
                 )
             }
 
-            // When/Then: IOException is thrown for empty body
+            // When/Then: FileDownloadException is thrown for empty body
             val exception =
-                assertThrows(IOException::class.java) {
+                assertThrows(FileDownloadException::class.java) {
                     kotlinx.coroutines.runBlocking {
                         httpFileDownloader.downloadFile(
                             config = testConfig,
@@ -776,7 +777,7 @@ class HttpFileDownloaderTest {
                 )
             }
 
-            // When/Then: IOException is thrown
+            // When/Then: FileDownloadException is thrown (wrapping the stream IOException)
             try {
                 httpFileDownloader.downloadFile(
                     config = testConfig,
@@ -785,7 +786,7 @@ class HttpFileDownloaderTest {
                     existingBytes = 0L,
                     progressCallback = null,
                 )
-                throw AssertionError("Expected IOException")
+                throw AssertionError("Expected FileDownloadException")
             } catch (e: Exception) {
                 assertTrue(e.message?.contains("Connection reset") == true || e.cause is IOException)
             }

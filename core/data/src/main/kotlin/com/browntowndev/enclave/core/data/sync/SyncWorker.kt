@@ -4,18 +4,24 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.browntowndev.enclave.application.usecase.sync.SyncPendingChangesUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.repository.CloudSyncPort
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
+/**
+ * Thin driving adapter (ENC-262): verifies the origin UID from its
+ * input, calls [SyncPendingChangesUseCase] once, and maps the outcome
+ * to a WorkManager result. Permission-denied classification stays here
+ * because it inspects Firebase exception types owned by this module.
+ */
 @HiltWorker
 class SyncWorker
     @AssistedInject
     constructor(
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
-        private val cloudSyncPort: CloudSyncPort,
+        private val syncPendingChangesUseCase: SyncPendingChangesUseCase,
         private val loggingPort: LoggingPort,
         private val userIdProvider: () -> String?,
     ) : CoroutineWorker(context, params) {
@@ -31,19 +37,15 @@ class SyncWorker
                 tag = TAG,
             ) ?: return Result.failure()
 
-            return try {
-                val result = cloudSyncPort.syncPendingChanges()
-                if (result.isSuccess) {
+            return when (val outcome = syncPendingChangesUseCase()) {
+                SyncPendingChangesUseCase.Outcome.Success -> {
                     loggingPort.debug(TAG, "Sync completed successfully")
                     Result.success()
-                } else {
-                    val cause = result.exceptionOrNull()
-                    loggingPort.warning(TAG, "Sync failed: ${cause?.message}")
-                    if (cause.isPermissionDenied()) Result.failure() else Result.retry()
                 }
-            } catch (e: Exception) {
-                loggingPort.error(TAG, "Sync threw exception", e)
-                if (e.isPermissionDenied()) Result.failure() else Result.retry()
+                is SyncPendingChangesUseCase.Outcome.Failed -> {
+                    loggingPort.warning(TAG, "Sync failed: ${outcome.cause?.message}")
+                    if (outcome.cause.isPermissionDenied()) Result.failure() else Result.retry()
+                }
             }
         }
     }

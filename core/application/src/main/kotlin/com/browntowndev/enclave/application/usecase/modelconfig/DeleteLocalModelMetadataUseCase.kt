@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
 import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.port.repository.LocalModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import javax.inject.Inject
 
 interface DeleteLocalModelMetadataUseCase {
@@ -11,7 +11,7 @@ interface DeleteLocalModelMetadataUseCase {
 class DeleteLocalModelMetadataUseCaseImpl
     @Inject
     constructor(
-        private val localModelRepository: LocalModelRepositoryPort,
+        private val localModelRepository: LocalModelPort,
     ) : DeleteLocalModelMetadataUseCase {
         override suspend fun invoke(id: LocalModelId): Result<Unit> =
             Result.runCatching {

@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
-import com.browntowndev.enclave.domain.port.repository.ApiModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,7 +16,7 @@ class ProfileAnalysisInferenceAdapter
     @Inject
     constructor(
         private val inferenceFactory: InferenceFactoryPort,
-        private val apiModelRepository: ApiModelRepositoryPort,
+        private val apiModelRepository: ApiModelPort,
     ) : ProfileAnalysisInferencePort {
         override suspend fun completeTurn(
             configId: ApiModelConfigurationId,

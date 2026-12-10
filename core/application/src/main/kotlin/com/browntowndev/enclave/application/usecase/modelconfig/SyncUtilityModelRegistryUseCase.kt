@@ -3,13 +3,13 @@ package com.browntowndev.enclave.application.usecase.modelconfig
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
-import com.browntowndev.enclave.domain.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import javax.inject.Inject
 
 class SyncUtilityModelRegistryUseCase
     @Inject
     constructor(
-        private val utilityModelRepository: UtilityModelRepositoryPort,
+        private val utilityModelRepository: UtilityModelPort,
     ) {
         suspend operator fun invoke(asset: LocalModelAsset): UtilityModelId {
             val utilityType =

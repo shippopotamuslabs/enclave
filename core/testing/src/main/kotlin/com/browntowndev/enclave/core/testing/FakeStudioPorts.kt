@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.port.media.MediaSaverPort
 import com.browntowndev.enclave.application.port.media.VideoGenerationPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
-import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -28,10 +28,10 @@ class FakeShareMediaPort : ShareMediaPort {
     }
 }
 
-/** In-memory [UiSelectionRepository] fake (ENC-28). */
+/** In-memory [UiSelectionPort] fake (ENC-28). */
 class FakeUiSelectionRepository(
     initialStudioMediaType: MediaCapability = MediaCapability.IMAGE,
-) : UiSelectionRepository {
+) : UiSelectionPort {
     private val chatModeState = MutableStateFlow(Mode.FAST)
     private val studioMediaTypeState = MutableStateFlow(initialStudioMediaType)
 
@@ -176,8 +176,8 @@ class FakeVideoGenerationPort : VideoGenerationPort {
     }
 }
 
-/** StateFlow-backed [com.browntowndev.enclave.domain.port.repository.EmbeddingProgressPort] fake (ENC-28). */
-class FakeEmbeddingProgressPort : com.browntowndev.enclave.domain.port.repository.EmbeddingProgressPort {
+/** StateFlow-backed [com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort] fake (ENC-28). */
+class FakeEmbeddingProgressPort : com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort {
     override val isReindexing = MutableStateFlow(false)
     override val progress = MutableStateFlow(0f)
 }

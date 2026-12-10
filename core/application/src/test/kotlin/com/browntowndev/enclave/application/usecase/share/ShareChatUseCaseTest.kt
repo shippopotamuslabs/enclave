@@ -11,7 +11,7 @@ import com.browntowndev.enclave.application.usecase.chat.MergeDbMessagesWithOpti
 import com.browntowndev.enclave.application.usecase.chat.MergeMessagesUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessFileAttachmentUseCase
 import com.browntowndev.enclave.application.usecase.chat.SubmitPromptUseCase
-import com.browntowndev.enclave.core.testing.FakeShareRepository
+import com.browntowndev.enclave.core.testing.FakeSharePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -57,13 +57,13 @@ private class FakeChatUseCases : ChatUseCases {
 }
 
 class ShareChatUseCaseTest {
-    private lateinit var shareRepository: FakeShareRepository
+    private lateinit var shareRepository: FakeSharePort
     private lateinit var chatUseCases: FakeChatUseCases
     private lateinit var shareChatUseCase: ShareChatUseCase
 
     @BeforeEach
     fun setUp() {
-        shareRepository = FakeShareRepository()
+        shareRepository = FakeSharePort()
         chatUseCases = FakeChatUseCases()
         shareChatUseCase = ShareChatUseCase(shareRepository, chatUseCases)
     }

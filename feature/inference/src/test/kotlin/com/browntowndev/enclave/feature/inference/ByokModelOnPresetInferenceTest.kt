@@ -7,10 +7,10 @@ import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelRepository
-import com.browntowndev.enclave.core.testing.FakeDefaultModelRepository
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLocalModelRepository
+import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
@@ -32,8 +32,8 @@ import kotlin.reflect.full.declaredFunctions
 import kotlin.reflect.jvm.isAccessible
 
 class ByokModelOnPresetInferenceTest {
-    private val defaultModelRepository = FakeDefaultModelRepository()
-    private val apiModelRepository = FakeApiModelRepository()
+    private val defaultModelRepository = FakeDefaultModelPort()
+    private val apiModelRepository = FakeApiModelPort()
     private val apiKeyProvider = FakeApiKeyProvider()
     private val openAiClientProvider = FakeOpenAiClientProviderPort()
     private val openAiClient = mockk<OpenAIClient>(relaxed = true)
@@ -48,7 +48,7 @@ class ByokModelOnPresetInferenceTest {
                 openRouterAppInfo = OpenRouterAppInfo(packageName = "com.browntowndev.enclave", label = "Enclave"),
                 llamaInferenceFiles = FakeLlamaInferenceFiles(),
                 defaultModelRepository = defaultModelRepository,
-                localModelRepository = FakeLocalModelRepository(),
+                localModelRepository = FakeLocalModelPort(),
                 activeModelProvider = FakeActiveModelProvider(),
                 apiModelRepository = apiModelRepository,
                 apiKeyProvider = apiKeyProvider,

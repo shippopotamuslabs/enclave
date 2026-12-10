@@ -1,12 +1,13 @@
 package com.browntowndev.enclave.core.data.repository
 
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.XTrendingParams
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.SettingsRepository
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,7 +17,7 @@ open class XTrendingToolExecutor
     @Inject
     constructor(
         private val loggingPort: LoggingPort,
-        private val settingsRepository: SettingsRepository,
+        private val settingsRepository: SettingsPort,
         private val xSearchRepository: XSearchRepository,
     ) : ToolExecutorPort {
         companion object {
@@ -37,7 +38,7 @@ open class XTrendingToolExecutor
             val resultJson =
                 try {
                     xSearchRepository.getTrends(params.location)
-                } catch (e: java.io.IOException) {
+                } catch (e: UpstreamProviderException) {
                     loggingPort.warning(TAG, "X Trending failed with network error: ${e.message}")
                     return ToolExecutionResult(
                         toolName = request.toolName,

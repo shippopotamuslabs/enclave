@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.domain.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -39,7 +39,7 @@ private data class ManageMemoriesSearchResult(
 open class ManageMemoriesToolExecutor
     @Inject
     constructor(
-        private val memoriesRepository: MemoriesRepository,
+        private val memoriesRepository: MemoriesPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
     ) : ToolExecutorPort {
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {

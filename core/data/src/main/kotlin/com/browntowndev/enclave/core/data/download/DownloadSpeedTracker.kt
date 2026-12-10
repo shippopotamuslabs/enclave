@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.data.download
 
-import com.browntowndev.enclave.domain.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.domain.util.Clock
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
