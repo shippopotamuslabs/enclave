@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.profile.AnalysisPass
 
 @Composable
@@ -30,14 +31,18 @@ internal fun AnalysisProgressStep(
         modifier =
             Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(vertical = 16.dp),
     ) {
         EnclaveSectionHeader(text = "Analysing your conversations")
 
         Spacer(Modifier.height(16.dp))
 
         if (errorMessage != null) {
-            Text("Analysis failed: $errorMessage")
+            Text(
+                text = "Analysis failed: $errorMessage",
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.error,
+            )
             Spacer(Modifier.height(24.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 EnclaveSecondaryButton(
@@ -53,21 +58,39 @@ internal fun AnalysisProgressStep(
                 )
             }
         } else if (isComplete) {
-            Text("Analysis complete. Preparing your profile for review…")
+            Text(
+                text = "Analysis complete. Preparing your profile for review…",
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
         } else {
             val passName = AnalysisPass.fromIndex(currentPass - 1)?.displayName ?: "Preparing…"
-            Text("Pass $currentPass of $totalPasses: $passName")
+            Text(
+                text = "Pass $currentPass of $totalPasses: $passName",
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
             Spacer(Modifier.height(12.dp))
             if (totalPasses > 0) {
                 LinearProgressIndicator(
                     progress = { currentPass.toFloat() / totalPasses },
                     modifier = Modifier.fillMaxWidth(),
+                    color = EnclaveThemeAccessor.colors.accent,
+                    trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
                 )
             } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = EnclaveThemeAccessor.colors.accent,
+                    trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                )
             }
             Spacer(Modifier.height(16.dp))
-            Text("This may take several minutes. You can leave the app — analysis continues in the background.")
+            Text(
+                text = "This may take several minutes. You can leave the app — analysis continues in the background.",
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
+            )
         }
     }
 }

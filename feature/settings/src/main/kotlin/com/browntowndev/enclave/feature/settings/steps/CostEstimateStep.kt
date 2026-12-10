@@ -39,7 +39,7 @@ internal fun CostEstimateStep(
         modifier =
             Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(vertical = 16.dp),
     ) {
         EnclaveSectionHeader(text = "Cost estimate")
 

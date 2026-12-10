@@ -45,113 +45,153 @@ fun ApiProviderConfigureBottomSheet(
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val borderColor = enclaveBorderColor()
-
     EnclaveModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
     ) {
-        EnclaveSheetHeader(
-            title = "Configure ${provider.displayName}",
-            subtitle = "Set up API credentials and select a model preset.",
+        ApiProviderConfigureSheetContent(
+            provider = provider,
+            apiKey = apiKey,
+            baseUrl = baseUrl,
+            discoveredModels = discoveredModels,
+            selectedModelId = selectedModelId,
+            isDiscoveringModels = isDiscoveringModels,
+            discoveryError = discoveryError,
+            onApiKeyChanged = onApiKeyChanged,
+            onBaseUrlChanged = onBaseUrlChanged,
+            onDiscoverModels = onDiscoverModels,
+            onModelSelected = onModelSelected,
             onDismiss = onDismiss,
+            onSave = onSave,
         )
-        Column(
-            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
-        ) {
-            EnclaveApiKeyField(
-                label = "Enter API Key",
-                value = apiKey,
-                onValueChange = onApiKeyChanged,
-                keyPresent = false,
-                modifier = Modifier.fillMaxWidth(),
+    }
+}
+
+/**
+ * Sheet body without the live modal wrapper (ENC-440): extracted so the
+ * screenshot suite can stage it on the shared ENC-444 staged-sheet harness
+ * (a live sheet records blank in the preview harness). Rendering is
+ * identical to the pre-extraction body.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ApiProviderConfigureSheetContent(
+    provider: ApiProviderUi,
+    apiKey: String,
+    baseUrl: String,
+    discoveredModels: List<DiscoveredApiModelUi>,
+    selectedModelId: String,
+    isDiscoveringModels: Boolean,
+    discoveryError: String?,
+    onApiKeyChanged: (String) -> Unit,
+    onBaseUrlChanged: (String) -> Unit,
+    onDiscoverModels: () -> Unit,
+    onModelSelected: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val borderColor = enclaveBorderColor()
+
+    EnclaveSheetHeader(
+        title = "Configure ${provider.displayName}",
+        subtitle = "Set up API credentials and select a model preset.",
+        onDismiss = onDismiss,
+    )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp),
+    ) {
+        EnclaveApiKeyField(
+            label = "Enter API Key",
+            value = apiKey,
+            onValueChange = onApiKeyChanged,
+            keyPresent = false,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        EnclaveOutlinedTextField(
+            value = baseUrl,
+            onValueChange = onBaseUrlChanged,
+            label = { Text("Base URL (Optional)") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        EnclavePrimaryButton(
+            text = if (isDiscoveringModels) "DISCOVERING..." else "DISCOVER MODELS",
+            onClick = onDiscoverModels,
+            enabled = !isDiscoveringModels && apiKey.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        discoveryError?.let {
+            Text(
+                text = it,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.error,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
+        EnclaveOutlinedTextField(
+            value = selectedModelId,
+            onValueChange = onModelSelected,
+            label = { Text("Model ID") },
+            placeholder = { Text("Type a model ID or pick one below") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        if (discoveredModels.isNotEmpty()) {
+            Text(
+                text = "SELECT MODEL",
+                style = EnclaveThemeAccessor.spec.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = EnclaveThemeAccessor.colors.textPrimary,
             )
 
-            EnclaveOutlinedTextField(
-                value = baseUrl,
-                onValueChange = onBaseUrlChanged,
-                label = { Text("Base URL (Optional)") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            EnclavePrimaryButton(
-                text = if (isDiscoveringModels) "DISCOVERING..." else "DISCOVER MODELS",
-                onClick = onDiscoverModels,
-                enabled = !isDiscoveringModels && apiKey.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            discoveryError?.let {
-                Text(
-                    text = it,
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.error,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-
-            EnclaveOutlinedTextField(
-                value = selectedModelId,
-                onValueChange = onModelSelected,
-                label = { Text("Model ID") },
-                placeholder = { Text("Type a model ID or pick one below") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (discoveredModels.isNotEmpty()) {
-                Text(
-                    text = "SELECT MODEL",
-                    style = EnclaveThemeAccessor.spec.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = EnclaveThemeAccessor.colors.textPrimary,
-                )
-
-                EnclavePanel(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        discoveredModels.forEach { model ->
-                            val isSelected = selectedModelId == model.id
-                            val bgSelected = EnclaveThemeAccessor.colors.accent.copy(alpha = 0.12f)
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .enclaveSurface(
-                                            backgroundColor = if (isSelected) bgSelected else EnclaveThemeAccessor.colors.surfaceRaised,
-                                            borderColor = if (isSelected) EnclaveThemeAccessor.colors.accent else borderColor,
-                                        ).clickable { onModelSelected(model.id) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                            ) {
-                                Text(
-                                    text = model.id,
-                                    style =
-                                        EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        ),
-                                    color = if (isSelected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.textPrimary,
-                                )
-                            }
+            EnclavePanel(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    discoveredModels.forEach { model ->
+                        val isSelected = selectedModelId == model.id
+                        val bgSelected = EnclaveThemeAccessor.colors.accent.copy(alpha = 0.12f)
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .enclaveSurface(
+                                        backgroundColor = if (isSelected) bgSelected else EnclaveThemeAccessor.colors.surfaceRaised,
+                                        borderColor = if (isSelected) EnclaveThemeAccessor.colors.accent else borderColor,
+                                    ).clickable { onModelSelected(model.id) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = model.id,
+                                style =
+                                    EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
+                                color = if (isSelected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.textPrimary,
+                            )
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            EnclavePrimaryButton(
-                text = "SAVE & CONTINUE",
-                onClick = onSave,
-                enabled = apiKey.isNotBlank() && selectedModelId.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        EnclavePrimaryButton(
+            text = "SAVE & CONTINUE",
+            onClick = onSave,
+            enabled = apiKey.isNotBlank() && selectedModelId.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

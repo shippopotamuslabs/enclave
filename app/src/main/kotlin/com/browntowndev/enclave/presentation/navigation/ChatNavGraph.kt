@@ -8,6 +8,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
+import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.feature.chat.ChatRoute
 import com.browntowndev.enclave.feature.chat.ChatViewModel
@@ -41,11 +42,9 @@ fun NavGraphBuilder.chatNavGraph(
     ) { backStackEntry ->
         val navigationChatId =
             backStackEntry.arguments?.getString("chatId")?.let { chatIdValue -> ChatId(chatIdValue) }
-        ChatRoute(
-            onNavigateToHistory = actions.onNavigateToHistory,
+        HostedChatRoute(
+            actions = actions,
             onNewChat = actions.onNewChatFromChat,
-            onNavigateToStudio = actions.onNavigateToStudio,
-            onShowSnackbar = actions.onShowSnackbar,
             navigationChatId = navigationChatId?.value,
         )
     }
@@ -57,13 +56,18 @@ fun NavGraphBuilder.chatNavGraph(
         popEnterTransition = { hierarchicalPopEnterTransition() },
         popExitTransition = { hierarchicalPopExitTransition() },
     ) {
-        HistoryRoute(
-            onNavigateBack = historyActions.onNavigateBack,
-            onNavigateToChat = historyActions.onNavigateToChat,
-            onNavigateToStudio = historyActions.onNavigateToStudio,
-            onNavigateToGallery = historyActions.onNavigateToGallery,
-            onNavigateToSettings = historyActions.onNavigateToSettings,
-        )
+        // Glass host for the history route (ENC-425, ENC-423 precedent): one
+        // shared HazeState for the glazed top bar (search field included);
+        // the Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            HistoryRoute(
+                onNavigateBack = historyActions.onNavigateBack,
+                onNavigateToChat = historyActions.onNavigateToChat,
+                onNavigateToStudio = historyActions.onNavigateToStudio,
+                onNavigateToGallery = historyActions.onNavigateToGallery,
+                onNavigateToSettings = historyActions.onNavigateToSettings,
+            )
+        }
     }
 
     composable(
@@ -108,13 +112,37 @@ private fun SharedChatRoute(
         }
     }
 
-    ChatRoute(
-        onNavigateToHistory = actions.onNavigateToHistory,
+    HostedChatRoute(
+        actions = actions,
         onNewChat = actions.onNewChatFromShared,
-        onNavigateToStudio = actions.onNavigateToStudio,
-        onShowSnackbar = actions.onShowSnackbar,
         onNavigateToImportedChat = { chatIdValue -> actions.onNavigateToImportedChat(ChatId(chatIdValue)) },
         onSharedChatImportCancelled = actions.onNewChatFromShared,
         viewModel = chatViewModel,
     )
+}
+
+// Glass host for the chat route (ENC-423, ENC-421 Studio precedent):
+// one shared HazeState for the glazed top bar and glass input dock;
+// the Neo family ignores it (glass disabled in spec).
+@Composable
+private fun HostedChatRoute(
+    actions: ChatNavActions,
+    onNewChat: () -> Unit,
+    navigationChatId: String? = null,
+    onNavigateToImportedChat: (String) -> Unit = {},
+    onSharedChatImportCancelled: () -> Unit = {},
+    viewModel: ChatViewModel = hiltViewModel(),
+) {
+    EnclaveGlassHost {
+        ChatRoute(
+            onNavigateToHistory = actions.onNavigateToHistory,
+            onNewChat = onNewChat,
+            onNavigateToStudio = actions.onNavigateToStudio,
+            onShowSnackbar = actions.onShowSnackbar,
+            navigationChatId = navigationChatId,
+            onNavigateToImportedChat = onNavigateToImportedChat,
+            onSharedChatImportCancelled = onSharedChatImportCancelled,
+            viewModel = viewModel,
+        )
+    }
 }

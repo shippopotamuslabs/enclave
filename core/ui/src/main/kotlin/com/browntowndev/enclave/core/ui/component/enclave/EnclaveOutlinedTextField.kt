@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation.Companion.None
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * Neo-brutalist outlined field: Material outlined label-on-border with a single neo border.
@@ -88,12 +89,22 @@ fun EnclaveOutlinedTextField(
     }
 }
 
+/**
+ * Spec-fed field colors (ENC-439 follow-up): reads `EnclaveThemeAccessor.spec`
+ * directly instead of the Material bridge, so spec changes cannot silently
+ * miss fields (e.g. the vault password field). The role mapping mirrors the
+ * bridge in both families (`surface`=`surfaceRaised`, `onSurface`=
+ * `textPrimary`, `onSurfaceVariant`=`textMuted`, `primary`=`accent` in
+ * `TonalColorScheme` and `ColorSchemeResolver`), so rendering is unchanged
+ * in non-dynamic mode (dynamic color is forced off in `EnclaveApp`).
+ */
 @Composable
 fun enclaveOutlinedTextFieldColors(
     borderColor: Color = enclaveBorderColor(),
-    backgroundColor: Color = MaterialTheme.colorScheme.surface,
-): TextFieldColors =
-    OutlinedTextFieldDefaults.colors(
+    backgroundColor: Color = EnclaveThemeAccessor.colors.surfaceRaised,
+): TextFieldColors {
+    val colors = EnclaveThemeAccessor.colors
+    return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = backgroundColor,
         unfocusedContainerColor = backgroundColor,
         disabledContainerColor = backgroundColor,
@@ -102,14 +113,15 @@ fun enclaveOutlinedTextFieldColors(
         unfocusedBorderColor = borderColor,
         disabledBorderColor = borderColor,
         errorBorderColor = borderColor,
-        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-        disabledTextColor = MaterialTheme.colorScheme.onSurface,
-        focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        cursorColor = MaterialTheme.colorScheme.primary,
-        focusedSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unfocusedSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        disabledSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        focusedTextColor = colors.textPrimary,
+        unfocusedTextColor = colors.textPrimary,
+        disabledTextColor = colors.textPrimary,
+        focusedLabelColor = colors.textMuted,
+        unfocusedLabelColor = colors.textMuted,
+        disabledLabelColor = colors.textMuted,
+        cursorColor = colors.accent,
+        focusedSupportingTextColor = colors.textMuted,
+        unfocusedSupportingTextColor = colors.textMuted,
+        disabledSupportingTextColor = colors.textMuted,
     )
+}

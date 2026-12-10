@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -655,21 +655,22 @@ private fun GalleryItem(
                         .clip(tileShape),
             )
         } else if (asset.mediaType == MediaCapability.MUSIC) {
-            Box(
+            MusicPlaceholder(
+                iconSize = 48.dp,
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .clip(tileShape)
-                        .background(EnclaveThemeAccessor.colors.surfaceSunken),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = EnclaveThemeAccessor.colors.accent,
-                    modifier = Modifier.size(48.dp),
-                )
-            }
+                        .clip(tileShape),
+                background =
+                    Brush.verticalGradient(
+                        colors =
+                            listOf(
+                                EnclaveThemeAccessor.colors.surfaceSunken,
+                                EnclaveThemeAccessor.colors.surfaceSunken,
+                            ),
+                    ),
+                tint = EnclaveThemeAccessor.colors.accent,
+            )
         } else {
             AsyncImage(
                 model = asset.localUri,

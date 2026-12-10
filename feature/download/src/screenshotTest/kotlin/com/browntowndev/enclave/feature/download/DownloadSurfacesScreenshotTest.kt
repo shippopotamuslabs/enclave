@@ -19,9 +19,10 @@ import com.browntowndev.enclave.domain.model.download.DownloadStatus
 
 /**
  * Both-family goldens for migrated download surfaces (ENC-420): the header
- * (progress pill clip stays a documented literal blocker; track color via
- * surfaceSunken) and the error banner (onErrorContainer remains the
- * bridge-fed container-slot remainder).
+ * (progress pill clip via the spec pillShape role; track color via
+ * surfaceSunken) and the error banner (spec `colors.error` text on the spec
+ * panel since ENC-441; Tonal bridge maps onErrorContainer to the same role,
+ * Neo now reads the spec error role instead of the M3 default).
  */
 @PreviewTest
 @Preview(name = "DownloadSurfaces Tonal Light", showBackground = true)

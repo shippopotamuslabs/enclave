@@ -23,6 +23,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.onboarding.ApiProviderUi
 import com.browntowndev.enclave.feature.onboarding.MediaProviderDraftUi
@@ -31,6 +32,29 @@ import com.browntowndev.enclave.feature.onboarding.MediaTypeUi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaConfigureBottomSheet(
+    initialCapability: MediaTypeUi,
+    onDismiss: () -> Unit,
+    onSave: (MediaProviderDraftUi) -> Unit,
+) {
+    EnclaveModalBottomSheet(onDismissRequest = onDismiss) {
+        MediaConfigureSheetContent(
+            initialCapability = initialCapability,
+            onDismiss = onDismiss,
+            onSave = onSave,
+        )
+    }
+}
+
+/**
+ * Sheet body without the live modal wrapper (ENC-440): extracted so the
+ * screenshot suite can stage it on the shared ENC-444 staged-sheet harness
+ * (a live sheet records blank in the preview harness). Dropdown menus ride
+ * the canonical ENC-444 `enclaveMenuSurface` chrome. Rendering and state
+ * are identical to the pre-extraction body.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MediaConfigureSheetContent(
     initialCapability: MediaTypeUi,
     onDismiss: () -> Unit,
     onSave: (MediaProviderDraftUi) -> Unit,
@@ -45,122 +69,122 @@ fun MediaConfigureBottomSheet(
 
     val isSaveEnabled = displayName.isNotBlank() && modelId.isNotBlank() && apiKey.isNotBlank()
 
-    EnclaveModalBottomSheet(onDismissRequest = onDismiss) {
-        EnclaveSheetHeader(
-            title = "Configure ${initialCapability.displayName} Generation",
-            subtitle = "Set up ${initialCapability.displayName.lowercase()} generation for your assistant.",
-            onDismiss = onDismiss,
-        )
-        Column(
-            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+    EnclaveSheetHeader(
+        title = "Configure ${initialCapability.displayName} Generation",
+        subtitle = "Set up ${initialCapability.displayName.lowercase()} generation for your assistant.",
+        onDismiss = onDismiss,
+    )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        ExposedDropdownMenuBox(
+            expanded = providerExpanded,
+            onExpandedChange = { providerExpanded = it },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            ExposedDropdownMenuBox(
+            EnclaveOutlinedTextField(
+                value = provider.displayName,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("API Provider") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded) },
+                modifier =
+                    Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
+            )
+            ExposedDropdownMenu(
                 expanded = providerExpanded,
-                onExpandedChange = { providerExpanded = it },
-                modifier = Modifier.fillMaxWidth(),
+                onDismissRequest = { providerExpanded = false },
+                modifier = Modifier.enclaveMenuSurface(),
             ) {
-                EnclaveOutlinedTextField(
-                    value = provider.displayName,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("API Provider") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded) },
-                    modifier =
-                        Modifier
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                            .fillMaxWidth(),
-                )
-                ExposedDropdownMenu(
-                    expanded = providerExpanded,
-                    onDismissRequest = { providerExpanded = false },
-                ) {
-                    listOf(ApiProviderUi.OPENAI, ApiProviderUi.XAI, ApiProviderUi.GOOGLE, ApiProviderUi.FAL).forEach { p ->
-                        DropdownMenuItem(
-                            text = { Text(p.displayName) },
-                            onClick = {
-                                provider = p
-                                providerExpanded = false
-                            },
-                        )
-                    }
-                }
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = capabilityExpanded,
-                onExpandedChange = { capabilityExpanded = it },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                EnclaveOutlinedTextField(
-                    value = capability.displayName,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Capability") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = capabilityExpanded) },
-                    modifier =
-                        Modifier
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                            .fillMaxWidth(),
-                )
-                ExposedDropdownMenu(
-                    expanded = capabilityExpanded,
-                    onDismissRequest = { capabilityExpanded = false },
-                ) {
-                    MediaTypeUi.entries.forEach { cap ->
-                        DropdownMenuItem(
-                            text = { Text(cap.displayName) },
-                            onClick = {
-                                capability = cap
-                                capabilityExpanded = false
-                            },
-                        )
-                    }
-                }
-            }
-
-            EnclaveApiKeyField(
-                label = "API Key",
-                value = apiKey,
-                onValueChange = { apiKey = it },
-                keyPresent = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            EnclaveOutlinedTextField(
-                value = displayName,
-                onValueChange = { displayName = it },
-                label = { Text("Display Name (e.g. xAI Images)") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            EnclaveOutlinedTextField(
-                value = modelId,
-                onValueChange = { modelId = it },
-                label = { Text("Model ID") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            EnclavePrimaryButton(
-                text = "Save Media Provider",
-                onClick = {
-                    onSave(
-                        MediaProviderDraftUi(
-                            id = "",
-                            displayName = displayName,
-                            provider = provider,
-                            modelId = modelId,
-                            capability = capability,
-                            credentialAlias = provider.name.lowercase(),
-                            apiKey = apiKey,
-                        ),
+                listOf(ApiProviderUi.OPENAI, ApiProviderUi.XAI, ApiProviderUi.GOOGLE, ApiProviderUi.FAL).forEach { p ->
+                    DropdownMenuItem(
+                        text = { Text(p.displayName) },
+                        onClick = {
+                            provider = p
+                            providerExpanded = false
+                        },
                     )
-                    onDismiss()
-                },
-                enabled = isSaveEnabled,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
         }
+
+        ExposedDropdownMenuBox(
+            expanded = capabilityExpanded,
+            onExpandedChange = { capabilityExpanded = it },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            EnclaveOutlinedTextField(
+                value = capability.displayName,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Capability") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = capabilityExpanded) },
+                modifier =
+                    Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
+            )
+            ExposedDropdownMenu(
+                expanded = capabilityExpanded,
+                onDismissRequest = { capabilityExpanded = false },
+                modifier = Modifier.enclaveMenuSurface(),
+            ) {
+                MediaTypeUi.entries.forEach { cap ->
+                    DropdownMenuItem(
+                        text = { Text(cap.displayName) },
+                        onClick = {
+                            capability = cap
+                            capabilityExpanded = false
+                        },
+                    )
+                }
+            }
+        }
+
+        EnclaveApiKeyField(
+            label = "API Key",
+            value = apiKey,
+            onValueChange = { apiKey = it },
+            keyPresent = false,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        EnclaveOutlinedTextField(
+            value = displayName,
+            onValueChange = { displayName = it },
+            label = { Text("Display Name (e.g. xAI Images)") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        EnclaveOutlinedTextField(
+            value = modelId,
+            onValueChange = { modelId = it },
+            label = { Text("Model ID") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        EnclavePrimaryButton(
+            text = "Save Media Provider",
+            onClick = {
+                onSave(
+                    MediaProviderDraftUi(
+                        id = "",
+                        displayName = displayName,
+                        provider = provider,
+                        modelId = modelId,
+                        capability = capability,
+                        credentialAlias = provider.name.lowercase(),
+                        apiKey = apiKey,
+                    ),
+                )
+                onDismiss()
+            },
+            enabled = isSaveEnabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }

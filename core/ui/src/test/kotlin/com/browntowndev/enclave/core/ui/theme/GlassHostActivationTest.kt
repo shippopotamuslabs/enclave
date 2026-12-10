@@ -56,11 +56,13 @@ class GlassHostActivationTest {
     private data class Observed(
         val chrome: GlassChromePadding,
         val measuredBarHeight: Dp,
+        val measuredBottomHeight: Dp,
     )
 
     private class Holder {
         var chrome: GlassChromePadding = GlassChromePadding(active = false, top = 0.dp)
         var measuredBarHeight: Dp = 0.dp
+        var measuredBottomHeight: Dp = 0.dp
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -83,14 +85,14 @@ class GlassHostActivationTest {
                     }
                 }
             }
-            val tonalHost = Observed(holder.chrome, holder.measuredBarHeight)
+            val tonalHost = Observed(holder.chrome, holder.measuredBarHeight, holder.measuredBottomHeight)
             family = EnclaveThemeId.NeoBrutalist
             waitForIdle()
-            val neoHost = Observed(holder.chrome, holder.measuredBarHeight)
+            val neoHost = Observed(holder.chrome, holder.measuredBarHeight, holder.measuredBottomHeight)
             family = EnclaveThemeId.Tonal
             provideHost = false
             waitForIdle()
-            val tonalNoHost = Observed(holder.chrome, holder.measuredBarHeight)
+            val tonalNoHost = Observed(holder.chrome, holder.measuredBarHeight, holder.measuredBottomHeight)
             result = Triple(tonalHost, neoHost, tonalNoHost)
         }
         val (tonalHost, neoHost, tonalNoHost) = result
@@ -111,6 +113,17 @@ class GlassHostActivationTest {
 
         assertFalse(tonalNoHost.chrome.active, "Tonal without a host must stay solid")
         assertEquals(0.dp, tonalNoHost.chrome.top, "No-host top clearance must be zero")
+
+        // ENC-441 bottom mirror: same measured-clearance contract for the
+        // glazed bottom bar (48.dp bar in the observed scaffold below).
+        assertEquals(
+            tonalHost.measuredBottomHeight,
+            tonalHost.chrome.bottom,
+            "Overlay bottom clearance must equal the measured bottom bar height",
+        )
+        assertEquals(48.dp, tonalHost.chrome.bottom, "Bottom clearance must be the 48.dp bar")
+        assertEquals(0.dp, neoHost.chrome.bottom, "Neo bottom clearance must be zero")
+        assertEquals(0.dp, tonalNoHost.chrome.bottom, "No-host bottom clearance must be zero")
     }
 
     @Composable
@@ -140,6 +153,17 @@ class GlassHostActivationTest {
                     }
                 },
                 overlayTopBar = true,
+                overlayBottomBar = true,
+                bottomBar = {
+                    Box(
+                        modifier =
+                            Modifier
+                                .height(48.dp)
+                                .onSizeChanged { size ->
+                                    holder.measuredBottomHeight = with(density) { size.height.toDp() }
+                                },
+                    )
+                },
                 horizontalPadding = 0.dp,
             ) { chrome ->
                 holder.chrome = chrome

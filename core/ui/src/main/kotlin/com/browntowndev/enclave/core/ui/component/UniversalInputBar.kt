@@ -82,7 +82,7 @@ import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDisabledActionTooltip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
-import com.browntowndev.enclave.core.ui.component.enclave.rememberNeoDisabledClick
+import com.browntowndev.enclave.core.ui.component.enclave.rememberEnclaveDisabledClick
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -537,7 +537,7 @@ fun UniversalVoiceTrailingAction(
                     disabledReason = if (isLiveVoiceEnabled) null else "Assign a Live Voice provider in Settings",
                 ) {
                     val handleLiveVoiceClick =
-                        rememberNeoDisabledClick(
+                        rememberEnclaveDisabledClick(
                             enabled = isLiveVoiceEnabled,
                             onEnabledClick = { onLiveVoiceClick() },
                         )

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -63,6 +63,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSettingsSection
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -120,8 +121,14 @@ fun HistoryScreen(
             label = "shimmerProgress",
         )
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    // Glass-host route (ENC-425, ENC-421 seam): with an EnclaveGlassHost
+    // above (ChatNavGraph) and the Tonal family, the content column is the
+    // shared haze source and HistoryTopBar glazes over the chat list
+    // scrolling beneath it; without a host (previews) or under Neo the seam
+    // stays inactive and the bar renders solid in-flow. The list owns the
+    // measured top clearance (chrome.top) only in overlay mode; the
+    // scaffold applies the in-flow top padding itself otherwise.
+    EnclaveTabScaffold(
         topBar = {
             EnclaveAppBarChrome {
                 HistoryTopBar(
@@ -132,13 +139,17 @@ fun HistoryScreen(
                 )
             }
         },
-    ) { innerPadding ->
+        overlayTopBar = true,
+        horizontalPadding = 0.dp,
+    ) { chrome ->
+        val navigationBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            contentPadding = WindowInsets.navigationBars.asPaddingValues(),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding =
+                PaddingValues(
+                    top = chrome.top,
+                    bottom = navigationBarsBottom,
+                ),
         ) {
             item {
                 EnclaveSettingsSection(

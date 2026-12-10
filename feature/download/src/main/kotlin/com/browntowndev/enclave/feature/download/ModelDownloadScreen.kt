@@ -10,6 +10,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,12 +34,9 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SignalWifiOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,14 +68,20 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.data.util.formatBytes
 import com.browntowndev.enclave.core.ui.component.ShimmerText
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.util.FeatureFlags
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+import com.browntowndev.enclave.domain.model.download.DownloadState
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
@@ -217,28 +221,67 @@ fun ModelDownloadScreen(
         )
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
+    DownloadScreenContent(
+        downloadState = downloadState,
+        wifiOnly = wifiOnly,
+        files = fileProgressList,
+        hasPermission = hasNotificationPermission,
+        onPause = { viewModel.pauseDownloads() },
+        onResume = { viewModel.resumeDownloads() },
+        onCancel = { viewModel.cancelDownloads() },
+        onRetry = { viewModel.retryFailed() },
+        onWifiOnlyChange = { viewModel.setWifiOnly(it) },
+        onDownloadOnMobileData = { viewModel.downloadOnMobileData() },
+    )
+}
+
+/**
+ * Stateless screen body (ENC-441): the progress header, file list, error
+ * banner, and background notice over the glass bottom controls bar.
+ *
+ * Glass-host route (ENC-441, ENC-421 seam): with an `EnclaveGlassHost`
+ * above (DownloadNavGraph) and the Tonal family, the content column is the
+ * shared haze source and [DownloadControls] glazes over the list scrolling
+ * beneath it (`overlayBottomBar`, measured `chrome.bottom` clearance);
+ * without a host (previews) or under Neo the seam stays inactive and the
+ * controls render solid in-flow. The scaffold owns the 16.dp horizontal
+ * screen padding, replacing the old content inset.
+ */
+@Composable
+internal fun DownloadScreenContent(
+    downloadState: DownloadState,
+    wifiOnly: Boolean,
+    files: List<FileProgressUiModel>,
+    hasPermission: Boolean,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onWifiOnlyChange: (Boolean) -> Unit,
+    onDownloadOnMobileData: () -> Unit = {},
+) {
+    EnclaveTabScaffold(
+        horizontalPadding = 16.dp,
+        overlayBottomBar = true,
         bottomBar = {
             DownloadControls(
                 status = downloadState.status,
                 wifiOnly = wifiOnly,
-                onPause = { viewModel.pauseDownloads() },
-                onResume = { viewModel.resumeDownloads() },
-                onCancel = { viewModel.cancelDownloads() },
-                onRetry = { viewModel.retryFailed() },
-                onWifiOnlyChange = { viewModel.setWifiOnly(it) },
-                onDownloadOnMobileData = { viewModel.downloadOnMobileData() },
+                onPause = onPause,
+                onResume = onResume,
+                onCancel = onCancel,
+                onRetry = onRetry,
+                onWifiOnlyChange = onWifiOnlyChange,
+                onDownloadOnMobileData = onDownloadOnMobileData,
             )
         },
-    ) { innerPadding ->
+    ) { chrome ->
         Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(16.dp),
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = 16.dp, bottom = chrome.bottom + 16.dp),
         ) {
             // Header
             DownloadHeader(
@@ -255,7 +298,7 @@ fun ModelDownloadScreen(
 
             // File list
             FileProgressList(
-                files = fileProgressList,
+                files = files,
                 downloadStatus = downloadState.status,
                 postProcessProgress = downloadState.postProcessProgress,
                 modifier = Modifier.weight(1f),
@@ -267,12 +310,12 @@ fun ModelDownloadScreen(
             downloadState.errorMessage?.let { error ->
                 ErrorBanner(
                     message = error,
-                    onRetry = { viewModel.retryFailed() },
+                    onRetry = onRetry,
                 )
             }
 
             // Background download notice
-            BackgroundNotice(hasPermission = hasNotificationPermission)
+            BackgroundNotice(hasPermission = hasPermission)
         }
     }
 }
@@ -696,7 +739,7 @@ private fun fileProgressHeaderLabel(file: FileProgressUiModel): String =
     }
 
 @Composable
-private fun DownloadControls(
+internal fun DownloadControls(
     status: DownloadStatus,
     wifiOnly: Boolean,
     onPause: () -> Unit,
@@ -707,11 +750,18 @@ private fun DownloadControls(
     onDownloadOnMobileData: () -> Unit = {},
 ) {
     val allowCancel = FeatureFlags.ALLOW_CANCEL_DOWNLOAD
+    val spec = EnclaveThemeAccessor.spec
 
+    // Glass bottom chrome (ENC-441, Glass Bars Gospel §8.7 bottom-bar
+    // style): under an active glass host + Tonal the bar blurs the content
+    // scrolling beneath it (spec bottomBar: 20.dp blur, surfaceRaised @75%,
+    // noise 0.5); solid `surfaceRaised` otherwise (Neo carve-out, no host).
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .enclaveGlassEffect(spec.glass.bottomBar)
+                .background(enclaveGlassBarColor(spec.colors.surfaceRaised))
                 .navigationBarsPadding() // Ensure controls sit above system navigation bar in edge-to-edge mode
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -843,7 +893,7 @@ internal fun ErrorBanner(
             Text(
                 text = message,
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = EnclaveThemeAccessor.colors.error,
                 modifier = Modifier.weight(1f),
             )
             EnclaveTextButton(text = "Retry", onClick = onRetry)
@@ -896,11 +946,11 @@ internal fun BackgroundNotice(hasPermission: Boolean) {
  * Explains why the permission is needed for background download progress.
  */
 @Composable
-private fun NotificationPermissionRationaleDialog(
+internal fun NotificationPermissionRationaleDialog(
     onRequestPermission: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    EnclaveAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -1036,7 +1086,7 @@ private val fakeFilesAllComplete =
 @Composable
 private fun PreviewDownloadHeaderDownloading() {
     EnclaveTheme {
-        Scaffold { padding ->
+        EnclaveScaffold { padding ->
             Column(
                 modifier =
                     Modifier
@@ -1070,7 +1120,7 @@ private fun PreviewDownloadHeaderDownloading() {
 @Composable
 private fun PreviewDownloadMixedStates() {
     EnclaveTheme {
-        Scaffold { padding ->
+        EnclaveScaffold { padding ->
             Column(
                 modifier =
                     Modifier
@@ -1108,7 +1158,7 @@ private fun PreviewDownloadMixedStates() {
 @Composable
 private fun PreviewDownloadChecking() {
     EnclaveTheme {
-        Scaffold { padding ->
+        EnclaveScaffold { padding ->
             Column(
                 modifier =
                     Modifier
@@ -1135,7 +1185,7 @@ private fun PreviewDownloadChecking() {
 @Composable
 private fun PreviewDownloadPaused() {
     EnclaveTheme {
-        Scaffold { padding ->
+        EnclaveScaffold { padding ->
             Column(
                 modifier =
                     Modifier
@@ -1169,7 +1219,7 @@ private fun PreviewDownloadPaused() {
 @Composable
 private fun PreviewDownloadError() {
     EnclaveTheme {
-        Scaffold { padding ->
+        EnclaveScaffold { padding ->
             Column(
                 modifier =
                     Modifier
@@ -1207,7 +1257,7 @@ private fun PreviewDownloadError() {
 @Composable
 private fun PreviewDownloadComplete() {
     EnclaveTheme {
-        Scaffold { padding ->
+        EnclaveScaffold { padding ->
             Column(
                 modifier =
                     Modifier
@@ -1317,7 +1367,7 @@ private fun PreviewFileProgressItems() {
 @Composable
 private fun PreviewDownloadLongETA() {
     EnclaveTheme {
-        Scaffold { padding ->
+        EnclaveScaffold { padding ->
             Column(
                 modifier =
                     Modifier

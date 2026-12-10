@@ -10,16 +10,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.settings.steps.AnalysisProgressStep
 import com.browntowndev.enclave.feature.settings.steps.CostEstimateStep
@@ -62,19 +63,35 @@ internal fun ProfileBuilderScreen(
             onFilesSelected(pairs.map { it.first }, pairs.map { it.second })
         }
 
-    Scaffold(
+    // Glass-host detail route (ENC-438, ENC-431..437 seam): with an
+    // EnclaveGlassHost above and the Tonal family, the pager content is
+    // the haze source and the back header glazes over it; without a host
+    // or under Neo the header renders solid in-flow (chrome.top = 0
+    // there). The step indicator rides the top bar's bottom slot so it
+    // shares the header chrome, and the scaffold owns the horizontal
+    // screen padding, replacing the old per-step inset. Steps keep
+    // their vertical padding only.
+    EnclaveTabScaffold(
+        horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
+        overlayTopBar = true,
         topBar = {
-            EnclaveBackScreenHeader(title = "Psychological Profile", onBackClick = onBack)
+            Column {
+                EnclaveBackScreenHeader(title = "Psychological Profile", onBackClick = onBack)
+                WizardStepBar(
+                    currentStep = uiState.currentStep,
+                    totalSteps = PROFILE_BUILDER_TOTAL_STEPS,
+                )
+            }
         },
-    ) { paddingValues ->
+    ) { chrome ->
         Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = chrome.top)
+                    .navigationBarsPadding(),
         ) {
-            WizardStepBar(currentStep = uiState.currentStep, totalSteps = PROFILE_BUILDER_TOTAL_STEPS)
-
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = false,
@@ -138,7 +155,7 @@ private fun WizardStepBar(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         repeat(totalSteps) { step ->

@@ -121,7 +121,7 @@ internal class SettingsViewModel
                 observeUsageSpendSummaryUseCase(period.toDomain())
             }
 
-        private val _themeFamily = MutableStateFlow(ThemeFamilyUi.NeoBrutalist)
+        private val _themeFamily = MutableStateFlow(ThemeFamilyUi.Tonal)
 
         val uiState: StateFlow<SettingsUiState> =
             combine(

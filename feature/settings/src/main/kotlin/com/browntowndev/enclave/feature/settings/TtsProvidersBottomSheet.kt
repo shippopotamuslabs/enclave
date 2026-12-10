@@ -53,7 +53,6 @@ fun TtsProvidersBottomSheet(
     onDeleteTtsProviderAsset: (TtsProviderId) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var pendingDeleteTarget by remember { mutableStateOf<TtsProviderAssetUi?>(null) }
     val scope = rememberCoroutineScope()
 
     val hideAndNavigate: (() -> Unit) -> Unit = { onNavigate ->
@@ -68,6 +67,42 @@ fun TtsProvidersBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
+        TtsProvidersSheetContent(
+            assets = uiState.ttsProvidersSheet.assets,
+            onDismiss = onDismiss,
+            onSelectAsset = { asset ->
+                onSelectTtsProviderAsset(asset)
+                hideAndNavigate(onNavigateToTtsConfigure)
+            },
+            onAddProvider = {
+                onStartCreateTtsProviderAsset()
+                hideAndNavigate(onNavigateToTtsConfigure)
+            },
+            onDeleteAsset = onDeleteTtsProviderAsset,
+        )
+    }
+}
+
+/**
+ * Sheet body extracted from the modal wrapper (ENC-433, ENC-431
+ * `ByokAssetListView` precedent) so the screenshot suite renders the
+ * production rows. Provider rows are the spec-sourced
+ * `SettingsProviderCard`. The swipe-to-delete background keeps the
+ * bridged MaterialTheme error container every sibling sheet uses
+ * (ENC-431 precedent): saturated spec `error` behind the rounded card
+ * corners fringe-antialiased pink in the goldens.
+ */
+@Composable
+internal fun TtsProvidersSheetContent(
+    assets: List<TtsProviderAssetUi>,
+    onDismiss: () -> Unit,
+    onSelectAsset: (TtsProviderAssetUi) -> Unit,
+    onAddProvider: () -> Unit,
+    onDeleteAsset: (TtsProviderId) -> Unit,
+) {
+    var pendingDeleteTarget by remember { mutableStateOf<TtsProviderAssetUi?>(null) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
         EnclaveSheetHeader(
             title = "Text to Speech Models",
             subtitle = "Manage your TTS voices and API keys.",
@@ -79,7 +114,7 @@ fun TtsProvidersBottomSheet(
                 modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
             ) {
-                items(uiState.ttsProvidersSheet.assets, key = { it.id.value }) { asset ->
+                items(assets, key = { it.id.value }) { asset ->
                     val dismissState =
                         rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
@@ -116,15 +151,12 @@ fun TtsProvidersBottomSheet(
                         SettingsProviderCard(
                             title = asset.displayName,
                             subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
-                            onClick = {
-                                onSelectTtsProviderAsset(asset)
-                                hideAndNavigate(onNavigateToTtsConfigure)
-                            },
+                            onClick = { onSelectAsset(asset) },
                         )
                     }
                 }
 
-                if (uiState.ttsProvidersSheet.assets.isEmpty()) {
+                if (assets.isEmpty()) {
                     item {
                         Text(
                             text = "No TTS providers configured.",
@@ -140,10 +172,7 @@ fun TtsProvidersBottomSheet(
             EnclavePrimaryButton(
                 text = "Add TTS Provider",
                 icon = Icons.Default.Add,
-                onClick = {
-                    onStartCreateTtsProviderAsset()
-                    hideAndNavigate(onNavigateToTtsConfigure)
-                },
+                onClick = onAddProvider,
             )
         }
 
@@ -153,7 +182,7 @@ fun TtsProvidersBottomSheet(
                 message = "Delete ${asset.displayName}? This TTS provider will be removed.",
                 confirmLabel = "Delete",
                 onConfirm = {
-                    onDeleteTtsProviderAsset(asset.id)
+                    onDeleteAsset(asset.id)
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },

@@ -143,7 +143,7 @@ enum class ThemeFamilyUi {
 @Immutable
 data class SettingsHomeUiState(
     val theme: AppThemeUi = AppThemeUi.SYSTEM,
-    val themeFamily: ThemeFamilyUi = ThemeFamilyUi.NeoBrutalist,
+    val themeFamily: ThemeFamilyUi = ThemeFamilyUi.Tonal,
     val hapticResponse: Boolean = true,
     val backgroundInferenceEnabled: Boolean = true,
     val auth: AuthStateUi = AuthStateUi.Loading,

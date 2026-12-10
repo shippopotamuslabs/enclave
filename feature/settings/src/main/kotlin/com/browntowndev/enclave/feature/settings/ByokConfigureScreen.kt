@@ -3,8 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -13,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +22,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -264,10 +261,15 @@ fun ByokConfigureScreen(
                 )
         }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    // Glass-host detail route (ENC-431, ENC-430 seam): with an
+    // EnclaveGlassHost above and the Tonal family, the content column is
+    // the haze source and the back header glazes over the form scrolling
+    // beneath it; without a host or under Neo the header renders solid
+    // in-flow (chrome.top = 0 there).
+    EnclaveTabScaffold(
+        snackbarHostState = snackbarHostState,
+        horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
+        overlayTopBar = true,
         topBar = {
             EnclaveBackScreenHeader(
                 title = title,
@@ -297,13 +299,13 @@ fun ByokConfigureScreen(
                         .padding(bottom = 20.dp),
             )
         },
-    ) { padding ->
+    ) { chrome ->
         Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = chrome.top)
                     .imePadding()
                     .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),

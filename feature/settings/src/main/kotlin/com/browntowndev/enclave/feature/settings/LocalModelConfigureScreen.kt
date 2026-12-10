@@ -11,9 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -43,6 +41,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -119,9 +118,15 @@ fun LocalModelConfigureScreen(
             config.contextWindow.isNotBlank() &&
             (!isGgufFormat || !config.thinkingEnabled || config.reasoningBudget.toIntOrNull() != null)
 
-    Scaffold(
-        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    // Glass-host detail route (ENC-436, ENC-431/432/433/434/435 seam):
+    // with an EnclaveGlassHost above and the Tonal family, the content
+    // column is the haze source and the back header glazes over the form
+    // scrolling beneath it; without a host or under Neo the header
+    // renders solid in-flow (chrome.top = 0 there). The scaffold owns
+    // the horizontal screen padding, replacing the old content inset.
+    EnclaveTabScaffold(
+        horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
+        overlayTopBar = true,
         topBar = {
             EnclaveBackScreenHeader(
                 title = "Configure Local Preset",
@@ -144,13 +149,14 @@ fun LocalModelConfigureScreen(
                 )
             }
         },
-    ) { padding ->
+    ) { chrome ->
         Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = chrome.top)
+                    .imePadding()
                     .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {

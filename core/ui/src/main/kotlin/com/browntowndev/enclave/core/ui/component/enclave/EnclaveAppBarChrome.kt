@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
 /**
  * Top app bar chrome: extends [color] behind the status bar, pads content below it, bottom rule.
@@ -28,15 +27,13 @@ fun EnclaveAppBarChrome(
     content: @Composable RowScope.() -> Unit,
 ) {
     val glass = EnclaveThemeAccessor.glass
-    val hazeState = rememberGlassHazeState()
-    val glassEnabled = hazeState != null
     EnclaveSystemBarStyle(color = color)
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
                 .enclaveGlassEffect(glass.topBar),
-        color = if (glassEnabled) Color.Transparent else color,
+        color = enclaveGlassBarColor(color),
     ) {
         Column {
             Row(

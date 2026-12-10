@@ -44,6 +44,6 @@ class MessageListScrollPolicyHeightTest {
     @Test
     @DisplayName("SC-UI-01 — MessageListTopContentPadding keeps first row below the app bar")
     fun scUi01_topContentPaddingIs12Dp() {
-        assertEquals(12.dp, MessageListTopContentPaddingDp)
+        assertEquals(12.dp, MessageListTopContentPadding)
     }
 }

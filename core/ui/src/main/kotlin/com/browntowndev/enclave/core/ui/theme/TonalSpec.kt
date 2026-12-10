@@ -56,6 +56,9 @@ object TonalSpec {
                 textMuted = ShippopotamusPalette.TextSecondary,
                 error = ShippopotamusPalette.Danger,
                 onError = ShippopotamusPalette.BgBase,
+                success = ShippopotamusPalette.Success,
+                mediaStage = Color.Black,
+                onMedia = Color.White,
             )
         } else {
             EnclaveColors(
@@ -74,6 +77,9 @@ object TonalSpec {
                 textMuted = ShippopotamusPaletteLight.TextSecondary,
                 error = ShippopotamusPaletteLight.Danger,
                 onError = ShippopotamusPaletteLight.Surface1,
+                success = ShippopotamusPaletteLight.Success,
+                mediaStage = Color.Black,
+                onMedia = Color.White,
             )
         }
 }

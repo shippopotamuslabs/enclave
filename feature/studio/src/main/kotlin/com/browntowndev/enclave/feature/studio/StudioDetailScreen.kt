@@ -9,12 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,12 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.browntowndev.enclave.core.ui.component.FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionPlacement
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaActionsOverlay
@@ -37,6 +29,7 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaDetailScaffold
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaPagerContent
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaViewer
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 
@@ -205,24 +198,25 @@ private fun DetailMedia(
         )
 
         if (isLoading) {
+            val colors = EnclaveThemeAccessor.colors
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.42f))
+                        .background(colors.mediaStage.copy(alpha = 0.42f))
                         .semantics { contentDescription = "Animating image" },
                 contentAlignment = Alignment.Center,
             ) {
                 EnclaveCircularProgressIndicator(
-                    color = Color.White,
-                    trackColor = Color.White.copy(alpha = 0.3f),
+                    color = colors.onMedia,
+                    trackColor = colors.onMedia.copy(alpha = 0.3f),
                 )
             }
         }
     }
 }
 
-private fun studioDetailActions(
+internal fun studioDetailActions(
     asset: StudioMediaUi,
     hasImageToVideoModel: Boolean,
     onEdit: () -> Unit,
@@ -232,56 +226,18 @@ private fun studioDetailActions(
     onDelete: () -> Unit,
 ): List<FullscreenMediaAction> =
     buildList {
-        add(
-            FullscreenMediaAction(
-                icon = Icons.Default.Share,
-                label = "Share",
-                onClick = onShare,
-                placement = FullscreenMediaActionPlacement.PrimaryBar,
-            ),
-        )
+        add(fullscreenShareAction(onShare))
         add(fullscreenSaveAction(onSave))
-        add(
-            FullscreenMediaAction(
-                icon = Icons.Default.Edit,
-                label = "Edit",
-                onClick = onEdit,
-                placement = FullscreenMediaActionPlacement.PrimaryBar,
+        add(fullscreenEditAction(FullscreenMediaActionPlacement.PrimaryBar, onEdit))
+        addAll(
+            fullscreenAnimateActions(
+                mediaType = asset.mediaType,
+                hasImageToVideoModel = hasImageToVideoModel,
+                onAnimate = { onAnimate(false) },
+                onQuickAnimate = { onAnimate(true) },
             ),
         )
-        if (asset.mediaType == MediaCapability.IMAGE) {
-            add(
-                FullscreenMediaAction(
-                    icon = Icons.Default.Movie,
-                    label = "Animate",
-                    onClick = { onAnimate(false) },
-                    enabled = hasImageToVideoModel,
-                    disabledTooltip =
-                        if (!hasImageToVideoModel) FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP else null,
-                    placement = FullscreenMediaActionPlacement.SheetOnly,
-                ),
-            )
-            add(
-                FullscreenMediaAction(
-                    icon = Icons.Default.FastForward,
-                    label = "Quick Animate",
-                    onClick = { onAnimate(true) },
-                    enabled = hasImageToVideoModel,
-                    disabledTooltip =
-                        if (!hasImageToVideoModel) FULLSCREEN_MEDIA_ANIMATE_DISABLED_TOOLTIP else null,
-                    placement = FullscreenMediaActionPlacement.SheetOnly,
-                ),
-            )
-        }
-        add(
-            FullscreenMediaAction(
-                icon = Icons.Default.Delete,
-                label = "Delete",
-                onClick = onDelete,
-                isDestructive = true,
-                placement = FullscreenMediaActionPlacement.SheetOnly,
-            ),
-        )
+        add(fullscreenDeleteAction(onDelete))
     }
 
 @Suppress("UnusedPrivateMember")

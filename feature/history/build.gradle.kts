@@ -57,6 +57,10 @@ dependencies {
     // Navigation
     implementation(libs.navigation.compose)
 
+    // Glass-pair screenshot goldens use the shared bands scene harness
+    // from :core:ui testFixtures (ENC-425), which owns the haze source.
+    screenshotTestImplementation(testFixtures(project(":core:ui")))
+
     // Hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

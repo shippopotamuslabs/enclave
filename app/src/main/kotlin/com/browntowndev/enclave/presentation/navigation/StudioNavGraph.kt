@@ -76,10 +76,13 @@ fun NavGraphBuilder.studioNavGraph(
         popEnterTransition = { hierarchicalPopEnterTransition() },
         popExitTransition = { hierarchicalPopExitTransition() },
     ) { backStackEntry ->
-        GalleryDetailRoute(
-            backStackEntry = backStackEntry,
-            actions = actions,
-        )
+        EnclaveGlassHost {
+            GalleryDetailRoute(
+                navController = navController,
+                backStackEntry = backStackEntry,
+                actions = actions,
+            )
+        }
     }
 
     composable(
@@ -90,12 +93,14 @@ fun NavGraphBuilder.studioNavGraph(
         popEnterTransition = { hierarchicalPopEnterTransition() },
         popExitTransition = { hierarchicalPopExitTransition() },
     ) { backStackEntry ->
-        StudioDetailRoute(
-            navController = navController,
-            backStackEntry = backStackEntry,
-            onNavigateBack = actions.onNavigateBack,
-            actions = actions,
-        )
+        EnclaveGlassHost {
+            StudioDetailRoute(
+                navController = navController,
+                backStackEntry = backStackEntry,
+                onNavigateBack = actions.onNavigateBack,
+                actions = actions,
+            )
+        }
     }
 }
 
@@ -224,12 +229,20 @@ private fun StudioRoute(
 
 @Composable
 private fun GalleryDetailRoute(
+    navController: NavHostController,
     backStackEntry: NavBackStackEntry,
     actions: StudioNavActions,
 ) {
     val albumId = backStackEntry.arguments?.getString("albumId").orEmpty()
     val assetId = backStackEntry.arguments?.getString("assetId").orEmpty()
-    val galleryViewModel = hiltViewModel<GalleryViewModel>()
+    // Scope to the parent GALLERY entry (mirroring StudioDetailRoute) so
+    // viewModelScope survives popping this detail destination; a detail-scoped
+    // ViewModel would cancel an in-flight move/delete on navigate-back.
+    val galleryBackStackEntry =
+        remember(backStackEntry) {
+            navController.getBackStackEntry(Routes.GALLERY)
+        }
+    val galleryViewModel = hiltViewModel<GalleryViewModel>(galleryBackStackEntry)
     val galleryUiState by galleryViewModel.uiState.collectAsStateWithLifecycle()
 
     GalleryDetailScreen(
@@ -244,6 +257,11 @@ private fun GalleryDetailRoute(
             galleryViewModel.deleteMedia(setOf(id))
             actions.onNavigateBack()
         },
+        onMoveMedia = { id, targetAlbumId ->
+            galleryViewModel.moveMediaToAlbum(setOf(id), targetAlbumId)
+            actions.onNavigateBack()
+        },
+        onAddAlbum = galleryViewModel::addAlbum,
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },
     )
 }

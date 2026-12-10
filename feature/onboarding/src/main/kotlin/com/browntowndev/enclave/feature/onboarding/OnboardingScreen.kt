@@ -4,13 +4,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.steps.CompletionStep
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
 import com.browntowndev.enclave.feature.onboarding.steps.ModelChoiceStep
@@ -59,9 +58,11 @@ fun OnboardingScreen(
         }
     }
 
-    Scaffold(
+    // Canonical ENC-421 scaffold family (ENC-440): spec container via
+    // EnclaveScaffold. No topBar by design — onboarding stays chrome-free;
+    // the pager content owns its own bottom navigation rows.
+    EnclaveScaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
     ) { paddingValues ->
         HorizontalPager(
             state = pagerState,

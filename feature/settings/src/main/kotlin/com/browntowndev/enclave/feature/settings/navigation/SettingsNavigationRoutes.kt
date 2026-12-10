@@ -9,6 +9,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.settings.ByokConfigureRoute
 import com.browntowndev.enclave.feature.settings.ByokCustomHeadersRoute
@@ -33,31 +34,36 @@ internal fun NavGraphBuilder.settingsMainRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        SettingsRoute(
-            onCloseClick = { onPopBackStack() },
-            onNavigateToProfileBuilder = onNavigateToProfileBuilder,
-            onNavigateToByokConfigure = {
-                onNavigate(SettingsDestination.BYOK_CONFIGURE)
-            },
-            onNavigateToTtsConfigure = {
-                onNavigate(SettingsDestination.TTS_CONFIGURE)
-            },
-            onNavigateToLiveVoiceConfigure = {
-                onNavigate(SettingsDestination.LIVE_VOICE_CONFIGURE)
-            },
-            onNavigateToLocalModelConfigure = {
-                onNavigate(SettingsDestination.LOCAL_MODEL_CONFIGURE)
-            },
-            onNavigateToModelConfigure = { modelType ->
-                onNavigate(
-                    SettingsDestination.MODEL_CONFIGURE.replace("{modelType}", modelType.name),
-                )
-            },
-            onNavigateToMediaConfigure = {
-                onNavigate(SettingsDestination.MEDIA_CONFIGURE)
-            },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the settings main route (ENC-430, ENC-423/425
+        // precedent): one shared HazeState for the glazed top bar; the Neo
+        // family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            SettingsRoute(
+                onCloseClick = { onPopBackStack() },
+                onNavigateToProfileBuilder = onNavigateToProfileBuilder,
+                onNavigateToByokConfigure = {
+                    onNavigate(SettingsDestination.BYOK_CONFIGURE)
+                },
+                onNavigateToTtsConfigure = {
+                    onNavigate(SettingsDestination.TTS_CONFIGURE)
+                },
+                onNavigateToLiveVoiceConfigure = {
+                    onNavigate(SettingsDestination.LIVE_VOICE_CONFIGURE)
+                },
+                onNavigateToLocalModelConfigure = {
+                    onNavigate(SettingsDestination.LOCAL_MODEL_CONFIGURE)
+                },
+                onNavigateToModelConfigure = { modelType ->
+                    onNavigate(
+                        SettingsDestination.MODEL_CONFIGURE.replace("{modelType}", modelType.name),
+                    )
+                },
+                onNavigateToMediaConfigure = {
+                    onNavigate(SettingsDestination.MEDIA_CONFIGURE)
+                },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
@@ -73,13 +79,18 @@ internal fun NavGraphBuilder.settingsByokConfigureRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        ByokConfigureRoute(
-            onNavigateBack = { onPopBackStack() },
-            onNavigateToCustomHeaders = {
-                onNavigate(SettingsDestination.BYOK_CUSTOM_HEADERS)
-            },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the BYOK configure detail route (ENC-431, ENC-430
+        // precedent): one shared HazeState for the glazed back header; the
+        // Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            ByokConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                onNavigateToCustomHeaders = {
+                    onNavigate(SettingsDestination.BYOK_CUSTOM_HEADERS)
+                },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
@@ -94,10 +105,15 @@ internal fun NavGraphBuilder.settingsTtsConfigureRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        TtsConfigureRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the TTS configure detail route (ENC-433,
+        // ENC-431/432 precedent): one shared HazeState for the glazed back
+        // header; the Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            TtsConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
@@ -112,10 +128,15 @@ internal fun NavGraphBuilder.settingsLiveVoiceConfigureRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        LiveVoiceConfigureRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the live-voice configure detail route (ENC-434,
+        // ENC-431/432 precedent): one shared HazeState for the glazed
+        // back header; the Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            LiveVoiceConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
@@ -130,10 +151,16 @@ internal fun NavGraphBuilder.settingsMediaConfigureRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        MediaConfigureRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the media-configure detail route (ENC-435,
+        // ENC-431/432/433/434 precedent): one shared HazeState for the
+        // glazed back header; the Neo family ignores it (glass disabled
+        // in spec).
+        EnclaveGlassHost {
+            MediaConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
@@ -148,10 +175,15 @@ internal fun NavGraphBuilder.settingsByokCustomHeadersRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        ByokCustomHeadersRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the BYOK custom-headers detail route (ENC-432,
+        // ENC-431 precedent): one shared HazeState for the glazed back
+        // header; the Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            ByokCustomHeadersRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
@@ -166,10 +198,16 @@ internal fun NavGraphBuilder.settingsLocalModelConfigureRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        LocalModelConfigureRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the local-model-configure detail route
+        // (ENC-436, ENC-431/432/433/434/435 precedent): one shared
+        // HazeState for the glazed back header; the Neo family ignores
+        // it (glass disabled in spec).
+        EnclaveGlassHost {
+            LocalModelConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
@@ -193,10 +231,16 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
         val modelTypeStr = backStackEntry.arguments?.getString("modelType") ?: return@composable
         if (ModelType.entries.none { it.name == modelTypeStr }) return@composable
 
-        ModelConfigurationRoute(
-            onNavigateBack = { onPopBackStack() },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the model-configure detail route (ENC-437,
+        // ENC-431/432/433/434/435/436 precedent): one shared HazeState
+        // for the glazed back header; the Neo family ignores it (glass
+        // disabled in spec).
+        EnclaveGlassHost {
+            ModelConfigurationRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
@@ -208,7 +252,13 @@ internal fun NavGraphBuilder.profileBuilderMainRoute(onBack: () -> Unit) {
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) {
-        ProfileBuilderRoute(onBack = onBack)
+        // Glass host for the profile-builder detail route (ENC-438,
+        // ENC-431..437 precedent): one shared HazeState for the glazed
+        // back header and step indicator; the Neo family ignores it
+        // (glass disabled in spec).
+        EnclaveGlassHost {
+            ProfileBuilderRoute(onBack = onBack)
+        }
     }
 }
 
