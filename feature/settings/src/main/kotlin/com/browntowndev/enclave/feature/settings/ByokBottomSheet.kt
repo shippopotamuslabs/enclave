@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,7 +42,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -184,7 +185,7 @@ fun ByokBottomSheet(
         }
 
         if (uiState.deletion.showLastModelAlert) {
-            AlertDialog(
+            EnclaveAlertDialog(
                 onDismissRequest = onDismissDeletionSafety,
                 title = { Text("Cannot Delete Provider") },
                 text = { Text("At least one local or API model must remain. You cannot delete the last available provider.") },
@@ -229,7 +230,7 @@ fun ByokBottomSheet(
 }
 
 @Composable
-private fun ByokAssetListView(
+internal fun ByokAssetListView(
     apiModels: List<ApiModelAssetUi>,
     onDismiss: () -> Unit,
     onSelectAsset: (ApiModelAssetUi) -> Unit,
@@ -310,7 +311,7 @@ private fun ByokAssetListView(
 }
 
 @Composable
-private fun ByokConfigListView(
+internal fun ByokConfigListView(
     asset: ApiModelAssetUi,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
@@ -345,6 +346,7 @@ private fun ByokConfigListView(
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
+                        modifier = Modifier.enclaveMenuSurface(),
                     ) {
                         DropdownMenuItem(
                             text = { Text("Edit") },

@@ -79,13 +79,18 @@ internal fun NavGraphBuilder.settingsByokConfigureRoute(
         popEnterTransition = { settingsPopEnterTransition() },
         popExitTransition = { settingsPopExitTransition() },
     ) { backStackEntry ->
-        ByokConfigureRoute(
-            onNavigateBack = { onPopBackStack() },
-            onNavigateToCustomHeaders = {
-                onNavigate(SettingsDestination.BYOK_CUSTOM_HEADERS)
-            },
-            viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
-        )
+        // Glass host for the BYOK configure detail route (ENC-431, ENC-430
+        // precedent): one shared HazeState for the glazed back header; the
+        // Neo family ignores it (glass disabled in spec).
+        EnclaveGlassHost {
+            ByokConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                onNavigateToCustomHeaders = {
+                    onNavigate(SettingsDestination.BYOK_CUSTOM_HEADERS)
+                },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
     }
 }
 
