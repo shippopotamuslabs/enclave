@@ -20,8 +20,9 @@ name: Chomp Review
 # AgentFlow positions (ENC-505, contracts/AGENTFLOW.md §8): this
 # caller is Position A — blocking review on Tier 2 PRs only, under
 # the no-outstanding-findings rule. Tier 0/1 land without a PR and
-# get no pre-land Chomp; their review is the post-merge digest in
-# .github/workflows/chomp-digest.yml (Position B). If a Tier 0/1
+# get no pre-land Chomp; their review is the post-merge range
+# review in .github/workflows/chomp-range-review.yml (Position B,
+# ENC-532). If a Tier 0/1
 # change is opened as a PR anyway, the trusted classify job above
 # verdicts it and this review is skipped (gitHub reports the
 # skipped required check as satisfied), matching direct-landing

@@ -8,7 +8,11 @@ its own Tier 2 change (see §3).
 
 Authorization: this contract was added at explicit user direction for
 ENC-497/ENC-508 (Contract Waiver scoped to adding this file and to the
-AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508).
+AGENTS.md §1/§3.7/§4 pointer amendments in ENC-508). Amended for
+ENC-532 at explicit user direction (2026-12-10, parent design
+CHOMP-84): the §8 Position B text and the §9 outcome row below
+supersede ENC-505/CHOMP-82 (Contract Waiver scoped to the ENC-532
+§8/§9 amendment).
 
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
@@ -256,15 +260,35 @@ invisible either (ENC-498).
   contract/harness PRs keep Chomp blocking under the
   no-outstanding-findings rule (any severity), plus green required
   checks. This is the pre-land review.
-- **Position B — post-merge digest for Tier 0/1 (CHOMP-82,
-  ENC-505).** Tier 0/1 have no PR, so there is no pre-land Chomp for
-  them at all. Their Chomp is a digest mode run on push/schedule
-  over a range of landed commits: state transitions added/removed,
-  exported symbols changed, persistence/rules surfaces touched,
-  goldens re-recorded, plus a deterministic 5–10% audit sample of
-  the landings in range. Each digest finding auto-files a fix-forward
-  Todo ticket linked to the landed ticket (§9); the landed ticket's
-  own status is unaffected.
+- **Position B — post-merge range review for Tier 0/1
+  (ENC-532; supersedes ENC-505/CHOMP-82).** Tier 0/1 have no PR, so
+  there is no pre-land Chomp for them at all. On push to `main`,
+  the caller in `.github/workflows/chomp-range-review.yml`
+  (chomp-reviewer v2.5.0) runs the normal Chomp review — producers
+  plus synthesis — over the pushed range; a weekly schedule
+  re-runs the caller over `verified`..HEAD as a catch-up sweep so
+  a landing whose push run failed is reviewed instead of being
+  excluded by the next push's base, with fingerprint dedup
+  covering overlaps. It is async and
+  non-blocking: the landing is already on `main`, there is no
+  verify loop, and no finding can gate the landed commit. The
+  range is filtered inside the reusable workflow to direct
+  landings (non-merge commits on the first-parent chain);
+  merge commits and the PR branches they brought in are excluded,
+  because Tier 2 already passed blocking review — a merge-only
+  push succeeds with zero findings. Each finding files one ticket
+  in the Enclave team at severity-mapped priority (Critical →
+  Urgent, High → High, Medium → Medium, Low → Low), carrying the
+  verbatim finding, landing SHA/subject, range, and per-commit
+  surface context, linked as related to a ticket named by the
+  landing commit (§9); the landed ticket's own status is
+  unaffected. The filer lives in the reusable workflow (CHOMP-86)
+  and dedups by fingerprint (landing SHA + file + check/rule,
+  searched in any state), so re-running the filer over the same
+  findings — including overlapping ranges that re-file the same
+  finding — never double-files. Known limitation: squash-merged commits are
+  indistinguishable from direct landings by parent count, so they
+  get reviewed — waste, not error.
 
 ## 9. Linear status lifecycle
 
@@ -279,7 +303,7 @@ twice. `Merged` now means *landed on tip, unvalidated*.
 | Tier 2 PR lands on `main` | → **Merged** (= landed, not yet validated) | Linear automation on merge |
 | `verified` advances past the landing commit | Merged → **Verified** | `advance-verified` automation (ENC-502). **Interim:** until the `Verified` workflow state exists in Linear (see below), the automation posts a "verified at <sha>" comment and leaves the ticket at Merged. |
 | Main-red reverts the landing | Verified/Merged → **In Progress** (reopened), failure trace commented, linked fix ticket in Todo | main-red automation (ENC-504) |
-| Chomp digest finding on a Tier 0/1 landing | new fix-forward ticket in **Todo**, linked to the landed ticket; landed ticket unaffected | Chomp digest automation (ENC-505) |
+| Chomp range-review finding on a Tier 0/1 landing | new ticket in the Enclave team at severity-mapped priority (Critical → Urgent, High → High, Medium → Medium, Low → Low), linked as related to the landed ticket when the landing commit names one; landed ticket unaffected | Chomp range-review filer (ENC-532, CHOMP-86) |
 | Release cut from `verified` and sideloaded | parent only → Partially Deployed / Deployed / Released | manual, Sean |
 
 - Sub-issues stop at Verified. Released stays a parent-only, manual

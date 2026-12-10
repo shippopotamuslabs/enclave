@@ -1,0 +1,79 @@
+name: Chomp Range Review
+
+# Position B for Tier 0/1 landings (ENC-532, CHOMP-85/CHOMP-86,
+# contracts/AGENTFLOW.md §8): post-merge range review over direct
+# landings on main. On push, the normal Chomp review (producers +
+# synthesis) runs over the pushed range, filtered inside the
+# reusable workflow to non-merge commits on the first-parent chain
+# (merge commits and the PR branches they brought in already
+# passed blocking Tier 2 review and are excluded; a merge-only
+# push succeeds with zero findings). Each finding is filed as one
+# Linear ticket in the Enclave team at severity-mapped priority
+# by the filer job inside the reusable workflow, deduped by
+# fingerprint, so re-running the filer over the same findings
+# never double-files.
+#
+# Every direct landing range is reviewed when it lands (push).
+# A weekly schedule is the catch-up path: it recomputes the range
+# as verified..HEAD, so a landing whose push run failed (e.g. a
+# diverged or unreachable range) is reviewed on the sweep instead
+# of being excluded by the next push's before sha; fingerprint
+# dedup covers overlaps with push ranges already reviewed. The
+# verified-ref fallback in compute-range.sh also covers pushes
+# whose before sha is the zero sha (no pushed range to name) and
+# schedule events (which carry no before sha).
+#
+# Supply-chain pinning matches chomp.yml: both pins at the v2.5.0
+# tag, secrets passed explicitly, never inherit-all-secrets. The
+# Enclave org-level secret is FORGE_APP_PRIVATE_KEY, mapped into
+# the reusable workflow's CHOMP_APP_PRIVATE_KEY name. LINEAR_API_KEY
+# is passed explicitly so the filer job can file tickets; absent,
+# the filer fails loudly rather than losing findings.
+#
+# The reusable workflow already serializes per repo (FIFO, never
+# cancels mid-run), so this caller adds no competing concurrency
+# group. Least privilege: contents: read only. There is no
+# issue-write permission — the reusable workflow posts nothing to GitHub.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly catch-up sweep (Monday 13:00 UTC): verified..HEAD, so
+    # landings from failed push runs are not lost. See header.
+    - cron: "0 13 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  compute-range:
+    name: compute-range
+    runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.range.outputs.base }}
+      head: ${{ steps.range.outputs.head }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: range
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: .github/scripts/compute-range.sh
+
+  chomp-range-review:
+    name: chomp-range-review
+    needs: [compute-range]
+    permissions:
+      contents: read
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-range-review.yml@v2.5.0
+    with:
+      chomp_ref: v2.5.0
+      base: ${{ needs.compute-range.outputs.base }}
+      head: ${{ needs.compute-range.outputs.head }}
+      linear_team: ENC
+    secrets:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
+      LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
