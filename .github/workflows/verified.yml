@@ -8,7 +8,9 @@ name: Verified
 #
 # Triggered by workflow_run completion of either workflow; whichever
 # finishes second re-checks both and advances. A still-pending or red
-# counterpart simply does not advance on this trigger.
+# counterpart simply does not advance on this trigger. A CI run whose
+# failures are wholly attributed to quarantined tests (quarantine_gate)
+# does not block advancement (contracts/AGENTFLOW.md sections 5-7).
 
 on:
   workflow_run:
@@ -22,34 +24,48 @@ jobs:
   advance-verified:
     name: advance-verified
     runs-on: ubuntu-latest
+    # No conclusion condition here: the gate step decides, including
+    # the quarantined-failure carve-out for a failed CI run.
     if: >-
       ${{
-        github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.event == 'push'
       }}
     steps:
-      - name: Require CI and CodeQL both green for this sha
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Require CI and CodeQL green (or CI failure wholly quarantined)
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          status=0
-          for wf in ci.yml codeql.yml; do
-            conclusion=$(gh api "repos/${{ github.repository }}/actions/workflows/$wf/runs?head_sha=$SHA&per_page=5" \
-              --jq "[.workflow_runs[] | select(.head_branch==\"main\" and .event==\"push\")] | first | .conclusion // \"missing\"")
-            echo "$wf for $SHA: $conclusion"
-            if [ "$conclusion" != "success" ]; then status=1; fi
-          done
-          echo "advance=$([ $status -eq 0 ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
-
-      - if: steps.gate.outputs.advance == 'yes'
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          fetch-depth: 0
+          run_info() {
+            gh api "repos/${{ github.repository }}/actions/workflows/$1/runs?head_sha=$SHA&per_page=5" \
+              --jq "[.workflow_runs[] | select(.head_branch==\"main\" and .event==\"push\")] | first | [(.id // 0), (.conclusion // \"missing\")] | @tsv"
+          }
+          read -r CI_RUN_ID CI_CONCLUSION <<< "$(run_info ci.yml | tr '\t' ' ')"
+          read -r _ CODEQL_CONCLUSION <<< "$(run_info codeql.yml | tr '\t' ' ')"
+          echo "ci run $CI_RUN_ID: $CI_CONCLUSION; codeql: $CODEQL_CONCLUSION"
+          advance=no
+          if [ "$CODEQL_CONCLUSION" = "success" ]; then
+            if [ "$CI_CONCLUSION" = "success" ]; then
+              advance=yes
+            elif [ "$CI_CONCLUSION" = "failure" ]; then
+              : > "$RUNNER_TEMP/failed.log"
+              for job in $(gh api "repos/${{ github.repository }}/actions/runs/$CI_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
+                gh api "repos/${{ github.repository }}/actions/jobs/$job/logs" >> "$RUNNER_TEMP/failed.log" 2>/dev/null || true
+              done
+              verdict=$(python3 .github/scripts/quarantine_gate.py --log-file "$RUNNER_TEMP/failed.log" --verdict-only)
+              echo "quarantine attribution all_quarantined=$verdict"
+              if [ "$verdict" = "true" ]; then advance=yes; fi
+            fi
+          fi
+          echo "advance=$advance" >> "$GITHUB_OUTPUT"
 
       - name: Mint Tensor app token
         id: app-token
