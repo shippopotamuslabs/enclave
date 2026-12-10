@@ -31,6 +31,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import javax.inject.Inject
 
+/** Presentation controller (ENC-525 classification): derives the active-tool-call banner from tool-execution/snapshot event streams; no repository access. */
 class ToolExecutionBannerCoordinator
     @Inject
     constructor(
