@@ -12,9 +12,20 @@ flip R2 private in a single sitting, harden the consoles, and smoke-test
 every carve-out. Why this order: rules without the webhook strand paying
 users; functions without your override strand you.
 
+## End state — R2 slimmed to `model_config.json` only (ENC-328, 2026-12-09)
+
+This runbook's R2 plan changed after it was written. Current state:
+
+- The R2 bucket (`enclave`, behind `config.enclave-app.com`) serves exactly one object, public: `model_config.json`. Every model object has been deleted (the Gemma file and the three chat-title files; the moderation classifiers and `trusted_domains.json` left earlier with ENC-316).
+- Gemma is gated at the entitlement-checked HF proxy callable `resolveGemmaDownloadUrl` (ENC-492): the HF token stays in Secret Manager server-side, bytes flow from HF's CDN to the client. Catalog source: `HF_PROXY`.
+- The chat title generator downloads Hugging Face-direct (`LiquidAI/LFM2.5-350M-ONNX`). Catalog source: `HF`.
+- `mintModelDownloadUrl` is retired: code removed by ENC-492 (PR #134), deployed function deleted 2026-12-09, and `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` deleted from Secret Manager. The `R2_ENDPOINT` / `R2_BUCKET` variables are gone from `functions/.env.enclave-497101`, but the file itself is still required at deploy time for `STRIPE_PRICE_ID` (STEP 1a/1c, Appendix A) — it is gitignored local-only state (`functions/.gitignore`: `.env*`), so recreate it before any redeploy of `createCheckoutSession`. Nothing mints signed R2 URLs anymore.
+- The Part B bucket flip (STEP 2's R2 bullets) is moot and will never happen: there are no model objects left in the bucket to protect, so no private-bucket or edge-rule flip is needed. STEP 1d and those bullets are kept below as history.
+- The live catalog was refreshed at the same time: main's `model_config.json` uploaded to the bucket (Gemma `HF_PROXY`, chat title `HF`, safety-classifier entries removed) and verified by fetch (HTTP 200, content identical to the repo file).
+
 ## Preconditions
 
-- [ ] PRs merged to main in this order: ENC-236 (entitlement core: `users/{uid}/entitlement/{stripe,override}` docs, `assertEntitled`), ENC-237 (Stripe webhook + checkout/portal sessions writing the entitlement doc), ENC-238 (Firestore rules gate on the sync surface), ENC-239 (Storage rules gate on user paths), ENC-240 (callable asserts: `uploadSharedChat`, `backfillSyncFeedCallable`), ENC-241 (client entitlement-aware sync gate, no retry churn), ENC-243 (gated `mintModelDownloadUrl` + telemetry upload gate).
+- [ ] PRs merged to main in this order: ENC-236 (entitlement core: `users/{uid}/entitlement/{stripe,override}` docs, `assertEntitled`), ENC-237 (Stripe webhook + checkout/portal sessions writing the entitlement doc), ENC-238 (Firestore rules gate on the sync surface), ENC-239 (Storage rules gate on user paths), ENC-240 (callable asserts: `uploadSharedChat`, `backfillSyncFeedCallable`), ENC-241 (client entitlement-aware sync gate, no retry churn), ENC-243 (gated `mintModelDownloadUrl` — since retired, ENC-328 see End state — + telemetry upload gate).
 - [ ] Tools: Firebase CLI logged into project `enclave-497101` (repo-pinned `firebase-tools` 14.27.0 at `functions/node_modules/.bin/firebase`). Stripe Dashboard access (test + live). Cloudflare dashboard access (R2 bucket behind `config.enclave-app.com`). GCP console access (`enclave-497101`).
 - [ ] Work from repo root `/home/sean/Code/enclave` on branch `shippopotamus/enc-244-...` (stacked; ENC-236..243 code present).
 - [ ] Verify CLI auth first: `./functions/node_modules/.bin/firebase projects:list` shows `enclave-497101`. If not, run `./functions/node_modules/.bin/firebase login` and `firebase use enclave-497101`. Every deploy command below passes `-P enclave-497101` explicitly so the wrong project can never be targeted.
@@ -58,7 +69,7 @@ Deploy ONLY the three billing functions so nothing is gated yet.
 - [ ] Firestore console > create document `users/<SEAN_UID>/entitlement/override` with field `freeAccess` = boolean `true`. (`OVERRIDE_ENTITLEMENT_DOC_ID = 'override'`, `freeAccess === true` grants access in `functions/src/entitlement/assertEntitled.ts`.)
 - [ ] Repeat for each named tester uid.
 - [ ] Verify: in the app signed in as you, Settings no longer shows "Not subscribed".
-- [ ] Sanity-check the override covers every gate, not just sync: the override doc satisfies `isUserEntitled` (all callables incl. `mintModelDownloadUrl`) AND the rules `isEntitled` (Firestore + Storage) AND `assertOverrideEntitled` (rollups). One doc, all three.
+- [ ] Sanity-check the override covers every gate, not just sync: the override doc satisfies `isUserEntitled` (all callables incl. `resolveGemmaDownloadUrl`) AND the rules `isEntitled` (Firestore + Storage) AND `assertOverrideEntitled` (rollups). One doc, all three.
 - [ ] Do NOT delete your own `stripe` doc if 1a/1c testing created one — the override wins regardless (`isEntitledFromDocs` checks override first, `assertEntitled.ts:31-43`), and keeping both proves the precedence works.
 
 ## STEP 1c — Switch Stripe to live
@@ -70,39 +81,29 @@ Deploy ONLY the three billing functions so nothing is gated yet.
 - [ ] Keep the TEST endpoint and test secrets recorded but disabled: set the test endpoint to disabled in Stripe (do not delete it — you will re-enable it for future billing work). The deployed function reads whichever secret is current, so there is exactly one active webhook secret at a time.
 - [ ] One real checkout (your account) -> entitlement doc `active:true` -> portal cancel -> `active:false` -> refund the charge in Stripe Dashboard > Payments. (Cancel flips the doc; refund returns the money.)
 
-## STEP 1d — Deploy `mintModelDownloadUrl` with R2 credentials
+## STEP 1d — Deploy `mintModelDownloadUrl` with R2 credentials (SUPERSEDED — see End state above)
 
-Bucket stays public at this point, so nothing breaks yet.
-
-- [ ] Set secrets (exact names from `functions/src/models/modelDownloadUrl.ts:146`): `firebase functions:secrets:set R2_ACCESS_KEY_ID`, `firebase functions:secrets:set R2_SECRET_ACCESS_KEY`.
-- [ ] Add to `functions/.env.enclave-497101`: `R2_ENDPOINT=<R2 S3 endpoint>`, `R2_BUCKET=<bucket>`. (Both read in `readModelDownloadConfig`, `modelDownloadUrl.ts:86-94`.)
-- [ ] Deploy: `firebase deploy -P enclave-497101 --only functions:mintModelDownloadUrl`
-- [ ] Verify the callable rejects cleanly without config: covered by unit tests (`modelDownloadUrl.test.ts`), but live-check the negative path — call it as a non-entitled test user and expect `permission-denied` BEFORE any R2 error. If you instead get `failed-precondition` ("Model downloads are not configured"), the `.env` file did not load — check the filename matches `functions/.env.enclave-497101` exactly (`<projectId>` suffix, not `.env.production`) and redeploy.
-- [ ] Verify the happy path as yourself (override-entitled): request a presigned URL for a real model object key and `curl -o /dev/null -w "%{http_code}" "<returned-url>"` -> 200. This proves R2 credentials + endpoint + bucket are all correct while the bucket is still public.
-- [ ] Note the TTL: presigned URLs expire after `MODEL_DOWNLOAD_URL_TTL_SECONDS` (`modelDownloadUrl.ts`); clients must not cache them across sessions. No action — just know that a stale-URL download failure after enforcement day means the client held the URL too long, not that R2 broke.
+Superseded — no steps remain. Originally this step set the `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` secrets, added `R2_ENDPOINT` / `R2_BUCKET` to `functions/.env.enclave-497101`, and deployed `mintModelDownloadUrl`. That path is retired (see End state): the code was removed by ENC-492, the deployed function and the R2 secrets were deleted 2026-12-09 (ENC-328), and the bucket objects it presigned no longer exist. Do not recreate R2 secrets or env vars for it. Gemma downloads gate on `resolveGemmaDownloadUrl` instead (Appendix A `HF_TOKEN`; STEP 2 deploy list).
 
 ## STEP 1e — Distribute client build (ENC-241 + ENC-243)
 
-- [ ] Build/install a release-signed APK containing ENC-241 (entitlement-aware sync gate) and ENC-243 (client calls `mintModelDownloadUrl`; HF downloads unchanged). Sideload to your device.
+- [ ] Build/install a release-signed APK containing ENC-241 (entitlement-aware sync gate) and ENC-243 (client originally called `mintModelDownloadUrl`; since ENC-492 Gemma resolves via `resolveGemmaDownloadUrl`, HF downloads unchanged). Sideload to your device.
 - [ ] When ENC-248 distribution pipeline exists, use it instead of manual sideload.
 - [ ] Build the exact artifact to sideload: `./gradlew :app:assembleRelease` (unsigned release exercises the R8 path; install manually). Confirm the installed build contains the gate: Settings shows the subscription row with "Not subscribed" on a fresh account (ENC-241 UI, `SettingsScreen.kt:710`).
 - [ ] Keep the previous (pre-gate) APK file on hand next to the new one. If the new build misbehaves for reasons unrelated to the gate, reinstalling the old APK is faster than any server rollback.
 - [ ] Testers get the same APK plus their override docs from STEP 1b — never distribute the build before their overrides exist, or their first launch will look broken.
 
-## STEP 2 — Enforcement day (single sitting, in this order)
+## STEP 2 — Enforcement day (single sitting, in this order) — R2 flip bullets moot, see End state above
 
 - [ ] Re-confirm `users/<SEAN_UID>/entitlement/override` = `{freeAccess:true}`. Do not proceed without it.
-- [ ] Deploy gated callables: `firebase deploy -P enclave-497101 --only functions:uploadSharedChat,functions:backfillSyncFeedCallable,functions:rebuildProviderDailyRollups`
-  (`uploadSharedChat` and `backfillSyncFeedCallable` assert any entitlement; `rebuildProviderDailyRollups` asserts override-only — see `providerDailyRollup.ts:98-106`.)
+- [ ] Deploy gated callables: `firebase deploy -P enclave-497101 --only functions:uploadSharedChat,functions:backfillSyncFeedCallable,functions:rebuildProviderDailyRollups,functions:resolveGemmaDownloadUrl`
+  (`uploadSharedChat` and `backfillSyncFeedCallable` assert any entitlement; `rebuildProviderDailyRollups` asserts override-only — see `providerDailyRollup.ts:98-106`. `resolveGemmaDownloadUrl` (ENC-492) asserts any entitlement and additionally requires the `HF_TOKEN` secret — set it first with `firebase functions:secrets:set HF_TOKEN`, or Gemma downloads fail closed with `failed-precondition` ("Model downloads are not configured"). Verify after deploy: anonymous call -> 401 `UNAUTHENTICATED`; entitled in-app Gemma download -> succeeds.)
 - [ ] Deploy rules: `firebase deploy -P enclave-497101 --only firestore:rules` then `firebase deploy -P enclave-497101 --only storage`. (Target names come from `firebase.json`: the `firestore.rules` key and the `storage` block. Do NOT use `--only firestore` bare — that also pushes indexes; rules-only is the minimal blast radius.)
 - [ ] Watch each deploy's output for `Deploy complete!` and zero `Error:` lines. A rules compile error aborts that deploy without touching production — read the error, fix the `.rules` file, redeploy. Rules deploy in seconds; if either hangs over 5 minutes, Ctrl-C and check Firebase status before retrying — never stack two deploys of the same target.
-- [ ] Cloudflare / R2: R2 has no native per-object public ACL — public access is bucket-level (or whatever is exposed on the attached custom domain). Make model weight objects unreachable anonymously; the client still requires exactly this URL to return 200: `https://config.enclave-app.com/model_config.json` (`DynamicModelUrlProvider.kt`). **Preferred (b):** a separate public config bucket with only that JSON file at root, served at that exact path on `config.enclave-app.com`. **Fallback (a):** only if your plan can express path-scoped exceptions on the custom domain via WAF / edge allowlist (or equivalent) — not via R2 object ACLs.
-- [ ] Option (a) walkthrough (edge path exceptions only): Cloudflare dashboard > R2 > bucket > Settings > Custom Domains confirms `config.enclave-app.com` is attached to the model bucket. You cannot leave one object public inside an otherwise private R2 bucket — use Cloudflare WAF or an equivalent edge rule on `config.enclave-app.com` to allow anonymous GET for ONLY `/model_config.json`, and block everything else (model weight paths — object keys from `buildR2ObjectKey` in `core/data/.../download/remote/DynamicModelUrlProvider.kt:76`; server mirror `validateModelDownloadFilePath` in `functions/src/models/modelDownloadUrl.ts:54-84`). Skip (a) if your plan cannot target that path without opening the whole bucket. Screenshot the rule before/after.
-- [ ] Option (b) walkthrough (**preferred**): create a dedicated public R2 bucket (e.g. `enclave-config-public`), copy `model_config.json` to its root, attach it to `config.enclave-app.com` so the exact URL above resolves, then make the model-weights bucket fully private (no anonymous access to weight objects). Use (a) only when (b) is blocked by domain routing but path-scoped edge rules are available.
-- [ ] Verify the flip from an anonymous context (logged-out browser or `curl` without credentials): a model object URL -> 401/403/denied; the JSON URL -> 200 with a valid JSON body. Do both curls before touching the client: one must fail, one must succeed.
+- [ ] Cloudflare / R2 flip: **moot — do not do it** (see End state). The bucket holds only `model_config.json`; there are no model objects left to make private, no separate config bucket to create, and no edge rules to add. The original flip plan (make weight objects unreachable anonymously while keeping the JSON public) is superseded by deleting the objects outright (ENC-328). Verify from an anonymous context instead: `https://config.enclave-app.com/model_config.json` -> 200 with a valid JSON body, and a former model-object URL (e.g. `.../gemma-4-E4B-it.litertlm`) -> 404. Do both curls before touching the client.
 - [ ] Confirm your device still syncs (override), then confirm a fresh non-subscriber device does not (see STEP 4).
-- [ ] Between the functions deploy and the rules deploy, do NOT test with the non-subscriber device yet — a half-on gate gives misleading results. Run STEP 4 only after both deploys plus the Cloudflare flip.
-- [ ] After the Cloudflare flip, force-stop and restart the app on your device and trigger a model download: it must go through the callable path (`DynamicModelUrlProvider` -> `mintModelDownloadUrl`), not a cached public URL. Clear the app's download cache first if a model was fetched while the bucket was public.
+- [ ] Between the functions deploy and the rules deploy, do NOT test with the non-subscriber device yet — a half-on gate gives misleading results. Run STEP 4 only after both deploys (the Cloudflare flip is moot — see above).
+- [ ] After the deploys, force-stop and restart the app on your device and trigger model downloads: Gemma must resolve through the callable path (`DynamicModelUrlProvider` -> `resolveGemmaDownloadUrl`, catalog source `HF_PROXY`) and the chat title trio must come HF-direct (`LiquidAI/LFM2.5-350M-ONNX`) — never from `config.enclave-app.com` object URLs (deleted; they 404). Clear the app's download cache first if a model was fetched from R2 by an older build.
 - [ ] After the rules deploy, open Firebase console > Firestore > Rules > confirm the published timestamp is now and the text contains `isEntitled`. Same check under Storage > Rules. This catches the classic mistake of deploying from the wrong directory (rules deploy reads `firebase.json` `firestore.rules`/`storage.rules` paths relative to where you run it — always repo root).
 
 ## STEP 3 — Console hardening
@@ -127,8 +128,8 @@ Bucket stays public at this point, so nothing breaks yet.
 - [ ] Portal cancel -> `users/{uid}/entitlement/stripe.active:false` -> sync stops.
 - [ ] Direct probes (expect denies): Firestore REST read of another user's doc with non-subscriber ID token -> `PERMISSION_DENIED`:
   `curl -H "Authorization: Bearer <NON_SUB_ID_TOKEN>" "https://firestore.googleapis.com/v1/projects/enclave-497101/databases/(default)/documents/users/<OTHER_UID>/chats"`.
-  Callable probe: call `backfillSyncFeedCallable` as non-subscriber -> `permission-denied` (`assertUserEntitled` throws it, `assertEntitled.ts:80-86`). Anonymous R2 model GET (a `.gguf`/`.onnx` object URL) -> 401/403. Config JSON still 200: `curl -o /dev/null -w "%{http_code}" https://config.enclave-app.com/model_config.json`.
-- [ ] Subscriber in-app model download works (presigned URL path, `mintModelDownloadUrl`).
+  Callable probe: call `backfillSyncFeedCallable` as non-subscriber -> `permission-denied` (`assertUserEntitled` throws it, `assertEntitled.ts:80-86`). Anonymous R2 model GET (a former `.gguf`/`.onnx` object URL) -> 404 (objects deleted, ENC-328 — not 401/403; no flip ever landed). Anonymous `resolveGemmaDownloadUrl` probe -> 401 `UNAUTHENTICATED`. Config JSON still 200: `curl -o /dev/null -w "%{http_code}" https://config.enclave-app.com/model_config.json`.
+- [ ] Subscriber in-app model download works (Gemma via `resolveGemmaDownloadUrl` HF proxy; chat title HF-direct).
 - [ ] Share flow as subscriber: create a share link, open it in a logged-out browser — page renders (public `shared_chats` read carve-out) and encrypted media loads (public `shared_chat_media` read carve-out).
 - [ ] Non-subscriber share attempt: creating a share fails cleanly in-app (callable `permission-denied` mapped by `ShareFailureMapper`), no crash, no retry loop.
 - [ ] Non-subscriber Storage probe: direct `https://firebasestorage.googleapis.com` read of another user's object path with a non-subscriber token -> 403.
@@ -143,7 +144,7 @@ Bucket stays public at this point, so nothing breaks yet.
 - [ ] Stripe Dashboard (Live) > Payments: every successful payment within the window has a matching `users/{uid}/entitlement/stripe` doc with `active: true`. Spot-check at least three. A payment with no doc means the webhook missed an event — replay it from Developers > Webhooks > select endpoint > failed delivery > Resend.
 - [ ] Firebase console > Functions > Logs: filter `stripeWebhook` for any 500s. 500 means handler failure with possible retry storms (unknown/unresolvable events correctly return 200 per `stripeWebhook.ts` header comment — only unexpected errors 500).
 - [ ] Client crash-free check: no new crashes around Settings subscribe row or download screen in the sideloaded build. The ENC-241 gate surfaces `SubscriptionRequired` as UI state (`SettingsScreen.kt:710` shows "Not subscribed"), never as an exception — a crash there is a client bug, not a gate problem.
-- [ ] R2 egress check in Cloudflare: anonymous (unsigned) object GETs should be ~zero after the flip; signed-URL GETs track subscriber downloads. If anonymous GETs stay high, the bucket flip missed some model paths — re-check the path rules from STEP 2.
+- [ ] R2 egress check in Cloudflare: the bucket serves only `model_config.json` now, so R2 egress should be config fetches only; model bytes come from HF's CDN (Gemma proxy URLs + HF-direct). Anonymous model-object GETs -> 404. Any successful anonymous model-object GET means an object was re-added to the bucket — investigate.
 - [ ] At 48h, decide: steady state (leave it), or tune (fix-forward thresholds, budget numbers, alert routing). Record the decision and the observed deny/write volumes in the Linear ENC-244 thread for the record.
 
 ## Quick diagnosis (symptom → cause → fix)
@@ -153,16 +154,16 @@ Bucket stays public at this point, so nothing breaks yet.
 | You see "Not subscribed" with override present | Wrong uid, or `freeAccess` saved as string not boolean | Re-check Auth uid; field type must be boolean `true` (`assertEntitled.ts` uses `=== true`) |
 | Paid but app says "Not subscribed" | `STRIPE_PRICE_ID` mismatch, or webhook secret wrong (400s in Stripe deliveries) | Match live price id; re-set `STRIPE_WEBHOOK_SECRET`, redeploy webhook |
 | Webhook deliveries show 500 | Handler threw unexpectedly (`stripeWebhook.ts` catch-all) | `firebase functions:log --only stripeWebhook`; fix forward, then Resend from Stripe |
-| Subscriber sync works, downloads fail | `.env` R2 vars missing, or presigned URL expired | Check `functions/.env.enclave-497101`; client must not cache minted URLs past TTL |
+| Subscriber sync works, downloads fail | `HF_TOKEN` secret missing on `resolveGemmaDownloadUrl` (`failed-precondition`), caller not entitled, or HF unreachable for the title trio | `firebase functions:secrets:set HF_TOKEN` + redeploy `functions:resolveGemmaDownloadUrl`; anonymous probe must 401, entitled in-app Gemma download must succeed |
 | Non-subscriber sync still works | Rules not yet deployed, or deployed from wrong dir | Redeploy `--only firestore:rules` from repo root; confirm console timestamp |
-| Everything 403 including config JSONs | Cloudflare flip took the JSONs private too | Re-publish the two JSON paths; verify both 200s anonymously |
+| Everything 403 including config JSON | Bucket/domain published the config object private (or the wrong bucket is attached to `config.enclave-app.com`) | Re-publish `model_config.json` (the bucket's only object); verify 200 anonymously. `trusted_domains.json` is no longer served from R2 (ENC-316) |
 | `functions:secrets:set` prompts for force | Secret already referenced by deployed functions | Answer yes / pass `--force` (verified flag in `--help`); then redeploy affected functions |
 
 ## ROLLBACK
 
 - [ ] Rules: redeploy the saved copies — copy `~/enclave-rollback/<date>/firestore.rules.deployed.bak` over `firestore.rules` (or point `--config` at it), then `firebase deploy -P enclave-497101 --only firestore:rules`; same for `storage.rules` with `--only storage`. (No CLI fetch exists; console Firestore > Rules > history is the alternative source of the last-good text.)
-- [ ] Functions: checkout `<PRE_GATE_SHA>` in a scratch worktree (`git worktree add /tmp/pregate <PRE_GATE_SHA>`), then from that worktree `firebase deploy -P enclave-497101 --only functions:uploadSharedChat,functions:backfillSyncFeedCallable,functions:rebuildProviderDailyRollups,functions:mintModelDownloadUrl` to restore pre-gate behavior. Remove the worktree after.
-- [ ] R2: flip the bucket/model objects back to public in Cloudflare.
+- [ ] Functions: checkout `<PRE_GATE_SHA>` in a scratch worktree (`git worktree add /tmp/pregate <PRE_GATE_SHA>`), then from that worktree `firebase deploy -P enclave-497101 --only functions:uploadSharedChat,functions:backfillSyncFeedCallable,functions:rebuildProviderDailyRollups` to restore pre-gate behavior. (`mintModelDownloadUrl` is not in this list: it never existed at `<PRE_GATE_SHA>`, its code was removed from main by ENC-492, and its deployed function + R2 secrets were deleted by ENC-328.) Remove the worktree after.
+- [ ] R2 / model downloads: **no rollback exists** — flipping Cloudflare settings cannot restore deleted bucket objects, deleted `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` secrets, or the removed `mintModelDownloadUrl` code. Restoring R2-served downloads would mean recreating all three; instead fix forward on the current paths (Gemma via `resolveGemmaDownloadUrl` + `HF_TOKEN`, chat title HF-direct). If you must restore the bucket's previous `model_config.json`, the pre-ENC-328 live copy is backed up outside the repo at `~/enclave-rollback/2026-12-09/model_config.live-pre-enc328.json`, and main's catalog is always in git.
 - [ ] Roll back (vs fix forward) when: your own uid is locked out with no working override write path, or subscriber checkouts stop writing entitlement docs. Fix forward when: only non-subscriber edge cases misbehave (tune rules/callables, redeploy named functions).
 - [ ] If locked out of Firestore console writes too (rules deny even console? No — console uses admin credentials, rules never block you there): re-add the override doc from the console and re-test before touching deploys. Most "lockouts" are a missing override doc, not a bad deploy.
 - [ ] If a named-function redeploy fails mid-enforcement: `npm --prefix functions run build` locally first, fix the type error, redeploy ONLY the failed function (`--only functions:<name>`). Never run a bare `firebase deploy` (no `--only`) during this runbook — it would also push Hosting rewrites and any unrelated local state.
@@ -174,18 +175,19 @@ Bucket stays public at this point, so nothing breaks yet.
 |---|---|---|
 | `STRIPE_SECRET_KEY` | `firebase functions:secrets:set` | `stripeWebhook`, `createCheckoutSession`, `createPortalSession` |
 | `STRIPE_WEBHOOK_SECRET` | `firebase functions:secrets:set` | `stripeWebhook` |
+| `HF_TOKEN` | `firebase functions:secrets:set` | `resolveGemmaDownloadUrl` (ENC-492; absent token = `failed-precondition`, Gemma downloads fail closed) |
 | `STRIPE_PRICE_ID` | `functions/.env.enclave-497101` (plain env) | `createCheckoutSession` |
 | `ENCLAVE_CHECKOUT_SUCCESS_URL` | `.env` file (optional; default subscribe URL + `?checkout=success`) | `createCheckoutSession` |
 | `ENCLAVE_CHECKOUT_CANCEL_URL` | `.env` file (optional; default + `?checkout=cancel`) | `createCheckoutSession` |
 | `ENCLAVE_PORTAL_RETURN_URL` | `.env` file (optional; default subscribe URL) | `createPortalSession` |
-| `R2_ENDPOINT` | `functions/.env.enclave-497101` (plain env) | `mintModelDownloadUrl` |
-| `R2_BUCKET` | `functions/.env.enclave-497101` (plain env) | `mintModelDownloadUrl` |
-| `R2_ACCESS_KEY_ID` | `firebase functions:secrets:set` | `mintModelDownloadUrl` |
-| `R2_SECRET_ACCESS_KEY` | `firebase functions:secrets:set` | `mintModelDownloadUrl` |
+| `R2_ENDPOINT` | `functions/.env.enclave-497101` (plain env) | `mintModelDownloadUrl` — **retired (ENC-328, 2026-12-09)** |
+| `R2_BUCKET` | `functions/.env.enclave-497101` (plain env) | `mintModelDownloadUrl` — **retired (ENC-328, 2026-12-09)** |
+| `R2_ACCESS_KEY_ID` | `firebase functions:secrets:set` | `mintModelDownloadUrl` — **retired & deleted (ENC-328, 2026-12-09)** |
+| `R2_SECRET_ACCESS_KEY` | `firebase functions:secrets:set` | `mintModelDownloadUrl` — **retired & deleted (ENC-328, 2026-12-09)** |
 
 ## Post-rollout cleanup (after 48h green)
 
-- [ ] Delete `functions/.env.enclave-497101` from local disk. It is NOT gitignored (no matching entry in `.gitignore` — verified via `git check-ignore`, which matches nothing), so it must never be committed. Verify with `git status --porcelain` showing no `.env.enclave-497101` entry before any commit on this branch.
+- [ ] Keep `functions/.env.enclave-497101` on local disk — it is still required at deploy time for `STRIPE_PRICE_ID` (STEP 1a/1c). It is gitignored via `functions/.gitignore` (`.env*`) and must never be committed; verify with `git status --porcelain` showing no `.env.enclave-497101` entry before any commit on this branch. The retired R2 variables (`R2_ENDPOINT` / `R2_BUCKET`) must not be re-added to it (ENC-328).
 - [ ] Keep `~/enclave-rollback/<date>/*.bak` for one release cycle, then delete.
 - [ ] Move Linear ENC-244 to done only after STEP 5's 48h decision is recorded.
 
@@ -198,7 +200,7 @@ Bucket stays public at this point, so nothing breaks yet.
 - Config JSON: `https://config.enclave-app.com/model_config.json`
 - Webhook endpoint: `https://us-central1-enclave-497101.cloudfunctions.net/stripeWebhook` (confirm exact host in Functions console after first deploy)
 
-Secret rotation note: rotating any `*_SECRET` later means `functions:secrets:set <KEY>` (new value becomes latest version) followed by redeploying every function in Appendix B that lists it — secrets are versioned, and deployed functions keep the version they were deployed with until redeployed. Plain `.env` vars rotate the same way via the `.env.enclave-497101` file + redeploy.
+Secret rotation note: rotating any `*_SECRET` later (and `HF_TOKEN` for `resolveGemmaDownloadUrl`) means `functions:secrets:set <KEY>` (new value becomes latest version) followed by redeploying every function in Appendix B that lists it — secrets are versioned, and deployed functions keep the version they were deployed with until redeployed. Plain `.env` vars rotate the same way via the `.env.enclave-497101` file + redeploy.
 
 ## Appendix B — Function inventory
 
@@ -207,7 +209,8 @@ Secret rotation note: rotating any `*_SECRET` later means `functions:secrets:set
 | `stripeWebhook` | HTTPS onRequest | Stripe signature; writes entitlement docs |
 | `createCheckoutSession` | callable | auth only (starts checkout) |
 | `createPortalSession` | callable | auth only (manages billing) |
-| `mintModelDownloadUrl` | callable | `assertUserEntitled` (stripe OR override) |
+| `mintModelDownloadUrl` | callable | `assertUserEntitled` (stripe OR override) — **retired & deleted 2026-12-09 (ENC-328)** |
+| `resolveGemmaDownloadUrl` | callable | auth + `assertUserEntitled` (HF-token proxy for Gemma; ENC-492) |
 | `uploadSharedChat` | callable | auth + `assertUserEntitled` |
 | `backfillSyncFeedCallable` | callable | auth + `assertUserEntitled` |
 | `rebuildProviderDailyRollups` | callable | auth + override-only (`assertOverrideEntitled`) |
