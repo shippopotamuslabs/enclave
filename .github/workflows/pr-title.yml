@@ -17,11 +17,17 @@ jobs:
     name: pr-title
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Check PR title format
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          pattern='^(feat|fix|polish|chore|docs|refactor|test|ci|build|perf|style)(\([a-z0-9][a-z0-9./-]*\))?!?: [^ ].*( \([A-Z]{2,}-[0-9]+\))?$'
+          # Type/scope prefix is single-sourced in
+          # .github/prompts/commit-subject-prefix.txt (scripts/gland
+          # consumes the same file); the ticket suffix stays optional
+          # here and mandatory for direct landings in gland.
+          suffix='[^ ].*( \([A-Z]{2,}-[0-9]+\))?$'
+          pattern="$(cat .github/prompts/commit-subject-prefix.txt)${suffix}"
           if [[ ! "$PR_TITLE" =~ $pattern ]]; then
             echo "::error::PR title must follow: type(scope): imperative subject (KEY-123) - see AGENTS.md"
             echo "Got: $PR_TITLE"

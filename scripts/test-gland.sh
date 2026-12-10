@@ -22,22 +22,10 @@ mkdir -p .github/actions/blast-radius contracts feature/chat/src/main/kotlin/ex
 cp "$SRC_ROOT/.github/actions/blast-radius/classify.py" .github/actions/blast-radius/
 cp "$SRC_ROOT/scripts/gland" scripts_gland_copy
 mkdir -p scripts && mv scripts_gland_copy scripts/gland && chmod +x scripts/gland
-cat > .github/agentflow.yml <<'YAML'
-version: 1
-harness_paths:
-  - "contracts/**"
-  - ".github/**"
-tier2_paths:
-  - "firestore.rules"
-golden_paths:
-  - "**/src/screenshotTestDebug/reference/**"
-submodule_tier2_paths:
-  - "third_party/agent_core"
-submodule_paths:
-  - "third_party/agent_core"
-exported_api_modules:
-  - "core/domain/"
-YAML
+cp "$SRC_ROOT/.github/agentflow.yml" .github/agentflow.yml
+cp "$SRC_ROOT/settings.gradle.kts" settings.gradle.kts
+mkdir -p .github/prompts
+cp "$SRC_ROOT/.github/prompts/commit-subject-prefix.txt" .github/prompts/
 printf 'public fun helper() { return 1 }\n' > feature/chat/src/main/kotlin/ex/Foo.kt
 echo base > README.md
 git add -A && git commit -qm "chore(base): seed test repo (ENC-900)"
