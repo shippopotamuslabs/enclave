@@ -277,10 +277,9 @@ jobs:
       - name: Classifier unit tests
         env:
           TRUSTED: ${{ steps.extract.outputs.trusted }}
-          AGENTFLOW_CONFIG: ${{ runner.temp }}/trusted/agentflow.yml
         run: |
           if [ "$TRUSTED" = "yes" ]; then
-            python3 "$RUNNER_TEMP/trusted/test_classify.py"
+            AGENTFLOW_CONFIG="$RUNNER_TEMP/trusted/agentflow.yml" python3 "$RUNNER_TEMP/trusted/test_classify.py"
           else
             python3 .github/actions/blast-radius/test_classify.py
           fi
