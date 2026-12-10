@@ -13,6 +13,13 @@ name: Main Red
 # with conclusion `cancelled`, not `failure` — they are not
 # failures and must never spawn a bisect/revert/ticket cycle. The
 # job condition below is the guard; do not widen it to cancelled.
+#
+# Quarantine (§7): failures wholly attributed to quarantined tests
+# are reported on their fix tickets by the guard step and skip the
+# bisect/revert/ticket cycle entirely.
+#
+# All offender data flows between steps via env:/outputs and
+# offender.json — never interpolated into run: script text.
 
 on:
   workflow_run:
@@ -65,27 +72,29 @@ jobs:
           BASE=$(git ls-remote origin refs/heads/verified | awk '{print $1}')
           echo "verified base: ${BASE:-<none>}"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          : > "$RUNNER_TEMP/failed.log"
-          for job in $(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
-            gh api "repos/${{ github.repository }}/actions/jobs/$job/logs" >> "$RUNNER_TEMP/failed.log" 2>/dev/null || true
-          done
+          python3 .github/scripts/collect_failed_logs.py \
+            --run-id "$RUN_ID" --out "$RUNNER_TEMP/failed.log"
 
       # Quarantine attribution (contracts/AGENTFLOW.md sections 5-7):
-      # failures wholly from listed tests are reported against their
-      # fix tickets and must not trigger bisect/revert/ticket.
+      # wholly-quarantined failures are reported on their fix tickets
+      # and are a no-op for bisect/revert/ticket.
       - name: Quarantine attribution guard
         id: quarantine
         run: |
           verdict=$(python3 .github/scripts/quarantine_gate.py --log-file "$RUNNER_TEMP/failed.log" --verdict-only)
           echo "all_quarantined=$verdict"
           if [ "$verdict" = "true" ]; then
-            echo "::notice::all failures attributed to quarantined tests; main-red is a no-op for this run"
+            echo "::notice::all failures attributed to quarantined tests; reporting to fix tickets, main-red otherwise no-op"
+            { echo "Quarantined failure on main (run ${{ github.event.workflow_run.html_url }}):"; tail -n 200 "$RUNNER_TEMP/failed.log"; } > "$RUNNER_TEMP/quarantine-trace.txt"
+            python3 .github/scripts/main_red.py report-quarantined \
+              --log-file "$RUNNER_TEMP/failed.log" \
+              --body-file "$RUNNER_TEMP/quarantine-trace.txt" || echo "::warning::quarantine reporting failed (see above)"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Select offender
+      - name: Bisect failed range
         id: select
         if: steps.quarantine.outputs.skip != 'true'
         env:
@@ -93,79 +102,131 @@ jobs:
           BASE: ${{ steps.collect.outputs.base }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/main_red.py select --repo . \
+          python3 .github/scripts/main_red.py bisect --repo . \
             --base "${BASE:-}" --head "$SHA" \
             --log-file "$RUNNER_TEMP/failed.log" --out offender.json
-          echo "offender_sha=$(python3 -c 'import json; print(json.load(open("offender.json"))["sha"])')" >> "$GITHUB_OUTPUT"
-          echo "offender_subject=$(python3 -c 'import json; print(json.load(open("offender.json"))["subject"])')" >> "$GITHUB_OUTPUT"
-          echo "offender_mode=$(python3 -c 'import json; print(json.load(open("offender.json")).get("mode", "single"))')" >> "$GITHUB_OUTPUT"
-          echo "offender_range_base=$(python3 -c 'import json; print(json.load(open("offender.json")).get("range_base", ""))')" >> "$GITHUB_OUTPUT"
 
       - name: Revert offender (direct bot commit)
         id: revert
         if: steps.quarantine.outputs.skip != 'true'
+        continue-on-error: true
         env:
           TOKEN: ${{ steps.app-token.outputs.token }}
+          OFFENDER_SHA: ${{ steps.select.outputs.offender_sha }}
+          OFFENDER_SUBJECT: ${{ steps.select.outputs.offender_subject }}
+          OFFENDER_MODE: ${{ steps.select.outputs.offender_mode }}
+          OFFENDER_RANGE_BASE: ${{ steps.select.outputs.offender_range_base }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
           set -uo pipefail
           git config user.name "tensor[bot]"
           git config user.email "tensor[bot]@users.noreply.github.com"
-          RANGE_ARG=""
-          if [ "${{ steps.select.outputs.offender_mode }}" = "range" ]; then
-            RANGE_ARG="--range-base ${{ steps.select.outputs.offender_range_base }}"
+          RANGE_ARG=()
+          if [ "$OFFENDER_MODE" = "range" ]; then
+            RANGE_ARG=(--range-base "$OFFENDER_RANGE_BASE")
           fi
-          # shellcheck disable=SC2086
           python3 .github/scripts/main_red.py revert --repo . \
-            --sha "${{ steps.select.outputs.offender_sha }}" $RANGE_ARG \
-            --message "revert(ci): revert landing ${{ steps.select.outputs.offender_sha }} (ENC-504)
+            --sha "$OFFENDER_SHA" "${RANGE_ARG[@]}" \
+            --message "revert(ci): revert landing $OFFENDER_SHA (ENC-504)
 
-          Main-red bisect selected this commit for failed run ${{ github.event.workflow_run.html_url }}. See offender.json in that run."
+          Main-red selected this offender ($OFFENDER_SUBJECT) for failed run $RUN_URL. See offender.json in that run."
           code=$?
           if [ $code -eq 0 ]; then
             git push "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" HEAD:main
+            push_code=$?
+            if [ $push_code -ne 0 ]; then
+              echo "::error::direct revert push failed (exit $push_code); PR fallback will run"
+              exit $push_code
+            fi
           fi
           exit $code
-        continue-on-error: true
 
-      - name: PR fallback on revert conflict
+      - name: Re-land clean commits after range revert
+        id: reland
+        if: steps.quarantine.outputs.skip != 'true' && steps.revert.outcome == 'success' && steps.select.outputs.offender_mode == 'range'
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          OFFENDER_SHA: ${{ steps.select.outputs.offender_sha }}
+          OFFENDER_RANGE_BASE: ${{ steps.select.outputs.offender_range_base }}
+          TEST_CMD: ${{ steps.select.outputs.test_cmd }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/main_red.py reland --repo . \
+            --range-base "$OFFENDER_RANGE_BASE" --head "$OFFENDER_SHA" \
+            --test-cmd "$TEST_CMD" \
+            --log-file "$RUNNER_TEMP/failed.log" --out reland.json
+          if [ "$(python3 -c 'import json; print(len(json.load(open("reland.json"))["relanded"]))')" != "0" ]; then
+            git push "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" HEAD:main
+          fi
+
+      - name: PR fallback on revert conflict or push failure
         id: prfallback
         if: steps.quarantine.outputs.skip != 'true' && steps.revert.outcome == 'failure'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          OFFENDER_SHA: ${{ steps.select.outputs.offender_sha }}
+          OFFENDER_SUBJECT: ${{ steps.select.outputs.offender_subject }}
+          OFFENDER_MODE: ${{ steps.select.outputs.offender_mode }}
+          OFFENDER_RANGE_BASE: ${{ steps.select.outputs.offender_range_base }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
           set -euo pipefail
-          SHORT=$(printf '%s' "${{ steps.select.outputs.offender_sha }}" | cut -c1-12)
-          git checkout -b "main-red/revert-$SHORT"
-          git revert --no-commit "${{ steps.select.outputs.offender_sha }}" || true
-          git add -A
-          git commit -m "revert(ci): revert landing $SHORT (ENC-504)" || true
+          SHORT=$(printf '%s' "$OFFENDER_SHA" | cut -c1-12)
+          RANGE_ARG=()
+          if [ "$OFFENDER_MODE" = "range" ]; then
+            RANGE_ARG=(--range-base "$OFFENDER_RANGE_BASE")
+          fi
+          python3 .github/scripts/main_red.py revert --repo . \
+            --branch "main-red/revert-$SHORT" \
+            --sha "$OFFENDER_SHA" "${RANGE_ARG[@]}" \
+            --message "revert(ci): revert landing $OFFENDER_SHA (ENC-504)"
           git push origin "main-red/revert-$SHORT"
           URL=$(gh pr create --repo "${{ github.repository }}" \
             --base main --head "main-red/revert-$SHORT" \
             --title "revert(ci): revert landing $SHORT (ENC-504)" \
-            --body "Main-red fallback: direct revert conflicted. Offender: ${{ steps.select.outputs.offender_sha }} (${{ steps.select.outputs.offender_subject }}). Failed run: ${{ github.event.workflow_run.html_url }}")
+            --body "Main-red fallback: direct revert failed or conflicted. Offender: $OFFENDER_SHA ($OFFENDER_SUBJECT). Failed run: $RUN_URL")
           echo "pr_url=$URL" >> "$GITHUB_OUTPUT"
 
-      - name: File Linear ticket and reopen landed ticket
+      - name: File Linear ticket and reopen landed tickets
         if: ${{ always() && steps.quarantine.outputs.skip != 'true' }}
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          OFFENDER_SHA: ${{ steps.select.outputs.offender_sha }}
+          REVERT_SHA: ${{ steps.revert.outputs.revert_sha }}
+          PR_URL: ${{ steps.prfallback.outputs.pr_url }}
         run: |
           set -euo pipefail
           {
             echo "Main-red failure: ${{ github.event.workflow_run.html_url }}"
             echo ""
+            echo "## Bisect result"
             echo '```json'
             cat offender.json
             echo '```'
+            if [ -f reland.json ]; then
+              echo ""
+              echo "## Re-land result"
+              echo '```json'
+              cat reland.json
+              echo '```'
+            fi
             echo ""
-            echo "Revert: ${{ steps.revert.outputs.revert_sha }} ${{ steps.prfallback.outputs.pr_url }}"
+            echo "## Revert"
+            if [ -n "${PR_URL:-}" ]; then
+              echo "$PR_URL"
+            elif [ -n "${REVERT_SHA:-}" ]; then
+              echo "https://github.com/${{ github.repository }}/commit/$REVERT_SHA"
+            else
+              echo "(revert did not complete — see run log)"
+            fi
+            echo ""
+            echo "## Failure trace"
+            echo '```'
+            tail -n 300 "$RUNNER_TEMP/failed.log"
+            echo '```'
           } > "$RUNNER_TEMP/ticket.md"
           python3 .github/scripts/agentflow_linear.py create-ticket \
-            --title "main-red: fix forward failed landing ${{ steps.select.outputs.offender_sha }}" \
-            --description-file "$RUNNER_TEMP/ticket.md" --parent ENC-497 || true
-          LANDED=$(printf '%s' "${{ steps.select.outputs.offender_subject }}" | grep -oE 'ENC-[0-9]+' | head -1 || true)
-          if [ -n "$LANDED" ]; then
-            python3 .github/scripts/agentflow_linear.py reopen \
-              --ticket "$LANDED" --comment-file "$RUNNER_TEMP/ticket.md" || true
-          fi
+            --title "main-red: fix forward failed landing $OFFENDER_SHA" \
+            --description-file "$RUNNER_TEMP/ticket.md" --parent ENC-497
+          python3 .github/scripts/main_red.py reopen \
+            --offender offender.json --body-file "$RUNNER_TEMP/ticket.md"
