@@ -103,10 +103,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 .github/scripts/digest_tickets.py \
+          python3 .github/scripts/post_digest_comment.py \
             --digest digest-artifact/digest.md \
-            --post-to-issue 164
+            --issue 164
       - name: File fix-forward ticket for digest surfaces
+        if: always()
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
         run: |

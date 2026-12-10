@@ -19,9 +19,6 @@ import json
 import os
 import re
 import sys
-import urllib.request
-
-DIGEST_MARKER = "chomp:digest"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agentflow_linear as al
@@ -148,79 +145,13 @@ def _write_out(path, payload):
             json.dump(payload, fh, indent=2)
 
 
-def select_marker_comment(comments, marker=DIGEST_MARKER):
-    """First issue comment containing the digest marker, or None."""
-    for c in comments:
-        if marker in (c.get("body") or ""):
-            return c
-    return None
-
-
-def _api_request(method, url, token, payload=None):
-    data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(url, data=data, method=method)
-    req.add_header("Authorization", f"Bearer {token}")
-    req.add_header("Accept", "application/vnd.github+json")
-    req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        raw = resp.read().decode()
-        return json.loads(raw) if raw else {}
-
-
-def post_digest_comment(issue_number, body, token, repo, api_url="https://api.github.com"):
-    """Update-or-create the digest comment on the tracking issue.
-
-    Runs with the caller workflow GITHUB_TOKEN (issues:write job
-    permission): the Chomp app token minted inside the reusable
-    workflow lacks Issues:write on this repo (CHOMP-83), so the
-    reusable workflow is artifact-only and posting lives here.
-    Returns "updated" or "created".
-    """
-    comments = []
-    page = 1
-    while True:
-        batch = _api_request(
-            "GET",
-            f"{api_url}/repos/{repo}/issues/{issue_number}/comments?per_page=100&page={page}",
-            token)
-        comments.extend(batch)
-        if len(batch) < 100:
-            break
-        page += 1
-    existing = select_marker_comment(comments)
-    if existing:
-        _api_request("PATCH",
-                     f"{api_url}/repos/{repo}/issues/comments/{existing['id']}",
-                     token, {"body": body})
-        return "updated"
-    _api_request("POST",
-                 f"{api_url}/repos/{repo}/issues/{issue_number}/comments",
-                 token, {"body": body})
-    return "created"
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--digest", required=True)
     parser.add_argument("--out-json", default="")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--parent", default="ENC-497")
-    parser.add_argument("--post-to-issue", type=int, default=0,
-                        help="post/update the digest comment on this issue via GITHUB_TOKEN, then exit")
     args = parser.parse_args(argv)
-
-    if args.post_to_issue:
-        with open(args.digest, encoding="utf-8") as fh:
-            body = fh.read()
-        token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN", "")
-        repo = os.environ.get("GITHUB_REPOSITORY", "")
-        if not token or not repo:
-            print("ERROR: GITHUB_TOKEN/GITHUB_REPOSITORY required to post digest comment", file=sys.stderr)
-            return 2
-        api_url = os.environ.get("GITHUB_API_URL", "https://api.github.com")
-        action = post_digest_comment(args.post_to_issue, body, token, repo, api_url)
-        print(f"digest comment {action} on issue #{args.post_to_issue}")
-        return 0
 
     with open(args.digest, encoding="utf-8") as fh:
         parsed = parse_digest(fh.read())
