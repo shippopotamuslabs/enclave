@@ -129,68 +129,63 @@ internal class GoogleGenAiSdkClientImpl(
         var cachedContentTokens: Int? = null
         var thoughtsTokens: Int? = null
 
-        try {
-            runInterruptible(Dispatchers.IO) {
-                modelsApi.generateContentStream(modelId, contents, config)
-            }.use { responseStream ->
-                val iterator = responseStream.iterator()
-                while (currentCoroutineContext().isActive && runInterruptible(Dispatchers.IO) { iterator.hasNext() }) {
-                    val response = runInterruptible(Dispatchers.IO) { iterator.next() }
+        runInterruptible(Dispatchers.IO) {
+            modelsApi.generateContentStream(modelId, contents, config)
+        }.use { responseStream ->
+            val iterator = responseStream.iterator()
+            while (currentCoroutineContext().isActive && runInterruptible(Dispatchers.IO) { iterator.hasNext() }) {
+                val response = runInterruptible(Dispatchers.IO) { iterator.next() }
 
-                    response.usageMetadata().orElse(null)?.let { meta ->
-                        meta.promptTokenCount().ifPresent { promptTokens = it }
-                        meta.candidatesTokenCount().ifPresent { completionTokens = it }
-                        meta.cachedContentTokenCount().ifPresent { cachedContentTokens = it }
-                        meta.thoughtsTokenCount().ifPresent { thoughtsTokens = it }
-                    }
+                response.usageMetadata().orElse(null)?.let { meta ->
+                    meta.promptTokenCount().ifPresent { promptTokens = it }
+                    meta.candidatesTokenCount().ifPresent { completionTokens = it }
+                    meta.cachedContentTokenCount().ifPresent { cachedContentTokens = it }
+                    meta.thoughtsTokenCount().ifPresent { thoughtsTokens = it }
+                }
 
-                    response.candidates().orElse(emptyList()).forEach { candidate ->
-                        finishReason = candidate.finishReason().map { it.toString() }.orElse(finishReason)
-                        val content = candidate.content().orElse(null)
-                        if (content != null) {
-                            assistantContent = content
-                            content.parts().orElse(emptyList()).forEach { part ->
-                                val text = part.text().orElse("")
-                                if (text.isNotBlank()) {
-                                    emittedAny = true
-                                    if (part.thought().orElse(false)) {
-                                        emitEvent(InferenceEvent.Thinking(text, modelType))
-                                    } else {
-                                        outputTextDeltaCount++
-                                        emitEvent(InferenceEvent.PartialResponse(text, modelType))
-                                    }
+                response.candidates().orElse(emptyList()).forEach { candidate ->
+                    finishReason = candidate.finishReason().map { it.toString() }.orElse(finishReason)
+                    val content = candidate.content().orElse(null)
+                    if (content != null) {
+                        assistantContent = content
+                        content.parts().orElse(emptyList()).forEach { part ->
+                            val text = part.text().orElse("")
+                            if (text.isNotBlank()) {
+                                emittedAny = true
+                                if (part.thought().orElse(false)) {
+                                    emitEvent(InferenceEvent.Thinking(text, modelType))
+                                } else {
+                                    outputTextDeltaCount++
+                                    emitEvent(InferenceEvent.PartialResponse(text, modelType))
                                 }
                             }
                         }
                     }
-                    lastFunctionCall = response.functionCalls()?.firstOrNull() ?: lastFunctionCall
+                }
+                lastFunctionCall = response.functionCalls()?.firstOrNull() ?: lastFunctionCall
 
-                    val responseText = response.text().orEmpty()
-                    if (responseText.isNotBlank() && !emittedAny) {
-                        outputTextDeltaCount++
-                        emitEvent(InferenceEvent.PartialResponse(responseText, modelType))
-                        emittedAny = true
-                    }
+                val responseText = response.text().orEmpty()
+                if (responseText.isNotBlank() && !emittedAny) {
+                    outputTextDeltaCount++
+                    emitEvent(InferenceEvent.PartialResponse(responseText, modelType))
+                    emittedAny = true
                 }
             }
-            // A function call is a complete unit even when the terminal chunk is lost, so it
-            // exempts the guard. Everything else without a finish reason — including
-            // thinking-only (CoT) streams and zero-delta streams — is a truncated turn.
-            // The message must contain "stream ended unexpectedly" so retry classification
-            // treats it as transient.
-            if (finishReason == null && lastFunctionCall == null && currentCoroutineContext().isActive) {
-                loggingPort.warning(
-                    TAG,
-                    "Gemini stream ended without finishReason model=$modelId " +
-                        "outputTextDeltas=$outputTextDeltaCount emittedAny=$emittedAny",
-                )
-                throw RuntimeException(
-                    "Model stream ended unexpectedly without finish signal (provider=Google model=$modelId)",
-                )
-            }
-        } catch (e: Exception) {
-            loggingPort.error(TAG, "SDK request failed: ${e.message}", e)
-            throw e
+        }
+        // A function call is a complete unit even when the terminal chunk is lost, so it
+        // exempts the guard. Everything else without a finish reason — including
+        // thinking-only (CoT) streams and zero-delta streams — is a truncated turn.
+        // The message must contain "stream ended unexpectedly" so retry classification
+        // treats it as transient.
+        if (finishReason == null && lastFunctionCall == null && currentCoroutineContext().isActive) {
+            loggingPort.warning(
+                TAG,
+                "Gemini stream ended without finishReason model=$modelId " +
+                    "outputTextDeltas=$outputTextDeltaCount emittedAny=$emittedAny",
+            )
+            throw RuntimeException(
+                "Model stream ended unexpectedly without finish signal (provider=Google model=$modelId)",
+            )
         }
 
         return GoogleSdkResult(

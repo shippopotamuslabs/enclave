@@ -263,7 +263,6 @@ class AnthropicInferenceServiceImpl(
             )
             throw e
         } catch (e: java.io.IOException) {
-            loggingPort.error(TAG, "completeSingleTurn network failure: ${describeException(e)}", e)
             telemetryEventPort.emitInferenceExecutionOutcome(
                 startedAtMs = startedAtMs,
                 provider = providerLabel,
@@ -280,7 +279,6 @@ class AnthropicInferenceServiceImpl(
                 cause = e,
             )
         } catch (e: Exception) {
-            loggingPort.error(TAG, "completeSingleTurn failed: ${describeException(e)}", e)
             telemetryEventPort.emitInferenceExecutionOutcome(
                 startedAtMs = startedAtMs,
                 provider = providerLabel,
@@ -333,8 +331,6 @@ class AnthropicInferenceServiceImpl(
         )
         return appendOnly
     }
-
-    private fun describeException(throwable: Throwable): String = describeInferenceException(throwable)
 
     private fun logRequest(params: com.anthropic.models.messages.MessageCreateParams) {
         loggingPort.debug(

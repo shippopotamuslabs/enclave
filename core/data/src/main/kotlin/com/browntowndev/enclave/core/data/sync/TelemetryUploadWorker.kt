@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 
 @HiltWorker
 class TelemetryUploadWorker
@@ -41,6 +42,9 @@ class TelemetryUploadWorker
             }
             return try {
                 uploadPendingEvents()
+            } catch (error: CancellationException) {
+                // ENC-269 (canon section 9): cancellation is not a failure.
+                throw error
             } catch (error: Exception) {
                 loggingPort.warning(TAG, "Telemetry upload worker failed: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}")
                 ListenableWorker.Result.retry()

@@ -524,7 +524,6 @@ class LlamaInferenceServiceImpl
                     send(InferenceEvent.Finished(targetModelType))
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Error during inference", e)
                     send(InferenceEvent.Error(e, targetModelType))
                 } finally {
                     // Stop the native llama.cpp engine if still generating
@@ -558,7 +557,6 @@ class LlamaInferenceServiceImpl
             cause: Exception,
             createdTempFiles: List<File>,
         ): Nothing {
-            loggingPort.error(TAG, "Refusing raw-path fallback for encrypted/locked image $uri", cause)
             createdTempFiles.forEach { runCatching { it.delete() } }
             throw IllegalStateException(
                 "Encrypted image unavailable (vault locked or corrupt); refusing raw-path fallback: $uri",

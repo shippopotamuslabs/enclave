@@ -446,7 +446,6 @@ class RustLoopInferenceService(
                 send(InferenceEvent.Finished(modelType))
                 throw e
             } catch (e: Exception) {
-                loggingPort.error(TAG, "sendPrompt failed provider=$provider message=${e.message}", e)
                 send(InferenceEvent.Error(e, modelType))
             }
         }.flowOn(Dispatchers.IO)

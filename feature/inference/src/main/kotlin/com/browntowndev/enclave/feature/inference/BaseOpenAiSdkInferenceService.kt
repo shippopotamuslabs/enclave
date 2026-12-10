@@ -871,7 +871,6 @@ abstract class BaseOpenAiSdkInferenceService(
             )
             throw e
         } catch (e: java.io.IOException) {
-            loggingPort.error(tag, "completeSingleTurn network failure: ${e.message}", e)
             telemetryEventPort.emitInferenceExecutionOutcome(
                 startedAtMs = startedAtMs,
                 provider = provider,
@@ -888,7 +887,6 @@ abstract class BaseOpenAiSdkInferenceService(
                 cause = e,
             )
         } catch (e: Exception) {
-            loggingPort.error(tag, "completeSingleTurn failed: ${e.message}", e)
             telemetryEventPort.emitInferenceExecutionOutcome(
                 startedAtMs = startedAtMs,
                 provider = provider,
@@ -1156,7 +1154,6 @@ abstract class BaseOpenAiSdkInferenceService(
             }
         } catch (e: OpenAIServiceException) {
             val detail = describeException(e)
-            loggingPort.error(tag, "Chat stream failed model=$modelId $detail", e)
             throw RuntimeException(detail, e)
         }
 
@@ -1252,7 +1249,6 @@ abstract class BaseOpenAiSdkInferenceService(
             }
         } catch (e: OpenAIServiceException) {
             val detail = describeException(e)
-            loggingPort.error(tag, "Responses stream failed model=$modelId $detail", e)
             throw RuntimeException(detail, e)
         }
 

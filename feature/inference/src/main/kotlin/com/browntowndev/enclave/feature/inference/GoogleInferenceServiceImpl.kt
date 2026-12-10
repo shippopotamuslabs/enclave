@@ -287,7 +287,6 @@ class GoogleInferenceServiceImpl(
             )
             throw e
         } catch (e: java.io.IOException) {
-            loggingPort.error(TAG, "completeSingleTurn network failure: ${e.message}", e)
             telemetryEventPort.emitInferenceExecutionOutcome(
                 startedAtMs = startedAtMs,
                 provider = "Google",
@@ -304,7 +303,6 @@ class GoogleInferenceServiceImpl(
                 cause = e,
             )
         } catch (e: Exception) {
-            loggingPort.error(TAG, "completeSingleTurn failed: ${e.message}", e)
             telemetryEventPort.emitInferenceExecutionOutcome(
                 startedAtMs = startedAtMs,
                 provider = "Google",
