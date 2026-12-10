@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.inference
 
-import com.browntowndev.enclave.domain.port.inference.OnDeviceInferenceCancellationPort
+import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.feature.inference.llama.LlamaChatSessionManager
 import kotlinx.coroutines.CoroutineScope

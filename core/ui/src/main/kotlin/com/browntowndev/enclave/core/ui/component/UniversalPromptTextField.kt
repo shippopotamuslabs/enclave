@@ -16,8 +16,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.browntowndev.enclave.domain.port.media.SpeechState
-import com.browntowndev.enclave.domain.port.media.isActiveVoiceInput
+import com.browntowndev.enclave.application.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.isActiveVoiceInput
 
 @Composable
 fun UniversalPromptTextField(

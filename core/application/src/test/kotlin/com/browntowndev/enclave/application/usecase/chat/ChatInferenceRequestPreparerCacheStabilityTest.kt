@@ -19,8 +19,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
-import com.browntowndev.enclave.domain.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.domain.port.inference.SearchIntentClassifierPort
+import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
+import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import kotlinx.coroutines.test.runTest

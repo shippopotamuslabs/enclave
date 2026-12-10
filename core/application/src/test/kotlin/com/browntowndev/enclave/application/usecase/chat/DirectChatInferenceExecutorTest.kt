@@ -22,8 +22,8 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.MessageRepository
 import com.browntowndev.enclave.domain.port.repository.SettingsData

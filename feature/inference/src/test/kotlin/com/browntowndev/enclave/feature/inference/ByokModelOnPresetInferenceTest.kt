@@ -80,11 +80,11 @@ class ByokModelOnPresetInferenceTest {
                     com.browntowndev.enclave.application.usecase.chat
                         .InMemoryMonotonicToolActivationStore(),
                 toolSearchEmbeddingCache =
-                    com.browntowndev.enclave.domain.port.inference.NoopToolSearchEmbeddingCachePort,
+                    com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort,
                 compactionSummarizer =
-                    com.browntowndev.enclave.domain.port.inference.CompactionSummarizerPort.Dummy,
+                    com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort.Dummy,
                 deviceMemoryProbe =
-                    com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort.Permissive,
+                    com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort.Permissive,
             )
     }
 

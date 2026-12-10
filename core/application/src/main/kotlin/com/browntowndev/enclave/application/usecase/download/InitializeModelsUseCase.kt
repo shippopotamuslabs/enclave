@@ -12,8 +12,8 @@ import com.browntowndev.enclave.domain.model.download.filterForDownload
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.domain.port.download.QnnPackInstallerPort
-import com.browntowndev.enclave.domain.port.media.GpuCapabilityPort
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCapabilityPort
+import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.domain.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.domain.port.repository.ModelConfigFetcherPort
 import kotlinx.coroutines.Dispatchers

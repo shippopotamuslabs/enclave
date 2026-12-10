@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationError
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationMemoryPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelPolicy
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
-import com.browntowndev.enclave.domain.port.inference.InferenceBusyException
+import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.InferenceType

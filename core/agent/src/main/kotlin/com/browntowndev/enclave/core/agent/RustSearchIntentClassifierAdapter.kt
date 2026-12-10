@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.core.agent.classifier.classifySearchIntent
-import com.browntowndev.enclave.domain.port.inference.SearchIntentClassifierPort
+import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import javax.inject.Inject
 import javax.inject.Singleton
 

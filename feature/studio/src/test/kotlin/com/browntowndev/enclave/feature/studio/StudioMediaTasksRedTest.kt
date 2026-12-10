@@ -26,7 +26,7 @@ import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioRepository
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
-import com.browntowndev.enclave.domain.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.domain.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase

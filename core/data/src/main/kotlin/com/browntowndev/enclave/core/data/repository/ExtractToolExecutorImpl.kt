@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.WebExtractParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.domain.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.domain.port.repository.ExtractedUrlTrackerPort

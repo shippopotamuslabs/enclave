@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.data.device
 import android.app.ActivityManager
 import android.content.Context
 import com.browntowndev.enclave.domain.model.device.DeviceMemorySnapshot
-import com.browntowndev.enclave.domain.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject

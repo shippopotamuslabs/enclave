@@ -14,13 +14,13 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.domain.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.domain.port.inference.AgentLoopPort
-import com.browntowndev.enclave.domain.port.inference.CommittedInferencePromptPort
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.inference.NoopCommittedInferencePromptPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferencePromptStore
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
@@ -563,25 +563,25 @@ class RustLoopVolatileTurnContextCommitTest {
             modelType = ModelType.THINKING,
             inferenceFactoryProvider =
                 Provider {
-                    object : com.browntowndev.enclave.domain.port.inference.InferenceFactoryPort {
+                    object : com.browntowndev.enclave.application.port.inference.InferenceFactoryPort {
                         override suspend fun <T> withInferenceService(
                             modelType: ModelType,
-                            block: suspend (com.browntowndev.enclave.domain.port.inference.LlmInferencePort) -> T,
+                            block: suspend (com.browntowndev.enclave.application.port.inference.LlmInferencePort) -> T,
                         ): T = throw UnsupportedOperationException("Not needed in CSPC tests")
 
                         override suspend fun <T> withInferenceServiceForLocalConfig(
                             configId: com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId,
-                            block: suspend (com.browntowndev.enclave.domain.port.inference.LlmInferencePort) -> T,
+                            block: suspend (com.browntowndev.enclave.application.port.inference.LlmInferencePort) -> T,
                         ): T = throw UnsupportedOperationException("Not needed in CSPC tests")
 
                         override suspend fun <T> withRawApiServiceForConfig(
                             configId: ApiModelConfigurationId,
-                            block: suspend (com.browntowndev.enclave.domain.port.inference.LlmInferencePort) -> T,
+                            block: suspend (com.browntowndev.enclave.application.port.inference.LlmInferencePort) -> T,
                         ): T = throw UnsupportedOperationException("Not needed in CSPC tests")
 
                         override suspend fun <T> withApiServiceForConfig(
                             configId: ApiModelConfigurationId,
-                            block: suspend (com.browntowndev.enclave.domain.port.inference.LlmInferencePort) -> T,
+                            block: suspend (com.browntowndev.enclave.application.port.inference.LlmInferencePort) -> T,
                         ): T = throw UnsupportedOperationException("Not needed in CSPC tests")
                     }
                 },

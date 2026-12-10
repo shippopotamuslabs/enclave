@@ -12,7 +12,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject

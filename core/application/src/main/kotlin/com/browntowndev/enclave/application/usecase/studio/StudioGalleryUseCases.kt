@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.studio
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
-import com.browntowndev.enclave.domain.port.media.ShareMediaPort
+import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.domain.port.repository.DefaultModelRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.MediaProviderRepositoryPort
 import com.browntowndev.enclave.domain.port.repository.StudioAlbumAsset

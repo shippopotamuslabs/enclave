@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.moa.di
 
-import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
+import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
 import com.browntowndev.enclave.feature.moa.InferenceServicePipelineExecutor
 import dagger.Binds
 import dagger.Module

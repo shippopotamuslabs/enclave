@@ -28,9 +28,9 @@ import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
 import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCommand
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput
-import com.browntowndev.enclave.domain.port.docgen.DocumentGeneratorPort
-import com.browntowndev.enclave.domain.port.media.SaveBinaryToDownloadsPort
-import com.browntowndev.enclave.domain.port.media.ShareMediaPort
+import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
+import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
+import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject

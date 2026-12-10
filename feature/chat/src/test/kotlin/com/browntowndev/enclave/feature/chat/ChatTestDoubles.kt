@@ -35,23 +35,23 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.share.SharedChat
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
 import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCommand
-import com.browntowndev.enclave.domain.port.cloud.CloudDocumentExtractorPort
-import com.browntowndev.enclave.domain.port.docgen.DocumentGeneratorPort
-import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
-import com.browntowndev.enclave.domain.port.inference.PipelineExecutorPort
-import com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort
-import com.browntowndev.enclave.domain.port.media.FileAttachmentMetadata
-import com.browntowndev.enclave.domain.port.media.FileAttachmentPort
-import com.browntowndev.enclave.domain.port.media.ImageAttachmentStoragePort
-import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.domain.port.media.LiveVoicePort
-import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
-import com.browntowndev.enclave.domain.port.media.RealtimeAudioCapturePort
-import com.browntowndev.enclave.domain.port.media.RealtimeCaptureEvent
-import com.browntowndev.enclave.domain.port.media.SaveBinaryToDownloadsPort
-import com.browntowndev.enclave.domain.port.media.StreamingAudioConfig
-import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
-import com.browntowndev.enclave.domain.port.media.VoiceChatAudioRoutePort
+import com.browntowndev.enclave.application.port.cloud.CloudDocumentExtractorPort
+import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
+import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
+import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
+import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
+import com.browntowndev.enclave.application.port.media.FileAttachmentPort
+import com.browntowndev.enclave.application.port.media.ImageAttachmentStoragePort
+import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
+import com.browntowndev.enclave.application.port.media.LiveVoicePort
+import com.browntowndev.enclave.application.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
+import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
+import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
+import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
+import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
+import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.domain.port.repository.SettingsData
 import com.browntowndev.enclave.domain.port.repository.ShareRepositoryPort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
@@ -103,7 +103,7 @@ import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCas
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.domain.port.media.SpeechState
+import com.browntowndev.enclave.application.port.media.SpeechState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -627,7 +627,7 @@ fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.application.u
         documentGeneratorPort = FakeDocumentGeneratorPort,
         shareMediaPort = com.browntowndev.enclave.core.testing.FakeShareMediaPort(),
         saveBinaryToDownloadsPort =
-            com.browntowndev.enclave.domain.port.media.SaveBinaryToDownloadsPort { _, _, _ -> Result.success(Unit) },
+            com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort { _, _, _ -> Result.success(Unit) },
     )
 
 // ---------- Settings-side fakes used by chat tests ----------
@@ -797,7 +797,7 @@ class RecordingInferenceOrchestrator(
     chatUseCases: ChatUseCases,
     settingsUseCases: SettingsUseCases,
     cancelInferenceUseCase: CancelInferenceUseCase,
-    activeChatTurnSnapshotPort: com.browntowndev.enclave.domain.port.inference.ActiveChatTurnSnapshotPort,
+    activeChatTurnSnapshotPort: com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort,
     chatRepository: com.browntowndev.enclave.domain.port.repository.ChatRepository,
     errorHandler: com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler,
     savedStateHandle: androidx.lifecycle.SavedStateHandle,

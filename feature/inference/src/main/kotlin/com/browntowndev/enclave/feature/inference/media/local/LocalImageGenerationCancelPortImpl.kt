@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.inference.media.local
 
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCancelPort
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCancelPort
 import javax.inject.Inject
 import javax.inject.Singleton
 

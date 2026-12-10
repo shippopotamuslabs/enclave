@@ -5,7 +5,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import com.browntowndev.enclave.core.data.tokenizer.KotlinWordPieceTokenizer
 import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.port.repository.UtilityModelFilePort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex

@@ -4,8 +4,8 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.profile.ParseHealthReport
 import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
-import com.browntowndev.enclave.domain.port.profile.ProfileAnalysisPort
-import com.browntowndev.enclave.domain.port.profile.ProfileExportIngestionPort
+import com.browntowndev.enclave.application.port.profile.ProfileAnalysisPort
+import com.browntowndev.enclave.application.port.profile.ProfileExportIngestionPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.math.BigDecimal

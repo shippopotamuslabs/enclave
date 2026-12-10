@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.app.telemetry
 
 import com.browntowndev.enclave.app.AppBindingModule
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import dagger.Binds
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull

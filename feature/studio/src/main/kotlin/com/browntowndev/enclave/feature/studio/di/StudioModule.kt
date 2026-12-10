@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.studio.di
 
-import com.browntowndev.enclave.domain.port.media.StudioGenerationDispatcherPort
+import com.browntowndev.enclave.application.port.media.StudioGenerationDispatcherPort
 import com.browntowndev.enclave.feature.studio.service.AndroidStudioGenerationDispatcher
 import dagger.Binds
 import dagger.Module

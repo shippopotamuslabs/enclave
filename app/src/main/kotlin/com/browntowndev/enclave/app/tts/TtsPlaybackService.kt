@@ -21,8 +21,8 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackRegistryPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.application.port.media.TtsPlaybackRegistryPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.UUID
 import javax.inject.Inject

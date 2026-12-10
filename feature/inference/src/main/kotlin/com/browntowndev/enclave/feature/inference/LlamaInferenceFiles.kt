@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference
 
 import android.content.Context
-import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import com.browntowndev.enclave.domain.port.security.CryptoManagerPort
 import dagger.hilt.android.qualifiers.ApplicationContext

@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.port.inference.ChatTitleGeneratorPort
+import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 
 /** Recording [CreateUserMessageUseCase] fake: returns the canned [result] and records every message. */
 internal class FakeCreateUserMessageUseCase :

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.inference
 
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import org.junit.jupiter.api.Assertions.assertArrayEquals

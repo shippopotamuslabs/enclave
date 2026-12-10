@@ -4,12 +4,12 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.media.ShareDocumentBytesInput
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
-import com.browntowndev.enclave.domain.port.media.ImageGenerationPort
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCancelPort
-import com.browntowndev.enclave.domain.port.media.MediaSaverPort
-import com.browntowndev.enclave.domain.port.media.VideoGenerationPort
-import com.browntowndev.enclave.domain.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.domain.port.media.ShareMediaPort
+import com.browntowndev.enclave.application.port.media.ImageGenerationPort
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCancelPort
+import com.browntowndev.enclave.application.port.media.MediaSaverPort
+import com.browntowndev.enclave.application.port.media.VideoGenerationPort
+import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
+import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.domain.port.repository.UiSelectionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,10 +77,10 @@ class FakeMediaSaverPort : MediaSaverPort {
 class FakeTtsPlaybackController : TtsPlaybackControllerPort {
     val playCalls = mutableListOf<String>()
     var stopCount = 0
-    var playbackFlow: Flow<com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus> =
+    var playbackFlow: Flow<com.browntowndev.enclave.application.port.media.TtsPlaybackStatus> =
         kotlinx.coroutines.flow.emptyFlow()
 
-    override fun play(text: String): Flow<com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus> {
+    override fun play(text: String): Flow<com.browntowndev.enclave.application.port.media.TtsPlaybackStatus> {
         playCalls += text
         return playbackFlow
     }
@@ -102,7 +102,7 @@ class FakeTtsPlaybackController : TtsPlaybackControllerPort {
     }
 
     // Aliases used by core:domain tests (ENC-28): same underlying state.
-    var playFlow: Flow<com.browntowndev.enclave.domain.port.media.TtsPlaybackStatus>
+    var playFlow: Flow<com.browntowndev.enclave.application.port.media.TtsPlaybackStatus>
         get() = playbackFlow
         set(value) {
             playbackFlow = value

@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.util
 
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
-import com.browntowndev.enclave.domain.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
 
 /**
  * Pure-Kotlin Fake implementing [ToolEnvelopeParserPort] per the

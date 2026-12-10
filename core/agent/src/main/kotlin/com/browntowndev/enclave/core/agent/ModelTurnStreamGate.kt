@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateHandle
-import com.browntowndev.enclave.domain.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 
 /**
  * Per-model-turn streaming gate over [ToolStreamGatePort] (centralized-leaked-tool-call-recovery).

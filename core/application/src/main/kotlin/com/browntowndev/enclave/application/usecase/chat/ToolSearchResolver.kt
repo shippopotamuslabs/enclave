@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.inference.ToolSearchMatch
 import com.browntowndev.enclave.domain.model.inference.ToolSearchResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
-import com.browntowndev.enclave.domain.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.domain.search.ToolCosineSimilarity
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

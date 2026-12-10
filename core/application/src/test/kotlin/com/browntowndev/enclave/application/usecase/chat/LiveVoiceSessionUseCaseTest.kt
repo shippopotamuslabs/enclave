@@ -21,8 +21,8 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.port.media.LiveVoicePort
-import com.browntowndev.enclave.domain.port.media.LiveVoiceSession
+import com.browntowndev.enclave.application.port.media.LiveVoicePort
+import com.browntowndev.enclave.application.port.media.LiveVoiceSession
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -70,7 +70,7 @@ class LiveVoiceSessionUseCaseTest {
 
     private val fakeSession =
         object : LiveVoiceSession {
-            override fun events() = emptyFlow<com.browntowndev.enclave.domain.port.media.LiveVoiceEvent>()
+            override fun events() = emptyFlow<com.browntowndev.enclave.application.port.media.LiveVoiceEvent>()
 
             override suspend fun sendAudio(pcm16: ByteArray) = Unit
 

@@ -2,8 +2,8 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.inference.TtsServiceFactoryPort
-import com.browntowndev.enclave.domain.port.media.AudioPlayerPort
+import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
+import com.browntowndev.enclave.application.port.media.AudioPlayerPort
 import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
 import javax.inject.Inject
 

@@ -16,7 +16,7 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.port.media.LocalImageGenerationCancelPort
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCancelPort
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
 import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
 import com.browntowndev.enclave.application.usecase.media.MediaGenerationRequestMapper

@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.port.media.ImageGenerationPort
+import com.browntowndev.enclave.application.port.media.ImageGenerationPort
 import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.domain.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.domain.port.repository.StudioRepositoryPort
@@ -166,7 +166,7 @@ class RecordingImageGenerationPort : ImageGenerationPort {
 /** GpuCapabilityPort fake with a settable support flag. */
 class KnobbedGpuCapabilityPort(
     var supported: Boolean = true,
-) : com.browntowndev.enclave.domain.port.media.GpuCapabilityPort {
+) : com.browntowndev.enclave.application.port.media.GpuCapabilityPort {
     override fun isLocalImageGenerationSupported(): Boolean = supported
 }
 

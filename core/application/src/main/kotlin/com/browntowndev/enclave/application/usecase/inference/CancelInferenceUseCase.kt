@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.inference
 
-import com.browntowndev.enclave.domain.port.inference.ChatInferenceExecutorPort
-import com.browntowndev.enclave.domain.port.inference.OnDeviceInferenceCancellationPort
+import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutorPort
+import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
 import javax.inject.Inject
 
 open class CancelInferenceUseCase

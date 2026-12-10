@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.app
 
 import android.content.Context
-import com.browntowndev.enclave.domain.port.update.InstalledAppVersionPort
+import com.browntowndev.enclave.application.port.update.InstalledAppVersionPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton

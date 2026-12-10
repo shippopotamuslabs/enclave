@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.inference.tts
 
-import com.browntowndev.enclave.domain.port.inference.TtsServicePort
+import com.browntowndev.enclave.application.port.inference.TtsServicePort
 import com.browntowndev.enclave.feature.inference.OpenAiClientProviderPort
 import com.openai.models.audio.speech.SpeechCreateParams
 import com.openai.models.audio.speech.SpeechModel

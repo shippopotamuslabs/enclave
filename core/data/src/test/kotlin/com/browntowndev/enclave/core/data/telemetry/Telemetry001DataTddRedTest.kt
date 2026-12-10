@@ -80,7 +80,7 @@ import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
 import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
@@ -1398,7 +1398,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         val workManager = holdingWorkManager()
         var optedIn = true
         val toggleableGate =
-            object : com.browntowndev.enclave.domain.port.telemetry.AutomaticErrorTrackingGate {
+            object : com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate {
                 override fun isAutomaticErrorTrackingEnabled(): Boolean = optedIn
             }
         val scheduler =

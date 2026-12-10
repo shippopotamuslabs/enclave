@@ -5,7 +5,7 @@ import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.feature.inference.fal.FalOutputSchemaResolver
 import com.browntowndev.enclave.feature.inference.fal.FalService
 import com.browntowndev.enclave.feature.inference.telemetry.InferenceTelemetrySupport
@@ -540,9 +540,9 @@ class FakeProcessThinkingTokensUseCase :
     }
 }
 
-/** Fake [com.browntowndev.enclave.domain.port.inference.AgentLoopPort]: execute replays [executeFlow]. */
-class FakeAgentLoopPort : com.browntowndev.enclave.domain.port.inference.AgentLoopPort {
-    var executeFlow: kotlinx.coroutines.flow.Flow<com.browntowndev.enclave.domain.port.inference.AgentLoopEvent> =
+/** Fake [com.browntowndev.enclave.application.port.inference.AgentLoopPort]: execute replays [executeFlow]. */
+class FakeAgentLoopPort : com.browntowndev.enclave.application.port.inference.AgentLoopPort {
+    var executeFlow: kotlinx.coroutines.flow.Flow<com.browntowndev.enclave.application.port.inference.AgentLoopEvent> =
         kotlinx.coroutines.flow.emptyFlow()
     val executeCalls = mutableListOf<List<com.browntowndev.enclave.domain.model.chat.ChatMessage>>()
 
@@ -551,7 +551,7 @@ class FakeAgentLoopPort : com.browntowndev.enclave.domain.port.inference.AgentLo
         config: com.browntowndev.enclave.domain.model.inference.AgentLoopConfig,
         sessionContext: Map<String, String>,
         host: com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks,
-    ): kotlinx.coroutines.flow.Flow<com.browntowndev.enclave.domain.port.inference.AgentLoopEvent> {
+    ): kotlinx.coroutines.flow.Flow<com.browntowndev.enclave.application.port.inference.AgentLoopEvent> {
         executeCalls += initialMessages
         return executeFlow
     }
@@ -634,8 +634,8 @@ class FakeConversationManager : ConversationManager {
     }
 }
 
-/** Fake [com.browntowndev.enclave.domain.port.inference.LlamaEnginePort]: no-op engine with knobs. */
-class FakeLlamaEnginePort : com.browntowndev.enclave.domain.port.inference.LlamaEnginePort {
+/** Fake [com.browntowndev.enclave.application.port.inference.LlamaEnginePort]: no-op engine with knobs. */
+class FakeLlamaEnginePort : com.browntowndev.enclave.application.port.inference.LlamaEnginePort {
     data class GenerateWithOptionsCall(
         val options: GenerationOptions,
         val continuation: Boolean,
@@ -715,8 +715,8 @@ class FakeLlamaEnginePort : com.browntowndev.enclave.domain.port.inference.Llama
     override suspend fun contextUsage(): Int = contextUsageResult
 }
 
-/** Fake [com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort]. */
-class FakeToolExecutionEventPort : com.browntowndev.enclave.domain.port.inference.ToolExecutionEventPort {
+/** Fake [com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort]. */
+class FakeToolExecutionEventPort : com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort {
     override val events =
         kotlinx.coroutines.flow.MutableSharedFlow<com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent>(
             extraBufferCapacity = 64,

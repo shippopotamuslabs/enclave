@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.port.docgen.DocumentValidationPort
+import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
 
 /**
  * [DocumentValidationPort] fake (ENC-28): every validation succeeds unless a

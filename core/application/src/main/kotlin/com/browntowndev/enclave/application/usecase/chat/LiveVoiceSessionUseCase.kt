@@ -3,7 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.port.media.LiveVoicePort
+import com.browntowndev.enclave.application.port.media.LiveVoicePort
 import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
 import javax.inject.Inject
 

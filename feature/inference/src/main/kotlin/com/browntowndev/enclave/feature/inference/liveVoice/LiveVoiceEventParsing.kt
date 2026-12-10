@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.inference.liveVoice
 
-import com.browntowndev.enclave.domain.port.media.LiveVoiceEvent
+import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull

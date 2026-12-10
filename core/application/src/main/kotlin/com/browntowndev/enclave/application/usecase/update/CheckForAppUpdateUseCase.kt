@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.application.usecase.update
 
 import com.browntowndev.enclave.domain.model.update.LatestRelease
-import com.browntowndev.enclave.domain.port.update.InstalledAppVersionPort
-import com.browntowndev.enclave.domain.port.update.UpdateCheckPreferencesPort
-import com.browntowndev.enclave.domain.port.update.UpdateMetadataPort
+import com.browntowndev.enclave.application.port.update.InstalledAppVersionPort
+import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
+import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.domain.util.Clock
 import javax.inject.Inject
 

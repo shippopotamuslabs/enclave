@@ -3,10 +3,10 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.TtsAudioChunk
-import com.browntowndev.enclave.domain.port.inference.TtsServiceFactoryPort
-import com.browntowndev.enclave.domain.port.media.AudioPlayerPort
-import com.browntowndev.enclave.domain.port.media.StreamingAudioConfig
-import com.browntowndev.enclave.domain.port.media.StreamingAudioPlayerPort
+import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
+import com.browntowndev.enclave.application.port.media.AudioPlayerPort
+import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
+import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.domain.port.security.ApiKeyProviderPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
