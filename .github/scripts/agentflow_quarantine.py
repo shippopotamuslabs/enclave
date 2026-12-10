@@ -1,108 +1,148 @@
 #!/usr/bin/env python3
-"""Generate the CI Gradle init script from the AgentFlow quarantine list.
+"""Generate per-module Gradle test excludes from the quarantine list.
+
+Data file: .github/agentflow-quarantine.json (stdlib JSON; see the
+file header comment in git history / contracts/AGENTFLOW.md §7).
+
+Semantics: every listed test is excluded from PR (land-gate) unit
+legs and keeps running in the post-merge suite on push to main,
+where the quarantine gate (ENC-502/ENC-504) attributes failures to
+the entry instead of blocking `verified` or triggering main-red.
 
 Usage:
-  agentflow_quarantine.py --quarantine .github/agentflow-quarantine.yml \
-      --event pull_request|push|workflow_dispatch --out INIT.gradle
-  agentflow_quarantine.py --quarantine FILE --check
+  agentflow_quarantine.py --quarantine FILE --event pull_request|push
+  agentflow_quarantine.py --quarantine FILE --check [--repo ROOT]
 
-Scope semantics (contracts/AGENTFLOW.md §7):
-  - scope "land_gate": excluded on pull_request runs only; still runs
-    in the post-merge suite on push to main.
-  - scope "all": excluded on every event until the fix ticket lands
-    (only for tests that cannot run in CI at all).
+The generator emits ONLY the exclude blocks; the shared :core:data
+forkEvery mitigation lives in ci-test-init-base.gradle (ENC-253),
+written by ci.yml before appending this output.
 
-The generated init script also carries the :core:data forkEvery=1
-mitigation (ENC-253, Robolectric native SQLite first-load isolation),
-previously written inline in ci.yml.
-
-Stdlib only: the quarantine file uses a small, fixed YAML subset
-(list under `quarantined:` with scalar keys), parsed here without a
-YAML dependency so the script runs on a bare runner.
+Stdlib only, so it runs on a bare runner.
 """
 
 import argparse
+import fnmatch
+import json
+import os
 import re
 import sys
 
-SCOPES = ("land_gate", "all")
+SCOPES = ("land_gate",)
 REQUIRED_KEYS = ("test", "module", "scope", "ticket")
+MODULE_RE = re.compile(r"^:[A-Za-z0-9_:\-]+$")
+TEST_RE = re.compile(r"^[A-Za-z0-9_/$*?.]+$")
+INCLUDE_RE = re.compile(r"""include\(\s*"(:[A-Za-z0-9_:\-]+)"\s*\)""")
+PACKAGE_RE = re.compile(r"^package\s+([\w.]+)", re.M)
 
 
-def parse_quarantine(text):
-    """Parse the quarantine YAML subset into a list of dicts."""
-    entries = []
-    current = None
-    in_list = False
-    for lineno, raw in enumerate(text.splitlines(), 1):
-        stripped = raw.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        if stripped == "quarantined:":
-            in_list = True
-            continue
-        if not in_list:
-            continue
-        item = re.match(r"^-\s+([A-Za-z_]+):\s*(.*)$", stripped)
-        pair = re.match(r"^([A-Za-z_]+):\s*(.*)$", stripped)
-        if item:
-            current = {}
-            entries.append(current)
-            key, value = item.group(1), item.group(2)
-        elif pair and current is not None:
-            key, value = pair.group(1), pair.group(2)
-        else:
-            raise ValueError(f"line {lineno}: cannot parse: {raw!r}")
-        value = value.strip().strip('"').strip("'")
-        current[key] = value
+def _groovy_single(value):
+    """Single-quoted Groovy string (no interpolation); escape defensively."""
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def load_quarantine(text):
+    """Parse + validate the JSON quarantine document. Returns entries."""
+    doc = json.loads(text)
+    if not isinstance(doc, dict) or not isinstance(doc.get("quarantined"), list):
+        raise ValueError("quarantine document must be an object with a 'quarantined' list")
+    entries = doc["quarantined"]
     for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ValueError(f"entry {i}: not an object")
         for key in REQUIRED_KEYS:
             if not entry.get(key):
                 raise ValueError(f"entry {i}: missing required key {key!r}")
         if entry["scope"] not in SCOPES:
-            raise ValueError(
-                f"entry {i}: scope must be one of {SCOPES}, got {entry['scope']!r}"
-            )
+            raise ValueError(f"entry {i}: scope must be one of {SCOPES}, got {entry['scope']!r}")
+        if not MODULE_RE.match(entry["module"]):
+            raise ValueError(f"entry {i}: module {entry['module']!r} is not a valid Gradle project path")
+        if not TEST_RE.match(entry["test"]):
+            raise ValueError(f"entry {i}: test pattern {entry['test']!r} contains forbidden characters")
         if not entry["test"].endswith(".class"):
             raise ValueError(f"entry {i}: test must name a .class pattern")
     return entries
 
 
 def excluded_for_event(entries, event):
-    """Return {module: [test patterns]} excluded for this event."""
+    """{module: [patterns]} for this event. PR excludes all; push includes all."""
+    if event != "pull_request":
+        return {}
     by_module = {}
     for entry in entries:
-        if entry["scope"] == "all" or event == "pull_request":
-            by_module.setdefault(entry["module"], []).append(entry["test"])
+        by_module.setdefault(entry["module"], []).append(entry["test"])
     return by_module
 
 
-def render_init_script(entries, event):
+def render_excludes(entries, event):
     by_module = excluded_for_event(entries, event)
+    if not by_module:
+        return "// No quarantined tests excluded for this event.\n"
     lines = [
-        "// Generated by .github/scripts/agentflow_quarantine.py — do not edit by hand.",
-        "// Quarantine list: .github/agentflow-quarantine.yml (ENC-498).",
-        f"// Event: {event}.",
+        "// Generated by .github/scripts/agentflow_quarantine.py - do not edit by hand.",
+        f"// Event: {event}. Quarantine list: .github/agentflow-quarantine.json (ENC-498).",
         "allprojects { project ->",
         "    project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { testTask ->",
-        '        if (project.path == ":core:data") {',
-        "            // ENC-253: fresh JVM per class confines a Robolectric",
-        "            // native-SQLite first-load failure to one class.",
-        "            testTask.forkEvery = 1",
-        "        }",
     ]
     for module in sorted(by_module):
         tests = sorted(set(by_module[module]))
-        lines.append(f'        if (project.path == "{module}") {{')
+        lines.append(f"        if (project.path == {_groovy_single(module)}) {{")
         lines.append("            testTask.exclude(")
         for i, test in enumerate(tests):
             comma = "," if i < len(tests) - 1 else ""
-            lines.append(f'                "{test}"{comma}')
+            lines.append(f"                {_groovy_single(test)}{comma}")
         lines.append("            )")
         lines.append("        }")
     lines.append("    }")
     lines.append("}")
     return "\n".join(lines) + "\n"
+
+
+def _repo_modules(repo):
+    settings = os.path.join(repo, "settings.gradle.kts")
+    modules = {}
+    if os.path.exists(settings):
+        with open(settings, encoding="utf-8") as fh:
+            for mod in INCLUDE_RE.findall(fh.read()):
+                modules[mod] = mod.lstrip(":").replace(":", "/")
+    return modules
+
+
+def _discovered_classes(module_dir):
+    """Fully-qualified class names from Kotlin test sources under a module."""
+    found = set()
+    for src_root in ("src/test", "src/androidTest"):
+        base = os.path.join(module_dir, src_root)
+        if not os.path.isdir(base):
+            continue
+        for dirpath, _dirs, files in os.walk(base):
+            for name in files:
+                if not name.endswith(".kt"):
+                    continue
+                path = os.path.join(dirpath, name)
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    m = PACKAGE_RE.search(fh.read())
+                cls = name[:-3]
+                found.add(f"{m.group(1)}.{cls}" if m else cls)
+    return found
+
+
+def check_against_repo(entries, repo):
+    """Fail if an entry's module/test pattern matches nothing real."""
+    modules = _repo_modules(repo)
+    problems = []
+    cache = {}
+    for entry in entries:
+        module = entry["module"]
+        if modules and module not in modules:
+            problems.append(f"{module}: not an included project in settings.gradle.kts")
+            continue
+        if module not in cache:
+            cache[module] = _discovered_classes(os.path.join(repo, modules.get(module, module.lstrip(":").replace(":", "/"))))
+        dotted = entry["test"][:-len(".class")].replace("/", ".")
+        if not any(fnmatch.fnmatch(cls, dotted) for cls in cache[module]):
+            problems.append(f"{entry['test']}: no matching test class under {module}")
+    if problems:
+        raise ValueError("quarantine entries do not match real targets: " + "; ".join(problems))
 
 
 def main(argv=None):
@@ -111,19 +151,22 @@ def main(argv=None):
     parser.add_argument("--event", default="pull_request",
                         choices=("pull_request", "push", "workflow_dispatch"))
     parser.add_argument("--out", default="")
+    parser.add_argument("--append", action="store_true", help="append to --out instead of overwriting")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--repo", default=".")
     args = parser.parse_args(argv)
 
     with open(args.quarantine, encoding="utf-8") as fh:
-        entries = parse_quarantine(fh.read())
-
+        entries = load_quarantine(fh.read())
     if args.check:
-        print(f"OK: {len(entries)} quarantine entries valid")
+        check_against_repo(entries, args.repo)
+        print(f"OK: {len(entries)} quarantine entries valid and matched")
         return 0
 
-    script = render_init_script(entries, args.event)
+    script = render_excludes(entries, args.event)
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
+        mode = "a" if args.append else "w"
+        with open(args.out, mode, encoding="utf-8") as fh:
             fh.write(script)
     else:
         sys.stdout.write(script)

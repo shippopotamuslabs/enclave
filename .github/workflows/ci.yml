@@ -214,6 +214,22 @@ jobs:
   # explicit (see .github/actions/fetch-submodules).
   # ---------------------------------------------------------------------
 
+  # quarantine-tests (ENC-498): the quarantine generator's unit tests
+  # plus a real-target check of the shipped quarantine list (modules
+  # exist in settings.gradle.kts; test classes exist on disk), so an
+  # inert entry fails loudly instead of silently not quarantining.
+  quarantine-tests:
+    name: quarantine-tests
+    runs-on: ubuntu-latest
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Quarantine generator tests + real-file check
+        run: |
+          python3 .github/scripts/test_agentflow_quarantine.py
+          python3 .github/scripts/agentflow_quarantine.py \
+            --quarantine .github/agentflow-quarantine.json --check --repo .
+
   # static-analysis (stage check) ran `detekt lintDebug` in one
   # invocation. Split into detekt + lint jobs that run in PARALLEL; the
   # static-analysis job below aggregates them so the check keeps its
@@ -436,21 +452,21 @@ jobs:
       #   processors/2). This runner keeps one fork, a 3g heap, and up to 4
       #   Test tasks so a multi-module leg stays parallel. Local runs do not
       #   pass these properties.
-      # - forkEvery=1 for :core:data only (ENC-253): Robolectric's native
-      #   SQLite loader can poison a shared sandbox on first load; a fresh
-      #   JVM per test class confines a failure to one class.
-      # - Quarantine (ENC-498): flake-quarantined tests come from
-      #   .github/agentflow-quarantine.yml via agentflow_quarantine.py.
-      #   scope land_gate entries are excluded on PR runs only and keep
-      #   running on push to main; scope all entries (currently the
-      #   ENC-216 :core:agent trio, arm64 lib on x86_64) are excluded
-      #   everywhere until their fix ticket lands.
+      # - forkEvery=1 for :core:data only (ENC-253) lives in the checked-in
+      #   template .github/scripts/ci-test-init-base.gradle: Robolectric's
+      #   native SQLite loader can poison a shared sandbox on first load;
+      #   a fresh JVM per test class confines a failure to one class.
+      # - Quarantine (ENC-498): tests listed in
+      #   .github/agentflow-quarantine.json are excluded on PR runs only
+      #   (agentflow_quarantine.py appends the excludes) and keep running
+      #   on push to main, where failures are attributed to their entries.
       - name: Write CI test init script
         run: |
+          cp .github/scripts/ci-test-init-base.gradle "$RUNNER_TEMP/ci-test-init.gradle"
           python3 .github/scripts/agentflow_quarantine.py \
-            --quarantine .github/agentflow-quarantine.yml \
+            --quarantine .github/agentflow-quarantine.json \
             --event "${{ github.event_name }}" \
-            --out "$RUNNER_TEMP/ci-test-init.gradle"
+            --out "$RUNNER_TEMP/ci-test-init.gradle" --append
           cat "$RUNNER_TEMP/ci-test-init.gradle"
       - name: Unit tests (${{ matrix.leg }})
         run: |
