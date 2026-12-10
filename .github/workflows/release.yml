@@ -114,14 +114,9 @@ jobs:
         uses: ./.github/actions/ephemeral-release-assemble
         with:
           gradle_target: ":app:assembleRelease"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: certification-apk
-          path: "app/build/outputs/apk/release/*.apk"
-          if-no-files-found: error
-          retention-days: 1
 
-  # Mirror of the ci.yml assemble-release job (ENC-248): same checkout,
+  # The single signed release path (ENC-248; the duplicate ci.yml
+  # manual signed job was deleted in ENC-551): same checkout,
   # fetch-submodules, android-setup, Gradle cache, NDK/CMake,
   # and strict keystore materialization. The build differs only in the
   # -PversionCode/-PversionName overrides (sideload build).

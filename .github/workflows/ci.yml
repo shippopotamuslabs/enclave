@@ -16,17 +16,17 @@
 #     surfaces on main within minutes of merge.
 #
 # Enclave scope (AGENTS.md §3.6, ENC-3): NO Google Play, ever. No Play,
-# bundle, or Test Lab lanes exist in this file. The signed release APK is
-# a manual, main-only workflow_dispatch job whose artifact Sean sideloads
-# himself; it is never uploaded anywhere else.
+# bundle, or Test Lab lanes exist in this file. The signed release APK
+# is built only by release.yml (the single release path, ENC-551);
+# this file's assemble-release-gate proves the release variant with an
+# ephemeral keystore and signs nothing for distribution.
 #
 # Required repo secrets (Settings -> Secrets and variables -> Actions):
 #   (app/google-services.json is committed in the repo — ENC-224; no
 #   GOOGLE_SERVICES_JSON secret is used or wanted by these workflows.)
-#   KEYSTORE_BASE64         base64-encoded enclave_keystore.jks
-#   RELEASE_STORE_PASSWORD  \
-#   RELEASE_KEY_ALIAS        > read by app/build.gradle.kts via
-#   RELEASE_KEY_PASSWORD    /  local.properties (written by the jobs below)
+#   (No release-signing secrets are used in this file anymore:
+#   KEYSTORE_BASE64 / RELEASE_* belong to release.yml only. The
+#   assemble-release-gate job signs with an ephemeral in-job key.)
 #   (No GitHub App token is minted for fetch-submodules anymore:
 #   sibling repos are public and fetched anonymously at pinned SHAs;
 #   see that action. TENSOR_APP_* secrets remain only for the
@@ -36,7 +36,7 @@
 #   - PR targeting the default branch                  -> pull_request: [main]
 #   - push to default branch                           -> push: [main]
 #   - schedule (nightly)                             -> emulator tests + assemble-debug
-#   - manual jobs (assemble-release)                   -> workflow_dispatch
+#   - workflow_dispatch inputs                   -> force screenshot/rust/agent fallbacks
 name: CI
 
 "on":
@@ -959,48 +959,6 @@ jobs:
       # give the daemon 2g metaspace for this job only.
       - name: Assemble release (ephemeral signing)
         uses: ./.github/actions/ephemeral-release-assemble
-
-  # assemble-release (stage package) — signed release APK,
-  # MANUAL on main only, for personal sideload. Never uploaded anywhere;
-  # there is no Play pipeline (AGENTS.md §3.6). Actions has no manual
-  # job inside a push run, so this lives in workflow_dispatch runs from
-  # main, mirroring the Stratum port's deploy-internal placement.
-  assemble-release:
-    name: assemble-release
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/fetch-submodules
-      - uses: ./.github/actions/android-setup
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/pinned-ndk
-      - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
-        run: ./scripts/fetch-native-deps.sh
-      - name: Materialize release keystore + local.properties (strict)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: |
-          test -n "$KEYSTORE_BASE64" || (echo "Missing KEYSTORE_BASE64 secret" && exit 1)
-          test -n "$RELEASE_STORE_PASSWORD" || (echo "Missing RELEASE_STORE_PASSWORD secret" && exit 1)
-          test -n "$RELEASE_KEY_ALIAS" || (echo "Missing RELEASE_KEY_ALIAS secret" && exit 1)
-          test -n "$RELEASE_KEY_PASSWORD" || (echo "Missing RELEASE_KEY_PASSWORD secret" && exit 1)
-          mkdir -p .keystore
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > .keystore/enclave_keystore.jks
-          printf 'RELEASE_STORE_PASSWORD=%s\nRELEASE_KEY_ALIAS=%s\nRELEASE_KEY_PASSWORD=%s\n' \
-            "$RELEASE_STORE_PASSWORD" "$RELEASE_KEY_ALIAS" "$RELEASE_KEY_PASSWORD" > local.properties
-      - name: Assemble signed release APK
-        run: ./gradlew assembleRelease
-      - name: Upload signed release APK (sideload artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: enclave-release-apk
-          path: app/build/outputs/apk/release/*.apk
-          retention-days: 30
 
   # nightly-emulator-tests (stage nightly; schedule only,
   # allow_failure, ENC-15). RUNNER NOTE: this job needs /dev/kvm.
