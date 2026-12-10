@@ -1,0 +1,130 @@
+name: Main Red
+
+# main-red (ENC-504, contracts/AGENTFLOW.md §6): on CI failure for a
+# push to main, bisect verified..head against the failed job logs,
+# revert the offending commit (direct bot revert; PR fallback on
+# conflict), file a Linear ticket with trace + bisect + revert link,
+# and reopen the landed ticket to In Progress. Remaining clean
+# commits stay on main; `verified` advances past them once green.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+  pull-requests: write
+
+concurrency:
+  group: main-red
+  cancel-in-progress: false
+
+jobs:
+  main-red:
+    name: main-red
+    runs-on: ubuntu-latest
+    if: >-
+      ${{
+        github.event.workflow_run.conclusion == 'failure' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event == 'push'
+      }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Mint Tensor app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.TENSOR_APP_ID }}
+          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
+          owner: shippopotamuslabs
+          repositories: "enclave"
+
+      - name: Collect failed job logs and select offender
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          BASE=$(git ls-remote origin refs/heads/verified | awk '{print $1}')
+          echo "verified base: ${BASE:-<none>}"
+          : > "$RUNNER_TEMP/failed.log"
+          for job in $(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
+            gh api "repos/${{ github.repository }}/actions/jobs/$job/logs" >> "$RUNNER_TEMP/failed.log" 2>/dev/null || true
+          done
+          python3 .github/scripts/main_red.py select --repo . \
+            --base "${BASE:-}" --head "$SHA" \
+            --log-file "$RUNNER_TEMP/failed.log" --out offender.json
+          echo "offender_sha=$(python3 -c 'import json; print(json.load(open("offender.json"))["sha"])')" >> "$GITHUB_OUTPUT"
+          echo "offender_subject=$(python3 -c 'import json; print(json.load(open("offender.json"))["subject"])')" >> "$GITHUB_OUTPUT"
+
+      - name: Revert offender (direct bot commit)
+        id: revert
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -uo pipefail
+          git config user.name "tensor[bot]"
+          git config user.email "tensor[bot]@users.noreply.github.com"
+          python3 .github/scripts/main_red.py revert --repo . \
+            --sha "${{ steps.select.outputs.offender_sha }}" \
+            --message "revert(ci): revert landing ${{ steps.select.outputs.offender_sha }} (ENC-504)
+
+          Main-red bisect selected this commit for failed run ${{ github.event.workflow_run.html_url }}. See offender.json in that run."
+          code=$?
+          if [ $code -eq 0 ]; then
+            git push "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" HEAD:main
+          fi
+          exit $code
+        continue-on-error: true
+
+      - name: PR fallback on revert conflict
+        id: prfallback
+        if: steps.revert.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          SHORT=$(printf '%s' "${{ steps.select.outputs.offender_sha }}" | cut -c1-12)
+          git checkout -b "main-red/revert-$SHORT"
+          git revert --no-commit "${{ steps.select.outputs.offender_sha }}" || true
+          git add -A
+          git commit -m "revert(ci): revert landing $SHORT (ENC-504)" || true
+          git push origin "main-red/revert-$SHORT"
+          URL=$(gh pr create --repo "${{ github.repository }}" \
+            --base main --head "main-red/revert-$SHORT" \
+            --title "revert(ci): revert landing $SHORT (ENC-504)" \
+            --body "Main-red fallback: direct revert conflicted. Offender: ${{ steps.select.outputs.offender_sha }} (${{ steps.select.outputs.offender_subject }}). Failed run: ${{ github.event.workflow_run.html_url }}")
+          echo "pr_url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: File Linear ticket and reopen landed ticket
+        if: always()
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        run: |
+          set -euo pipefail
+          {
+            echo "Main-red failure: ${{ github.event.workflow_run.html_url }}"
+            echo ""
+            echo '```json'
+            cat offender.json
+            echo '```'
+            echo ""
+            echo "Revert: ${{ steps.revert.outputs.revert_sha }} ${{ steps.prfallback.outputs.pr_url }}"
+          } > "$RUNNER_TEMP/ticket.md"
+          python3 .github/scripts/agentflow_linear.py create-ticket \
+            --title "main-red: fix forward failed landing ${{ steps.select.outputs.offender_sha }}" \
+            --description-file "$RUNNER_TEMP/ticket.md" --parent ENC-497 || true
+          LANDED=$(printf '%s' "${{ steps.select.outputs.offender_subject }}" | grep -oE 'ENC-[0-9]+' | head -1 || true)
+          if [ -n "$LANDED" ]; then
+            python3 .github/scripts/agentflow_linear.py reopen \
+              --ticket "$LANDED" --comment-file "$RUNNER_TEMP/ticket.md" || true
+          fi
