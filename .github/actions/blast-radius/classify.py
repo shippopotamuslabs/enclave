@@ -33,7 +33,7 @@ import sys
 ZERO_SHA = "0" * 40
 
 EXPORTED_RE = re.compile(
-    r"^[+-]\s*"
+    r"^[+-][ ]{0,4}"
     r"(?:@\w+(?:\([^)]*\))?\s+)*"
     r"(?P<vis>public\s+|internal\s+|protected\s+)?"
     r"(?:open\s+|abstract\s+|final\s+|data\s+|sealed\s+|enum\s+|"
