@@ -394,12 +394,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # lintDebug demoted to push-only (ENC-553, ENC-546 item 4): audit
+  # measured 16.1m med / 20.6m p90 with 1 sampled real catch in 30d;
+  # the post-merge push run is where the catch now surfaces.
   lint:
     name: lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [blast-radius]
-    if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
+    # No needs: push-only condition reads no blast-radius output;
+    # serializing behind blast-radius only delayed the leg (ENC-553).
+    if: github.event_name == 'push'
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-submodules
@@ -445,17 +449,26 @@ jobs:
     needs: [detekt, lint, blast-radius]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
+      - uses: actions/checkout@v4
       - name: Verify detekt + lint passed
         env:
           TIER: ${{ needs.blast-radius.outputs.tier }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
+          source .github/scripts/ci_gate_helpers.sh
           echo "detekt: ${{ needs.detekt.result }} / lint: ${{ needs.lint.result }} tier=$TIER event=$EVENT_NAME"
           if [ "$EVENT_NAME" = "pull_request" ] && { [ "$TIER" = "0" ] || [ "$TIER" = "1" ]; }; then
             echo "Tier $TIER PR: static-analysis waived (direct-landing gate semantics)"
             exit 0
           fi
-          test "${{ needs.detekt.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
+          gate_required detekt "${{ needs.detekt.result }}"
+          if [ "$EVENT_NAME" = "push" ]; then
+            gate_required lint "${{ needs.lint.result }}"
+          else
+            # lintDebug is push-only (ENC-553): on PRs it must skip, never fail.
+            gate_optional lint "${{ needs.lint.result }}"
+          fi
+          exit "$gate_fail"
 
 
   # unit-tests (stage test) ran the root `testDebugUnitTest`,
@@ -843,6 +856,7 @@ jobs:
     needs: [blast-radius, static-analysis, ktlint, unit-tests, screenshot-tests, functions-tests, rust-agent-core, core-agent-assemble]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
+      - uses: actions/checkout@v4
       - name: Verify land-gate legs
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -861,25 +875,23 @@ jobs:
             echo "Tier $TIER PR: land-gate waived (Tier 0/1 route; push-to-main still full-gates)"
             exit 0
           fi
-          fail=0
-          required() { if [ "$2" != "success" ]; then echo "::error::$1 must succeed, was $2"; fail=1; fi; }
-          optional() { if [ "$2" != "success" ] && [ "$2" != "skipped" ]; then echo "::error::$1 must succeed or skip, was $2"; fail=1; fi; }
-          required blast-radius "$R_BLAST"
-          required static-analysis "$R_STATIC"
-          required ktlint "$R_KTLINT"
-          required unit-tests "$R_UNIT"
+          source .github/scripts/ci_gate_helpers.sh
+          gate_required blast-radius "$R_BLAST"
+          gate_required static-analysis "$R_STATIC"
+          gate_required ktlint "$R_KTLINT"
+          gate_required unit-tests "$R_UNIT"
           if [ "$EVENT_NAME" = "push" ]; then
-            required screenshot-tests "$R_SCREENSHOT"
-            required functions-tests "$R_FUNCTIONS"
-            required rust-agent-core "$R_RUST"
-            required core-agent-assemble "$R_AGENT_ASSEMBLE"
+            gate_required screenshot-tests "$R_SCREENSHOT"
+            gate_required functions-tests "$R_FUNCTIONS"
+            gate_required rust-agent-core "$R_RUST"
+            gate_required core-agent-assemble "$R_AGENT_ASSEMBLE"
           else
-            optional screenshot-tests "$R_SCREENSHOT"
-            optional functions-tests "$R_FUNCTIONS"
-            optional rust-agent-core "$R_RUST"
-            optional core-agent-assemble "$R_AGENT_ASSEMBLE"
+            gate_optional screenshot-tests "$R_SCREENSHOT"
+            gate_optional functions-tests "$R_FUNCTIONS"
+            gate_optional rust-agent-core "$R_RUST"
+            gate_optional core-agent-assemble "$R_AGENT_ASSEMBLE"
           fi
-          exit "$fail"
+          exit "$gate_fail"
 
   # ---------------------------------------------------------------------
   # Assemble jobs — never on PRs (gate-model retier, see header).
