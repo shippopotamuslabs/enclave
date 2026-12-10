@@ -66,7 +66,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.core.data.util.formatBytes
+import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel

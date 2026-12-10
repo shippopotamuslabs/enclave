@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.BeforeEach

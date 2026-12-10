@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.inference
+package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationRequests

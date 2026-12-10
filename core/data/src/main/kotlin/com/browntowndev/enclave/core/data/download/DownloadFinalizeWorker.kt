@@ -18,7 +18,7 @@ import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackC
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import com.browntowndev.enclave.core.data.sync.EmbeddingRegenerationCoordinator
-import com.browntowndev.enclave.core.data.util.formatBytes
+import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId

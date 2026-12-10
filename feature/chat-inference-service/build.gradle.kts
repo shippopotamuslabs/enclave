@@ -28,7 +28,6 @@ dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
-    implementation(project(":core:data"))
     implementation(project(":core:ui"))
 
     // AndroidX Core
@@ -42,11 +41,6 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
-    // Inference
-    implementation(project(":llama-android"))
-
-    // Inference implementations
-    implementation(project(":feature:inference"))
 
     // Test dependencies
     testImplementation(project(":core:testing"))
