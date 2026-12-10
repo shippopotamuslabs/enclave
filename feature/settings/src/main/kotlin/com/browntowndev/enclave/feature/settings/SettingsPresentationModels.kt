@@ -387,3 +387,10 @@ sealed interface ReDownloadProgressUi {
         val error: String,
     ) : ReDownloadProgressUi
 }
+
+/** Single presentation state for model re-download progress (ENC-232). */
+@Immutable
+data class ReDownloadUiState(
+    val modelStates: Map<String, ReDownloadProgressUi> = emptyMap(),
+    val packStates: Map<String, ReDownloadProgressUi> = emptyMap(),
+)
