@@ -87,9 +87,14 @@ class TelemetryLoggingAdapter
                             tag = tag,
                             message = message,
                             throwable = throwable,
-                            detailedTrackingEnabled = true,
                             classification = FailureClassification.EXCEPTIONAL,
                         ),
+                    )
+                }.onFailure { error ->
+                    // ENC-315: a failed exception-record emit must not vanish silently.
+                    delegate.warning(
+                        "TelemetryLoggingAdapter",
+                        "Failed to emit exception record: ${error.message}",
                     )
                 }
             }

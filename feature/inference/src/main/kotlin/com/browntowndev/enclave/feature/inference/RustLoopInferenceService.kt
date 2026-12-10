@@ -390,6 +390,7 @@ class RustLoopInferenceService(
                                     modelId = modelType.name,
                                     success = true,
                                     baseUrl = baseUrl,
+                                    loggingPort = loggingPort,
                                 )
                                 options.userMessageId?.let { userMessageId ->
                                     committedInferencePrompts.commit(
@@ -434,6 +435,7 @@ class RustLoopInferenceService(
                                     severity = TelemetrySeverity.WARNING,
                                     errorMessage = event.message,
                                     baseUrl = baseUrl,
+                                    loggingPort = loggingPort,
                                 )
                                 send(InferenceEvent.Error(Exception("Agent loop failed: ${event.message}"), modelType))
                             }
