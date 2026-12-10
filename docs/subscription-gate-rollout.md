@@ -12,6 +12,17 @@ flip R2 private in a single sitting, harden the consoles, and smoke-test
 every carve-out. Why this order: rules without the webhook strand paying
 users; functions without your override strand you.
 
+## End state — R2 slimmed to `model_config.json` only (ENC-328, 2026-12-09)
+
+This runbook's R2 plan changed after it was written. Current state:
+
+- The R2 bucket (`enclave`, behind `config.enclave-app.com`) serves exactly one object, public: `model_config.json`. Every model object has been deleted (the Gemma file and the three chat-title files; the moderation classifiers and `trusted_domains.json` left earlier with ENC-316).
+- Gemma is gated at the entitlement-checked HF proxy callable `resolveGemmaDownloadUrl` (ENC-492): the HF token stays in Secret Manager server-side, bytes flow from HF's CDN to the client. Catalog source: `HF_PROXY`.
+- The chat title generator downloads Hugging Face-direct (`LiquidAI/LFM2.5-350M-ONNX`). Catalog source: `HF`.
+- `mintModelDownloadUrl` is retired: code removed by ENC-492 (PR #134), deployed function deleted 2026-12-09, `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` deleted from Secret Manager, and no `functions/.env.enclave-497101` exists. Nothing mints signed R2 URLs anymore.
+- The Part B bucket flip (STEP 2's R2 bullets) is moot and will never happen: there are no model objects left in the bucket to protect, so no private-bucket or edge-rule flip is needed. STEP 1d and those bullets are kept below as history.
+- The live catalog was refreshed at the same time: main's `model_config.json` uploaded to the bucket (Gemma `HF_PROXY`, chat title `HF`, safety-classifier entries removed) and verified by fetch (HTTP 200, content identical to the repo file).
+
 ## Preconditions
 
 - [ ] PRs merged to main in this order: ENC-236 (entitlement core: `users/{uid}/entitlement/{stripe,override}` docs, `assertEntitled`), ENC-237 (Stripe webhook + checkout/portal sessions writing the entitlement doc), ENC-238 (Firestore rules gate on the sync surface), ENC-239 (Storage rules gate on user paths), ENC-240 (callable asserts: `uploadSharedChat`, `backfillSyncFeedCallable`), ENC-241 (client entitlement-aware sync gate, no retry churn), ENC-243 (gated `mintModelDownloadUrl` + telemetry upload gate).
@@ -70,7 +81,7 @@ Deploy ONLY the three billing functions so nothing is gated yet.
 - [ ] Keep the TEST endpoint and test secrets recorded but disabled: set the test endpoint to disabled in Stripe (do not delete it — you will re-enable it for future billing work). The deployed function reads whichever secret is current, so there is exactly one active webhook secret at a time.
 - [ ] One real checkout (your account) -> entitlement doc `active:true` -> portal cancel -> `active:false` -> refund the charge in Stripe Dashboard > Payments. (Cancel flips the doc; refund returns the money.)
 
-## STEP 1d — Deploy `mintModelDownloadUrl` with R2 credentials
+## STEP 1d — Deploy `mintModelDownloadUrl` with R2 credentials (SUPERSEDED — see End state above)
 
 Bucket stays public at this point, so nothing breaks yet.
 
@@ -89,7 +100,7 @@ Bucket stays public at this point, so nothing breaks yet.
 - [ ] Keep the previous (pre-gate) APK file on hand next to the new one. If the new build misbehaves for reasons unrelated to the gate, reinstalling the old APK is faster than any server rollback.
 - [ ] Testers get the same APK plus their override docs from STEP 1b — never distribute the build before their overrides exist, or their first launch will look broken.
 
-## STEP 2 — Enforcement day (single sitting, in this order)
+## STEP 2 — Enforcement day (single sitting, in this order) — R2 flip bullets moot, see End state above
 
 - [ ] Re-confirm `users/<SEAN_UID>/entitlement/override` = `{freeAccess:true}`. Do not proceed without it.
 - [ ] Deploy gated callables: `firebase deploy -P enclave-497101 --only functions:uploadSharedChat,functions:backfillSyncFeedCallable,functions:rebuildProviderDailyRollups`
@@ -178,10 +189,10 @@ Bucket stays public at this point, so nothing breaks yet.
 | `ENCLAVE_CHECKOUT_SUCCESS_URL` | `.env` file (optional; default subscribe URL + `?checkout=success`) | `createCheckoutSession` |
 | `ENCLAVE_CHECKOUT_CANCEL_URL` | `.env` file (optional; default + `?checkout=cancel`) | `createCheckoutSession` |
 | `ENCLAVE_PORTAL_RETURN_URL` | `.env` file (optional; default subscribe URL) | `createPortalSession` |
-| `R2_ENDPOINT` | `functions/.env.enclave-497101` (plain env) | `mintModelDownloadUrl` |
-| `R2_BUCKET` | `functions/.env.enclave-497101` (plain env) | `mintModelDownloadUrl` |
-| `R2_ACCESS_KEY_ID` | `firebase functions:secrets:set` | `mintModelDownloadUrl` |
-| `R2_SECRET_ACCESS_KEY` | `firebase functions:secrets:set` | `mintModelDownloadUrl` |
+| `R2_ENDPOINT` | `functions/.env.enclave-497101` (plain env) | `mintModelDownloadUrl` — **retired (ENC-328, 2026-12-09)** |
+| `R2_BUCKET` | `functions/.env.enclave-497101` (plain env) | `mintModelDownloadUrl` — **retired (ENC-328, 2026-12-09)** |
+| `R2_ACCESS_KEY_ID` | `firebase functions:secrets:set` | `mintModelDownloadUrl` — **retired & deleted (ENC-328, 2026-12-09)** |
+| `R2_SECRET_ACCESS_KEY` | `firebase functions:secrets:set` | `mintModelDownloadUrl` — **retired & deleted (ENC-328, 2026-12-09)** |
 
 ## Post-rollout cleanup (after 48h green)
 
@@ -207,7 +218,8 @@ Secret rotation note: rotating any `*_SECRET` later means `functions:secrets:set
 | `stripeWebhook` | HTTPS onRequest | Stripe signature; writes entitlement docs |
 | `createCheckoutSession` | callable | auth only (starts checkout) |
 | `createPortalSession` | callable | auth only (manages billing) |
-| `mintModelDownloadUrl` | callable | `assertUserEntitled` (stripe OR override) |
+| `mintModelDownloadUrl` | callable | `assertUserEntitled` (stripe OR override) — **retired & deleted 2026-12-09 (ENC-328)** |
+| `resolveGemmaDownloadUrl` | callable | auth + `assertUserEntitled` (HF-token proxy for Gemma; ENC-492) |
 | `uploadSharedChat` | callable | auth + `assertUserEntitled` |
 | `backfillSyncFeedCallable` | callable | auth + `assertUserEntitled` |
 | `rebuildProviderDailyRollups` | callable | auth + override-only (`assertOverrideEntitled`) |
