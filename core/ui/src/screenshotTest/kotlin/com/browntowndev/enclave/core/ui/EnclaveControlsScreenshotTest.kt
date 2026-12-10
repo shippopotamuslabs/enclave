@@ -13,21 +13,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 
 /** Both-family baseline goldens for ENC-36 controls (ENC-40/ENC-41 rendering-path tickets). */
+
+@Composable
+private fun ThemedSample(
+    darkTheme: Boolean,
+    themeFamily: EnclaveThemeId,
+    content: @Composable () -> Unit,
+) {
+    EnclaveTheme(darkTheme = darkTheme, themeFamily = themeFamily) {
+        content()
+    }
+}
+
 @PreviewTest
 @Preview(name = "FilterChip Tonal Light", showBackground = true)
 @Composable
 fun FilterChipTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
         FilterChipSample()
     }
 }
@@ -36,7 +51,7 @@ fun FilterChipTonalLightPreview() {
 @Preview(name = "FilterChip Tonal Dark", showBackground = true)
 @Composable
 fun FilterChipTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
         FilterChipSample()
     }
 }
@@ -45,7 +60,7 @@ fun FilterChipTonalDarkPreview() {
 @Preview(name = "FilterChip Neo Light", showBackground = true)
 @Composable
 fun FilterChipNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
         FilterChipSample()
     }
 }
@@ -54,7 +69,7 @@ fun FilterChipNeoLightPreview() {
 @Preview(name = "FilterChip Neo Dark", showBackground = true)
 @Composable
 fun FilterChipNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         FilterChipSample()
     }
 }
@@ -63,7 +78,7 @@ fun FilterChipNeoDarkPreview() {
 @Preview(name = "SegmentedControl Tonal Light", showBackground = true)
 @Composable
 fun SegmentedControlTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
         SegmentedControlSample()
     }
 }
@@ -72,7 +87,7 @@ fun SegmentedControlTonalLightPreview() {
 @Preview(name = "SegmentedControl Tonal Dark", showBackground = true)
 @Composable
 fun SegmentedControlTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
         SegmentedControlSample()
     }
 }
@@ -81,7 +96,7 @@ fun SegmentedControlTonalDarkPreview() {
 @Preview(name = "SegmentedControl Neo Light", showBackground = true)
 @Composable
 fun SegmentedControlNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
         SegmentedControlSample()
     }
 }
@@ -90,7 +105,7 @@ fun SegmentedControlNeoLightPreview() {
 @Preview(name = "SegmentedControl Neo Dark", showBackground = true)
 @Composable
 fun SegmentedControlNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         SegmentedControlSample()
     }
 }
@@ -99,7 +114,7 @@ fun SegmentedControlNeoDarkPreview() {
 @Preview(name = "SearchField Tonal Light", showBackground = true)
 @Composable
 fun SearchFieldTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
         SearchFieldSample()
     }
 }
@@ -108,7 +123,7 @@ fun SearchFieldTonalLightPreview() {
 @Preview(name = "SearchField Tonal Dark", showBackground = true)
 @Composable
 fun SearchFieldTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
         SearchFieldSample()
     }
 }
@@ -117,7 +132,7 @@ fun SearchFieldTonalDarkPreview() {
 @Preview(name = "SearchField Neo Light", showBackground = true)
 @Composable
 fun SearchFieldNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
         SearchFieldSample()
     }
 }
@@ -126,7 +141,7 @@ fun SearchFieldNeoLightPreview() {
 @Preview(name = "SearchField Neo Dark", showBackground = true)
 @Composable
 fun SearchFieldNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         SearchFieldSample()
     }
 }
@@ -135,7 +150,7 @@ fun SearchFieldNeoDarkPreview() {
 @Preview(name = "OutlinedTextField Tonal Light", showBackground = true)
 @Composable
 fun OutlinedTextFieldTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
         OutlinedTextFieldSample()
     }
 }
@@ -144,7 +159,7 @@ fun OutlinedTextFieldTonalLightPreview() {
 @Preview(name = "OutlinedTextField Tonal Dark", showBackground = true)
 @Composable
 fun OutlinedTextFieldTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
         OutlinedTextFieldSample()
     }
 }
@@ -153,7 +168,7 @@ fun OutlinedTextFieldTonalDarkPreview() {
 @Preview(name = "OutlinedTextField Neo Light", showBackground = true)
 @Composable
 fun OutlinedTextFieldNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
         OutlinedTextFieldSample()
     }
 }
@@ -162,7 +177,7 @@ fun OutlinedTextFieldNeoLightPreview() {
 @Preview(name = "OutlinedTextField Neo Dark", showBackground = true)
 @Composable
 fun OutlinedTextFieldNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         OutlinedTextFieldSample()
     }
 }
@@ -171,7 +186,7 @@ fun OutlinedTextFieldNeoDarkPreview() {
 @Preview(name = "SecondaryIconButton Tonal Light", showBackground = true)
 @Composable
 fun SecondaryIconButtonTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
         SecondaryIconButtonSample()
     }
 }
@@ -180,7 +195,7 @@ fun SecondaryIconButtonTonalLightPreview() {
 @Preview(name = "SecondaryIconButton Tonal Dark", showBackground = true)
 @Composable
 fun SecondaryIconButtonTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
         SecondaryIconButtonSample()
     }
 }
@@ -189,7 +204,7 @@ fun SecondaryIconButtonTonalDarkPreview() {
 @Preview(name = "SecondaryIconButton Neo Light", showBackground = true)
 @Composable
 fun SecondaryIconButtonNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
         SecondaryIconButtonSample()
     }
 }
@@ -198,7 +213,7 @@ fun SecondaryIconButtonNeoLightPreview() {
 @Preview(name = "SecondaryIconButton Neo Dark", showBackground = true)
 @Composable
 fun SecondaryIconButtonNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         SecondaryIconButtonSample()
     }
 }
@@ -207,7 +222,7 @@ fun SecondaryIconButtonNeoDarkPreview() {
 @Preview(name = "ToggleRow Tonal Light", showBackground = true)
 @Composable
 fun ToggleRowTonalLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
         ToggleRowSample()
     }
 }
@@ -216,7 +231,7 @@ fun ToggleRowTonalLightPreview() {
 @Preview(name = "ToggleRow Tonal Dark", showBackground = true)
 @Composable
 fun ToggleRowTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
         ToggleRowSample()
     }
 }
@@ -225,7 +240,7 @@ fun ToggleRowTonalDarkPreview() {
 @Preview(name = "ToggleRow Neo Light", showBackground = true)
 @Composable
 fun ToggleRowNeoLightPreview() {
-    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
         ToggleRowSample()
     }
 }
@@ -234,8 +249,152 @@ fun ToggleRowNeoLightPreview() {
 @Preview(name = "ToggleRow Neo Dark", showBackground = true)
 @Composable
 fun ToggleRowNeoDarkPreview() {
-    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         ToggleRowSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "TextButton Tonal Light", showBackground = true)
+@Composable
+fun TextButtonTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        TextButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "TextButton Tonal Dark", showBackground = true)
+@Composable
+fun TextButtonTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        TextButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "TextButton Neo Light", showBackground = true)
+@Composable
+fun TextButtonNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        TextButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "TextButton Neo Dark", showBackground = true)
+@Composable
+fun TextButtonNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        TextButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "IconButton Tonal Light", showBackground = true)
+@Composable
+fun IconButtonTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        IconButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "IconButton Tonal Dark", showBackground = true)
+@Composable
+fun IconButtonTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        IconButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "IconButton Neo Light", showBackground = true)
+@Composable
+fun IconButtonNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        IconButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "IconButton Neo Dark", showBackground = true)
+@Composable
+fun IconButtonNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        IconButtonSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressDeterminate Tonal Light", showBackground = true)
+@Composable
+fun ProgressDeterminateTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        ProgressDeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressDeterminate Tonal Dark", showBackground = true)
+@Composable
+fun ProgressDeterminateTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        ProgressDeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressDeterminate Neo Light", showBackground = true)
+@Composable
+fun ProgressDeterminateNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProgressDeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressDeterminate Neo Dark", showBackground = true)
+@Composable
+fun ProgressDeterminateNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProgressDeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressIndeterminate Tonal Light", showBackground = true)
+@Composable
+fun ProgressIndeterminateTonalLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        ProgressIndeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressIndeterminate Tonal Dark", showBackground = true)
+@Composable
+fun ProgressIndeterminateTonalDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        ProgressIndeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressIndeterminate Neo Light", showBackground = true)
+@Composable
+fun ProgressIndeterminateNeoLightPreview() {
+    ThemedSample(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProgressIndeterminateSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ProgressIndeterminate Neo Dark", showBackground = true)
+@Composable
+fun ProgressIndeterminateNeoDarkPreview() {
+    ThemedSample(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ProgressIndeterminateSample()
     }
 }
 
@@ -292,6 +451,40 @@ private fun SecondaryIconButtonSample() {
         onClick = {},
         icon = Icons.Default.Search,
         contentDescription = "Search",
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun TextButtonSample() {
+    EnclaveTextButton(
+        text = "Cancel",
+        onClick = {},
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun IconButtonSample() {
+    EnclaveIconButton(
+        onClick = {},
+        icon = Icons.Default.Search,
+        contentDescription = "Search",
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun ProgressDeterminateSample() {
+    EnclaveCircularProgressIndicator(
+        progress = { 0.6f },
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun ProgressIndeterminateSample() {
+    EnclaveCircularProgressIndicator(
         modifier = Modifier.padding(16.dp),
     )
 }
