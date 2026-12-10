@@ -10,6 +10,7 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
+    alias(libs.plugins.screenshot)
 }
 
 // ENC-212: apply the Google Services and Crashlytics plugins only when the
@@ -124,7 +125,11 @@ android {
 }
 
 tasks.withType<Test> {
-    useJUnitPlatform()
+    // Screenshot plugin generates JUnit4 tests; the root build keeps those
+    // tasks on useJUnit().
+    if (!name.contains("ScreenshotTest")) {
+        useJUnitPlatform()
+    }
 }
 
 // Disable connectedAndroidTest for unit test coverage

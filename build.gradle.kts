@@ -332,12 +332,11 @@ subprojects {
 
     tasks.withType<Test> {
         // Screenshot plugin generates JUnit4 tests; keep its tasks on useJUnit().
+        // The optional flavor infix keeps the match correct for any future
+        // flavored module (e.g. validateNormalDebugScreenshotTest).
         if (
             plugins.hasPlugin("com.android.compose.screenshot") &&
-            name in setOf(
-                "updateDebugScreenshotTest", "validateDebugScreenshotTest",
-                "updateReleaseScreenshotTest", "validateReleaseScreenshotTest",
-            )
+            name.matches(Regex("(update|validate)(Normal|PlayStore)?(Debug|Release)ScreenshotTest"))
         ) {
             useJUnit()
         }
