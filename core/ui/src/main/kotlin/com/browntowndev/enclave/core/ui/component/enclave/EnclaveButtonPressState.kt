@@ -31,8 +31,9 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * `.value` in composition (subscribing the button scope) and scale inside the
  * `graphicsLayer` lambda, so every animation frame reaches the buttons.
  * Corners/scale come from the active spec's single press-morph value
- * (`EnclaveThemeAccessor.shapes.buttonPressMorph`): Tonal morphs pill
- * (100.dp) → 12.dp at 0.96 scale; Neo's [EnclaveButtonPressMorph.noMorph]
+ * (`EnclaveThemeAccessor.shapes.buttonPressMorph`): Tonal currently rests
+ * square (medium corner, pill pending ratification) and presses to 0.96
+ * scale with corners unchanged; Neo's [EnclaveButtonPressMorph.noMorph]
  * keeps equal corners and 1.0f scale, so Neo renders pixel-identical.
  *
  * Reduced motion: when the platform animator duration scale is 0
@@ -96,7 +97,7 @@ internal fun rememberEnclaveButtonPressState(): EnclaveButtonPressState {
  * buttons, in order: `graphicsLayer` scale (scale [State] read inside the
  * lambda), [enclaveSurface] with the animated corner shape (corner [State]
  * read in composition), `.clip(...)` to the same animated shape so ripple
- * and focus indication follow the pill/pressed corner instead of the
+ * and focus indication follow the animated corner instead of the
  * rectangle, then `clickable`. The clip sits after the surface (and its hard
  * shadow) and before `clickable`, so the shadow is not clipped while the
  * indication drawn by `clickable` is.

@@ -43,8 +43,9 @@ data class EnclaveShapes(
 
 /**
  * Button press morph (ENC-137): resting corner, pressed corner, and press
- * scale travel together. Tonal: pill (100.dp) morphing to 12.dp at 0.96
- * scale. Neo: [noMorph] — equal corners and 1.0f scale, so no morph renders.
+ * scale travel together. Tonal currently rests square (medium corner, pill
+ * pending ratification) and presses to 0.96 scale with corners unchanged.
+ * Neo: [noMorph] — equal corners and 1.0f scale, so no morph renders.
  */
 @Immutable
 data class EnclaveButtonPressMorph(

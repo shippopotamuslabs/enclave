@@ -167,16 +167,12 @@ object ShippopotamusShapeScale {
 }
 
 /**
- * Button Shape Gospel press-morph tokens (UI_DESIGN_SPEC §8.6, ENC-137): the
- * resting pill corner morphs on press to the 12.dp medium corner with a
- * [ShippopotamusButtonPressedScale] scale. The Dp/Float tokens are the single
- * consumed representation; no parallel Shape tokens are kept.
- */
-/**
  * Resting pill corner for the press morph (gospel snippet: 100.dp clamps to full pill).
  * Ratification pending: wire as the Tonal `restCorner` when Sean ratifies the pill
  * default; until then Tonal buttons rest at the square (medium) corner and this
  * token is intentionally retained unwired — a one-value flip at ratification.
+ * The Dp/Float tokens are the single representation; no parallel Shape tokens
+ * are kept, and [ShippopotamusButtonPressedScale] is consumed by Tonal today.
  */
 val ShippopotamusButtonPillCorner: Dp = 100.dp
 
