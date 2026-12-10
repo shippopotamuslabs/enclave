@@ -22,7 +22,7 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
-import com.browntowndev.enclave.feature.inference.InferenceEventBus
+import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

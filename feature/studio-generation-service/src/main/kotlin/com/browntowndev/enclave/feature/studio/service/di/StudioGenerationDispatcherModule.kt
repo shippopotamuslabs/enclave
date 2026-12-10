@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.studio.di
+package com.browntowndev.enclave.feature.studio.service.di
 
 import com.browntowndev.enclave.application.port.media.StudioGenerationDispatcherPort
 import com.browntowndev.enclave.feature.studio.service.AndroidStudioGenerationDispatcher
@@ -10,7 +10,7 @@ import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class StudioModule {
+abstract class StudioGenerationDispatcherModule {
     @Binds
     @Singleton
     abstract fun bindStudioGenerationDispatcher(impl: AndroidStudioGenerationDispatcher): StudioGenerationDispatcherPort

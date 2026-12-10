@@ -22,7 +22,7 @@ import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTele
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.feature.chat.stats.ChatTelemetryUiMapper
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
-import com.browntowndev.enclave.feature.inference.ActiveChatTurnStore
+import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect

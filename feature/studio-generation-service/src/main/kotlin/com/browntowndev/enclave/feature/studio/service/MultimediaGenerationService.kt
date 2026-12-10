@@ -28,7 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.browntowndev.enclave.core.data.R as CoreDataR
+import com.browntowndev.enclave.core.ui.R as CoreUiR
 
 @AndroidEntryPoint
 class MultimediaGenerationService : Service() {
@@ -205,7 +205,7 @@ class MultimediaGenerationService : Service() {
             .Builder(this, CHANNEL_ID)
             .setContentTitle("Enclave")
             .setContentText(content)
-            .setSmallIcon(CoreDataR.drawable.ic_notification)
+            .setSmallIcon(CoreUiR.drawable.ic_notification)
             .setContentIntent(createStudioContentIntent())
             .setOngoing(true)
             .setSilent(true)

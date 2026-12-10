@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.data.chat
+package com.browntowndev.enclave.feature.chat
 
 import android.icu.text.BreakIterator
 import com.browntowndev.enclave.application.usecase.chat.SentenceBoundaryDetector

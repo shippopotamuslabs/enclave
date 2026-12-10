@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.inference.media
+package com.browntowndev.enclave.domain.util
 
 object RealtimeAudioCaptureGain {
     const val DEFAULT_MIC_GAIN = 1.75f

@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.data.download
 
 import androidx.work.Data
 import androidx.work.workDataOf
-import com.browntowndev.enclave.core.data.util.formatBytes
+import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.FileProgress
