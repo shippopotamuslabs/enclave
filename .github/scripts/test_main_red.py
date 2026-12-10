@@ -32,7 +32,21 @@ class SelectTest(unittest.TestCase):
         commits = [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"])]
         out = mr.select_offender(commits, ["zzz.kt"])
         self.assertEqual(out["sha"], "bbb")
-        self.assertEqual(out["confidence"], "fallback-newest")
+        self.assertEqual(out["confidence"], "fallback-range")
+        self.assertEqual(out["mode"], "range")
+
+    def test_fallback_range_mode(self):
+        commits = [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"]) ]
+        out = mr.select_offender(commits, ["zzz.kt"], base="base0")
+        self.assertEqual(out["mode"], "range")
+        self.assertEqual(out["range_base"], "base0")
+        self.assertEqual(out["confidence"], "fallback-range")
+
+    def test_implicated_single_mode(self):
+        commits = [commit("aaa", ["a.kt"]), commit("bbb", ["b.kt"]) ]
+        out = mr.select_offender(commits, ["b.kt"], base="base0")
+        self.assertEqual(out["mode"], "single")
+        self.assertEqual(out["sha"], "bbb")
 
 
 class ImplicatedTest(unittest.TestCase):

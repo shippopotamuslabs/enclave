@@ -43,26 +43,34 @@ def parse_implicated(log_text, known_files):
     return sorted(set(out))
 
 
-def select_offender(commits, implicated_files):
-    """commits: chronological [{sha, subject, files[]}]. Returns dict."""
+def select_offender(commits, implicated_files, base=""):
+    """commits: chronological [{sha, subject, files[]}]. Returns dict.
+
+    mode "single": revert one commit. mode "range": no culprit could
+    be isolated (e.g. a cross-change collision), so the caller
+    reverts the whole verified..head range (contracts/AGENTFLOW.md
+    section 6 collision branch) and clean commits are re-landed.
+    """
     if not commits:
         raise ValueError("empty range")
     if len(commits) == 1:
         c = commits[0]
-        return {"sha": c["sha"], "subject": c["subject"],
+        return {"sha": c["sha"], "subject": c["subject"], "mode": "single",
                 "basis": "single-commit range", "confidence": "exact"}
     implicated = set(implicated_files)
     candidates = [c for c in commits if implicated & set(c["files"])]
     if candidates:
         c = candidates[-1]
         touched = sorted(implicated & set(c["files"]))
-        return {"sha": c["sha"], "subject": c["subject"],
+        return {"sha": c["sha"], "subject": c["subject"], "mode": "single",
                 "basis": f"newest commit touching implicated files: {touched}",
                 "confidence": "log-implicated"}
     c = commits[-1]
-    return {"sha": c["sha"], "subject": c["subject"],
-            "basis": "no implicated-file match in range; newest commit (low confidence)",
-            "confidence": "fallback-newest"}
+    return {"sha": c["sha"],
+            "subject": f"push range {base}..{c['sha']} ({len(commits)} commits)",
+            "mode": "range", "range_base": base,
+            "basis": "no single culprit isolated; reverting whole range (collision branch)",
+            "confidence": "fallback-range"}
 
 
 def _git(repo, *args, check=True):
@@ -89,7 +97,7 @@ def cmd_select(args):
         with open(args.log_file, encoding="utf-8", errors="replace") as fh:
             log_text = fh.read()
     implicated = parse_implicated(log_text, known)
-    offender = select_offender(commits, implicated)
+    offender = select_offender(commits, implicated, base=args.base)
     offender["implicated_files"] = implicated
     offender["range"] = f"{args.base}..{args.head}"
     offender["range_size"] = len(commits)
@@ -102,8 +110,9 @@ def cmd_select(args):
 
 
 def cmd_revert(args):
-    """Revert --sha and commit it. Exit 4 = conflict (caller falls back to a PR)."""
-    res = _git(args.repo, "revert", "--no-commit", args.sha, check=False)
+    """Revert --sha (or --range-base..--sha) and commit. Exit 4 = conflict."""
+    target = f"{args.range_base}..{args.sha}" if args.range_base else args.sha
+    res = _git(args.repo, "revert", "--no-commit", target, check=False)
     if res.returncode != 0:
         _git(args.repo, "revert", "--abort", check=False)
         print(f"revert conflict for {args.sha}; aborting", file=sys.stderr)
@@ -134,6 +143,7 @@ def main(argv=None):
     p = sub.add_parser("revert")
     p.add_argument("--repo", default=".")
     p.add_argument("--sha", required=True)
+    p.add_argument("--range-base", default="")
     p.add_argument("--message", required=True)
     p.set_defaults(func=cmd_revert)
     args = parser.parse_args(argv)

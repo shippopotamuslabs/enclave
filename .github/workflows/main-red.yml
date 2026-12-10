@@ -55,36 +55,68 @@ jobs:
           owner: shippopotamuslabs
           repositories: "enclave"
 
-      - name: Collect failed job logs and select offender
-        id: select
+      - name: Collect failed job logs
+        id: collect
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
           BASE=$(git ls-remote origin refs/heads/verified | awk '{print $1}')
           echo "verified base: ${BASE:-<none>}"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
           : > "$RUNNER_TEMP/failed.log"
           for job in $(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
             gh api "repos/${{ github.repository }}/actions/jobs/$job/logs" >> "$RUNNER_TEMP/failed.log" 2>/dev/null || true
           done
+
+      # Quarantine attribution (contracts/AGENTFLOW.md sections 5-7):
+      # failures wholly from listed tests are reported against their
+      # fix tickets and must not trigger bisect/revert/ticket.
+      - name: Quarantine attribution guard
+        id: quarantine
+        run: |
+          verdict=$(python3 .github/scripts/quarantine_gate.py --log-file "$RUNNER_TEMP/failed.log" --verdict-only)
+          echo "all_quarantined=$verdict"
+          if [ "$verdict" = "true" ]; then
+            echo "::notice::all failures attributed to quarantined tests; main-red is a no-op for this run"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Select offender
+        id: select
+        if: steps.quarantine.outputs.skip != 'true'
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BASE: ${{ steps.collect.outputs.base }}
+        run: |
+          set -euo pipefail
           python3 .github/scripts/main_red.py select --repo . \
             --base "${BASE:-}" --head "$SHA" \
             --log-file "$RUNNER_TEMP/failed.log" --out offender.json
           echo "offender_sha=$(python3 -c 'import json; print(json.load(open("offender.json"))["sha"])')" >> "$GITHUB_OUTPUT"
           echo "offender_subject=$(python3 -c 'import json; print(json.load(open("offender.json"))["subject"])')" >> "$GITHUB_OUTPUT"
+          echo "offender_mode=$(python3 -c 'import json; print(json.load(open("offender.json")).get("mode", "single"))')" >> "$GITHUB_OUTPUT"
+          echo "offender_range_base=$(python3 -c 'import json; print(json.load(open("offender.json")).get("range_base", ""))')" >> "$GITHUB_OUTPUT"
 
       - name: Revert offender (direct bot commit)
         id: revert
+        if: steps.quarantine.outputs.skip != 'true'
         env:
           TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -uo pipefail
           git config user.name "tensor[bot]"
           git config user.email "tensor[bot]@users.noreply.github.com"
+          RANGE_ARG=""
+          if [ "${{ steps.select.outputs.offender_mode }}" = "range" ]; then
+            RANGE_ARG="--range-base ${{ steps.select.outputs.offender_range_base }}"
+          fi
+          # shellcheck disable=SC2086
           python3 .github/scripts/main_red.py revert --repo . \
-            --sha "${{ steps.select.outputs.offender_sha }}" \
+            --sha "${{ steps.select.outputs.offender_sha }}" $RANGE_ARG \
             --message "revert(ci): revert landing ${{ steps.select.outputs.offender_sha }} (ENC-504)
 
           Main-red bisect selected this commit for failed run ${{ github.event.workflow_run.html_url }}. See offender.json in that run."
@@ -97,7 +129,7 @@ jobs:
 
       - name: PR fallback on revert conflict
         id: prfallback
-        if: steps.revert.outcome == 'failure'
+        if: steps.quarantine.outputs.skip != 'true' && steps.revert.outcome == 'failure'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
@@ -115,7 +147,7 @@ jobs:
           echo "pr_url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: File Linear ticket and reopen landed ticket
-        if: always()
+        if: ${{ always() && steps.quarantine.outputs.skip != 'true' }}
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
         run: |
