@@ -77,7 +77,11 @@ jobs:
       chomp_ref: v2.4.0
       base: ${{ needs.compute-range.outputs.base }}
       head: ${{ needs.compute-range.outputs.head }}
-      tracking_issue: "164"
+      # Artifact-only from the reusable workflow: its Chomp app token
+      # lacks Issues:write on this repo (CHOMP-83), so the 403s there.
+      # The digest-tickets job below posts to #164 with the caller
+      # workflow token instead.
+      tracking_issue: "" 
     secrets:
       CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
 
@@ -85,6 +89,9 @@ jobs:
     name: digest-tickets
     needs: [digest]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     if: always() && needs.digest.result == 'success'
     steps:
       - uses: actions/checkout@v4
@@ -92,7 +99,15 @@ jobs:
         with:
           name: chomp-digest
           path: digest-artifact
+      - name: Post digest comment on tracking issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/post_digest_comment.py \
+            --digest digest-artifact/digest.md \
+            --issue 164
       - name: File fix-forward ticket for digest surfaces
+        if: always()
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
         run: |
