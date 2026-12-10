@@ -1,24 +1,31 @@
 name: Verified
 
-# advance-verified (ENC-502, contracts/AGENTFLOW.md §5): when both the
-# CI workflow and CodeQL finish green for a push to main, move the
-# `verified` ref to that commit (fast-forward only, never forced)
+# advance-verified (ENC-502, contracts/AGENTFLOW.md §5): when the CI
+# `land-gate` and `assemble-release-gate` check-runs for a push to
+# main both conclude success, move the `verified` ref to that
+# commit (fast-forward only, never forced)
 # and move the landed tickets Merged -> Verified (or post the interim
 # "verified at <sha>" comment until the Verified state exists).
 #
-# Triggered by workflow_run completion of either workflow; whichever
-# finishes second re-checks both and advances. A still-pending or red
-# counterpart simply does not advance on this trigger. A CI run whose
-# failures are wholly attributed to quarantined tests (quarantine_gate)
-# does not block advancement (contracts/AGENTFLOW.md sections 5-7).
+# Triggered by CI workflow_run completion only (ENC-555, ENC-546
+# item 2): CodeQL no longer gates `verified` — it runs weekly on its
+# Friday schedule as a standalone signal, so its wall time no longer
+# sets the verified tail (audit: CodeQL push p90 108.8m, zero
+# findings in 30d). The gate re-checks both CI check-runs for the
+# sha via the Checks API, bound to the triggering run's check
+# suite. A CI run whose failures are wholly
+# attributed to quarantined tests (quarantine_gate) does not block
+# advancement (contracts/AGENTFLOW.md sections 5-7).
 
 on:
   workflow_run:
-    workflows: ["CI", "CodeQL Analysis"]
+    workflows: ["CI"]
     types: [completed]
 
 permissions:
   contents: write
+  checks: read
+  actions: read
 
 jobs:
   advance-verified:
@@ -38,32 +45,35 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
-      - name: Require CI and CodeQL green (or CI failure wholly quarantined)
+      # Trusted gate scripts (ENC-555): extract from main, never
+      # execute the gated commit's tree copies (same trusted-base
+      # pattern as blast-radius/classify).
+      - name: Extract trusted gate scripts from main
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          for f in land_gate_check.py collect_failed_logs.py quarantine_gate.py; do
+            git show origin/main:.github/scripts/$f > "$RUNNER_TEMP/$f"
+          done
+          git show origin/main:.github/agentflow-quarantine.json > "$RUNNER_TEMP/agentflow-quarantine.json"
+
+      - name: Require CI land-gate + assemble-release-gate green (or CI failure wholly quarantined)
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          # The triggering run is the CI run (main/push already
+          # guarded by the job if); take its id/conclusion from the
+          # event payload instead of re-querying the API (ENC-555).
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
+          CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          CHECK_SUITE_ID: ${{ github.event.workflow_run.check_suite_id }}
         run: |
           set -euo pipefail
-          run_info() {
-            gh api "repos/${{ github.repository }}/actions/workflows/$1/runs?head_sha=$SHA&per_page=5" \
-              --jq "[.workflow_runs[] | select(.head_branch==\"main\" and .event==\"push\")] | first | [(.id // 0), (.conclusion // \"missing\")] | @tsv"
-          }
-          read -r CI_RUN_ID CI_CONCLUSION <<< "$(run_info ci.yml | tr '\t' ' ')"
-          read -r _ CODEQL_CONCLUSION <<< "$(run_info codeql.yml | tr '\t' ' ')"
-          echo "ci run $CI_RUN_ID: $CI_CONCLUSION; codeql: $CODEQL_CONCLUSION"
-          advance=no
-          if [ "$CODEQL_CONCLUSION" = "success" ]; then
-            if [ "$CI_CONCLUSION" = "success" ]; then
-              advance=yes
-            elif [ "$CI_CONCLUSION" = "failure" ]; then
-              python3 .github/scripts/collect_failed_logs.py \
-                --run-id "$CI_RUN_ID" --out "$RUNNER_TEMP/failed.log"
-              verdict=$(python3 .github/scripts/quarantine_gate.py --log-file "$RUNNER_TEMP/failed.log" --verdict-only)
-              echo "quarantine attribution all_quarantined=$verdict"
-              if [ "$verdict" = "true" ]; then advance=yes; fi
-            fi
-          fi
+          # Single trusted invocation (extracted above): both CI
+          # gate check-runs + §7 carve-out decision lives in the
+          # script. CodeQL is not consulted (weekly signal, ENC-555).
+          advance=$(python3 "$RUNNER_TEMP/land_gate_check.py" --repo "${{ github.repository }}" --sha "$SHA" --ci-run-id "$CI_RUN_ID" --ci-conclusion "$CI_CONCLUSION" --check-suite-id "$CHECK_SUITE_ID")
           echo "advance=$advance" >> "$GITHUB_OUTPUT"
 
       - name: Mint Tensor app token
