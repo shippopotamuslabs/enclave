@@ -54,7 +54,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -85,6 +84,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.browntowndev.enclave.core.ui.component.VideoThumbnail
 import com.browntowndev.enclave.core.ui.component.dialog.AddAlbumDialog
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.dialog.RenameAlbumDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
@@ -1016,13 +1016,13 @@ private fun EmptyAlbumContent(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DeleteDialog(
+internal fun DeleteDialog(
     itemCount: Int,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AlertDialog(
+    EnclaveAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Delete Media") },
         text = { Text("Are you sure you want to delete $itemCount selected items? This action cannot be undone.") },
@@ -1041,13 +1041,13 @@ private fun DeleteDialog(
 }
 
 @Composable
-private fun DeleteAlbumsDialog(
+internal fun DeleteAlbumsDialog(
     itemCount: Int,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AlertDialog(
+    EnclaveAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Delete Albums") },
         text = { Text("Delete $itemCount album(s)? Media inside will be moved to the Default Album.") },
