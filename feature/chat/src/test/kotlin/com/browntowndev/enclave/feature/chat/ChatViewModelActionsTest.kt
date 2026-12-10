@@ -667,7 +667,7 @@ class ChatViewModelActionsTest {
 
             harness.viewModel.onModelOverrideSelected(
                 localId = null,
-                apiId = ApiModelConfigurationId("api-grok-beta"),
+                apiId = "api-grok-beta",
                 ttsId = null,
                 mediaId = null,
                 liveVoiceId = null,

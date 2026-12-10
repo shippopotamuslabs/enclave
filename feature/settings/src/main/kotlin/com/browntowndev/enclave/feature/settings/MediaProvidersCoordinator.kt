@@ -1,16 +1,19 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.config.toModelType
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.toModelType
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -36,7 +39,11 @@ internal class MediaProvidersCoordinator
             mediaState.update {
                 it.copy(
                     selectedAsset = null,
-                    assetDraft = MediaProviderAssetUi(provider = ApiProvider.OPENAI, capability = MediaCapability.IMAGE),
+                    assetDraft =
+                        MediaProviderAssetUi(
+                            provider = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI,
+                            capability = MediaCapabilityUi.IMAGE,
+                        ),
                 )
             }
         }
@@ -75,19 +82,19 @@ internal class MediaProvidersCoordinator
                 )
             }
 
-            if (asset.id.value.isNotBlank()) {
+            if (asset.id.isNotBlank()) {
                 scope.launch(
                     errorHandler.coroutineExceptionHandler(tag, "Failed to update default media provider", "Failed to update setting"),
                 ) {
                     val modelTypes =
                         if (asset.tasks.isNotEmpty()) {
-                            asset.tasks.map { it.toModelType() }
+                            asset.tasks.map { it.toDomain().toModelType() }
                         } else {
                             val legacyType =
                                 when (asset.capability) {
-                                    MediaCapability.IMAGE -> ModelType.IMAGE_GENERATION
-                                    MediaCapability.VIDEO -> ModelType.VIDEO_GENERATION
-                                    MediaCapability.MUSIC -> ModelType.MUSIC_GENERATION
+                                    MediaCapabilityUi.IMAGE -> ModelType.IMAGE_GENERATION
+                                    MediaCapabilityUi.VIDEO -> ModelType.VIDEO_GENERATION
+                                    MediaCapabilityUi.MUSIC -> ModelType.MUSIC_GENERATION
                                 }
                             listOf(legacyType)
                         }
@@ -97,19 +104,19 @@ internal class MediaProvidersCoordinator
                                 modelType = modelType,
                                 localConfigId = null,
                                 apiConfigId = null,
-                                mediaProviderId = asset.id,
+                                mediaProviderId = MediaProviderId(asset.id),
                             )
                         }
                     } else if (previousDraft?.useAsDefault == true) {
                         val previousModelTypes =
                             if (previousDraft.tasks.isNotEmpty()) {
-                                previousDraft.tasks.map { it.toModelType() }
+                                previousDraft.tasks.map { it.toDomain().toModelType() }
                             } else {
                                 val legacyType =
                                     when (previousDraft.capability) {
-                                        MediaCapability.IMAGE -> ModelType.IMAGE_GENERATION
-                                        MediaCapability.VIDEO -> ModelType.VIDEO_GENERATION
-                                        MediaCapability.MUSIC -> ModelType.MUSIC_GENERATION
+                                        MediaCapabilityUi.IMAGE -> ModelType.IMAGE_GENERATION
+                                        MediaCapabilityUi.VIDEO -> ModelType.VIDEO_GENERATION
+                                        MediaCapabilityUi.MUSIC -> ModelType.MUSIC_GENERATION
                                     }
                                 listOf(legacyType)
                             }
@@ -125,7 +132,7 @@ internal class MediaProvidersCoordinator
                 onFetchMediaModels(scope, tag, mediaState, currentApiKey)
             } else if (
                 previousDraft?.modelName != asset.modelName &&
-                asset.provider == ApiProvider.FAL &&
+                asset.provider == com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.FAL &&
                 asset.modelName.isNotBlank()
             ) {
                 enrichFalModelTasksIfNeeded(scope, tag, mediaState, currentApiKey, asset)
@@ -154,7 +161,7 @@ internal class MediaProvidersCoordinator
                     val result =
                         apiProviderUseCases.discoverApiModels(
                             ApiModelDiscoveryRequest(
-                                provider = draft.provider,
+                                provider = draft.provider.toDomain(),
                                 currentApiKey = currentApiKey.value,
                                 credentialAlias = credentialAlias,
                                 baseUrl = draft.baseUrl,
@@ -165,8 +172,8 @@ internal class MediaProvidersCoordinator
                         state.copy(
                             discoveredApiModels =
                                 result.models.filterMediaModels(
-                                    capability = draft.capability,
-                                    provider = draft.provider,
+                                    capability = draft.capability.toDomain(),
+                                    provider = draft.provider.toDomain(),
                                 ),
                             discoveredApiModelScope = result.scope,
                             isDiscoveryTruncated = result.isTruncated,
@@ -216,11 +223,11 @@ internal class MediaProvidersCoordinator
                 val mediaId =
                     mediaUseCases.saveMediaProvider(
                         com.browntowndev.enclave.domain.model.config.MediaProviderAsset(
-                            id = draft.id,
+                            id = MediaProviderId(draft.id),
                             displayName = draft.displayName,
-                            provider = draft.provider,
-                            capability = draft.capability,
-                            tasks = draft.tasks,
+                            provider = draft.provider.toDomain(),
+                            capability = draft.capability.toDomain(),
+                            tasks = draft.tasks.map { it.toDomain() }.toSet(),
                             modelName = draft.modelName,
                             baseUrl = draft.baseUrl,
                             credentialAlias = credentialAlias,
@@ -231,13 +238,13 @@ internal class MediaProvidersCoordinator
                 if (draft.useAsDefault) {
                     val modelTypes =
                         if (draft.tasks.isNotEmpty()) {
-                            draft.tasks.map { it.toModelType() }
+                            draft.tasks.map { it.toDomain().toModelType() }
                         } else {
                             val legacyType =
                                 when (draft.capability) {
-                                    MediaCapability.IMAGE -> ModelType.IMAGE_GENERATION
-                                    MediaCapability.VIDEO -> ModelType.VIDEO_GENERATION
-                                    MediaCapability.MUSIC -> ModelType.MUSIC_GENERATION
+                                    MediaCapabilityUi.IMAGE -> ModelType.IMAGE_GENERATION
+                                    MediaCapabilityUi.VIDEO -> ModelType.VIDEO_GENERATION
+                                    MediaCapabilityUi.MUSIC -> ModelType.MUSIC_GENERATION
                                 }
                             listOf(legacyType)
                         }
@@ -290,7 +297,9 @@ internal class MediaProvidersCoordinator
                 mediaState.update { state ->
                     val updatedCatalog = mergeDiscoveredModel(state.discoveredApiModels, detail)
                     val updatedDraft =
-                        state.assetDraft?.takeIf { it.modelName == draft.modelName }?.copy(tasks = detail.tasks)
+                        state.assetDraft?.takeIf { it.modelName == draft.modelName }?.copy(
+                            tasks = detail.tasks.map { it.toAssignmentUi() }.toSet(),
+                        )
                             ?: state.assetDraft
                     state.copy(
                         discoveredApiModels = updatedCatalog,

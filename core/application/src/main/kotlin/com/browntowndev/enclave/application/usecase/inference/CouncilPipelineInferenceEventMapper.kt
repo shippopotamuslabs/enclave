@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.moa.service
+package com.browntowndev.enclave.application.usecase.inference
 
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import kotlinx.coroutines.CancellationException
@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 
-internal object CouncilPipelineInferenceEventMapper {
+object CouncilPipelineInferenceEventMapper {
     fun handlePipelineInferenceEvent(
         event: InferenceEvent,
         chatId: String,

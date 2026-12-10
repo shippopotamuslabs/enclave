@@ -1,15 +1,16 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -56,7 +57,7 @@ class StableDiffusionSd15T2iRedTest {
         val sd15 = mapper.map(localAsset("sd15", LocalImageGenerationModelRegistry.SD15_QNN_SHA256, assignments = emptyList()))
 
         assertTrue(sd15.isImageGenerationCapable)
-        assertTrue(sd15.configurations.any { ModelType.IMAGE_GENERATION in it.defaultAssignments })
+        assertTrue(sd15.configurations.any { ModelType.IMAGE_GENERATION.toAssignmentUi() in it.defaultAssignments })
 
         val selectable =
             selectableLocalAssetsForSlot(
@@ -115,13 +116,13 @@ class StableDiffusionSd15T2iRedTest {
             ModelType.DRAFT_TWO,
             ModelType.FINAL_SYNTHESIS,
         ).forEach { modelType ->
-                val selectable = selectableLocalAssetsForSlot(modelType = modelType, assets = assets)
-                assertEquals(
-                    listOf(chatModel),
-                    selectable,
-                    "Diffusion assets should be hidden from $modelType assignment options",
-                )
-            }
+            val selectable = selectableLocalAssetsForSlot(modelType = modelType, assets = assets)
+            assertEquals(
+                listOf(chatModel),
+                selectable,
+                "Diffusion assets should be hidden from $modelType assignment options",
+            )
+        }
     }
 
     @Test

@@ -299,6 +299,8 @@ class ChatViewModelTest {
                     ),
                 ),
             )
+            // ENC-525: artifact hydration now reads via ChatUseCases; serve the seeded repository flow.
+            chatUseCases.getChatUseCase.flowsByChatId[chatId] = chatRepository.getMessagesForChat(chatId)
 
             chatViewModel.onArtifactCardClick(
                 messageId = MessageId("message-1"),
