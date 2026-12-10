@@ -7,8 +7,10 @@
 #     The branch-protection "up to date" requirement is off: a PR merges
 #     as soon as its own pipeline is green, and cross-PR collisions are
 #     caught post-merge on main (fix forward).
-#   - the nightly schedule runs the emulator tests and assemble-debug
-#     (ENC-552: assemble-debug demoted off push to schedule/dispatch).
+#   - the nightly schedule runs the emulator soak (nightly-soak)
+#     and assemble-debug (ENC-552). The connected-device-tests
+#     job was cut in ENC-568 (failed 29/29 scheduled nights; no
+#     device farm per Wave 2 ruling).
 #   - assemble jobs never gate PRs. Triggers are per-job (see each
 #     job below): assemble-release-gate runs on push + dispatch,
 #     assemble-debug on schedule + dispatch (ENC-552). PRs stay
@@ -35,7 +37,7 @@
 # Trigger model:
 #   - PR targeting the default branch                  -> pull_request: [main]
 #   - push to default branch                           -> push: [main]
-#   - schedule (nightly)                             -> emulator tests + assemble-debug
+#   - schedule (nightly)                             -> nightly-soak + assemble-debug
 #   - workflow_dispatch inputs                   -> force screenshot/rust/agent fallbacks
 name: CI
 
@@ -938,47 +940,6 @@ jobs:
       # give the daemon 2g metaspace for this job only.
       - name: Assemble release (ephemeral signing)
         uses: ./.github/actions/ephemeral-release-assemble
-
-  # nightly-emulator-tests (stage nightly; schedule only,
-  # allow_failure, ENC-15). RUNNER NOTE: this job needs /dev/kvm.
-  # ubuntu-latest exposes KVM after the udev step below; the job fails
-  # fast with a clear message when KVM is unavailable.
-  nightly-emulator-tests:
-    name: nightly-emulator-tests
-    runs-on: ubuntu-latest
-    if: github.event_name == 'schedule'
-    continue-on-error: true
-    timeout-minutes: 120
-    env:
-      ANDROID_AVD_HOME: ${{ github.workspace }}/../ci-home/android-home/avd
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/fetch-submodules
-      - uses: ./.github/actions/android-setup
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/emulator-avd-setup
-      - name: Boot emulator and run device tests
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          test -c /dev/kvm || (echo "ERROR: /dev/kvm is not available on this runner; the nightly emulator job requires a KVM-capable runner (ENC-15)."; ls -la /dev/kvm* 2>/dev/null || true; exit 1)
-          "$ANDROID_HOME/emulator/emulator" -avd ci-test -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -wipe-data &
-          timeout 1200 bash -c 'adb wait-for-device; while [[ -z $(adb shell getprop sys.boot_completed | tr -d "\r") ]]; do sleep 5; done'
-          ./gradlew :app:connectedDebugAndroidTest :core:data:connectedDebugAndroidTest
-      - name: Publish test results
-        if: always()
-        uses: mikepenz/action-junit-report@v5
-        with:
-          report_paths: "**/build/outputs/androidTest-results/connected/*.xml"
-      - name: Upload device test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: emulator-test-reports
-          path: |
-            **/build/reports/androidTests/
-            **/build/outputs/androidTest-results/
-          if-no-files-found: ignore
-          retention-days: 7
 
   # nightly-soak (ENC-506): emulator soak of the ephemeral release APK
   # on the scheduled nightly workflow only (emulator tests are
