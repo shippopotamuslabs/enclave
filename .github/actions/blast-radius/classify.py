@@ -21,9 +21,9 @@ emits tier 2 rather than under-classifying.
 
 Usage:
   classify.py --config .github/agentflow.yml --base <sha> --head <sha>
-  classify.py --config FILE --files-from LIST --diff-from PATCH
-    (files mode is used by scripts/gland, ENC-503, which classifies
-    working-tree changes before committing them.)
+  scripts/gland (ENC-503) imports classify()/parse_config() as a
+  library to classify working-tree changes before committing them;
+  there is intentionally no second CLI input mode.
 Output: stdout lines `tier=N`, `reason=...`; also appends `tier=N`
 to $GITHUB_OUTPUT when set. Exit 0 on any classification (including
 fail-safe tier 2).
@@ -269,8 +269,6 @@ def main(argv=None):
     parser.add_argument("--repo", default=".")
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
-    parser.add_argument("--files-from", default="")
-    parser.add_argument("--diff-from", default="")
     args = parser.parse_args(argv)
 
     try:
@@ -279,15 +277,7 @@ def main(argv=None):
         with open(args.config, encoding="utf-8") as fh:
             config = parse_config(fh.read())
         validate_config(config)
-        if args.files_from:
-            with open(args.files_from, encoding="utf-8") as fh:
-                files = [ln.strip() for ln in fh if ln.strip()]
-            diff_text = ""
-            if args.diff_from:
-                with open(args.diff_from, encoding="utf-8") as fh:
-                    diff_text = fh.read()
-        else:
-            files, diff_text = git_diff(args.repo, args.base, args.head)
+        files, diff_text = git_diff(args.repo, args.base, args.head)
         tier, reasons = classify(files, diff_text, config)
     except Exception as exc:  # fail safe: never under-classify on error
         tier, reasons = 2, [f"fail-safe tier 2: {exc}"]

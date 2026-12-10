@@ -18,24 +18,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 SCRIPT = os.path.join(HERE, "classify.py")
 
-FALLBACK_CONFIG = {
-    "harness_paths": ["contracts/**", ".github/**", "core/testing/**"],
-    "tier2_paths": ["firestore.rules", "**/EnclaveDatabaseMigrations.kt"],
-    "golden_paths": ["**/src/screenshotTestDebug/reference/**"],
-    "submodule_tier2_paths": ["third_party/agent_core"],
-    "submodule_paths": ["third_party/agent_core", "third_party/whisper.cpp"],
-}
-
-
 def load_config():
-    env_path = os.environ.get("AGENTFLOW_CONFIG", "")
-    candidates = [env_path] if env_path else [
-        os.path.join(REPO_ROOT, ".github", "agentflow.yml")]
-    for path in candidates:
-        if path and os.path.exists(path):
-            with open(path, encoding="utf-8") as fh:
-                return cl.parse_config(fh.read())
-    return dict(FALLBACK_CONFIG)
+    # The shipped canonical config is the fixture: missing/partial
+    # config must fail here, not silently fall back to a hand copy.
+    path = os.environ.get("AGENTFLOW_CONFIG") or os.path.join(
+        REPO_ROOT, ".github", "agentflow.yml")
+    if not os.path.exists(path):
+        raise RuntimeError(f"shipped agentflow.yml not found at {path}")
+    with open(path, encoding="utf-8") as fh:
+        cfg = cl.parse_config(fh.read())
+    cl.validate_config(cfg)
+    return cfg
 
 
 CONFIG = load_config()
@@ -94,12 +87,9 @@ inline_paths: ["a/**", 'b/**']
 
 
 class RealConfigTest(unittest.TestCase):
-    def test_shipped_config_when_present(self):
-        path = os.environ.get("AGENTFLOW_CONFIG") or os.path.join(
-            REPO_ROOT, ".github", "agentflow.yml")
-        if not os.path.exists(path):
-            self.skipTest("canonical agentflow.yml not present yet (lands with ENC-500)")
-        with open(path, encoding="utf-8") as fh:
+    def test_shipped_config_loads_and_classifies(self):
+        with open(os.environ.get("AGENTFLOW_CONFIG") or os.path.join(
+                REPO_ROOT, ".github", "agentflow.yml"), encoding="utf-8") as fh:
             cfg = cl.parse_config(fh.read())
         cl.validate_config(cfg)
         tier, _ = cl.classify(["contracts/AGENTFLOW.md"], "", cfg)
@@ -197,35 +187,19 @@ class ClassifyTest(unittest.TestCase):
 
 
 class CliTest(unittest.TestCase):
-    def run_cli(self, config_text, files, diff_text):
+    def run_cli(self, config_text):
         with tempfile.TemporaryDirectory() as td:
             cfg = os.path.join(td, "agentflow.yml")
-            fl = os.path.join(td, "files.txt")
-            df = os.path.join(td, "diff.patch")
             with open(cfg, "w") as fh:
                 fh.write(config_text)
-            with open(fl, "w") as fh:
-                fh.write("\n".join(files) + "\n")
-            with open(df, "w") as fh:
-                fh.write(diff_text)
             out = subprocess.run(
-                [sys.executable, SCRIPT, "--config", cfg,
-                 "--files-from", fl, "--diff-from", df],
+                [sys.executable, SCRIPT, "--repo", REPO_ROOT,
+                 "--config", cfg, "--base", "HEAD~1", "--head", "HEAD"],
                 capture_output=True, text=True, check=True)
             return out.stdout
 
-    def test_files_from_mode(self):
-        cfg = json.dumps(FALLBACK_CONFIG)
-        # classify.py parses YAML subset; JSON is valid subset-compatible
-        # only for list values in block form, so use block form here.
-        block = "".join(
-            f"{k}:\n" + "".join(f'  - "{v}"\n' for v in vs)
-            for k, vs in FALLBACK_CONFIG.items())
-        out = self.run_cli(block, ["core/domain/src/main/kotlin/com/example/Api.kt"], EXPORTED_DIFF)
-        self.assertIn("tier=1", out)
-
     def test_empty_config_fails_safe_tier2(self):
-        out = self.run_cli("", ["contracts/AGENTFLOW.md"], "")
+        out = self.run_cli("")
         self.assertIn("tier=2", out)
         self.assertIn("fail-safe", out)
 
