@@ -220,7 +220,19 @@ fun ModelDownloadScreen(
     }
 
     DownloadScreenContent(
-        uiState = uiState,
+        downloadState =
+            DownloadState(
+                status = uiState.status,
+                overallProgress = uiState.overallProgress,
+                modelsTotal = uiState.modelsTotal,
+                modelsComplete = uiState.modelsComplete,
+                estimatedTimeRemaining = uiState.estimatedTimeRemaining,
+                currentSpeedMBs = uiState.currentSpeedMBs,
+                errorMessage = uiState.errorMessage,
+                postProcessProgress = uiState.postProcessProgress,
+            ),
+        wifiOnly = uiState.wifiOnly,
+        files = uiState.files,
         hasPermission = hasNotificationPermission,
         onPause = { viewModel.pauseDownloads() },
         onResume = { viewModel.resumeDownloads() },
@@ -245,7 +257,9 @@ fun ModelDownloadScreen(
  */
 @Composable
 internal fun DownloadScreenContent(
-    uiState: DownloadUiState,
+    downloadState: DownloadState,
+    wifiOnly: Boolean,
+    files: List<FileProgressUiModel>,
     hasPermission: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -259,8 +273,8 @@ internal fun DownloadScreenContent(
         overlayBottomBar = true,
         bottomBar = {
             DownloadControls(
-                status = uiState.status,
-                wifiOnly = uiState.wifiOnly,
+                status = downloadState.status,
+                wifiOnly = wifiOnly,
                 onPause = onPause,
                 onResume = onResume,
                 onCancel = onCancel,
@@ -279,29 +293,29 @@ internal fun DownloadScreenContent(
         ) {
             // Header
             DownloadHeader(
-                status = uiState.status,
-                progress = { uiState.overallProgress },
-                postProcessProgress = uiState.postProcessProgress,
-                modelsComplete = uiState.modelsComplete,
-                modelsTotal = uiState.modelsTotal,
-                speedMBs = uiState.currentSpeedMBs,
-                eta = uiState.estimatedTimeRemaining,
+                status = downloadState.status,
+                progress = { downloadState.overallProgress },
+                postProcessProgress = downloadState.postProcessProgress,
+                modelsComplete = downloadState.modelsComplete,
+                modelsTotal = downloadState.modelsTotal,
+                speedMBs = downloadState.currentSpeedMBs,
+                eta = downloadState.estimatedTimeRemaining,
             )
 
             Spacer(modifier = Modifier.height(24.dp))
 
             // File list
             FileProgressList(
-                files = uiState.files,
-                downloadStatus = uiState.status,
-                postProcessProgress = uiState.postProcessProgress,
+                files = files,
+                downloadStatus = downloadState.status,
+                postProcessProgress = downloadState.postProcessProgress,
                 modifier = Modifier.weight(1f),
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
             // Error message
-            uiState.errorMessage?.let { error ->
+            downloadState.errorMessage?.let { error ->
                 ErrorBanner(
                     message = error,
                     onRetry = onRetry,
