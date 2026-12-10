@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.InsertPhoto
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -52,7 +51,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.enclave.rememberNeoDisabledClick
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ChatSpeechStateUi
 import com.browntowndev.enclave.feature.chat.isActiveVoiceInput
@@ -150,6 +149,7 @@ fun InputBar(
 
     UniversalInputBar(
         isExpanded = isExpanded,
+        shape = EnclaveThemeAccessor.shapes.inputBarShape,
         modifier =
             modifier.then(
                 if (!isExpanded && !speechState.isActiveVoiceInput) {
@@ -182,10 +182,10 @@ fun InputBar(
                         Modifier
                             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
                             .enclaveSurface(
-                                backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                                backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken,
                                 borderColor = enclaveBorderColor(),
                                 withShadow = false,
-                                shape = EnclaveNeoTokens.shape,
+                                shape = EnclaveThemeAccessor.shapes.panel,
                             ).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -193,13 +193,13 @@ fun InputBar(
                         imageVector = Icons.Default.AttachFile,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = EnclaveThemeAccessor.colors.textMuted,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = selectedFileName ?: "",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.labelMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 200.dp),
@@ -212,7 +212,7 @@ fun InputBar(
                             Modifier
                                 .size(16.dp)
                                 .clickable { onClearFile() },
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
             }

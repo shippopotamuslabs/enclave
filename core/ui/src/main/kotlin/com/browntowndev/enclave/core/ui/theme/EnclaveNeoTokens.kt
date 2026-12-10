@@ -35,9 +35,6 @@ object EnclaveNeoTokens {
             bottomStart = userBubbleCornerLarge,
         )
 
-    /** Hard shadow under user bubbles (shared chat HTML uses 6px). */
-    val userBubbleShadowOffset: Dp = 6.dp
-
     val userBubbleContentPadding: Dp = 20.dp
 
     /** Bottom-docked input bar (rounded top edge only). */

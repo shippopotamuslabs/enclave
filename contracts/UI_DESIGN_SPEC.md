@@ -91,7 +91,7 @@ The neutral `EnclaveThemeSpec` bundle (§1.4 code block above) carries only the 
 - **Shapes.** The bundle carries the family's full shape scale (§1.4.5 for Tonal; §1.3 for Neo) as named roles, not a single panel radius.
 - **Elevations.** The bundle carries the family's elevation model (§1.4.4 for Tonal; hard offset shadows for Neo).
 - **Glass styles derived from colors.** Glass/bar treatments (§8.7) derive their tints from the bundle's color roles (surface/scrim/accent) rather than standalone constants, so a palette change re-tints glass automatically. Neo glass stays opaque per its spec (§8.7 register note).
-- **Screen padding.** The bundle carries the single spec spacing role (`screenHorizontalPadding`, 20dp in both families) — a pre-existing screen inset off the Gospel spacing scale, carried in the spec so features read no Neo token; Neo and Tonal rendering unchanged (ENC-418).
+- **Screen padding.** The bundle carries the single spec spacing role (`screenHorizontalPadding`, 20dp in both families) — a pre-existing screen inset off the Gospel spacing scale, carried in the spec so features read no Neo token; Neo and Tonal rendering unchanged (ENC-418). Two additional spec-carried off-scale values follow the same pattern (ENC-419): the `userBubbleShadowOffset` elevation role (6dp in both families) and the `thumbnailCorner` shape role (6dp in both families), both rendering-unchanged in both families.
 
 #### 1.4.2 Tonal (Material family) rendering
 

@@ -39,7 +39,46 @@ data class EnclaveShapes(
     val extraLargeCorner: Dp,
     /** Button press morph (ENC-137, Button Shape Gospel §8.6) as one coherent spec value. */
     val buttonPressMorph: EnclaveButtonPressMorph,
+    /**
+     * Locked chat user-bubble shape (ENC-419, UI_DESIGN_SPEC §2 preserve):
+     * 16.dp corners with the 3.dp bottom-end tail. Identical in both
+     * families — the former `EnclaveNeoTokens.userBubbleShape` value.
+     */
+    val userBubbleShape: Shape,
+    /**
+     * Locked chat input-bar shape (ENC-419, UI_DESIGN_SPEC §3 preserve):
+     * rounded top edge only (4.dp top, square bottom). Identical in both
+     * families — the former `EnclaveNeoTokens.inputBarShape` value.
+     */
+    val inputBarShape: Shape,
+    /**
+     * Artifact document-thumbnail clip (ENC-419): 6.dp corner, identical
+     * in both families — the former literal `RoundedCornerShape(6.dp)`
+     * at the chat artifact-card thumbnail tile.
+     */
+    val thumbnailCorner: Shape,
 )
+
+/** Locked §2 user-bubble shape (ENC-419): current values, both families. */
+private val LockedUserBubbleShape: Shape =
+    RoundedCornerShape(
+        topStart = 16.dp,
+        topEnd = 16.dp,
+        bottomEnd = 3.dp,
+        bottomStart = 16.dp,
+    )
+
+/** Locked §3 input-bar shape (ENC-419): current values, both families. */
+private val LockedInputBarShape: Shape =
+    RoundedCornerShape(
+        topStart = 4.dp,
+        topEnd = 4.dp,
+        bottomStart = 0.dp,
+        bottomEnd = 0.dp,
+    )
+
+/** Artifact document-thumbnail corner (ENC-419): current value, both families. */
+private val LockedThumbnailCornerShape: Shape = RoundedCornerShape(6.dp)
 
 /**
  * Button press morph (ENC-137): resting corner, pressed corner, and press
@@ -83,6 +122,8 @@ data class EnclaveSurfacePolicy(
 data class EnclaveElevations(
     val cardShadowOffset: Dp,
     val buttonShadowOffset: Dp,
+    /** Locked user-bubble hard shadow offset (ENC-419): 6.dp in both families. */
+    val userBubbleShadowOffset: Dp,
     val useHardShadow: Boolean,
     val hardShadowColor: Color,
 )
@@ -291,6 +332,9 @@ internal fun tonalShapes(): EnclaveShapes {
                 pressedCorner = mediumCorner,
                 pressScale = ShippopotamusButtonPressedScale,
             ),
+        userBubbleShape = LockedUserBubbleShape,
+        inputBarShape = LockedInputBarShape,
+        thumbnailCorner = LockedThumbnailCornerShape,
     )
 }
 
@@ -304,6 +348,9 @@ internal fun neoBrutalistShapes(): EnclaveShapes {
         largeCorner = EnclaveNeoTokens.cornerRadius,
         extraLargeCorner = EnclaveNeoTokens.cornerRadius,
         buttonPressMorph = EnclaveButtonPressMorph.noMorph(mediumCorner),
+        userBubbleShape = LockedUserBubbleShape,
+        inputBarShape = LockedInputBarShape,
+        thumbnailCorner = LockedThumbnailCornerShape,
     )
 }
 

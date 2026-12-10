@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,8 +54,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -101,7 +100,7 @@ fun LiveVoiceOverlay(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(EnclaveThemeAccessor.colors.surfaceBase)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
     ) {
@@ -109,7 +108,7 @@ fun LiveVoiceOverlay(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding),
+                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
@@ -147,9 +146,9 @@ fun LiveVoiceOverlay(
                             isMuted -> "Muted"
                             else -> "Listening"
                         },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                 )
 
                 if (activeToolCallBanner != null) {
@@ -159,10 +158,10 @@ fun LiveVoiceOverlay(
                             Modifier
                                 .fillMaxWidth()
                                 .enclaveSurface(
-                                    backgroundColor = MaterialTheme.colorScheme.surface,
+                                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                                     borderColor = enclaveBorderColor(),
                                     withShadow = true,
-                                    shape = EnclaveNeoTokens.shape,
+                                    shape = EnclaveThemeAccessor.shapes.panel,
                                 ).padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
@@ -317,8 +316,8 @@ private fun LiveVoiceOrb(
     )
     val orbColor =
         when {
-            isSpeaking -> MaterialTheme.colorScheme.secondary
-            else -> MaterialTheme.colorScheme.primary
+            isSpeaking -> EnclaveThemeAccessor.colors.textMuted
+            else -> EnclaveThemeAccessor.colors.accent
         }
 
     Box(
@@ -354,11 +353,11 @@ private fun LiveVoiceWaveform(
 ) {
     val activeColor =
         if (isAssistantSpeaking) {
-            MaterialTheme.colorScheme.secondary
+            EnclaveThemeAccessor.colors.textMuted
         } else {
-            MaterialTheme.colorScheme.primary
+            EnclaveThemeAccessor.colors.accent
         }
-    val silenceColor = MaterialTheme.colorScheme.surfaceVariant
+    val silenceColor = EnclaveThemeAccessor.colors.surfaceSunken
     val connectingPulse =
         if (!isActive) {
             val infiniteTransition = rememberInfiniteTransition(label = "liveVoiceIdleWavePulse")
@@ -423,10 +422,10 @@ private fun LiveVoiceUserCaptionCard(
             modifier
                 .fillMaxWidth()
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = enclaveBorderColor(),
                     withShadow = true,
-                    shape = EnclaveNeoTokens.shape,
+                    shape = EnclaveThemeAccessor.shapes.panel,
                 ).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -437,9 +436,9 @@ private fun LiveVoiceUserCaptionCard(
         ) {
             Text(
                 text = "You",
-                style = MaterialTheme.typography.labelLarge,
+                style = EnclaveThemeAccessor.spec.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = EnclaveThemeAccessor.colors.accent,
             )
             if (showChevron) {
                 EnclaveSecondaryIconButton(
@@ -453,7 +452,7 @@ private fun LiveVoiceUserCaptionCard(
                     contentDescription =
                         if (isExpanded) "Collapse caption" else "Expand caption",
                     size = 40.dp,
-                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    iconTint = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
         }
@@ -466,8 +465,8 @@ private fun LiveVoiceUserCaptionCard(
             ) {
                 Text(
                     text = displayText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
                     textAlign = TextAlign.Start,
                     modifier =
                         Modifier
@@ -478,8 +477,8 @@ private fun LiveVoiceUserCaptionCard(
         } else {
             Text(
                 text = displayText,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textPrimary,
                 textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = USER_CAPTION_MAX_LINES,
@@ -515,18 +514,18 @@ private fun LiveVoiceCaptionCard(
             modifier
                 .fillMaxWidth()
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = enclaveBorderColor(),
                     withShadow = true,
-                    shape = EnclaveNeoTokens.shape,
+                    shape = EnclaveThemeAccessor.shapes.panel,
                 ).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = EnclaveThemeAccessor.spec.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            color = EnclaveThemeAccessor.colors.accent,
         )
         Box(
             modifier =
@@ -536,8 +535,8 @@ private fun LiveVoiceCaptionCard(
         ) {
             Text(
                 text = displayText,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textPrimary,
                 textAlign = TextAlign.Start,
                 modifier =
                     Modifier

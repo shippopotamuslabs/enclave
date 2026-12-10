@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
 
 /**
@@ -54,7 +55,7 @@ fun UseTheCouncilPopup(
                     .enclaveSurface(
                         backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
                         borderColor = enclaveBorderColor(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
                     ).clickable(onClick = onUseTheCouncil)
                     .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -75,13 +76,13 @@ fun UseTheCouncilPopup(
                 ) {
                     Text(
                         text = stringResource(R.string.use_the_council),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = EnclaveThemeAccessor.spec.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                     Text(
                         text = stringResource(R.string.use_the_council_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
                     )
                 }

@@ -121,6 +121,36 @@ class EnclaveShapesSpecTest {
     }
 
     @Test
+    fun lockedChatShapes_identicalInBothFamiliesBothModes() {
+        // ENC-419 locked §2/§3 shapes: former EnclaveNeoTokens values,
+        // carried unchanged in both families (Neo pixel-identical).
+        val expectedUserBubble =
+            RoundedCornerShape(
+                topStart = 16.dp,
+                topEnd = 16.dp,
+                bottomEnd = 3.dp,
+                bottomStart = 16.dp,
+            )
+        val expectedInputBar =
+            RoundedCornerShape(
+                topStart = 4.dp,
+                topEnd = 4.dp,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            )
+        val expectedThumbnailCorner = RoundedCornerShape(6.dp)
+        assertEquals(EnclaveNeoTokens.userBubbleShape, expectedUserBubble)
+        assertEquals(EnclaveNeoTokens.inputBarShape, expectedInputBar)
+        for (dark in listOf(true, false)) {
+            for (spec in listOf(TonalSpec.resolve(dark = dark), NeoBrutalistSpec.resolve(dark = dark))) {
+                assertEquals(expectedUserBubble, spec.shapes.userBubbleShape)
+                assertEquals(expectedInputBar, spec.shapes.inputBarShape)
+                assertEquals(expectedThumbnailCorner, spec.shapes.thumbnailCorner)
+            }
+        }
+    }
+
+    @Test
     fun tonalSurfacePolicy_borderlessDefaultOutlinedOneDpBorderSubtle() {
         val dark = TonalSpec.resolve(dark = true)
         val light = TonalSpec.resolve(dark = false)
