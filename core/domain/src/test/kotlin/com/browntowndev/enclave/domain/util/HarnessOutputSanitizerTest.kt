@@ -1,7 +1,12 @@
 package com.browntowndev.enclave.domain.util
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 class HarnessOutputSanitizerTest {
     @Test
@@ -45,6 +50,42 @@ class HarnessOutputSanitizerTest {
         val buffer = HarnessOutputSanitizer.StreamBuffer()
         assertEquals("Hello", buffer.append("Hello"))
         assertEquals(" world", buffer.append(" world"))
+    }
+
+    @Test
+    fun streamBuffer_concurrentAppendAndReset_neverThrowsAndEmitsEveryEmitSafeChunk() {
+        val buffer = HarnessOutputSanitizer.StreamBuffer()
+        val chunks = (1..2_000).map { "chunk$it " }
+        val emitted = ConcurrentLinkedQueue<String>()
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        val startGate = CountDownLatch(1)
+        val appendsDone = AtomicBoolean(false)
+
+        val resetter =
+            thread {
+                startGate.await()
+                while (!appendsDone.get()) {
+                    buffer.reset()
+                }
+            }
+        val appender =
+            thread {
+                startGate.await()
+                try {
+                    chunks.forEach { emitted.add(buffer.append(it)) }
+                } catch (throwable: Throwable) {
+                    failures.add(throwable)
+                } finally {
+                    appendsDone.set(true)
+                }
+            }
+
+        startGate.countDown()
+        appender.join()
+        resetter.join()
+
+        assertTrue(failures.isEmpty(), "StreamBuffer threw under concurrent reset: " + failures.peek())
+        assertEquals(chunks, emitted.toList())
     }
 
     @Test

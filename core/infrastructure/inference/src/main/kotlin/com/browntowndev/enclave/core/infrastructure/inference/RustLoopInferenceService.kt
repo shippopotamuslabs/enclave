@@ -204,6 +204,10 @@ class RustLoopInferenceService(
                             onTextToken: suspend (String) -> Unit,
                             onThinkingToken: suspend (String) -> Unit,
                         ): AgentModelTurnResult {
+                            // Reset on this producer coroutine, which owns every buffer
+                            // append. The collector coroutine lags the producer, so
+                            // resetting from its TurnStarted handling raced these appends.
+                            harnessOutputBuffer.reset()
                             modelTurnInProgress.set(true)
                             val turnOptions =
                                 options.copy(
@@ -321,7 +325,6 @@ class RustLoopInferenceService(
                         when (event) {
                             is AgentLoopEvent.TurnStarted -> {
                                 sessionTurnIndex.set(event.index)
-                                harnessOutputBuffer.reset()
                                 send(InferenceEvent.AnswerStreamBoundary(modelType))
                             }
                             is AgentLoopEvent.TextToken -> {
@@ -415,7 +418,6 @@ class RustLoopInferenceService(
                             }
                             is AgentLoopEvent.ModelApiRetryScheduled -> {
                                 assistantText.clear()
-                                harnessOutputBuffer.reset()
                                 send(
                                     InferenceEvent.ModelApiRetryScheduled(
                                         attempt = event.attempt,

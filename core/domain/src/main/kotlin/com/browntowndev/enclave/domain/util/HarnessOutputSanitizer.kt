@@ -30,22 +30,30 @@ object HarnessOutputSanitizer {
     class StreamBuffer {
         private val pending = StringBuilder()
 
+        // Appends run on the model-turn producer coroutine while resets arrive
+        // from the event collector coroutine; each operation must be atomic
+        // or a reset landing mid-append corrupts the pending-length math.
+        private val lock = Any()
+
         fun append(chunk: String): String {
             if (chunk.isEmpty()) {
                 return ""
             }
-            pending.append(chunk)
-            return drainEmitSafePrefix()
+            return synchronized(lock) {
+                pending.append(chunk)
+                drainEmitSafePrefix()
+            }
         }
 
-        fun flush(): String {
-            val remaining = pending.toString()
-            pending.clear()
-            return sanitize(remaining)
-        }
+        fun flush(): String =
+            synchronized(lock) {
+                val remaining = pending.toString()
+                pending.clear()
+                sanitize(remaining)
+            }
 
         fun reset() {
-            pending.clear()
+            synchronized(lock) { pending.clear() }
         }
 
         private fun drainEmitSafePrefix(): String {
