@@ -12,8 +12,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Forwards [LoggingPort.error] throwables to [TelemetryEventPort.emitException] while preserving
- * Crashlytics reporting through the internal logging port when the user has opted in.
+ * Sink-separated [LoggingPort] adapter (ENC-271): [error] delegates locally only
+ * and never emits telemetry; [recordExceptionalFailure] is the sole path that
+ * forwards to [TelemetryEventPort.emitException] (the persisted exception
+ * record) while preserving Crashlytics reporting through the internal logging
+ * port when the user has opted in.
  */
 @Singleton
 class TelemetryLoggingAdapter

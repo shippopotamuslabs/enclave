@@ -174,5 +174,12 @@ class FfiPayloadGuardTest {
             message: String,
             throwable: Throwable?,
         ) {}
+        override fun recordExceptionalFailure(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+        ) {
+            error(tag, message, throwable)
+        }
     }
 }

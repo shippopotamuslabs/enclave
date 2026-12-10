@@ -460,6 +460,13 @@ class ToolSearchWireDiscoveryTest {
             message: String,
             throwable: Throwable?,
         ) = Unit
+        override fun recordExceptionalFailure(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+        ) {
+            error(tag, message, throwable)
+        }
     }
 
     private class RecordingWireToolsService : RustCompatibleInferenceService {

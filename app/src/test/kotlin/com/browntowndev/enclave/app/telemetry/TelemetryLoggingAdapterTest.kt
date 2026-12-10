@@ -4,7 +4,6 @@ import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.port.telemetry.TelemetryEventPort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -20,13 +19,7 @@ class TelemetryLoggingAdapterTest {
             val gate = FakeAutomaticErrorTrackingGate(enabled = true)
             val telemetryPort = FakeTelemetryEventPort()
             val delegate = FakeLoggingPort()
-            val adapter =
-                TelemetryLoggingAdapter(
-                    delegate = delegate,
-                    telemetryEventPort = telemetryPort,
-                    errorTrackingGate = gate,
-                    applicationScope = this,
-                )
+            val adapter = adapter(this, gate, telemetryPort, delegate)
             val error = IllegalStateException("boom")
             adapter.error("TestTag", "failed", error)
             advanceUntilIdle()
@@ -55,13 +48,7 @@ class TelemetryLoggingAdapterTest {
             val gate = FakeAutomaticErrorTrackingGate(enabled = true)
             val telemetryPort = FakeTelemetryEventPort()
             val delegate = FakeLoggingPort()
-            val adapter =
-                TelemetryLoggingAdapter(
-                    delegate = delegate,
-                    telemetryEventPort = telemetryPort,
-                    errorTrackingGate = gate,
-                    applicationScope = this,
-                )
+            val adapter = adapter(this, gate, telemetryPort, delegate)
             val error = IllegalStateException("boom")
             adapter.recordExceptionalFailure("BoundaryTag", "unhandled", error)
             advanceUntilIdle()
@@ -78,13 +65,7 @@ class TelemetryLoggingAdapterTest {
             val telemetryPort =
                 FakeTelemetryEventPort().apply { emitFailure = IllegalStateException("db exploded") }
             val delegate = FakeLoggingPort()
-            val adapter =
-                TelemetryLoggingAdapter(
-                    delegate = delegate,
-                    telemetryEventPort = telemetryPort,
-                    errorTrackingGate = gate,
-                    applicationScope = this,
-                )
+            val adapter = adapter(this, gate, telemetryPort, delegate)
             adapter.recordExceptionalFailure("BoundaryTag", "unhandled", IllegalStateException("boom"))
             advanceUntilIdle()
 
@@ -96,9 +77,10 @@ class TelemetryLoggingAdapterTest {
         scope: CoroutineScope,
         gate: FakeAutomaticErrorTrackingGate,
         telemetryPort: TelemetryEventPort,
+        delegate: FakeLoggingPort = FakeLoggingPort(),
     ): TelemetryLoggingAdapter =
         TelemetryLoggingAdapter(
-            delegate = FakeLoggingPort(),
+            delegate = delegate,
             telemetryEventPort = telemetryPort,
             errorTrackingGate = gate,
             applicationScope = scope,
