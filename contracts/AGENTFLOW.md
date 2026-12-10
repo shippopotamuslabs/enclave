@@ -26,6 +26,10 @@ the §5 `verified` gate no longer requires CodeQL; advancement
 gates on the CI `land-gate` + `assemble-release-gate` check-runs
 and CodeQL runs weekly on schedule (Contract Waiver scoped to the
 ENC-555 §5 amendment).
+Amended for ENC-564 at explicit user direction
+(2026-12-10, ENC-546 item 1 Wave 2 ruling CUT): ktlint is removed
+from the §3 gate composition entirely (Contract Waiver scoped to
+the ENC-564 §3 amendment).
 
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
@@ -99,10 +103,13 @@ existing `static-analysis`/`unit-tests` aggregator pattern
 - **Tier 2 PR path:** the gate is three required checks that bind
   only when a PR is opened. `land-gate` (ci.yml) aggregates ci.yml
   jobs only — a job can only `need` jobs in its own workflow — namely
-  detekt/ktlint (`static-analysis` + `ktlint`) on the PR path,
-  with `lintDebug` (`lint`) as a push-only leg (ENC-553): on PRs
-  `static-analysis` requires detekt and accepts lint skipped; on
-  push it requires both, all affected
+  detekt (`static-analysis`) on the PR path, with `lintDebug`
+  (`lint`) as a push-only leg (ENC-553): on PRs `static-analysis`
+  requires detekt and accepts lint skipped; on push it requires
+  both. ktlint is not part of the gate (ENC-564: cut 2026-12-10 —
+  it ran with `ignoreFailures=true`, so it could never fail a job
+  and bought no protection for its per-run cost; formatting stays
+  an agent/code-review concern, not a CI gate). All affected
   unit-test legs (`unit-tests`), screenshot tests when UI paths
   changed, and functions/Rust legs when their paths changed.
   `pr-title` (pr-title.yml) and `chomp-review` (chomp.yml, §8) are

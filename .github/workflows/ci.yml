@@ -373,7 +373,8 @@ jobs:
   # static-analysis (stage check) ran `detekt lintDebug` in one
   # invocation. Split into detekt + lint jobs that run in PARALLEL; the
   # static-analysis job below aggregates them so the check keeps its
-  # name. ktlint was already its own job and stays standalone.
+  # name. (The former standalone ktlint job was cut in ENC-564;
+  # see AGENTFLOW.md §3.)
   detekt:
     name: detekt
     runs-on: ubuntu-latest
@@ -419,28 +420,6 @@ jobs:
         with:
           name: lint-reports
           path: "**/build/reports/lint-results-debug*"
-          if-no-files-found: ignore
-          retention-days: 7
-
-  ktlint:
-    name: ktlint
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: [blast-radius]
-    if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/fetch-submodules
-      - uses: ./.github/actions/android-setup
-      - uses: ./.github/actions/gradle-cache
-      - name: ktlint
-        run: ./gradlew ktlintCheck
-      - name: Upload ktlint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ktlint-reports
-          path: "**/build/reports/ktlint/"
           if-no-files-found: ignore
           retention-days: 7
 
@@ -855,7 +834,7 @@ jobs:
     name: land-gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [blast-radius, static-analysis, ktlint, unit-tests, screenshot-tests, functions-tests, rust-agent-core, core-agent-assemble]
+    needs: [blast-radius, static-analysis, unit-tests, screenshot-tests, functions-tests, rust-agent-core, core-agent-assemble]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v4
@@ -864,7 +843,6 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           R_BLAST: ${{ needs.blast-radius.result }}
           R_STATIC: ${{ needs.static-analysis.result }}
-          R_KTLINT: ${{ needs.ktlint.result }}
           R_UNIT: ${{ needs.unit-tests.result }}
           R_SCREENSHOT: ${{ needs.screenshot-tests.result }}
           R_FUNCTIONS: ${{ needs.functions-tests.result }}
@@ -872,7 +850,7 @@ jobs:
           R_AGENT_ASSEMBLE: ${{ needs.core-agent-assemble.result }}
           TIER: ${{ needs.blast-radius.outputs.tier }}
         run: |
-          echo "tier=$TIER blast=$R_BLAST static=$R_STATIC ktlint=$R_KTLINT unit=$R_UNIT screenshot=$R_SCREENSHOT functions=$R_FUNCTIONS rust=$R_RUST agent_assemble=$R_AGENT_ASSEMBLE"
+          echo "tier=$TIER blast=$R_BLAST static=$R_STATIC unit=$R_UNIT screenshot=$R_SCREENSHOT functions=$R_FUNCTIONS rust=$R_RUST agent_assemble=$R_AGENT_ASSEMBLE"
           if [ "$EVENT_NAME" = "pull_request" ] && { [ "$TIER" = "0" ] || [ "$TIER" = "1" ]; }; then
             echo "Tier $TIER PR: land-gate waived (Tier 0/1 route; push-to-main still full-gates)"
             exit 0
@@ -880,7 +858,6 @@ jobs:
           source .github/scripts/ci_gate_helpers.sh
           gate_required blast-radius "$R_BLAST"
           gate_required static-analysis "$R_STATIC"
-          gate_required ktlint "$R_KTLINT"
           gate_required unit-tests "$R_UNIT"
           if [ "$EVENT_NAME" = "push" ]; then
             gate_required screenshot-tests "$R_SCREENSHOT"
