@@ -67,9 +67,31 @@ if [ ! -s "$FILES" ]; then
   exit 2
 fi
 
-TIER_LINE="$(python3 .github/actions/blast-radius/classify.py \
-  --config .github/agentflow.yml \
-  --files-from "$FILES" --diff-from "$PATCH")"
+# Classify via the library API (no CLI files mode): gland feeds it
+# the working-tree file list + patch it generated above.
+TIER_LINE="$(AGENTFLOW_CONFIG=.github/agentflow.yml FILES_LIST="$FILES" DIFF_PATCH="$PATCH" python3 - <<'GLANDPY'
+import os
+import sys
+sys.path.insert(0, ".github/actions/blast-radius")
+import classify as cl
+try:
+    with open(os.environ["AGENTFLOW_CONFIG"], encoding="utf-8") as fh:
+        config = cl.parse_config(fh.read())
+    cl.validate_config(config)
+except Exception as exc:
+    print("tier=2")
+    print(f"reason=fail-safe tier 2: {exc}")
+    raise SystemExit(0)
+with open(os.environ["FILES_LIST"], encoding="utf-8") as fh:
+    files = [ln.strip() for ln in fh if ln.strip()]
+with open(os.environ["DIFF_PATCH"], encoding="utf-8") as fh:
+    diff_text = fh.read()
+tier, reasons = cl.classify(files, diff_text, config)
+print(f"tier={tier}")
+for reason in reasons:
+    print(f"reason={reason}")
+GLANDPY
+)"
 echo "$TIER_LINE"
 TIER="$(printf '%s\n' "$TIER_LINE" | sed -n 's/^tier=//p' | head -1)"
 if [ "$TIER" = "2" ]; then
