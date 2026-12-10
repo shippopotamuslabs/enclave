@@ -14,8 +14,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 internal fun ByokCustomHeadersRoute(
@@ -72,7 +70,7 @@ fun ByokCustomHeadersScreen(
                     Modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = EnclaveNeoTokens.screenHorizontalPadding,
+                            horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
                             vertical = 12.dp,
                         ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -85,7 +83,7 @@ fun ByokCustomHeadersScreen(
                 )
                 Text(
                     text = "Custom Headers",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = EnclaveThemeAccessor.spec.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
@@ -112,8 +110,8 @@ fun ByokCustomHeadersScreen(
                 ) {
                     Text(
                         "No custom headers configured",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                     EnclavePrimaryButton(
                         text = "Add First Header",
@@ -187,7 +185,7 @@ fun HeaderRow(
             onClick = onDelete,
             icon = Icons.Default.Delete,
             contentDescription = "Delete header",
-            iconTint = MaterialTheme.colorScheme.error,
+            iconTint = EnclaveThemeAccessor.colors.error,
         )
     }
 }

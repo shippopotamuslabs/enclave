@@ -15,6 +15,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hrm.markdown.renderer.AdmonitionStyle
 import com.hrm.markdown.renderer.MarkdownTheme
@@ -39,6 +40,9 @@ object EnclaveThemeAccessor {
 
     val surfacePolicy: EnclaveSurfacePolicy
         @Composable get() = LocalEnclaveTheme.current.surfacePolicy
+
+    val screenHorizontalPadding: Dp
+        @Composable get() = LocalEnclaveTheme.current.screenHorizontalPadding
 
     val spec: EnclaveThemeSpec
         @Composable get() = LocalEnclaveTheme.current

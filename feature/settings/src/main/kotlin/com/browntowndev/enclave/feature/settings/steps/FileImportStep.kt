@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 internal fun FileImportStep(
@@ -51,8 +51,8 @@ internal fun FileImportStep(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = errorMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
                 fontWeight = FontWeight.Medium,
             )
         }
@@ -61,14 +61,14 @@ internal fun FileImportStep(
             Spacer(Modifier.height(12.dp))
             Text(
                 text = "Selected files:",
-                style = MaterialTheme.typography.labelMedium,
+                style = EnclaveThemeAccessor.spec.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
             )
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(selectedFileNames) { name ->
                     Text(
                         text = "• ${name.substringAfterLast('/').substringAfterLast(':')}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                         modifier = Modifier.padding(vertical = 2.dp),
                     )
                 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 fun EnclaveBackScreenHeader(
@@ -37,7 +38,7 @@ fun EnclaveBackScreenHeader(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(
-                            horizontal = EnclaveNeoTokens.screenHorizontalPadding,
+                            horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
                             vertical = 12.dp,
                         ),
                 verticalAlignment = Alignment.CenterVertically,

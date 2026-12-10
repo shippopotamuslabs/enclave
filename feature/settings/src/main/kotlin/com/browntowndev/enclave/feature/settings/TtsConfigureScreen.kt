@@ -27,13 +27,11 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,9 +46,11 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeade
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.TtsVoices
 
@@ -88,7 +88,7 @@ fun TtsConfigureScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             EnclaveBackScreenHeader(
@@ -105,7 +105,7 @@ fun TtsConfigureScreen(
                     Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
+                        .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
                         .padding(bottom = 20.dp),
             )
         },
@@ -115,10 +115,10 @@ fun TtsConfigureScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
+                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
                     .imePadding()
                     .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             // Provider Selection
             ExposedDropdownMenuBox(
@@ -211,7 +211,7 @@ fun TtsConfigureScreen(
                                         Icon(
                                             imageVector = Icons.Default.ArrowDropDown,
                                             contentDescription = "Select model",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = EnclaveThemeAccessor.colors.textMuted,
                                         )
                                     }
                                 } else {
@@ -223,8 +223,8 @@ fun TtsConfigureScreen(
                     }
                     Text(
                         text = modelHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -233,8 +233,8 @@ fun TtsConfigureScreen(
                     if (discovery.isTruncated) {
                         Text(
                             text = "Model list may be incomplete (provider catalog truncated). You can still enter a model ID manually.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                            color = EnclaveThemeAccessor.colors.error,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -247,7 +247,7 @@ fun TtsConfigureScreen(
                         enabled = !uiState.ttsProviderEditor.discovery.isLoading && (apiKey.isNotBlank() || isKeySaved),
                         modifier = Modifier.align(Alignment.End),
                     ) {
-if (uiState.ttsProviderEditor.discovery.isLoading) {
+                        if (uiState.ttsProviderEditor.discovery.isLoading) {
                             EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Loading models\u2026")
@@ -260,7 +260,7 @@ if (uiState.ttsProviderEditor.discovery.isLoading) {
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(if (hasModels) "Refresh Models" else "Discover Models")
                         }
-}
+                    }
                 }
             }
 
@@ -320,13 +320,13 @@ if (uiState.ttsProviderEditor.discovery.isLoading) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Use as Default",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = EnclaveThemeAccessor.spec.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = "Set this as the default voice model for synthesized responses.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                        color = EnclaveThemeAccessor.colors.textMuted,
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))

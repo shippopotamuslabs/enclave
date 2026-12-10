@@ -159,13 +159,63 @@ data class EnclaveTypeScale(
  * M3 `Typography` is derived from this bundle at the `Theme.kt` bridge
  * (`TypographyResolver`), mirroring `ColorSchemeResolver` for colors
  * (ENC-37).
+ *
+ * The role properties below (ENC-418) expose each scale role as a ready
+ * [TextStyle] for feature call sites, built by the one shared builder —
+ * [TypographyResolver.style] — that the bridge also uses, so no module
+ * mirrors the style-building logic.
  */
 @Immutable
 data class EnclaveTypography(
     val uiFontFamily: FontFamily,
     val readingTextStyle: TextStyle,
     val scale: EnclaveTypeScale,
-)
+) {
+    val displayLarge: TextStyle
+        get() = TypographyResolver.style(scale.displayLarge, uiFontFamily)
+
+    val displayMedium: TextStyle
+        get() = TypographyResolver.style(scale.displayMedium, uiFontFamily)
+
+    val displaySmall: TextStyle
+        get() = TypographyResolver.style(scale.displaySmall, uiFontFamily)
+
+    val headlineLarge: TextStyle
+        get() = TypographyResolver.style(scale.headlineLarge, uiFontFamily)
+
+    val headlineMedium: TextStyle
+        get() = TypographyResolver.style(scale.headlineMedium, uiFontFamily)
+
+    val headlineSmall: TextStyle
+        get() = TypographyResolver.style(scale.headlineSmall, uiFontFamily)
+
+    val titleLarge: TextStyle
+        get() = TypographyResolver.style(scale.titleLarge, uiFontFamily)
+
+    val titleMedium: TextStyle
+        get() = TypographyResolver.style(scale.titleMedium, uiFontFamily)
+
+    val titleSmall: TextStyle
+        get() = TypographyResolver.style(scale.titleSmall, uiFontFamily)
+
+    val bodyLarge: TextStyle
+        get() = TypographyResolver.style(scale.bodyLarge, uiFontFamily)
+
+    val bodyMedium: TextStyle
+        get() = TypographyResolver.style(scale.bodyMedium, uiFontFamily)
+
+    val bodySmall: TextStyle
+        get() = TypographyResolver.style(scale.bodySmall, uiFontFamily)
+
+    val labelLarge: TextStyle
+        get() = TypographyResolver.style(scale.labelLarge, uiFontFamily)
+
+    val labelMedium: TextStyle
+        get() = TypographyResolver.style(scale.labelMedium, uiFontFamily)
+
+    val labelSmall: TextStyle
+        get() = TypographyResolver.style(scale.labelSmall, uiFontFamily)
+}
 
 @Immutable
 data class EnclaveThemeSpec(
@@ -177,6 +227,9 @@ data class EnclaveThemeSpec(
     val glass: EnclaveGlass,
     val typography: EnclaveTypography,
     val surfacePolicy: EnclaveSurfacePolicy,
+    // Single spec spacing role (ENC-418, UI_DESIGN_SPEC §1.4.1): 20.dp in
+    // both families, identical to the former EnclaveNeoTokens value.
+    val screenHorizontalPadding: Dp,
 )
 
 /**

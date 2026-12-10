@@ -23,10 +23,8 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,11 +45,13 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveApiKeyField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorder
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveOutlinedTextFieldColors
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
@@ -77,13 +77,13 @@ fun SearchSkillConfigurationForm(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Enable Web Search",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = "Supported models can call the Tavily-backed search skill when this is on.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
             val isToggleActionable = apiKey.isNotBlank() || state.tavilyKeyPresent
@@ -134,9 +134,9 @@ fun ProviderSelectionField(
         ExposedDropdownMenu(
             expanded = providerDropdownExpanded,
             onDismissRequest = { providerDropdownExpanded = false },
-            modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveNeoTokens.shape),
-            shape = EnclaveNeoTokens.shape,
-            containerColor = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
+            shape = EnclaveThemeAccessor.shapes.panel,
+            containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
         ) {
             ApiProviderUi.entries.filter(ApiProviderUi::supportsChat).forEach { provider ->
                 DropdownMenuItem(
@@ -171,8 +171,8 @@ private fun DiscoveryTruncationNotice(isTruncated: Boolean) {
     if (!isTruncated) return
     Text(
         text = "Model list may be incomplete (provider catalog truncated). You can still enter a model ID manually.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        color = EnclaveThemeAccessor.colors.error,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -236,7 +236,7 @@ fun ModelSelectionField(
                             Icon(
                                 imageVector = Icons.Default.ArrowDropDown,
                                 contentDescription = "Select Model",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = EnclaveThemeAccessor.colors.textMuted,
                             )
                         }
                     } else {
@@ -246,8 +246,8 @@ fun ModelSelectionField(
         }
         Text(
             text = modelHint,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -264,7 +264,7 @@ fun ModelSelectionField(
                 onClick = callbacks.onFetchModels,
                 enabled = !discovery.isLoading && canFetchModels,
             ) {
-if (discovery.isLoading) {
+                if (discovery.isLoading) {
                     EnclaveCircularProgressIndicator(
                         modifier = Modifier.padding(end = 8.dp).size(16.dp),
                     )
@@ -280,7 +280,7 @@ if (discovery.isLoading) {
                     )
                     Text(if (!hasModels) "Discover Models" else "Refresh Models")
                 }
-}
+            }
         }
     }
 
@@ -335,7 +335,7 @@ fun VisionCapabilitySwitch(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "Vision Enabled",
-                style = MaterialTheme.typography.titleMedium,
+                style = EnclaveThemeAccessor.spec.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
@@ -345,8 +345,8 @@ fun VisionCapabilitySwitch(
                         false -> "This model reports text-only input, so vision is disabled automatically."
                         null -> "Turn this on when the selected model can accept image input."
                     },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -494,7 +494,7 @@ fun ApiKeyWithReuseSection(
     modifier: Modifier = Modifier,
     apiKeyLabel: String = "API Key",
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
         if (canUseStoredCredential) {
             ReusableCredentialDropdown(
                 reusableCredentials = reusableCredentials,
@@ -524,18 +524,21 @@ fun ReusableCredentialDropdown(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
     ) {
-        EnclaveTextButton(text =
-                    if (selectedReusableCredential == null) {
-                        "Use Existing"
-                    } else {
-                        "Using ${selectedReusableCredential.displayName}"
-                    }, onClick = { reusableCredentialDropdownExpanded = true })
+        EnclaveTextButton(
+            text =
+                if (selectedReusableCredential == null) {
+                    "Use Existing"
+                } else {
+                    "Using ${selectedReusableCredential.displayName}"
+                },
+            onClick = { reusableCredentialDropdownExpanded = true },
+        )
         DropdownMenu(
             expanded = reusableCredentialDropdownExpanded,
             onDismissRequest = { reusableCredentialDropdownExpanded = false },
-            modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveNeoTokens.shape),
-            shape = EnclaveNeoTokens.shape,
-            containerColor = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
+            shape = EnclaveThemeAccessor.shapes.panel,
+            containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
         ) {
             if (selectedReusableCredential != null) {
                 DropdownMenuItem(
@@ -553,8 +556,8 @@ fun ReusableCredentialDropdown(
                             Text(credential.displayName)
                             Text(
                                 text = credential.providerLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                                color = EnclaveThemeAccessor.colors.textMuted,
                             )
                         }
                     },
@@ -633,7 +636,7 @@ fun CredentialsConfigurationForm(
                 onClick = onTestConnection,
                 enabled = canTestConnection && connectionTestStatus != ApiConnectionTestStatus.TESTING,
             ) {
-when (connectionTestStatus) {
+                when (connectionTestStatus) {
                     ApiConnectionTestStatus.TESTING -> {
                         EnclaveCircularProgressIndicator(
                             modifier = Modifier.padding(end = 8.dp).size(16.dp),
@@ -653,7 +656,7 @@ when (connectionTestStatus) {
                     }
                     ApiConnectionTestStatus.IDLE -> Text("Test")
                 }
-}
+            }
         }
 
         EnclaveOutlinedTextField(
@@ -773,8 +776,8 @@ fun ParameterExclusionSection(
             text =
                 "If a provider rejects specific parameters (like o1/o3 and temperature), " +
                     "you can explicitly exclude them from the API request here.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
         androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -906,9 +909,9 @@ fun TuningConfiguration(
             ExposedDropdownMenu(
                 expanded = reasoningDropdownExpanded,
                 onDismissRequest = { reasoningDropdownExpanded = false },
-                modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveNeoTokens.shape),
-                shape = EnclaveNeoTokens.shape,
-                containerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.enclaveBorder(color = enclaveBorderColor(), shape = EnclaveThemeAccessor.shapes.panel),
+                shape = EnclaveThemeAccessor.shapes.panel,
+                containerColor = EnclaveThemeAccessor.colors.surfaceRaised,
             ) {
                 reasoningOptions(reasoningPolicy).forEach { option ->
                     DropdownMenuItem(
@@ -929,8 +932,8 @@ fun TuningConfiguration(
                 } else {
                     "Reasoning support varies by provider and model."
                 },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
         )
     }
 

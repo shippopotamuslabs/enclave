@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -27,7 +26,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.collect
@@ -266,7 +266,7 @@ fun ByokConfigureScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = EnclaveThemeAccessor.colors.surfaceBase,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             EnclaveBackScreenHeader(
@@ -293,7 +293,7 @@ fun ByokConfigureScreen(
                     Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
+                        .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
                         .padding(bottom = 20.dp),
             )
         },
@@ -303,10 +303,10 @@ fun ByokConfigureScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = EnclaveNeoTokens.screenHorizontalPadding)
+                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
                     .imePadding()
                     .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(EnclaveNeoTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             if (isSearchMode) {
                 SearchSkillConfigurationForm(

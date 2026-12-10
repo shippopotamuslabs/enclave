@@ -14,14 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
-import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.settings.steps.AnalysisProgressStep
 import com.browntowndev.enclave.feature.settings.steps.CostEstimateStep
 import com.browntowndev.enclave.feature.settings.steps.FileImportStep
@@ -133,8 +132,8 @@ private fun WizardStepBar(
     currentStep: Int,
     totalSteps: Int,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val dim = MaterialTheme.colorScheme.outlineVariant
+    val primary = EnclaveThemeAccessor.colors.accent
+    val dim = EnclaveThemeAccessor.colors.borderStrong
     Row(
         modifier =
             Modifier
@@ -150,7 +149,7 @@ private fun WizardStepBar(
                         .height(6.dp)
                         .background(
                             color = if (step <= currentStep) primary else dim,
-                            shape = EnclaveNeoTokens.shape,
+                            shape = EnclaveThemeAccessor.shapes.panel,
                         ),
             )
         }

@@ -2,35 +2,35 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.State
-import androidx.compose.ui.graphics.Color
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 internal fun SettingsProviderCard(
@@ -44,7 +44,7 @@ internal fun SettingsProviderCard(
             modifier
                 .fillMaxWidth()
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = enclaveBorderColor(),
                     withShadow = false,
                 ).clickable(onClick = onClick)
@@ -54,13 +54,13 @@ internal fun SettingsProviderCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = EnclaveThemeAccessor.spec.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     }
@@ -82,7 +82,7 @@ internal fun SettingsAssignmentRow(
             modifier
                 .fillMaxWidth()
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surface,
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
                     borderColor = enclaveBorderColor(),
                     withShadow = false,
                 ).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -93,8 +93,8 @@ internal fun SettingsAssignmentRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = displayLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = EnclaveThemeAccessor.spec.typography.labelLarge,
+                    color = EnclaveThemeAccessor.colors.accent,
                     fontWeight = FontWeight.Bold,
                 )
                 if (isMultimodal) {
@@ -103,7 +103,7 @@ internal fun SettingsAssignmentRow(
                         imageVector = Icons.Default.Visibility,
                         contentDescription = "Vision capable",
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = EnclaveThemeAccessor.colors.accent,
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
@@ -112,21 +112,21 @@ internal fun SettingsAssignmentRow(
             Spacer(modifier = Modifier.size(4.dp))
             Text(
                 text = presetName,
-                style = MaterialTheme.typography.bodyMedium,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             providerName?.let {
                 Text(
                     text = "Provider: $it",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
             modelName?.let {
                 Text(
                     text = "Model: $it",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
         }
@@ -146,63 +146,67 @@ internal fun SettingsAssignmentRowSkeleton(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .enclaveSurface(
-                backgroundColor = MaterialTheme.colorScheme.surface,
-                borderColor = enclaveBorderColor(),
-                withShadow = false,
-            )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .enclaveSurface(
+                    backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                    borderColor = enclaveBorderColor(),
+                    withShadow = false,
+                ).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Box(
-                modifier = Modifier
-                    .width(80.dp)
-                    .height(16.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .shimmerEffect(
-                        progressState = progressState,
-                        baseColor = baseColor,
-                        highlightColor = highlightColor,
-                    )
+                modifier =
+                    Modifier
+                        .width(80.dp)
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .shimmerEffect(
+                            progressState = progressState,
+                            baseColor = baseColor,
+                            highlightColor = highlightColor,
+                        ),
             )
             Spacer(modifier = Modifier.size(6.dp))
             Box(
-                modifier = Modifier
-                    .width(150.dp)
-                    .height(18.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .shimmerEffect(
-                        progressState = progressState,
-                        baseColor = baseColor,
-                        highlightColor = highlightColor,
-                    )
+                modifier =
+                    Modifier
+                        .width(150.dp)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .shimmerEffect(
+                            progressState = progressState,
+                            baseColor = baseColor,
+                            highlightColor = highlightColor,
+                        ),
             )
             Spacer(modifier = Modifier.size(4.dp))
             Box(
-                modifier = Modifier
-                    .width(110.dp)
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                modifier =
+                    Modifier
+                        .width(110.dp)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .shimmerEffect(
+                            progressState = progressState,
+                            baseColor = baseColor,
+                            highlightColor = highlightColor,
+                        ),
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .shimmerEffect(
                         progressState = progressState,
                         baseColor = baseColor,
                         highlightColor = highlightColor,
-                    )
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .shimmerEffect(
-                    progressState = progressState,
-                    baseColor = baseColor,
-                    highlightColor = highlightColor,
-                )
+                    ),
         )
     }
 }
