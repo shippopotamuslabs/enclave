@@ -13,7 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.ProfileAnalysisTools
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,7 +30,7 @@ class ProfileAnalysisOrchestrator
         private val corpusDao: ProfileCorpusDao,
         private val findingsDao: ProfileFindingsDao,
         private val runDao: ProfileAnalysisRunDao,
-        private val memoriesRepository: MemoriesRepository,
+        private val memoriesRepository: MemoriesPort,
         private val loggingPort: LoggingPort,
     ) {
         private val analysisTools = ProfileAnalysisTools.ALL_PROFILE_TOOLS

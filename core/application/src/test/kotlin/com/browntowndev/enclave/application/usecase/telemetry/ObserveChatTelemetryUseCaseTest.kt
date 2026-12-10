@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.telemetry
 
 import app.cash.turbine.test
-import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -16,7 +16,7 @@ class ObserveChatTelemetryUseCaseTest {
         runTest {
             val useCase =
                 ObserveChatTelemetryUseCase(
-                    FakeInferenceTelemetryRepositoryPort(
+                    FakeInferenceTelemetryPort(
                         chatRows = mapOf(TelemetryTestFixtures.chat1 to TelemetryTestFixtures.chat1Rows),
                     ),
                 )
@@ -38,7 +38,7 @@ class ObserveChatTelemetryUseCaseTest {
         runTest {
             val useCase =
                 ObserveChatTelemetryUseCase(
-                    FakeInferenceTelemetryRepositoryPort(
+                    FakeInferenceTelemetryPort(
                         chatRows = mapOf(TelemetryTestFixtures.chat1 to TelemetryTestFixtures.chat1Rows),
                         currentDefaultProviderLabel = "xAI",
                         currentDefaultModelLabel = "grok-4.3",

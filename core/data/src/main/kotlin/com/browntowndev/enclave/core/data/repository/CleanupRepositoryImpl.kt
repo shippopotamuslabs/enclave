@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.data.sync.SearchToolSettingsSyncQueue
-import com.browntowndev.enclave.application.port.repository.CleanupRepository
+import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +28,7 @@ class CleanupRepositoryImpl
         private val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
         private val studioRepository: StudioPort,
         private val embeddingRegenerationCoordinator: EmbeddingRegenerationCoordinator,
-    ) : CleanupRepository {
+    ) : CleanupPort {
         override suspend fun clearAllData() {
             withContext(Dispatchers.IO) {
                 syncTrigger.cancelAllSyncWork()

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesRepository
+import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
@@ -12,7 +12,7 @@ import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
@@ -37,7 +37,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(MainDispatcherRule::class)
 class SettingsViewModelEventTest {
     private lateinit var viewModel: SettingsViewModel
-    private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesRepository()
+    private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesPort()
     private val errorHandler = FakeViewModelErrorHandler()
 
     private val localModelAssetUiMapper = LocalModelAssetUiMapper()
@@ -162,8 +162,8 @@ class SettingsViewModelEventTest {
                 errorHandler = errorHandler,
                 observeEmbeddingProgress = com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase(embeddingProgressPort),
                 observeDownloadWorkUseCase = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesRepository()),
-                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesRepository()),
+                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
+                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
             )
     }
 

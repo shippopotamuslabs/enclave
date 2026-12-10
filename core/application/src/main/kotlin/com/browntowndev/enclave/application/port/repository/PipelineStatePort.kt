@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.inference.PipelineState
  * Port interface for persisting and retrieving PipelineState.
  * Used for COUNCIL pipeline resume after app death/restart.
  */
-interface PipelineStateRepository {
+interface PipelineStatePort {
     /**
      * Persists the current pipeline state for a chat.
      * Called periodically during pipeline execution to enable resume after app death.

@@ -151,28 +151,28 @@ import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
-import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.application.port.repository.InferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.port.repository.InferenceTelemetryPort
 import com.browntowndev.enclave.application.port.repository.LiveVoiceProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigProvider
-import com.browntowndev.enclave.application.port.repository.PipelineStateRepository
+import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.download.DownloadProgressParserPort
 import com.browntowndev.enclave.application.port.download.DownloadWorkObserverPort
-import com.browntowndev.enclave.application.port.repository.ThemePreferencesRepository
+import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.SyncOrchestrator
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import com.browntowndev.enclave.application.port.repository.TtsProviderPort
-import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
-import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
@@ -570,7 +570,7 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindCleanupRepository(
         impl: com.browntowndev.enclave.core.data.repository.CleanupRepositoryImpl,
-    ): com.browntowndev.enclave.application.port.repository.CleanupRepository
+    ): com.browntowndev.enclave.application.port.repository.CleanupPort
 
     @Binds
     @Singleton
@@ -578,7 +578,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindInferenceTelemetryRepository(impl: InferenceTelemetryRepositoryImpl): InferenceTelemetryRepositoryPort
+    abstract fun bindInferenceTelemetryRepository(impl: InferenceTelemetryRepositoryImpl): InferenceTelemetryPort
 
     @Binds
     @Singleton
@@ -586,7 +586,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindMemoriesRepository(impl: MemoriesRepositoryImpl): MemoriesRepository
+    abstract fun bindMemoriesRepository(impl: MemoriesRepositoryImpl): MemoriesPort
 
     @Binds
     @Singleton
@@ -612,7 +612,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindDeviceEnvironmentRepository(impl: DeviceEnvironmentRepository): DeviceEnvironmentRepositoryPort
+    abstract fun bindDeviceEnvironmentRepository(impl: DeviceEnvironmentRepository): DeviceEnvironmentPort
 
     @Binds
     @Singleton
@@ -650,7 +650,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindUtilityModelRepository(impl: UtilityModelRepositoryImpl): UtilityModelRepositoryPort
+    abstract fun bindUtilityModelRepository(impl: UtilityModelRepositoryImpl): UtilityModelPort
 
     @Binds
     @Singleton
@@ -668,7 +668,7 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindThemePreferencesRepository(
         impl: DataStoreThemePreferencesRepository,
-    ): ThemePreferencesRepository
+    ): ThemePreferencesPort
 
     @Binds
     @Singleton
@@ -684,7 +684,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindPipelineStateRepository(impl: PipelineStateRepositoryImpl): PipelineStateRepository
+    abstract fun bindPipelineStateRepository(impl: PipelineStateRepositoryImpl): PipelineStatePort
 
     @Binds
     @Singleton
@@ -764,7 +764,7 @@ abstract class DataRepositoryModule {
     @Singleton
     abstract fun bindShareRepository(
         impl: com.browntowndev.enclave.core.data.repository.FirestoreShareRepository,
-    ): com.browntowndev.enclave.application.port.repository.ShareRepositoryPort
+    ): com.browntowndev.enclave.application.port.repository.SharePort
 
     @Binds
     @Singleton
@@ -847,7 +847,7 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindUiSelectionRepository(impl: UiSelectionRepositoryImpl): UiSelectionRepository
+    abstract fun bindUiSelectionRepository(impl: UiSelectionRepositoryImpl): UiSelectionPort
 
     @Binds
     @Singleton

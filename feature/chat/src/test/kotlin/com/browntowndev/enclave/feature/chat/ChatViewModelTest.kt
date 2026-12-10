@@ -31,7 +31,7 @@ import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.application.usecase.chat.UserPromptResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -131,7 +131,7 @@ class ChatViewModelTest {
             )
     }
 
-    private fun createChatViewModel(uiSelectionRepository: UiSelectionRepository): ChatViewModel =
+    private fun createChatViewModel(uiSelectionRepository: UiSelectionPort): ChatViewModel =
         ChatViewModelTestSupport.createViewModel(
             settingsUseCases = settingsUseCases,
             chatUseCases = chatUseCases,

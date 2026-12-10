@@ -26,7 +26,7 @@ import com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalMode
 import com.browntowndev.enclave.application.port.auth.AuthManager
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
-import com.browntowndev.enclave.application.port.repository.CleanupRepository
+import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
@@ -60,7 +60,7 @@ open class LogoutUseCase
     @Inject
     constructor(
         private val authManager: AuthManager,
-        private val cleanupRepository: CleanupRepository,
+        private val cleanupRepository: CleanupPort,
         private val cloudSyncPort: CloudSyncPort,
         private val autoAssignLocalModelsUseCase: AutoAssignLocalModelsUseCase,
         private val cryptoManager: CryptoManagerPort,

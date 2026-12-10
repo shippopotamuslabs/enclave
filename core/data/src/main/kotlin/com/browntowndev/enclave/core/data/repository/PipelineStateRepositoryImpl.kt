@@ -8,14 +8,14 @@ import com.browntowndev.enclave.core.data.security.AadContext
 import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.PipelineStateRepository
+import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.domain.qualifier.PipelineDataStore
 import kotlinx.coroutines.flow.firstOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * DataStore-backed implementation of PipelineStateRepository.
+ * DataStore-backed implementation of PipelineStatePort.
  * Uses a dedicated DataStore with @PipelineDataStore qualifier to avoid conflicts.
  *
  * AAD field name is [StaticSensitiveFieldCatalog]'s `pipeline_state_chatId` (not the older
@@ -29,13 +29,13 @@ class PipelineStateRepositoryImpl
         @param:PipelineDataStore private val dataStore: DataStore<Preferences>,
         private val localEncryption: LocalDataEncryptionService = LocalDataEncryptionService.NoOp,
         private val loggingPort: LoggingPort = NoOpLoggingPort,
-    ) : PipelineStateRepository {
+    ) : PipelineStatePort {
         companion object {
             private fun pipelineStateKey(chatId: String) = stringPreferencesKey("pipeline_state_$chatId")
 
             private fun pipelineAad(chatId: String) = AadContext("PipelineStateRepositoryImpl", "pipeline_state_chatId", chatId).toBytes()
 
-            private const val TAG = "PipelineStateRepository"
+            private const val TAG = "PipelineStatePort"
         }
 
         override suspend fun persistPipelineState(

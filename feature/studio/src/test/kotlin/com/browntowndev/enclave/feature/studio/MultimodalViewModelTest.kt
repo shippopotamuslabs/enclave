@@ -33,7 +33,7 @@ import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.ListenToSpeechUseCase
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase

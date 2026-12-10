@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import kotlinx.coroutines.flow.Flow
 
-interface MemoriesRepository {
+interface MemoriesPort {
     fun getAllMemoriesFlow(): Flow<List<Memory>>
 
     suspend fun getCoreMemories(): List<Memory>

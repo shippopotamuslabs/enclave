@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import kotlinx.coroutines.flow.Flow
 
-interface UtilityModelRepositoryPort {
+interface UtilityModelPort {
     suspend fun getByUtilityType(utilityType: UtilityType): UtilityModelMetadata?
 
     suspend fun getAllActive(): List<UtilityModelMetadata>

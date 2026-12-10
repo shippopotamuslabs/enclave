@@ -8,14 +8,14 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetrySummaryBuilder
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.application.port.repository.InferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.port.repository.InferenceTelemetryPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 
-class FakeInferenceTelemetryRepositoryPort(
+class FakeInferenceTelemetryPort(
     private val messageRows: Map<MessageId, List<TurnTelemetry>> = emptyMap(),
     private val chatRows: Map<ChatId, List<TurnTelemetry>> = emptyMap(),
     private val chatAssistantTurnCounts: Map<ChatId, Int> = emptyMap(),
@@ -26,7 +26,7 @@ class FakeInferenceTelemetryRepositoryPort(
     private val mislabelBreakdownFromCurrentDefault: Boolean = false,
     private val clock: Clock = Clock.fixed(Instant.parse("2026-05-25T12:00:00Z"), ZoneId.of("UTC")),
     private val zoneId: ZoneId = ZoneId.of("America/New_York"),
-) : InferenceTelemetryRepositoryPort {
+) : InferenceTelemetryPort {
     override fun observeMessageTelemetry(messageId: MessageId): Flow<MessageTelemetrySummary> =
         flowOf(
             TelemetrySummaryBuilder.buildMessageSummary(

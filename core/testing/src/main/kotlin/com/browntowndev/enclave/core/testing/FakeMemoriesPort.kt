@@ -2,16 +2,16 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
-/** In-memory [MemoriesRepository] fake (ENC-17). Search returns insertion order. */
-class FakeMemoriesRepository(
+/** In-memory [MemoriesPort] fake (ENC-17). Search returns insertion order. */
+class FakeMemoriesPort(
     initial: List<Memory> = emptyList(),
-) : MemoriesRepository {
+) : MemoriesPort {
     private val state = MutableStateFlow(initial)
 
     fun seed(memories: List<Memory>) {

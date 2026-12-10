@@ -3,14 +3,14 @@ package com.browntowndev.enclave.application.usecase
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
-class FakeUtilityModelRepository : UtilityModelRepositoryPort {
+class FakeUtilityModelPort : UtilityModelPort {
     private val _store = MutableStateFlow<Map<UtilityModelId, UtilityModelMetadata>>(emptyMap())
     var lastUpserted: UtilityModelMetadata? = null
         private set

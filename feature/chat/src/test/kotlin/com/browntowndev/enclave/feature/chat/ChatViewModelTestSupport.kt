@@ -12,7 +12,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPor
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
@@ -24,7 +24,7 @@ import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToo
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
-import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemetryUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -74,8 +74,8 @@ object ChatViewModelTestSupport {
         chatRepository: ChatPort,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
-        uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
-        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(),
+        uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
+        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
     ): ChatViewModel =
         createHarness(
             settingsUseCases = settingsUseCases,
@@ -119,8 +119,8 @@ object ChatViewModelTestSupport {
         chatRepository: ChatPort,
         exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
-        uiSelectionRepository: UiSelectionRepository = FakeUiSelectionRepository(),
-        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(),
+        uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
+        inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
         outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
     ): Harness {
         val chatMessageUiMapper = ChatMessageUiMapper()

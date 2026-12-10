@@ -15,7 +15,7 @@ import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
@@ -92,7 +92,7 @@ class ChatInferenceServiceTest {
     private val activeModelProvider = FakeActiveModelProvider()
     private val messageRepository = FakeMessagePort()
     private val settingsRepository = FakeSettingsPort()
-    private val memoriesRepository = FakeMemoriesRepository()
+    private val memoriesRepository = FakeMemoriesPort()
     private val embeddingEnginePort = FakeEmbeddingEngine()
     private val promptComposer = FakePromptComposer()
     private val loggingPort = FakeLoggingPort()

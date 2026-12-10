@@ -63,7 +63,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -1021,7 +1021,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             manageMemoriesToolExecutor =
                 ManageMemoriesToolExecutor(
-                    memoriesRepository = FakeMemoriesRepository(),
+                    memoriesRepository = FakeMemoriesPort(),
                     embeddingEnginePort = FakeEmbeddingEngine(),
                 ),
             artifactToolExecutor =

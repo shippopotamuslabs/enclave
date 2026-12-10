@@ -15,7 +15,7 @@ import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
@@ -34,7 +34,7 @@ class MemoriesRepositoryImpl
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
         private val cleanupDao: CleanupDao,
         private val transactionProvider: TransactionProvider,
-    ) : MemoriesRepository {
+    ) : MemoriesPort {
         private fun triggerSync() = syncTrigger.trigger()
 
         override fun getAllMemoriesFlow(): Flow<List<Memory>> =

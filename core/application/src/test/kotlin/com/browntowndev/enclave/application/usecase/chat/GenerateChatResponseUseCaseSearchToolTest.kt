@@ -11,7 +11,7 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
@@ -58,7 +58,7 @@ class GenerateChatResponseUseCaseSearchToolTest {
             activeModelProvider = activeModelProvider,
             messageRepository = messageRepository,
             settingsRepository = settingsRepository,
-            memoriesRepository = FakeMemoriesRepository(),
+            memoriesRepository = FakeMemoriesPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = FakePromptComposer(),
             defaultModelRepository = FakeDefaultModelPort(),

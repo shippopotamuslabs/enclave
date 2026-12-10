@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLlmInferencePort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
@@ -40,7 +40,7 @@ class DirectChatInferenceExecutorTest {
     private lateinit var activeModelProvider: FakeActiveModelProvider
     private lateinit var messageRepository: FakeMessagePort
     private lateinit var settingsRepository: FakeSettingsPort
-    private lateinit var memoriesRepository: FakeMemoriesRepository
+    private lateinit var memoriesRepository: FakeMemoriesPort
     private lateinit var embeddingEnginePort: FakeEmbeddingEngine
     private lateinit var promptComposer: FakePromptComposer
     private lateinit var defaultModelRepository: FakeDefaultModelPort
@@ -60,7 +60,7 @@ class DirectChatInferenceExecutorTest {
         activeModelProvider = FakeActiveModelProvider(configuration = null)
         messageRepository = FakeMessagePort()
         settingsRepository = FakeSettingsPort()
-        memoriesRepository = FakeMemoriesRepository()
+        memoriesRepository = FakeMemoriesPort()
         embeddingEnginePort = FakeEmbeddingEngine()
         promptComposer = FakePromptComposer().apply { resultOverride = "" }
         defaultModelRepository = FakeDefaultModelPort()

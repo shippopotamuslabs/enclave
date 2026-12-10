@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
-import com.browntowndev.enclave.application.port.repository.PipelineStateRepository
+import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.feature.inference.InferenceEventBus
 import com.browntowndev.enclave.feature.moa.service.InferenceServiceStarter
 import kotlinx.coroutines.flow.Flow
@@ -33,7 +33,7 @@ class InferenceServicePipelineExecutor
     @Inject
     constructor(
         private val serviceStarter: InferenceServiceStarter,
-        private val pipelineStateRepository: PipelineStateRepository,
+        private val pipelineStateRepository: PipelineStatePort,
         private val inferenceEventBus: InferenceEventBus,
     ) : PipelineExecutorPort {
         override fun executePipeline(

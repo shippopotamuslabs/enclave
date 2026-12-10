@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.download
 
-import com.browntowndev.enclave.application.usecase.FakeUtilityModelRepository
+import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -120,7 +120,7 @@ class InitializeModelsUseCaseTest {
     private lateinit var modelDownloadOrchestrator: FakeModelDownloadOrchestrator
     private lateinit var checkModelsUseCase: FakeCheckModelsUseCase
     private lateinit var syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase
-    private lateinit var utilityModelRepository: FakeUtilityModelRepository
+    private lateinit var utilityModelRepository: FakeUtilityModelPort
     private lateinit var logPort: FakeLoggingPort
     private lateinit var gpuCapabilityPort: FakeGpuCapability
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
@@ -136,7 +136,7 @@ class InitializeModelsUseCaseTest {
         localModelRepository = FakeLocalModelPort()
         modelDownloadOrchestrator = FakeModelDownloadOrchestrator()
         checkModelsUseCase = FakeCheckModelsUseCase()
-        utilityModelRepository = FakeUtilityModelRepository()
+        utilityModelRepository = FakeUtilityModelPort()
         gpuCapabilityPort = FakeGpuCapability()
         capabilityPort = FakeLocalImageGenerationCapability()
         syncUtilityModelRegistryUseCase =

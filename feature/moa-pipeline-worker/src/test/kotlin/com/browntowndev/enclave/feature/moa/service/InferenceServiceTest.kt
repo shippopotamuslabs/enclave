@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.core.testing.FakePipelineStateRepository
+import com.browntowndev.enclave.core.testing.FakePipelineStatePort
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -65,7 +65,7 @@ class InferenceServiceTest {
     private val inferenceFactory = FakeInferenceFactory()
     private val activeModelProvider = FakeActiveModelProvider()
     private val inferenceEventBus = InferenceEventBus()
-    private val pipelineStateRepository = FakePipelineStateRepository()
+    private val pipelineStateRepository = FakePipelineStatePort()
     private val testDispatcher = StandardTestDispatcher()
 
     private fun testActiveConfig(contextWindow: Int? = null) =

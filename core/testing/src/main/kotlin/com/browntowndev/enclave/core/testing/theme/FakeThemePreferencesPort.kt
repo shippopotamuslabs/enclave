@@ -3,15 +3,15 @@ package com.browntowndev.enclave.core.testing.theme
 import com.browntowndev.enclave.domain.theme.ColorMode
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import com.browntowndev.enclave.domain.theme.ThemePreferences
-import com.browntowndev.enclave.application.port.repository.ThemePreferencesRepository
+import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-class FakeThemePreferencesRepository(
+class FakeThemePreferencesPort(
     initial: ThemePreferences = ThemePreferences(),
-) : ThemePreferencesRepository {
+) : ThemePreferencesPort {
     private val state = MutableStateFlow(initial)
 
     override fun observe(): Flow<ThemePreferences> = state.asStateFlow()

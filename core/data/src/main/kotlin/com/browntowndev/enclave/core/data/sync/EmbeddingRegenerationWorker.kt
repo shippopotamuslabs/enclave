@@ -11,7 +11,7 @@ import com.browntowndev.enclave.core.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -33,7 +33,7 @@ class EmbeddingRegenerationWorker
         @Assisted params: WorkerParameters,
         private val coordinator: EmbeddingRegenerationCoordinator,
         private val messageRepository: MessagePort,
-        private val memoriesRepository: MemoriesRepository,
+        private val memoriesRepository: MemoriesPort,
         private val messageDao: com.browntowndev.enclave.core.data.local.MessageDao,
         private val memoriesDao: com.browntowndev.enclave.core.data.local.MemoriesDao,
         private val documentDao: com.browntowndev.enclave.core.data.local.DocumentDao,

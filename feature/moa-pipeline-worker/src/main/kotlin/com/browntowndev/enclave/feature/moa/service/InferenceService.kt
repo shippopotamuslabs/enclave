@@ -19,7 +19,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.PipelineStateRepository
+import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.feature.inference.InferenceEventBus
@@ -84,7 +84,7 @@ class InferenceService : Service() {
     lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister
 
     @Inject
-    lateinit var pipelineStateRepository: PipelineStateRepository
+    lateinit var pipelineStateRepository: PipelineStatePort
 
     @VisibleForTesting
     internal var serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())

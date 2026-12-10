@@ -8,7 +8,7 @@ import com.browntowndev.enclave.domain.theme.ColorMode
 
 import kotlinx.coroutines.flow.Flow
 
-interface ThemePreferencesRepository {
+interface ThemePreferencesPort {
     fun observe(): Flow<ThemePreferences>
 
     suspend fun setFamily(family: ThemeFamily)

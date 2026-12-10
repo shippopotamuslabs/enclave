@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
-import com.browntowndev.enclave.application.port.repository.CleanupRepository
+import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
@@ -31,7 +31,7 @@ import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
-import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.port.media.AudioCapturePort
 import com.browntowndev.enclave.application.port.inference.WhisperInferencePort
@@ -125,7 +125,7 @@ class FakeApiKeyProvider : ApiKeyProviderPort {
     }
 }
 
-class FakeCleanupRepository : CleanupRepository {
+class FakeCleanupRepository : CleanupPort {
     var clearAllDataCallCount = 0
     var clearUserContentCallCount = 0
 
@@ -204,7 +204,7 @@ class FakeSnapdragonTier : SnapdragonTierPort {
     override fun currentTier(): SnapdragonTier = SnapdragonTier.UNKNOWN
 }
 
-class FakeUtilityModelRepository : UtilityModelRepositoryPort {
+class FakeUtilityModelPort : UtilityModelPort {
     /** Per-type metadata returned by [getByUtilityType]; empty (null) by default (ENC-28). */
     val metadataByType = mutableMapOf<UtilityType, UtilityModelMetadata>()
 

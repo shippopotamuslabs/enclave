@@ -4,7 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.share.SharedChat
 
-interface ShareRepositoryPort {
+interface SharePort {
     suspend fun shareChat(
         messages: List<Message>,
         chatId: ChatId? = null,

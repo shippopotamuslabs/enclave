@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.application.usecase.FakeUtilityModelRepository
+import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -142,7 +142,7 @@ private class RecordingDeleteModelPackUseCase(
     deleteLocalModel: DeleteLocalModelUseCase,
 ) : DeleteModelPackUseCase(
         deleteLocalModel,
-        FakeUtilityModelRepository(),
+        FakeUtilityModelPort(),
         FakeModelFileScanner(),
         ResolveModelCatalogUseCase(FakeModelConfigFetcher()),
     ) {

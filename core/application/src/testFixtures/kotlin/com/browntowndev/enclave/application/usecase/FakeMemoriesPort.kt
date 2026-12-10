@@ -2,12 +2,12 @@ package com.browntowndev.enclave.application.usecase
 
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Lightweight fake for settings cleanup tests — listing/deletion only. */
-class FakeMemoriesRepository : MemoriesRepository {
+class FakeMemoriesPort : MemoriesPort {
     private val _memories = MutableStateFlow<List<Memory>>(emptyList())
     private val deletedIds = mutableSetOf<String>()
 
@@ -56,5 +56,5 @@ class FakeMemoriesRepository : MemoriesRepository {
         excludeCategories: Set<MemoryCategory>,
     ): List<Memory> = unsupported()
 
-    private fun unsupported(): Nothing = throw UnsupportedOperationException("FakeMemoriesRepository: not implemented")
+    private fun unsupported(): Nothing = throw UnsupportedOperationException("FakeMemoriesPort: not implemented")
 }

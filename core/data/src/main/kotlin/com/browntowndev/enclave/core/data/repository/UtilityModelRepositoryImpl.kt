@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -20,7 +20,7 @@ class UtilityModelRepositoryImpl
     constructor(
         private val utilityModelsDao: UtilityModelsDao,
         private val syncTrigger: CloudSyncTrigger,
-    ) : UtilityModelRepositoryPort {
+    ) : UtilityModelPort {
         override suspend fun getByUtilityType(utilityType: UtilityType): UtilityModelMetadata? =
             utilityModelsDao.getByUtilityType(utilityType)?.toDomain()
 

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesRepository
+import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
@@ -22,7 +22,7 @@ import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.application.port.auth.UserProfile
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
@@ -120,7 +120,7 @@ class SettingsViewModelTest {
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
     private val entitlementPort = FakeEntitlementPort()
 
-    private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesRepository()
+    private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesPort()
 
     private val localModelAssetUiMapper = LocalModelAssetUiMapper()
     private val apiModelAssetUiMapper = ApiModelAssetUiMapper()
@@ -345,8 +345,8 @@ class SettingsViewModelTest {
                 errorHandler = errorHandler,
                 observeEmbeddingProgress = com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase(embeddingProgressPort),
                 observeDownloadWorkUseCase = com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort()),
-                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesRepository()),
-                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesRepository()),
+                observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
+                setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
             )
     }
 

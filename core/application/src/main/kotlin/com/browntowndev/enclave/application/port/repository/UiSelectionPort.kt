@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
  * Persists the user's last-selected screen-level choices so they can be restored on the next
  * session. Backed by DataStore (not Room); see `UiSelectionRepositoryImpl`.
  */
-interface UiSelectionRepository {
+interface UiSelectionPort {
     /** The last chat mode the user selected in the Chat top bar. */
     val selectedChatMode: Flow<Mode>
 

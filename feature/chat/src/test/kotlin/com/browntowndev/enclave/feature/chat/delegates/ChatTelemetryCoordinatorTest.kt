@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.chat.delegates
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId
-import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemetryUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
@@ -27,7 +27,7 @@ class ChatTelemetryCoordinatorTest {
             // The clicked message has no persisted telemetry rows, so the coordinator must use the
             // in-memory rows it is handed (which the ViewModel scopes to the clicked message).
             val repository =
-                FakeInferenceTelemetryRepositoryPort(
+                FakeInferenceTelemetryPort(
                     messageRows = emptyMap(),
                 )
             val coordinator =
@@ -59,7 +59,7 @@ class ChatTelemetryCoordinatorTest {
             // receive an empty in-memory list and render the unavailable state, never another message's
             // telemetry.
             val repository =
-                FakeInferenceTelemetryRepositoryPort(
+                FakeInferenceTelemetryPort(
                     messageRows = emptyMap(),
                 )
             val coordinator =
@@ -96,7 +96,7 @@ class ChatTelemetryCoordinatorTest {
                     cacheReadInputTokens = 0,
                 )
             val repository =
-                FakeInferenceTelemetryRepositoryPort(
+                FakeInferenceTelemetryPort(
                     messageRows = mapOf(TelemetryTestFixtures.mOpenAi1 to listOf(persistedRow)),
                 )
             val coordinator =
@@ -129,7 +129,7 @@ class ChatTelemetryCoordinatorTest {
                     inputTokens = 2_500,
                 )
             val repository =
-                FakeInferenceTelemetryRepositoryPort(
+                FakeInferenceTelemetryPort(
                     chatRows = mapOf(TelemetryTestFixtures.chat1 to listOf(TelemetryTestFixtures.telOpenAi1)),
                     chatAssistantTurnCounts = mapOf(TelemetryTestFixtures.chat1 to 2),
                 )
@@ -157,7 +157,7 @@ class ChatTelemetryCoordinatorTest {
     fun `chat stats sheet merges additional in-memory rows for same message when row id not persisted`() =
         runTest {
             val repository =
-                FakeInferenceTelemetryRepositoryPort(
+                FakeInferenceTelemetryPort(
                     chatRows =
                         mapOf(
                             TelemetryTestFixtures.chat1 to listOf(TelemetryTestFixtures.telAgent1),
@@ -190,7 +190,7 @@ class ChatTelemetryCoordinatorTest {
                     cacheReadInputTokens = 0,
                 )
             val repository =
-                FakeInferenceTelemetryRepositoryPort(
+                FakeInferenceTelemetryPort(
                     chatRows = mapOf(TelemetryTestFixtures.chat1 to listOf(persistedRow)),
                 )
             val coordinator =
@@ -236,7 +236,7 @@ class ChatTelemetryCoordinatorTest {
                     cacheCreationInputTokens = 3_000,
                 )
             val repository =
-                FakeInferenceTelemetryRepositoryPort(
+                FakeInferenceTelemetryPort(
                     chatRows = mapOf(TelemetryTestFixtures.chat1 to listOf(persistedRow)),
                 )
             val coordinator =
@@ -282,7 +282,7 @@ class ChatTelemetryCoordinatorTest {
                     cacheCreationInputTokens = 3_000,
                 )
             val repository =
-                FakeInferenceTelemetryRepositoryPort(
+                FakeInferenceTelemetryPort(
                     messageRows = mapOf(TelemetryTestFixtures.mOpenAi1 to listOf(persistedRow)),
                 )
             val coordinator =
@@ -310,7 +310,7 @@ class ChatTelemetryCoordinatorTest {
     fun `chat stats sheet maps summary from persisted chat telemetry`() =
         runTest {
             val repository =
-                FakeInferenceTelemetryRepositoryPort(
+                FakeInferenceTelemetryPort(
                     chatRows = mapOf(TelemetryTestFixtures.chat1 to listOf(TelemetryTestFixtures.telOpenAi1)),
                 )
             val coordinator =
@@ -331,7 +331,7 @@ class ChatTelemetryCoordinatorTest {
     @Test
     fun `dismiss response stats hides sheet`() =
         runTest {
-            val repository = FakeInferenceTelemetryRepositoryPort()
+            val repository = FakeInferenceTelemetryPort()
             val coordinator =
                 ChatTelemetryCoordinator(
                     observeMessageTelemetryUseCase = ObserveMessageTelemetryUseCase(repository),
@@ -353,7 +353,7 @@ class ChatTelemetryCoordinatorTest {
     @Test
     fun `dismiss chat stats hides sheet`() =
         runTest {
-            val repository = FakeInferenceTelemetryRepositoryPort()
+            val repository = FakeInferenceTelemetryPort()
             val coordinator =
                 ChatTelemetryCoordinator(
                     observeMessageTelemetryUseCase = ObserveMessageTelemetryUseCase(repository),
@@ -370,7 +370,7 @@ class ChatTelemetryCoordinatorTest {
 
     @Test
     fun `fresh coordinator sheets start hidden and empty`() {
-        val repository = FakeInferenceTelemetryRepositoryPort()
+        val repository = FakeInferenceTelemetryPort()
         val coordinator =
             ChatTelemetryCoordinator(
                 observeMessageTelemetryUseCase = ObserveMessageTelemetryUseCase(repository),

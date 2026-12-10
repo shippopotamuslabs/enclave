@@ -31,7 +31,7 @@ import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlSto
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
@@ -54,7 +54,7 @@ class ChatInferenceRequestPreparer(
     private val activeModelProvider: ActiveModelProviderPort,
     private val settingsRepository: SettingsPort,
     private val messageRepository: MessagePort,
-    private val memoriesRepository: MemoriesRepository,
+    private val memoriesRepository: MemoriesPort,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val promptComposer: PromptComposerPort,
     private val defaultModelRepository: DefaultModelPort,

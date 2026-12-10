@@ -16,7 +16,7 @@ import com.browntowndev.enclave.core.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -48,7 +48,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
 
     private val embeddingEngine = FakeEmbeddingEngine()
     private val messageRepository = FakeMessagePort()
-    private val memoriesRepository = FakeMemoriesRepository()
+    private val memoriesRepository = FakeMemoriesPort()
     private val documentDao = FakeDocumentDao()
     private val embeddingDao = FakeEmbeddingDao()
     private val loggingPort = FakeLoggingPort()

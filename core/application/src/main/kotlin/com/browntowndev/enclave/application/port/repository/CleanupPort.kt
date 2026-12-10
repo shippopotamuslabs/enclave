@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.port.repository
 
-interface CleanupRepository {
+interface CleanupPort {
     /** Wipes everything including model/provider configuration. Use for account deletion. */
     suspend fun clearAllData()
 

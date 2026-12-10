@@ -28,7 +28,7 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +52,7 @@ open class DirectChatInferenceExecutor
         private val activeModelProvider: ActiveModelProviderPort,
         private val messageRepository: MessagePort,
         private val settingsRepository: SettingsPort,
-        private val memoriesRepository: MemoriesRepository,
+        private val memoriesRepository: MemoriesPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val promptComposer: PromptComposerPort,
         private val defaultModelRepository: com.browntowndev.enclave.application.port.repository.DefaultModelPort,

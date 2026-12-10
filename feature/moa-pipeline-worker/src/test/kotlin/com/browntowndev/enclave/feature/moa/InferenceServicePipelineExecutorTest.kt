@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.feature.moa
 
-import com.browntowndev.enclave.core.testing.FakePipelineStateRepository
+import com.browntowndev.enclave.core.testing.FakePipelineStatePort
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class InferenceServicePipelineExecutorTest {
     private lateinit var serviceStarter: FakeInferenceServiceStarter
-    private lateinit var pipelineStateRepository: FakePipelineStateRepository
+    private lateinit var pipelineStateRepository: FakePipelineStatePort
     private lateinit var inferenceEventBus: InferenceEventBus
 
     private lateinit var executor: InferenceServicePipelineExecutor
@@ -28,7 +28,7 @@ class InferenceServicePipelineExecutorTest {
     @BeforeEach
     fun setup() {
         serviceStarter = FakeInferenceServiceStarter()
-        pipelineStateRepository = FakePipelineStateRepository()
+        pipelineStateRepository = FakePipelineStatePort()
         inferenceEventBus = InferenceEventBus()
 
         executor =

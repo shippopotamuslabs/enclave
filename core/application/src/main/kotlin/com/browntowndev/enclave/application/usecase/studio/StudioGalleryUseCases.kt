@@ -9,7 +9,7 @@ import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.repository.UiSelectionRepository
+import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -118,7 +118,7 @@ class GetMediaProvidersUseCase
 class GetSelectedStudioMediaTypeUseCase
     @Inject
     constructor(
-        private val repository: UiSelectionRepository,
+        private val repository: UiSelectionPort,
     ) {
         operator fun invoke(): Flow<MediaCapability> = repository.selectedStudioMediaType
     }
@@ -126,7 +126,7 @@ class GetSelectedStudioMediaTypeUseCase
 class SetSelectedStudioMediaTypeUseCase
     @Inject
     constructor(
-        private val repository: UiSelectionRepository,
+        private val repository: UiSelectionPort,
     ) {
         suspend operator fun invoke(type: MediaCapability) = repository.setStudioMediaType(type)
     }

@@ -14,9 +14,9 @@ import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeProfileAnalysisInferencePort
-import com.browntowndev.enclave.application.port.repository.MemoriesRepository
+import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -30,7 +30,7 @@ class ProfileAnalysisOrchestratorTest {
     private val findingsDao = FakeProfileFindingsDao()
     private val toolExecutorFactory = ProfileAnalysisToolExecutorFactory(corpusDao, findingsDao)
     private val runDao = FakeProfileAnalysisRunDao()
-    private val memoriesRepository = FakeMemoriesRepository()
+    private val memoriesRepository = FakeMemoriesPort()
     private val loggingPort = FakeLoggingPort()
     private lateinit var orchestrator: ProfileAnalysisOrchestrator
 
@@ -306,7 +306,7 @@ class ProfileAnalysisOrchestratorTest {
         }
 }
 
-private class StubMemoriesRepository : MemoriesRepository {
+private class StubMemoriesRepository : MemoriesPort {
     override fun getAllMemoriesFlow(): Flow<List<Memory>> = throw NotImplementedError()
 
     override suspend fun getCoreMemories(): List<Memory> = emptyList()

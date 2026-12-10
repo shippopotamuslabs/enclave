@@ -36,7 +36,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationPaths
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.HashingPort
-import com.browntowndev.enclave.application.usecase.FakeUtilityModelRepository
+import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
@@ -182,7 +182,7 @@ class DownloadFinalizeWorkerTest {
     private lateinit var setDefaultModelUseCase: RecordingSetDefaultModelUseCase
     private lateinit var defaultModelRepository: FakeDefaultModelPort
     private lateinit var syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase
-    private lateinit var fakeUtilityModelRepository: FakeUtilityModelRepository
+    private lateinit var fakeUtilityModelRepository: FakeUtilityModelPort
     private lateinit var embeddingCoordinator: EmbeddingRegenerationCoordinator
     private lateinit var coordinatorScope: TestScope
     private lateinit var loggingPort: FakeLoggingPort
@@ -214,7 +214,7 @@ class DownloadFinalizeWorkerTest {
         syncLocalModelRegistryUseCase =
             RecordingSyncLocalModelRegistryUseCase(localModelRepository, defaultModelRepository)
         setDefaultModelUseCase = RecordingSetDefaultModelUseCase()
-        fakeUtilityModelRepository = FakeUtilityModelRepository()
+        fakeUtilityModelRepository = FakeUtilityModelPort()
         syncUtilityModelRegistryUseCase =
             SyncUtilityModelRegistryUseCase(fakeUtilityModelRepository)
         qnnPackInstaller = FakeQnnPackInstaller().apply { installResult = true }

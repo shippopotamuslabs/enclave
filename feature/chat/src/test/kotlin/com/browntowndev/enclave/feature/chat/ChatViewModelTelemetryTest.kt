@@ -16,7 +16,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryRepositoryPort
+import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
@@ -42,7 +42,7 @@ class ChatViewModelTelemetryTest {
         runTest {
             val useCase =
                 ObserveMessageTelemetryUseCase(
-                    FakeInferenceTelemetryRepositoryPort(
+                    FakeInferenceTelemetryPort(
                         messageRows = mapOf(TelemetryTestFixtures.mOpenAi1 to listOf(TelemetryTestFixtures.telOpenAi1)),
                     ),
                 )
@@ -95,7 +95,7 @@ class ChatViewModelTelemetryTest {
                     chatRepository = FakeChatPort(),
                     exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                     stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
-                    inferenceTelemetryRepositoryPort = FakeInferenceTelemetryRepositoryPort(messageRows = emptyMap()),
+                    inferenceTelemetryRepositoryPort = FakeInferenceTelemetryPort(messageRows = emptyMap()),
                 )
             val viewModel = harness.viewModel
             harness.inferenceOrchestrator.seedRequestedTurnKey(turnKey)

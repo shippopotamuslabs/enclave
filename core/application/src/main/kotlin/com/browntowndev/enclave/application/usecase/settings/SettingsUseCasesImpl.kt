@@ -151,7 +151,7 @@ class SettingsDataControlsUseCasesImpl
 class SettingsMemoriesUseCasesImpl
     @Inject
     constructor(
-        private val memoriesRepository: com.browntowndev.enclave.application.port.repository.MemoriesRepository,
+        private val memoriesRepository: com.browntowndev.enclave.application.port.repository.MemoriesPort,
     ) : SettingsMemoriesUseCases {
         override fun getAllMemoriesFlow() = memoriesRepository.getAllMemoriesFlow()
 

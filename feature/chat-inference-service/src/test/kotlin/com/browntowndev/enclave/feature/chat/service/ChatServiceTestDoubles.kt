@@ -7,7 +7,7 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesRepository
+import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
@@ -92,7 +92,7 @@ class FakeDirectChatInferenceExecutor :
         activeModelProvider = FakeActiveModelProvider(),
         messageRepository = FakeMessagePort(),
         settingsRepository = FakeSettingsPort(),
-        memoriesRepository = FakeMemoriesRepository(),
+        memoriesRepository = FakeMemoriesPort(),
         embeddingEnginePort = FakeEmbeddingEngine(),
         promptComposer = FakePromptComposer(),
         defaultModelRepository = FakeDefaultModelPort(),

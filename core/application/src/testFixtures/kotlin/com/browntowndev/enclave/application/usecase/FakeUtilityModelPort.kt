@@ -3,12 +3,12 @@ package com.browntowndev.enclave.application.usecase
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
-class FakeUtilityModelRepository : UtilityModelRepositoryPort {
+class FakeUtilityModelPort : UtilityModelPort {
     private val rows = mutableMapOf<UtilityType, UtilityModelMetadata>()
     var lastUpserted: UtilityModelMetadata? = null
 

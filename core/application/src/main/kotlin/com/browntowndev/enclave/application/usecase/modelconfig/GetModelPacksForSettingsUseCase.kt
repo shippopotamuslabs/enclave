@@ -14,7 +14,7 @@ import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.application.port.repository.UtilityModelRepositoryPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import javax.inject.Inject
 
 data class ModelPackSettingsRow(
@@ -38,7 +38,7 @@ open class GetModelPacksForSettingsUseCase
         private val verifyModelPackCompleteness: VerifyModelPackCompletenessUseCase,
         private val modelPackVerifier: ModelPackVerifierPort,
         private val localModelRepository: LocalModelPort,
-        private val utilityModelRepository: UtilityModelRepositoryPort,
+        private val utilityModelRepository: UtilityModelPort,
         private val capabilityPort: LocalImageGenerationCapabilityPort,
     ) {
         open suspend operator fun invoke(): List<ModelPackSettingsRow> {

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.security
 
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.application.port.repository.CleanupRepository
+import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
@@ -200,7 +200,7 @@ class AdoptCloudVaultUseCaseTest {
         }
     }
 
-    private class FakeCleanup : CleanupRepository {
+    private class FakeCleanup : CleanupPort {
         var clearCallCount = 0
 
         override suspend fun clearAllData() {

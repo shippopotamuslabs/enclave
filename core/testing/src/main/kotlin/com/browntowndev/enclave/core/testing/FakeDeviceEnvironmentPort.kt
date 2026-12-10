@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentRepositoryPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 
-/** In-memory [DeviceEnvironmentRepositoryPort] fake (ENC-28): knob vars plus call recording. */
-class FakeDeviceEnvironmentRepository : DeviceEnvironmentRepositoryPort {
+/** In-memory [DeviceEnvironmentPort] fake (ENC-28): knob vars plus call recording. */
+class FakeDeviceEnvironmentPort : DeviceEnvironmentPort {
     /** Value returned by [isWifiConnected]. */
     var wifiConnected: Boolean = true
 

@@ -4,7 +4,7 @@ package com.browntowndev.enclave.application.port.repository
  * Port interface for device environment checks.
  * Implemented by DeviceEnvironmentRepository in the data layer.
  */
-interface DeviceEnvironmentRepositoryPort {
+interface DeviceEnvironmentPort {
     /**
      * Check if device is connected to WiFi.
      */
@@ -24,10 +24,10 @@ interface DeviceEnvironmentRepositoryPort {
 }
 
 /**
- * No-op implementation of [DeviceEnvironmentRepositoryPort] that assumes all checks succeed.
+ * No-op implementation of [DeviceEnvironmentPort] that assumes all checks succeed.
  * Useful for tests and fallback/default construction.
  */
-object NoopDeviceEnvironmentRepository : DeviceEnvironmentRepositoryPort {
+object NoopDeviceEnvironmentRepository : DeviceEnvironmentPort {
     override suspend fun isWifiConnected(): Boolean = true
 
     override suspend fun hasRequiredStorage(requiredBytes: Long): Boolean = true
