@@ -64,21 +64,41 @@ fun VisionSettingsBottomSheet(
                     },
                 )
             } else {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    EnclaveSheetHeader(
-                        title = "Vision Settings",
-                        onDismiss = onDismiss,
-                    )
-                    val currentVisionModel = uiState.assignments.assignments.find { it.modelType == ModelType.VISION }
-                    EnclaveNavRow(
-                        title = "API Vision Model",
-                        subtitle = formatVisionAssignmentSubtitle(currentVisionModel),
-                        icon = Icons.Default.Visibility,
-                        onClick = { isDrilledDown = true },
-                    )
-                }
+                val currentVisionModel = uiState.assignments.assignments.find { it.modelType == ModelType.VISION }
+                VisionSettingsSheetContent(
+                    subtitle = formatVisionAssignmentSubtitle(currentVisionModel),
+                    onDismiss = onDismiss,
+                    onOpenAssignmentPicker = { isDrilledDown = true },
+                )
             }
         }
+    }
+}
+
+/**
+ * Root sheet body extracted so the screenshot harness can stage it
+ * (ENC-435, ENC-445/434 precedent; a live modal sheet records blank and
+ * the drilled-down picker is core-ui `AssignmentSelectionContent` and
+ * stays in the wrapper). Renders from the spec unchanged:
+ * [EnclaveSheetHeader] chrome plus the spec-typed [EnclaveNavRow].
+ */
+@Composable
+internal fun VisionSettingsSheetContent(
+    subtitle: String,
+    onDismiss: () -> Unit,
+    onOpenAssignmentPicker: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        EnclaveSheetHeader(
+            title = "Vision Settings",
+            onDismiss = onDismiss,
+        )
+        EnclaveNavRow(
+            title = "API Vision Model",
+            subtitle = subtitle,
+            icon = Icons.Default.Visibility,
+            onClick = onOpenAssignmentPicker,
+        )
     }
 }
 
