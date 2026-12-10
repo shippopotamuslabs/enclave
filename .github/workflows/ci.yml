@@ -412,12 +412,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # lintDebug demoted to push-only (ENC-553, ENC-546 item 4): audit
+  # measured 16.1m med / 20.6m p90 with 1 sampled real catch in 30d;
+  # the post-merge push run is where the catch now surfaces.
   lint:
     name: lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [blast-radius]
-    if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
+    if: github.event_name == 'push'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/create-github-app-token@v2
@@ -491,7 +494,15 @@ jobs:
             echo "Tier $TIER PR: static-analysis waived (direct-landing gate semantics)"
             exit 0
           fi
-          test "${{ needs.detekt.result }}" = "success" && test "${{ needs.lint.result }}" = "success"
+          fail=0
+          if [ "${{ needs.detekt.result }}" != "success" ]; then echo "::error::detekt must succeed, was ${{ needs.detekt.result }}"; fail=1; fi
+          if [ "$EVENT_NAME" = "push" ]; then
+            if [ "${{ needs.lint.result }}" != "success" ]; then echo "::error::lint must succeed on push, was ${{ needs.lint.result }}"; fail=1; fi
+          else
+            # lintDebug is push-only (ENC-553): on PRs it must skip, never fail.
+            if [ "${{ needs.lint.result }}" != "success" ] && [ "${{ needs.lint.result }}" != "skipped" ]; then echo "::error::lint must succeed or skip, was ${{ needs.lint.result }}"; fail=1; fi
+          fi
+          exit "$fail"
 
 
   # unit-tests (stage test) ran the root `testDebugUnitTest`,
