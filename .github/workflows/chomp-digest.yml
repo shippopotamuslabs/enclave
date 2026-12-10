@@ -1,0 +1,108 @@
+name: Chomp Digest
+
+# Position B for Tier 0/1 landings (ENC-505, CHOMP-82,
+# contracts/AGENTFLOW.md §8): post-merge behavioral digest over the
+# commits landed since `verified` (schedule) or in the pushed range
+# (push). Posts/updates the chomp:digest comment on tracking issue
+# #164, and files one fix-forward Linear Todo ticket per run when
+# the digest touched persistence/rules surfaces or goldens.
+#
+# Supply-chain pinning matches chomp.yml: both pins at the v2.4.0
+# tag, secrets passed explicitly, never `secrets: inherit`.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly, Monday 13:00 UTC.
+    - cron: "0 13 * * 1"
+
+# Serialize digest runs: overlapping push/schedule ranges must not
+# race ticket filing. Newer runs queue; the schedule range
+# (verified..head) covers anything a replaced queued run skipped.
+concurrency:
+  group: chomp-digest
+  cancel-in-progress: false
+
+# Least privilege: issues:write belongs only to the digest job.
+permissions:
+  contents: read
+
+jobs:
+  compute-range:
+    name: compute-range
+    runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.range.outputs.base }}
+      head: ${{ steps.range.outputs.head }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: range
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ "${{ github.event_name }}" = "push" ] && [ -n "${BEFORE:-}" ] && [ "${BEFORE}" != "0000000000000000000000000000000000000000" ]; then
+            BASE="$BEFORE"
+          else
+            VERIFIED="$(git ls-remote origin refs/heads/verified | awk '{print $1}')"
+            if [ -z "$VERIFIED" ]; then
+              echo "::error::verified ref missing; cannot compute the weekly digest range (refusing to silently narrow to HEAD~1)" >&2
+              exit 1
+            fi
+            git fetch origin "refs/heads/verified:refs/remotes/origin/verified"
+            if ! git merge-base --is-ancestor "$VERIFIED" "$HEAD_SHA"; then
+              echo "::error::verified ($VERIFIED) is not an ancestor of HEAD ($HEAD_SHA); refusing diverged digest range" >&2
+              exit 1
+            fi
+            BASE="$VERIFIED"
+          fi
+          {
+            echo "base=$BASE"
+            echo "head=$HEAD_SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "digest range: $BASE..$HEAD_SHA"
+
+  digest:
+    name: chomp-digest
+    needs: [compute-range]
+    permissions:
+      contents: read
+      issues: write
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-digest.yml@v2.4.0
+    with:
+      chomp_ref: v2.4.0
+      base: ${{ needs.compute-range.outputs.base }}
+      head: ${{ needs.compute-range.outputs.head }}
+      tracking_issue: "164"
+    secrets:
+      CHOMP_APP_PRIVATE_KEY: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
+
+  digest-tickets:
+    name: digest-tickets
+    needs: [digest]
+    runs-on: ubuntu-latest
+    if: always() && needs.digest.result == 'success'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: chomp-digest
+          path: digest-artifact
+      - name: File fix-forward ticket for digest surfaces
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        run: |
+          python3 .github/scripts/digest_tickets.py \
+            --digest digest-artifact/digest.md \
+            --out-json digest-ticket.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: digest-ticket-payload
+          path: digest-ticket.json
+          if-no-files-found: ignore
+          retention-days: 30
