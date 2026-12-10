@@ -1,8 +1,18 @@
 name: Gradle dependency + build cache
-description: Restore the shared Gradle dependency and build caches (single home for paths/keys/restore-keys).
+description: Own the Gradle home contract (GRADLE_USER_HOME + caching), then restore the dependency and build caches.
 runs:
   using: composite
   steps:
+    # Self-contained precondition (ENC-547): every caller must run
+    # Gradle with GRADLE_USER_HOME=$GITHUB_WORKSPACE/.ci-gradle-home
+    # and org.gradle.caching=true, or the caches below restore into a
+    # directory Gradle never uses. Set both here instead of requiring
+    # each workflow to remember the matching env block (release.yml
+    # previously invoked this action without them).
+    - shell: bash
+      run: |
+        echo "GRADLE_USER_HOME=$GITHUB_WORKSPACE/.ci-gradle-home" >> "$GITHUB_ENV"
+        echo "GRADLE_OPTS=-Dorg.gradle.caching=true" >> "$GITHUB_ENV"
     - uses: actions/cache@v4
       with:
         path: |
