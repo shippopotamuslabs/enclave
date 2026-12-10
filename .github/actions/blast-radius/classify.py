@@ -21,9 +21,10 @@ emits tier 2 rather than under-classifying.
 
 Usage:
   classify.py --config .github/agentflow.yml --base <sha> --head <sha>
-  scripts/gland (ENC-503) imports classify()/parse_config() as a
-  library to classify working-tree changes before committing them;
-  there is intentionally no second CLI input mode.
+  classify.py --config .github/agentflow.yml --base <ref> --working-tree
+    (working-tree mode collects tracked + untracked changes against
+    base and builds the Kotlin diff internally; scripts/gland,
+    ENC-503, is its caller.)
 Output: stdout lines `tier=N`, `reason=...`; also appends `tier=N`
 to $GITHUB_OUTPUT when set. Exit 0 on any classification (including
 fail-safe tier 2).
@@ -233,6 +234,37 @@ def classify(files, diff_text, config):
     return tier, reasons
 
 
+def working_tree_changes(repo, base):
+    # (files, kt_diff) for working tree (incl. untracked) vs base.
+    # Used by scripts/gland to classify pending changes before
+    # it commits them. Untracked .kt files are appended as
+    # synthetic added files.
+    files = set()
+    out = subprocess.run(["git", "-C", repo, "diff", "--name-only", base],
+                         capture_output=True, text=True, check=True).stdout
+    files.update(ln.strip() for ln in out.splitlines() if ln.strip())
+    ahead = subprocess.run(
+        ["git", "-C", repo, "diff", "--name-only", f"{base}..HEAD"],
+        capture_output=True, text=True, check=False).stdout
+    files.update(ln.strip() for ln in ahead.splitlines() if ln.strip())
+    untracked = subprocess.run(
+        ["git", "-C", repo, "ls-files", "--others", "--exclude-standard"],
+        capture_output=True, text=True, check=True).stdout.splitlines()
+    untracked = [ln.strip() for ln in untracked if ln.strip()]
+    files.update(untracked)
+    patch = subprocess.run(
+        ["git", "-C", repo, "diff", base, "--", "*.kt"],
+        capture_output=True, text=True, check=True).stdout
+    for rel in untracked:
+        if rel.endswith(".kt"):
+            full = os.path.join(repo, rel)
+            if os.path.isfile(full):
+                with open(full, encoding="utf-8", errors="replace") as fh:
+                    patch += "+++ b/" + rel + chr(10)
+                    patch += "".join("+" + ln + chr(10) for ln in fh)
+    return sorted(files), patch
+
+
 def git_diff(repo, base, head):
     if not base or base == ZERO_SHA:
         try:
@@ -269,6 +301,8 @@ def main(argv=None):
     parser.add_argument("--repo", default=".")
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--working-tree", action="store_true",
+                        help="classify working-tree changes (incl. untracked) against --base")
     args = parser.parse_args(argv)
 
     try:
@@ -277,7 +311,10 @@ def main(argv=None):
         with open(args.config, encoding="utf-8") as fh:
             config = parse_config(fh.read())
         validate_config(config)
-        files, diff_text = git_diff(args.repo, args.base, args.head)
+        if args.working_tree:
+            files, diff_text = working_tree_changes(args.repo, args.base or "origin/main")
+        else:
+            files, diff_text = git_diff(args.repo, args.base, args.head)
         tier, reasons = classify(files, diff_text, config)
     except Exception as exc:  # fail safe: never under-classify on error
         tier, reasons = 2, [f"fail-safe tier 2: {exc}"]

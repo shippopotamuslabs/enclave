@@ -203,6 +203,34 @@ class CliTest(unittest.TestCase):
         self.assertIn("tier=2", out)
         self.assertIn("fail-safe", out)
 
+    def test_working_tree_mode_temp_repo(self):
+        import subprocess as _sp
+        with tempfile.TemporaryDirectory() as td:
+            def git(*a):
+                _sp.run(["git", "-C", td, *a], check=True, capture_output=True, text=True)
+            git("init", "-q", "-b", "main")
+            git("config", "user.email", "t@example.invalid")
+            git("config", "user.name", "Test")
+            cfg = os.path.join(td, "agentflow.yml")
+            with open(cfg, "w") as fh:
+                fh.write(
+                    "harness_paths:\n  - \"contracts/**\"\n"
+                    "tier2_paths:\n  - \"firestore.rules\"\n"
+                    "golden_paths:\n  - \"**/src/screenshotTestDebug/reference/**\"\n"
+                    "submodule_tier2_paths:\n  - \"third_party/agent_core\"\n"
+                    "submodule_paths:\n  - \"third_party/whisper.cpp\"\n")
+            with open(os.path.join(td, "README.md"), "w") as fh:
+                fh.write("base\n")
+            git("add", "-A")
+            git("commit", "-qm", "base")
+            os.makedirs(os.path.join(td, "contracts"))
+            with open(os.path.join(td, "contracts", "X.md"), "w") as fh:
+                fh.write("x\n")
+            out = _sp.run([sys.executable, SCRIPT, "--repo", td, "--config", cfg,
+                           "--base", "HEAD", "--working-tree"],
+                          capture_output=True, text=True, check=True)
+            self.assertIn("tier=2", out.stdout)
+
     def test_bad_base_fails_safe_tier2(self):
         out = subprocess.run(
             [sys.executable, SCRIPT, "--repo", REPO_ROOT,
