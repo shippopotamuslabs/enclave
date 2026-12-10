@@ -41,6 +41,159 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # certify-ref (ENC-506, contracts/AGENTFLOW.md §10): refuse dispatch
+  # unless the dispatched sha is at or behind `verified`. Emergency
+  # fixes cherry-pick to the release tag branch with these same
+  # certification jobs, never around them.
+  certify-ref:
+    name: certify-ref
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require ref at or behind verified
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin verified:refs/remotes/origin/verified || {
+            echo "::error::no verified ref exists yet; releases dispatch only from verified (ENC-506)" >&2
+            exit 1
+          }
+          VERIFIED_SHA="$(git rev-parse refs/remotes/origin/verified)"
+          if git merge-base --is-ancestor "$SHA" "$VERIFIED_SHA"; then
+            echo "certified: $SHA is at or behind verified ($VERIFIED_SHA)"
+          else
+            echo "::error::ref $SHA is ahead of verified ($VERIFIED_SHA); wait for advance-verified or dispatch from the verified branch" >&2
+            exit 1
+          fi
+
+  # Room upgrade-path certification: every prior release schema with a
+  # non-destructive migration path (2, 3, 4) to current (5), plus the
+  # stepwise migration tests. See EnclaveDatabaseMigrationTest (ENC-506).
+  certification-tests:
+    name: certification-tests
+    runs-on: ubuntu-latest
+    needs: [certify-ref]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/create-github-app-token@v2
+        id: app-token
+        with:
+          app-id: ${{ secrets.TENSOR_APP_ID }}
+          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
+          owner: shippopotamuslabs
+          repositories: "whisper-android,agent_core"
+      - uses: ./.github/actions/fetch-submodules
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: ./.github/actions/android-setup
+      - name: Restore Gradle dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ci-gradle-home/caches/modules-2
+            .ci-gradle-home/wrapper
+          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-deps-
+      - name: Room upgrade-path tests
+        run: ./gradlew :core:data:testSlowDebugUnitTest --tests "com.browntowndev.enclave.core.data.local.EnclaveDatabaseMigrationTest"
+
+  # assemble-release-gate mirror (ephemeral signing) so certification
+  # proves the release variant builds before the signed release job.
+  certification-assemble:
+    name: certification-assemble
+    runs-on: ubuntu-latest
+    needs: [certify-ref]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/create-github-app-token@v2
+        id: app-token
+        with:
+          app-id: ${{ secrets.TENSOR_APP_ID }}
+          private-key: ${{ secrets.TENSOR_APP_PRIVATE_KEY }}
+          owner: shippopotamuslabs
+          repositories: "whisper-android,agent_core"
+      - uses: ./.github/actions/fetch-submodules
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: ./.github/actions/android-setup
+      - name: Restore Gradle dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ci-gradle-home/caches/modules-2
+            .ci-gradle-home/wrapper
+          key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-deps-
+      - name: Install pinned NDKs + CMake
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager "ndk;27.0.11718014" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
+        run: ./scripts/fetch-native-deps.sh
+      - name: Ephemeral CI keystore
+        run: |
+          mkdir -p .keystore
+          keytool -genkeypair -keystore .keystore/enclave_keystore.jks -storepass ci-ephemeral -keypass ci-ephemeral -alias ci -keyalg RSA -keysize 2048 -validity 365 -dname "CN=CI Ephemeral"
+          printf 'RELEASE_STORE_PASSWORD=ci-ephemeral\nRELEASE_KEY_ALIAS=ci\nRELEASE_KEY_PASSWORD=ci-ephemeral\n' > local.properties
+      - name: Assemble release (ephemeral signing)
+        run: ./gradlew :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: certification-apk
+          path: "app/build/outputs/apk/release/*.apk"
+          if-no-files-found: error
+          retention-days: 1
+
+  # Soak pass: install the certification APK on an emulator, launch
+  # the app, and require the process alive with no fatal crash after
+  # a short dwell. Pattern mirrors the nightly emulator job in ci.yml.
+  soak:
+    name: soak
+    runs-on: ubuntu-latest
+    needs: [certification-assemble]
+    timeout-minutes: 45
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/../ci-home/android-home/avd
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: certification-apk
+          path: certification-apk
+      - name: Enable KVM (GitHub-hosted runners only)
+        run: |
+          echo 'KERNEL==\"kvm\", GROUP=\"kvm\", MODE=\"0666\", OPTIONS+=\"static_node=kvm\"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Create AVD
+        run: |
+          export PATH=\"$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"
+          sdkmanager \"platform-tools\" \"platforms;android-35\" \"system-images;android-35;google_apis;x86_64\" \"emulator\"
+          echo \"no\" | avdmanager create avd -n ci-test -k \"system-images;android-35;google_apis;x86_64\" --device \"pixel_7\" --force
+          test -f \"$ANDROID_AVD_HOME/ci-test.ini\" || (echo \"AVD 'ci-test' was not created under $ANDROID_AVD_HOME\" && exit 1)
+      - name: Boot emulator and soak the release APK
+        run: |
+          export PATH=\"$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"
+          test -c /dev/kvm || (echo \"ERROR: /dev/kvm is not available on this runner; the soak job requires a KVM-capable runner.\"; ls -la /dev/kvm* 2>/dev/null || true; exit 1)
+          \"$ANDROID_HOME/emulator/emulator\" -avd ci-test -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -wipe-data &
+          timeout 1200 bash -c 'adb wait-for-device; while [[ -z $(adb shell getprop sys.boot_completed | tr -d \"\\r\") ]]; do sleep 5; done'
+          APK=\"$(ls certification-apk/*.apk | head -n 1)\"
+          test -n \"$APK\"
+          adb install \"$APK\"
+          adb shell am start -W -n com.browntowndev.enclave/com.browntowndev.enclave.presentation.MainActivity
+          sleep 30
+          adb shell pidof com.browntowndev.enclave
+          if adb logcat -d | grep -q \"FATAL EXCEPTION\"; then
+            echo \"::error::fatal exception during soak\" >&2
+            adb logcat -d | grep -A 20 \"FATAL EXCEPTION\" || true
+            exit 1
+          fi
+          echo \"soak pass: process alive, no fatal exception\"
+
   # Mirror of the ci.yml assemble-release job (ENC-248): same checkout,
   # app-token, fetch-submodules, android-setup, Gradle cache, NDK/CMake,
   # and strict keystore materialization. The build differs only in the
@@ -48,7 +201,8 @@ jobs:
   release:
     name: release
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [certify-ref, certification-tests, certification-assemble, soak]
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/verified')
     steps:
       - uses: actions/checkout@v4
         with:
