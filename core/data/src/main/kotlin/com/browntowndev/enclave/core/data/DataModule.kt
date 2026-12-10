@@ -210,6 +210,8 @@ private val Context.studioActiveGenerationDataStore: DataStore<Preferences> by p
 object DataModule {
     @Provides
     @Singleton
+    // SpreadOperator: one-time DI registration; the array copy cost is irrelevant here.
+    @Suppress("SpreadOperator")
     fun provideEnclaveDatabase(
         @ApplicationContext context: Context,
     ): EnclaveDatabase =
