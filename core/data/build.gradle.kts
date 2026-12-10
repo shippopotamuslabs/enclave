@@ -25,6 +25,14 @@ android {
     }
 
     sourceSets {
+        getByName("main") {
+            // ENC-496: ship the vendored sqlite-vec extension (see
+            // src/main/jniLibs/arm64-v8a/README.md). Without it packaged,
+            // SQLiteVecInstaller throws at database creation and clean
+            // installs crash on launch. :app's verifySqliteVecPackaging
+            // task guards the merged output.
+            jniLibs.srcDirs("src/main/jniLibs")
+        }
         getByName("test") {
             assets.srcDir("$projectDir/schemas")
         }

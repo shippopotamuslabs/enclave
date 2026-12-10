@@ -28,8 +28,9 @@ class DataModuleTest {
      * SQLiteVecInstaller resolves the sqlite-vec extension path eagerly when
      * DataModule creates the open-helper factory: it first checks for
      * libsqlite_vec.so in the application's native library directory and only
-     * falls back to scanning the installed APK when the file is absent. A real
-     * install always has the library there; Robolectric's does not, which made
+     * falls back to scanning the installed APK when the file is absent. Real
+     * installs package the library from core/data jniLibs (ENC-496; :app's
+     * verifySqliteVecPackaging guards it); Robolectric's does not, which made
      * the provider throw "Unable to find libsqlite_vec.so in installed APK
      * sources" before Room even built the database. Point nativeLibraryDir at
      * a scratch directory holding the file so the real installer runs end to
