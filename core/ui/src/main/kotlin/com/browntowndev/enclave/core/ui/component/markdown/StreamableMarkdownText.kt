@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.ui.component.markdown
 
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,11 +13,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.graphics.luminance
 import com.browntowndev.enclave.core.ui.theme.LlmBodyTextStyle
 import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
-import com.browntowndev.enclave.core.ui.theme.darkMarkdownTheme
-import com.browntowndev.enclave.core.ui.theme.lightMarkdownTheme
+import com.browntowndev.enclave.core.ui.theme.markdownTheme
 import com.hrm.markdown.parser.MarkdownParser
 import com.hrm.markdown.parser.ast.Document
 import com.hrm.markdown.renderer.Markdown
@@ -81,18 +78,17 @@ fun StreamableMarkdownText(
         return
     }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val contentColor = MaterialTheme.colorScheme.onBackground
     val theme =
-        remember(bodyStyle, contentColor, isDark, themeFactory, spec) {
+        remember(bodyStyle, themeFactory, spec) {
             if (themeFactory != null) {
                 themeFactory.create()
             } else {
-                if (isDark) {
-                    darkMarkdownTheme(spec = spec, bodyStyle = resolvedBodyStyle.copy(color = contentColor))
-                } else {
-                    lightMarkdownTheme(spec = spec, bodyStyle = resolvedBodyStyle.copy(color = contentColor))
-                }
+                // ENC-422: one spec-driven entry point for both families/modes;
+                // body color is tinted from the spec.
+                markdownTheme(
+                    spec = spec,
+                    bodyStyle = resolvedBodyStyle.copy(color = spec.colors.textPrimary),
+                )
             }
         }
 
@@ -153,11 +149,12 @@ fun SimpleMarkdownText(
         remember(text) {
             parseSimpleMarkdown(text)
         }
+    val spec = LocalEnclaveTheme.current
     Text(
         text = annotatedString,
         style =
             bodyStyle.copy(
-                color = MaterialTheme.colorScheme.onBackground,
+                color = spec.colors.textPrimary,
             ),
         modifier = modifier,
     )

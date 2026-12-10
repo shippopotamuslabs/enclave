@@ -154,13 +154,13 @@ class EnclaveTypographySpecTest {
                     ),
             )
 
-        val darkTheme = darkMarkdownTheme(darkSpec)
+        val darkTheme = markdownTheme(darkSpec)
         assertEquals(FontFamily.Monospace, darkTheme.bodyStyle.fontFamily)
         assertEquals(FontFamily.Monospace, darkTheme.headingStyles.first().fontFamily)
         // Heading sizes follow the spec-derived (Tonal/Gospel) scale, not Neo Type.kt.
         assertEquals(32.sp, darkTheme.headingStyles.first().fontSize)
 
-        val lightTheme = lightMarkdownTheme(lightSpec)
+        val lightTheme = markdownTheme(lightSpec)
         assertEquals(FontFamily.Monospace, lightTheme.bodyStyle.fontFamily)
         assertEquals(FontFamily.Monospace, lightTheme.headingStyles.first().fontFamily)
         assertEquals(32.sp, lightTheme.headingStyles.first().fontSize)
@@ -168,12 +168,12 @@ class EnclaveTypographySpecTest {
 
     @Test
     fun markdownThemeFromNeoSpec_keepsFormerHeadingSizesAndSerifFamily() {
-        val darkTheme = darkMarkdownTheme(NeoBrutalistSpec.resolve(dark = true))
+        val darkTheme = markdownTheme(NeoBrutalistSpec.resolve(dark = true))
         assertEquals(EnclaveReadingFontFamily, darkTheme.bodyStyle.fontFamily)
         assertEquals(EnclaveReadingFontFamily, darkTheme.headingStyles.first().fontFamily)
         assertEquals(28.sp, darkTheme.headingStyles.first().fontSize)
 
-        val lightTheme = lightMarkdownTheme(NeoBrutalistSpec.resolve(dark = false))
+        val lightTheme = markdownTheme(NeoBrutalistSpec.resolve(dark = false))
         assertEquals(EnclaveReadingFontFamily, lightTheme.bodyStyle.fontFamily)
         assertEquals(28.sp, lightTheme.headingStyles.first().fontSize)
     }
