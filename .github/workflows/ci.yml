@@ -815,6 +815,52 @@ jobs:
           npm test
 
 
+  # land-gate (ENC-501, contracts/AGENTFLOW.md §3): aggregator for the
+  # Tier 2 PR path, following the static-analysis/unit-tests pattern.
+  # Required legs must succeed; path-filtered legs (screenshot,
+  # functions, rust, agent-assemble) may skip on PRs but not on push.
+  # pr-title and chomp-review are separate workflows and stay separate
+  # required checks alongside land-gate on the PR path.
+  land-gate:
+    name: land-gate
+    runs-on: ubuntu-latest
+    needs: [blast-radius, static-analysis, ktlint, unit-tests, screenshot-tests, functions-tests, rust-agent-core, core-agent-assemble]
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
+    steps:
+      - name: Verify land-gate legs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          R_BLAST: ${{ needs.blast-radius.result }}
+          R_STATIC: ${{ needs.static-analysis.result }}
+          R_KTLINT: ${{ needs.ktlint.result }}
+          R_UNIT: ${{ needs.unit-tests.result }}
+          R_SCREENSHOT: ${{ needs.screenshot-tests.result }}
+          R_FUNCTIONS: ${{ needs.functions-tests.result }}
+          R_RUST: ${{ needs.rust-agent-core.result }}
+          R_AGENT_ASSEMBLE: ${{ needs.core-agent-assemble.result }}
+          TIER: ${{ needs.blast-radius.outputs.tier }}
+        run: |
+          echo "tier=$TIER blast=$R_BLAST static=$R_STATIC ktlint=$R_KTLINT unit=$R_UNIT screenshot=$R_SCREENSHOT functions=$R_FUNCTIONS rust=$R_RUST agent_assemble=$R_AGENT_ASSEMBLE"
+          fail=0
+          required() { if [ "$2" != "success" ]; then echo "::error::$1 must succeed, was $2"; fail=1; fi; }
+          optional() { if [ "$2" != "success" ] && [ "$2" != "skipped" ]; then echo "::error::$1 must succeed or skip, was $2"; fail=1; fi; }
+          required blast-radius "$R_BLAST"
+          required static-analysis "$R_STATIC"
+          required ktlint "$R_KTLINT"
+          required unit-tests "$R_UNIT"
+          if [ "$EVENT_NAME" = "push" ]; then
+            required screenshot-tests "$R_SCREENSHOT"
+            required functions-tests "$R_FUNCTIONS"
+            required rust-agent-core "$R_RUST"
+            required core-agent-assemble "$R_AGENT_ASSEMBLE"
+          else
+            optional screenshot-tests "$R_SCREENSHOT"
+            optional functions-tests "$R_FUNCTIONS"
+            optional rust-agent-core "$R_RUST"
+            optional core-agent-assemble "$R_AGENT_ASSEMBLE"
+          fi
+          exit "$fail"
+
   # ---------------------------------------------------------------------
   # Assemble jobs — never on PRs (gate-model retier, see header). They
   # run on main pushes and on dispatch.
