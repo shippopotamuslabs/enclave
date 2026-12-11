@@ -356,4 +356,57 @@ class RoomCommittedInferencePromptStoreTest {
             localEncryption = encryption,
         )
     }
+
+    @Test
+    fun scnGetAll001_batchReadUsesSingleDaoQueryForMissesAndCaches() =
+        runTest {
+            val ids = (1..5).map { MessageId("bulk-$it") }
+            ids.forEach { insertMessage(it) }
+            val dao = database.messageCommittedInferencePromptDao()
+            listOf(ids[0], ids[2], ids[4]).forEach { id ->
+                dao.insertOrUpdate(
+                    MessageCommittedInferencePromptEntity(
+                        messageId = id,
+                        inferenceContent = "committed-$id",
+                        updatedAt = 1L,
+                    ),
+                )
+            }
+            val countingDao =
+                object : MessageCommittedInferencePromptDao {
+                    var batchCalls = 0
+                    var singleCalls = 0
+
+                    override suspend fun insertOrUpdate(entity: MessageCommittedInferencePromptEntity) =
+                        dao.insertOrUpdate(entity)
+
+                    override suspend fun getByMessageId(messageId: MessageId) =
+                        dao.getByMessageId(messageId).also { singleCalls++ }
+
+                    override suspend fun getByMessageIds(messageIds: List<MessageId>) =
+                        dao.getByMessageIds(messageIds).also { batchCalls++ }
+
+                    override suspend fun deleteByMessageId(messageId: MessageId) =
+                        dao.deleteByMessageId(messageId)
+                }
+            val store =
+                RoomCommittedInferencePromptStore(
+                    dao = countingDao,
+                    scope = this,
+                    logger = logger,
+                )
+
+            val result = store.getAll(ids)
+
+            assertEquals(setOf(ids[0], ids[2], ids[4]), result.keys)
+            assertEquals("committed-${ids[0]}", result[ids[0]])
+            assertEquals(1, countingDao.batchCalls)
+            assertEquals(0, countingDao.singleCalls)
+
+            // Second reconstruction is served from cache: no further batch query.
+            assertEquals(result, store.getAll(ids))
+            assertEquals(1, countingDao.batchCalls)
+            assertEquals(emptyMap<MessageId, String>(), store.getAll(emptyList()))
+            assertEquals(1, countingDao.batchCalls)
+        }
 }

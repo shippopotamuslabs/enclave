@@ -15,6 +15,16 @@ interface CommittedInferencePromptPort {
 
     fun get(userMessageId: MessageId): String?
 
+    /**
+     * Batch read for history reconstruction: one call for all retained user
+     * message ids instead of one lookup per message per pass (ENC-640).
+     * Implementations backed by storage should override with a single
+     * batch query; the default preserves semantics for simple stores.
+     * Only ids with a committed prompt are present in the result.
+     */
+    fun getAll(userMessageIds: List<MessageId>): Map<MessageId, String> =
+        userMessageIds.mapNotNull { id -> get(id)?.let { id to it } }.toMap()
+
     fun clear(userMessageId: MessageId): Unit
 }
 

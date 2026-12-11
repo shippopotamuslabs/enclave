@@ -2970,6 +2970,9 @@ class FakeMessageCommittedInferencePromptDao : MessageCommittedInferencePromptDa
     override suspend fun getByMessageId(messageId: MessageId): MessageCommittedInferencePromptEntity? =
         promptsByMessageId[messageId]
 
+    override suspend fun getByMessageIds(messageIds: List<MessageId>): List<MessageCommittedInferencePromptEntity> =
+        messageIds.mapNotNull { promptsByMessageId[it] }
+
     override suspend fun deleteByMessageId(messageId: MessageId) {
         promptsByMessageId.remove(messageId)
     }
