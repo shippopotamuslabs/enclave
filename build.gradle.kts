@@ -81,6 +81,7 @@ val kotlinMetadataJvm = libs.kotlin.metadata.jvm
 val screenshotValidationApi = libs.screenshot.validation.api
 val composeUiTooling = libs.androidx.compose.ui.tooling
 val customviewPoolingcontainer = libs.androidx.customview.poolingcontainer
+val screenshotEngineVersion = libs.versions.screenshot.get()
 val hazeArtifact = libs.haze
 
 val fileFilter = mutableListOf(
@@ -208,37 +209,15 @@ subprojects {
         taskName.contains("jacoco", ignoreCase = true)
     } || (coverageProperty != null && !coverageProperty.equals("false", ignoreCase = true))
 
-    // Centralized screenshot-test wiring (ENC-19): covered modules opt in with
-    // `alias(libs.plugins.screenshot)`; the experimental flag and test deps come
-    // from here so new modules copy nothing.
-    plugins.withId("com.android.compose.screenshot") {
-        plugins.withId("com.android.library") {
-            extensions.configure<com.android.build.api.dsl.LibraryExtension> {
-                experimentalProperties["android.experimental.enableScreenshotTest"] = true
-            }
-        }
-        plugins.withId("com.android.application") {
-            extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
-                experimentalProperties["android.experimental.enableScreenshotTest"] = true
-            }
-        }
-        afterEvaluate {
-            dependencies.add("screenshotTestImplementation", libs.screenshot.validation.api)
-            dependencies.add("screenshotTestImplementation", libs.androidx.compose.ui.tooling)
-            dependencies.add("screenshotTestImplementation", libs.junit)
-        }
-    }
+    // ENC-626: legacy standalone-plugin wiring removed (ENC-624 programme
+    // complete); the AGP test-suite block below is the only wiring.
 
-    // ENC-627 (ENC-624 programme): AGP test-suite screenshot wiring for
-    // migrated modules. Opt-in = src/screenshotTest source set present AND
-    // the legacy standalone plugin NOT applied (it registers the same task
-    // names; both together collide). afterEvaluate because hasPlugin is
-    // only definitive once the module's plugins block has run.
+    // ENC-624: AGP test-suite screenshot wiring (replaces the deprecated
+    // standalone plugin in ENC-626). Opt-in = src/screenshotTest source
+    // set present. afterEvaluate because hasPlugin is only definitive
+    // once the module's plugins block has run.
     afterEvaluate {
-        if (
-            !plugins.hasPlugin("com.android.compose.screenshot") &&
-            projectDir.resolve("src/screenshotTest").isDirectory
-        ) {
+        if (projectDir.resolve("src/screenshotTest").isDirectory) {
             // ENC-625: replicate the legacy screenshotTestImplementation
             // additions per module (suites do not inherit them): own
             // testFixtures only where the module declares them (core:ui),
@@ -259,7 +238,7 @@ subprojects {
             val usesHazeDirectly = project.path in setOf(":feature:chat", ":feature:download")
             val createSuite: (com.android.build.api.dsl.TestOptions) -> Unit = { testOptions ->
                 testOptions.screenshotTests.create("screenshotTest") {
-                    engineVersion = "0.0.1-alpha16"
+                    engineVersion = screenshotEngineVersion
                     targetVariants.add("debug")
                     dependencies {
                         implementation(screenshotValidationApi)
@@ -420,15 +399,6 @@ subprojects {
     }
 
     tasks.withType<Test> {
-        // Screenshot plugin generates JUnit4 tests; keep its tasks on useJUnit().
-        // The optional flavor infix keeps the match correct for any future
-        // flavored module (e.g. validateNormalDebugScreenshotTest).
-        if (
-            plugins.hasPlugin("com.android.compose.screenshot") &&
-            name.matches(Regex("(update|validate)(Normal|PlayStore)?(Debug|Release)ScreenshotTest"))
-        ) {
-            useJUnit()
-        }
         maxParallelForks = testMaxParallelForks
         maxHeapSize = testMaxHeapSize
         usesService(testJvmBudget)

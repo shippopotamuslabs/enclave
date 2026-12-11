@@ -3,7 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.screenshot)
+    // ENC-626: standalone screenshot plugin removed; AGP test suite is
+    // wired centrally in root build.gradle.kts (ENC-624 programme).
 }
 
 android {
@@ -58,9 +59,8 @@ dependencies {
     // Navigation
     implementation(libs.navigation.compose)
 
-    // Glass-pair screenshot goldens use the shared bands scene harness
-    // from :core:ui testFixtures (ENC-425), which owns the haze source.
-    screenshotTestImplementation(testFixtures(project(":core:ui")))
+    // ENC-626: :core:ui harness now comes from the central AGP
+    // test-suite convention in root build.gradle.kts.
 
     // Hilt
     implementation(libs.hilt.android)
