@@ -3,7 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.screenshot)
+    // ENC-626: standalone screenshot plugin removed; AGP test suite is
+    // wired centrally in root build.gradle.kts (ENC-624 programme).
 }
 
 android {
@@ -79,7 +80,8 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlin.reflect)
     testImplementation(testFixtures(project(":core:domain")))
-    screenshotTestImplementation(testFixtures(project(":core:ui")))
+    // ENC-626: :core:ui harness now comes from the central AGP
+    // test-suite convention in root build.gradle.kts.
     testImplementation(project(":core:testing"))
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)

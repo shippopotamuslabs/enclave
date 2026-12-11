@@ -3,7 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.screenshot)
+    // ENC-626: standalone screenshot plugin removed; AGP test suite is
+    // wired centrally in root build.gradle.kts (ENC-624 programme).
 }
 
 android {
@@ -87,11 +88,8 @@ dependencies {
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(testFixtures(project(":core:application")))
     testImplementation(libs.turbine)
-    // Glass-pair screenshot goldens register a haze source (ENC-419);
-    // :core:ui keeps haze as implementation-only.
-    screenshotTestImplementation(libs.haze)
-    // Shared staged-sheet screenshot harness (ENC-444).
-    screenshotTestImplementation(testFixtures(project(":core:ui")))
+    // ENC-626: haze + :core:ui harness now come from the central
+    // AGP test-suite convention in root build.gradle.kts.
     testRuntimeOnly(libs.junit.vintage.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
