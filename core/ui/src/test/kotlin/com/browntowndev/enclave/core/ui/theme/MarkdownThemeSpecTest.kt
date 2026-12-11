@@ -138,12 +138,11 @@ class MarkdownThemeSpecTest {
             assertEquals(FontWeight.Medium, theme.codeTypography.title.fontWeight)
 
             val padding = theme.codeLayout.contentPadding
-            assertEquals(12.dp, padding.calculateStartPadding(LayoutDirection.Ltr))
-            assertEquals(12.dp, padding.calculateEndPadding(LayoutDirection.Ltr))
+            assertEquals(12.dp, padding.calculateLeftPadding(LayoutDirection.Ltr))
+            assertEquals(12.dp, padding.calculateRightPadding(LayoutDirection.Ltr))
             assertEquals(8.dp, padding.calculateTopPadding())
             assertEquals(8.dp, padding.calculateBottomPadding())
-            assertEquals(true, theme.codeLayout.shape is RoundedCornerShape)
-            assertEquals(8.dp, (theme.codeLayout.shape as RoundedCornerShape).topStart.size)
+            assertEquals(RoundedCornerShape(8.dp), theme.codeLayout.shape)
         }
     }
 }
