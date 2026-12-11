@@ -269,6 +269,12 @@ configurations.all {
 // dirs for removed variants linger under merged_native_libs/ indefinitely
 // (Gradle never prunes them), and scanning every directory on disk
 // false-failed local builds on those stale outputs.
+//
+// ENC-644: presence is not enough. Android 15+ devices with 16 KB pages
+// require every PT_LOAD segment to be aligned to at least 0x4000
+// (16384); the upstream 4 KB-aligned build fails to load there. The
+// per-variant check therefore also parses the merged ELF's program
+// headers and fails below that alignment.
 
 val verifySqliteVecPackaging =
     tasks.register("verifySqliteVecPackaging") {
@@ -301,16 +307,108 @@ androidComponents {
                                 "variant $variantName under $mergedNativeLibsRoot",
                         )
                     }
-                    val packaged =
-                        variantDir.walkTopDown().any {
-                            it.isFile && it.name == "libsqlite_vec.so"
-                        }
-                    if (!packaged) {
+                    val packagedFiles =
+                        variantDir
+                            .walkTopDown()
+                            .filter { it.isFile && it.name == "libsqlite_vec.so" }
+                            .toList()
+                    if (packagedFiles.isEmpty()) {
                         throw GradleException(
                             "App packaging is missing libsqlite_vec.so in variants: [$variantName]. " +
                                 "It is vendored at core/infrastructure/data/src/main/jniLibs/arm64-v8a/libsqlite_vec.so " +
                                 "(ENC-496) and must be tracked in git (see the .gitignore allowlist).",
                         )
+                    }
+                    for (packagedFile in packagedFiles) {
+                        val elf = packagedFile.readBytes()
+                        val elfMagicOk =
+                            elf.size >= 64 &&
+                                elf[0] == 0x7f.toByte() &&
+                                elf[1] == 'E'.code.toByte() &&
+                                elf[2] == 'L'.code.toByte() &&
+                                elf[3] == 'F'.code.toByte()
+                        if (!elfMagicOk) {
+                            throw GradleException(
+                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                    "is not a valid ELF file (bad magic or truncated header, ENC-644).",
+                            )
+                        }
+                        val eiClass = elf[4].toInt() and 0xFF
+                        if (eiClass != 2) {
+                            throw GradleException(
+                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                    "is not ELF64 (EI_CLASS=$eiClass, expected 2, ENC-644).",
+                            )
+                        }
+                        val eiData = elf[5].toInt() and 0xFF
+                        if (eiData != 1) {
+                            throw GradleException(
+                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                    "is not little-endian (EI_DATA=$eiData, expected 1, ENC-644).",
+                            )
+                        }
+                        var phoff = 0L
+                        for (i in 0 until 8) {
+                            phoff =
+                                phoff or
+                                    ((elf[32 + i].toLong() and 0xFF) shl (8 * i))
+                        }
+                        val phentsize =
+                            (elf[54].toInt() and 0xFF) or
+                                ((elf[55].toInt() and 0xFF) shl 8)
+                        val phnum =
+                            (elf[56].toInt() and 0xFF) or
+                                ((elf[57].toInt() and 0xFF) shl 8)
+                        if (phentsize < 56) {
+                            throw GradleException(
+                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                    "has invalid e_phentsize=$phentsize (Elf64_Phdr is 56 bytes, ENC-644).",
+                            )
+                        }
+                        var loadSegmentCount = 0
+                        for (index in 0 until phnum) {
+                            val headerOffset = phoff + index.toLong() * phentsize
+                            if (headerOffset < 0 || headerOffset + 56 > elf.size) {
+                                throw GradleException(
+                                    "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                        "has a truncated program header at offset $headerOffset (ENC-644).",
+                                )
+                            }
+                            val headerStart = headerOffset.toInt()
+                            var segmentType = 0L
+                            for (i in 0 until 4) {
+                                segmentType =
+                                    segmentType or
+                                        ((elf[headerStart + i].toLong() and 0xFF) shl (8 * i))
+                            }
+                            if (segmentType == 1L) {
+                                loadSegmentCount++
+                                var alignment = 0L
+                                for (i in 0 until 8) {
+                                    alignment =
+                                        alignment or
+                                            (
+                                                (elf[headerStart + 48 + i].toLong() and 0xFF) shl
+                                                    (8 * i)
+                                            )
+                                }
+                                if (alignment < 0x4000L) {
+                                    throw GradleException(
+                                        "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                            "has PT_LOAD segment $index with p_align=0x${alignment.toString(16)} " +
+                                            "($alignment), below the 0x4000 (16384) minimum required for " +
+                                            "16 KB page devices (ENC-644). Rebuild it with " +
+                                            "-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384.",
+                                    )
+                                }
+                            }
+                        }
+                        if (loadSegmentCount == 0) {
+                            throw GradleException(
+                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                    "has no PT_LOAD segments (ENC-644).",
+                            )
+                        }
                     }
                     logger.lifecycle(
                         "Verified libsqlite_vec.so packaging in variant: $variantName",
