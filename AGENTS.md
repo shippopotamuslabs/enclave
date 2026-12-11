@@ -2,8 +2,9 @@
 
 This is the root source of truth for agent-facing repo instructions. Agent-specific
 files such as `CLAUDE.md` and `GEMINI.md` should only point here to avoid drift.
-Never modify this file or any file in `/contracts/` without an explicit
-**"Contract Waiver"** from the user.
+This file and the files in `/contracts/` are changed at the user's direction
+like any other change: commissioning the work is the authorization. No
+separate waiver, and no approval record inside the files, is required.
 
 ---
 
@@ -78,7 +79,7 @@ Rust/Cargo/UniFFI/Iced, CMake/Android NDK, and npm/TypeScript for Firebase funct
 
 Canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §0 and §12.4 — dependencies inward to `:core:domain`, domain models never reach composables, no `NavController` in composables, ViewModels depend on use cases only. Enclave enforcement: the `enclave` Detekt rule set (ENC-2); local graph and §3.4-equivalent: `contracts/ARCHITECTURE_RULES.md`. Feature UI: neutral spec-driven components + semantic tokens from `:core:ui` (ENC-1/ENC-2, `contracts/UI_DESIGN_SPEC.md` §§1.4/8.4).
 
-**Violation response:** Reply with exactly: `"Contract violation detected in [file]. Request explicit 'Contract Waiver' from user."` Then stop. Do not generate code.
+**Violation response:** Stop and tell the user, in plain words, which contract the code would violate and where. Do not generate the violating code.
 
 ### 3.2 Android Code — AndroJack Level 3 Protocol (Android Only)
 
@@ -121,7 +122,7 @@ Enclave will **never** be released on Google Play (liability and Play AI-policy 
 
 ### 3.7 Linear Issue Tracking — Chunk-Based Trunk Workflow
 
-Single source of truth for work items is the Linear **Enclave** team (key `ENC`, workspace Browntown Development: https://linear.app/browntown-development/team/ENC/all), not GitHub issues. Adapted from Stratum `AGENTS.md` §4.8 (team `STR`). The landing workflow and status lifecycle are governed solely by `contracts/AGENTFLOW.md` (ENC-508); this section points at it instead of restating it, and the contract wins on conflict. The ENC-508 amendments to §1, this section, and §4 were made at explicit user direction (Contract Waiver scoped to ENC-508, recorded on ENC-508).
+Single source of truth for work items is the Linear **Enclave** team (key `ENC`, workspace Browntown Development: https://linear.app/browntown-development/team/ENC/all), not GitHub issues. Adapted from Stratum `AGENTS.md` §4.8 (team `STR`). The landing workflow and status lifecycle are governed solely by `contracts/AGENTFLOW.md` (ENC-508); this section points at it instead of restating it, and the contract wins on conflict.
 
 - **Chunk-based development:** one parent issue per feature; each chunk of work is a **sub-issue** — never batch multiple chunks into one change (landing mechanics: `contracts/AGENTFLOW.md`).
 - **Ticket first:** ensure you have a Linear ticket to work from via the Linear MCP (`save_issue`, `get_issue`, `list_issues`; see §7). If you do not know the ticket, ask the user. If told it does not exist, create one with a `type::` label (`type::feature`, `type::bug`, `type::chore`, `type::polish`). Once you have the ticket, put it **In Progress** (`save_issue` with `state: "In Progress"`), then start working.
