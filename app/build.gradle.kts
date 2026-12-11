@@ -251,13 +251,11 @@ configurations.all {
 }
 
 // =============================================================================
-// KleidiAI Fat APK Build Check
+// llama-android native library
 // =============================================================================
-// NOTE: Due to configuration cache issues, we rely on the script being run manually.
-// Run: ./build-kleidiai.sh before building the app.
-//
-// The check is done at packaging time - if libraries are missing, the build will fail.
-// We use lazy evaluation to avoid configuration cache issues.
+// The llama JNI library is the single CMake NEON build (ENC-629); there is
+// no checked-in prebuilt variant. ./build-kleidiai.sh only refreshes
+// libc++_shared.so in llama-android jniLibs from the pinned NDK.
 
 // =============================================================================
 // sqlite-vec Packaging Check (ENC-496)
@@ -265,8 +263,7 @@ configurations.all {
 // SQLiteVecInstaller throws at database creation when libsqlite_vec.so is
 // absent from the installed APK, so a missing vendored library (core/data
 // jniLibs) is a launch crash on every clean install. Fail the build when
-// any app variant's merged native libs lack it. Mirrors :llama-android's
-// verifyLlamaJniPackaging.
+// any app variant's merged native libs lack it.
 //
 // Only variants in the current build model are checked (ENC-601): output
 // dirs for removed variants linger under merged_native_libs/ indefinitely

@@ -1,12 +1,13 @@
 #!/bin/bash
-# Build script for KleidiAI Fat APK with dual SVE/NEON libraries
+# Build script for KleidiAI llama JNI library (single NEON build, ENC-629)
 #
 # Usage: ./build-kleidiai.sh
 #
 # This script is OPTIONAL for development builds.
 # For day-to-day development in Android Studio, just build normally.
-# Run this script before creating a release/production build to ensure
-# both SVE and NEON variants are included for optimal CPU detection.
+# Run this script before creating a release/production build to refresh
+# libc++_shared.so in llama-android jniLibs from the pinned NDK; the
+# llama JNI library itself is built by CMake (single NEON variant).
 
 set -e
 
@@ -24,51 +25,26 @@ fi
 # The repo's single NDK pin (ENC-579)
 NDK_VERSION="$(sed -n 's/^enclave\.ndkVersion=//p' "$SCRIPT_DIR/gradle.properties")"
 NDK_LIB_DIR="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android"
-KLEIDIAI_DIR="$SCRIPT_DIR/third_party/kleidiai-1.22.0"
 
 echo "=========================================="
-echo "KleidiAI Dual Variant Build"
+echo "KleidiAI Build"
 echo "=========================================="
 
 # =============================================================================
 # STEP 1: Setup - Copy libc++_shared.so from NDK
 # =============================================================================
 echo ""
-echo "[1/3] Copying libc++_shared.so from NDK..."
+echo "[1/2] Copying libc++_shared.so from NDK..."
 rm -rf "$JNI_LIBS_DIR"
 mkdir -p "$JNI_LIBS_DIR"
 cp "$NDK_LIB_DIR/libc++_shared.so" "$JNI_LIBS_DIR/"
 echo "      -> libc++_shared.so"
 
 # =============================================================================
-# STEP 2: Build SVE variant and copy to jniLibs
+# STEP 2: Build app (CMake builds the single llama-jni NEON library)
 # =============================================================================
 echo ""
-echo "[2/3] Building SVE variant..."
-rm -rf "$LLAMA_ANDROID_DIR/.cxx"
-rm -rf "$LLAMA_ANDROID_DIR/build"
-
-./gradlew ':llama-android:buildCMakeDebug[arm64-v8a]' \
-    -PCMAKE_ARGS="-DGGML_CPU_ARM_ENABLE_SVE=ON;-DFETCHCONTENT_SOURCE_DIR_KLEIDIAI_DOWNLOAD=$KLEIDIAI_DIR" \
-    --no-daemon -q
-
-SVE_LIB=$(find "$LLAMA_ANDROID_DIR/build" -name "libllama-jni-sve.so" -type f 2>/dev/null | head -1)
-if [ -n "$SVE_LIB" ]; then
-    cp "$SVE_LIB" "$JNI_LIBS_DIR/libllama-jni-sve.so"
-    echo "      -> libllama-jni-sve.so"
-else
-    echo "ERROR: SVE library not found"
-    exit 1
-fi
-
-# =============================================================================
-# STEP 3: Build app (CMake builds NEON variant)
-# =============================================================================
-echo ""
-echo "[3/3] Building app with NEON variant..."
-rm -rf "$LLAMA_ANDROID_DIR/.cxx"
-rm -rf "$LLAMA_ANDROID_DIR/build"
-
+echo "[2/2] Building app..."
 ./gradlew :app:assembleDebug --no-daemon -q
 echo "      -> App built"
 

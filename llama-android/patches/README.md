@@ -2,9 +2,9 @@
 
 `scripts/fetch-native-deps.sh` fetches upstream llama.cpp at the pinned
 commit and applies every patch in this directory, in filename order of
-application as listed here. The patched tree is the tree the committed
-`libllama-jni-sve.so` was built from; building against unpatched upstream
-changes the native behavior the runtime dispatch relies on.
+application as listed here. The patched tree is the tree the llama JNI
+library is built from; building against unpatched upstream removes the
+runtime I8MM gating described below.
 
 ## llama.cpp-b8241-i8mm-runtime.patch
 

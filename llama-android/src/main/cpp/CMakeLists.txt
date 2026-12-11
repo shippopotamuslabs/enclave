@@ -31,22 +31,6 @@ set(GGML_CUDA OFF CACHE BOOL "" FORCE)
 set(GGML_METAL OFF CACHE BOOL "" FORCE)
 
 # =============================================================================
-# KleidiAI Integration - CPU Backend Configuration
-# =============================================================================
-# Configure SVE (Scalable Vector Extensions) based on target:
-#   - Pixel/Tensor G3: SVE OFF (hardware bug causes crashes)
-#   - Samsung/Snapdragon: SVE ON (optimal performance)
-# This variable is passed from Gradle via -DGGML_CPU_ARM_ENABLE_SVE
-
-# Default to OFF if not specified (NEON fallback)
-if(NOT DEFINED GGML_CPU_ARM_ENABLE_SVE)
-    set(GGML_CPU_ARM_ENABLE_SVE OFF)
-endif()
-
-# Allow Gradle to override SVE setting per flavor
-set(GGML_CPU_ARM_ENABLE_SVE ${GGML_CPU_ARM_ENABLE_SVE} CACHE BOOL "" FORCE)
-
-# =============================================================================
 # KleidiAI Micro-Kernels Configuration
 # =============================================================================
 # Enable KleidiAI for optimized ARM compute kernels
@@ -79,7 +63,6 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=${ENCLAVE_ARM_MARCH}")
 
 # Log the configuration for debugging
 message(STATUS "CPU Backend Configuration:")
-message(STATUS "  GGML_CPU_ARM_ENABLE_SVE: ${GGML_CPU_ARM_ENABLE_SVE}")
 message(STATUS "  GGML_OPENMP: ${GGML_OPENMP}")
 message(STATUS "  GGML_CPU_KLEIDIAI: ${GGML_CPU_KLEIDIAI}")
 message(STATUS "  GGML_LLAMAFILE: ${GGML_LLAMAFILE}")
@@ -91,45 +74,14 @@ set(LLAMA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/llama.cpp)
 find_package(Threads REQUIRED)
 
 # =============================================================================
-# DUAL LIBRARY BUILD STRATEGY
+# LLAMA.CPP SUBDIRECTORY (single NEON build for every device, ENC-629)
 # =============================================================================
-# Since llama.cpp uses global compile flags, we cannot easily build both variants
-# in a single CMake pass. Instead, we use a two-phase approach:
-#
-# Phase 1: Build NEON variant first (SVE disabled) - this is our fallback
-# Phase 2: Build SVE variant - using the same objects but different compile flags
-#
-# For the Fat APK, we output to the build directory to avoid conflicts with jniLibs source sets.
-# The runtime detection in JniLlamaEngine.kt will choose the appropriate library.
-
-# Build the primary (NEON) variant
-set(NEON_BUILD_DIR ${CMAKE_BINARY_DIR}/neon)
-# Output to cmake build directory - jniLibs are provided by the build script
+# Output to the CMake build directory; AGP merges the resulting
+# libllama-jni.so into the APK. The NEON kernels are compiled with the
+# armv8.2-a+dotprod+fp16+i8mm flags above (I8MM stays runtime-gated).
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/cmake-output/${CMAKE_ANDROID_ARCH_ABI})
 
-# Add llama.cpp subdirectory - builds with current SVE settings
-# By default, we build with SVE disabled for maximum compatibility
-if(NOT GGML_CPU_ARM_ENABLE_SVE)
-    message(STATUS "Building NEON variant (SVE disabled)")
-    add_subdirectory(${LLAMA_DIR} llama-build)
-else()
-    message(STATUS "Building SVE variant (SVE enabled)")
-    add_subdirectory(${LLAMA_DIR} llama-build)
-endif()
-
-# =============================================================================
-# CPU DETECTOR LIBRARY (Tiny, no llama.cpp dependency)
-# =============================================================================
-# This library is loaded FIRST to detect SVE before loading the main llama library
-# Compiled without any SVE flags to ensure it works on all devices
-add_library(cpudetect SHARED
-    cpudetect.cpp
-)
-
-target_link_libraries(cpudetect
-    log
-    android
-)
+add_subdirectory(${LLAMA_DIR} llama-build)
 
 # =============================================================================
 # MAIN LLAMA JNI LIBRARY
@@ -207,32 +159,3 @@ set_target_properties(llama-jni PROPERTIES
     LINK_OPTIONS "-Wl,--gc-sections;-Wl,-z,max-page-size=16384;-Wl,-z,common-page-size=16384"
 )
 
-# Apply 16KB alignment to cpudetect as well
-set_target_properties(cpudetect PROPERTIES
-    LINK_OPTIONS "-Wl,-z,max-page-size=16384;-Wl,-z,common-page-size=16384"
-)
-
-# =============================================================================
-# SECONDARY VARIANT BUILD (for Fat APK)
-# =============================================================================
-# For the Fat APK to include both SVE and NEON libraries, we need a second build.
-# This is handled by Gradle flavors in build.gradle.kts which invoke CMake twice:
-#   - Once with -DGGML_CPU_ARM_ENABLE_SVE=OFF (produces llama-jni-neon)
-#   - Once with -DGGML_CPU_ARM_ENABLE_SVE=ON  (produces llama-jni-sve)
-#
-# The output names are controlled via CMAKE_SHARED_MODULE_NAME or target rename.
-# Here we conditionally set the output name based on the SVE setting.
-
-if(GGML_CPU_ARM_ENABLE_SVE)
-    # SVE variant - rename output to llama-jni-sve
-    set_target_properties(llama-jni PROPERTIES
-        OUTPUT_NAME "llama-jni-sve"
-    )
-    message(STATUS "Final library output name: llama-jni-sve")
-else()
-    # NEON variant - rename output to llama-jni-neon
-    set_target_properties(llama-jni PROPERTIES
-        OUTPUT_NAME "llama-jni-neon"
-    )
-    message(STATUS "Final library output name: llama-jni-neon")
-endif()
