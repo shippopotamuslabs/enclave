@@ -390,6 +390,8 @@ jobs:
       - uses: ./.github/actions/gradle-cache
       - name: detekt
         run: ./gradlew detekt
+      - name: verify module graph (ENC-276 gate)
+        run: ./gradlew verifyModuleGraph
       - name: Upload detekt reports
         if: always()
         uses: actions/upload-artifact@v4

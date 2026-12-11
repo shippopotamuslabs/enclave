@@ -96,6 +96,13 @@ only module that depends on `:llama-android` / `:local-image-gen-android`.
 
 No reverse dependencies into `:core:domain` are allowed.
 
+**Mechanical gate (ENC-276):** `./gradlew verifyModuleGraph` (root `build.gradle.kts`,
+run in the CI detekt job) fails if `settings.gradle.kts` re-includes `:core:data` or
+`:feature:inference`, if any module build file depends on them, or if a feature module
+declares any `:core:infrastructure:*` dependency other than
+`:core:infrastructure:logging`, or a `:llama-android` / `:local-image-gen-android`
+dependency.
+
 ### 1.2 Forbidden Imports
 
 The forbidden-import principles are canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §2.
