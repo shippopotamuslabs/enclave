@@ -1,19 +1,20 @@
 name: Chomp Range Review
 
-# Position B for Tier 0/1 landings (ENC-532, CHOMP-85/CHOMP-86,
-# contracts/AGENTFLOW.md §8): post-merge range review over direct
-# landings on main. On push, the normal Chomp review (producers +
+# The single Chomp pass, on main only (ENC-586, superseding the
+# Tier 0/1-only Position B of ENC-532; see contracts/AGENTFLOW.md
+# §8): post-merge range review over landings on main, at every
+# tier. On push, the normal Chomp review (producers +
 # synthesis) runs over the pushed range, filtered inside the
 # reusable workflow to non-merge commits on the first-parent chain
-# (merge commits and the PR branches they brought in already
-# passed blocking Tier 2 review and are excluded; a merge-only
-# push succeeds with zero findings). Each finding is filed as one
+# (squash-merged PR landings are single-parent commits and are
+# reviewed in this pass like direct landings; a merge-only push
+# succeeds with zero findings). Each finding is filed as one
 # Linear ticket in the Enclave team at severity-mapped priority
 # by the filer job inside the reusable workflow, deduped by
 # fingerprint, so re-running the filer over the same findings
 # never double-files.
 #
-# Every direct landing range is reviewed when it lands (push).
+# Every landing range is reviewed when it lands (push).
 # A weekly schedule is the catch-up path: it recomputes the range
 # as verified..HEAD, so a landing whose push run failed (e.g. a
 # diverged or unreachable range) is reviewed on the sweep instead
@@ -23,7 +24,7 @@ name: Chomp Range Review
 # whose before sha is the zero sha (no pushed range to name) and
 # schedule events (which carry no before sha).
 #
-# Supply-chain pinning matches chomp.yml: both pins at the v2.5.0
+# Supply-chain pinning: the pin is at the v2.5.0
 # tag, secrets passed explicitly, never inherit-all-secrets. The
 # Enclave org-level secret is FORGE_APP_PRIVATE_KEY, mapped into
 # the reusable workflow's CHOMP_APP_PRIVATE_KEY name. LINEAR_API_KEY

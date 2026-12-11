@@ -7,8 +7,10 @@
 #     The branch-protection "up to date" requirement is off: a PR merges
 #     as soon as its own pipeline is green, and cross-PR collisions are
 #     caught post-merge on main (fix forward).
-#   - the nightly schedule runs the emulator tests and assemble-debug
-#     (ENC-552: assemble-debug demoted off push to schedule/dispatch).
+#   - the nightly schedule runs the emulator soak (nightly-soak)
+#     and assemble-debug (ENC-552). The connected-device-tests
+#     job was cut in ENC-568 (failed 29/29 scheduled nights; no
+#     device farm per Wave 2 ruling).
 #   - assemble jobs never gate PRs. Triggers are per-job (see each
 #     job below): assemble-release-gate runs on push + dispatch,
 #     assemble-debug on schedule + dispatch (ENC-552). PRs stay
@@ -16,17 +18,17 @@
 #     surfaces on main within minutes of merge.
 #
 # Enclave scope (AGENTS.md §3.6, ENC-3): NO Google Play, ever. No Play,
-# bundle, or Test Lab lanes exist in this file. The signed release APK is
-# a manual, main-only workflow_dispatch job whose artifact Sean sideloads
-# himself; it is never uploaded anywhere else.
+# bundle, or Test Lab lanes exist in this file. The signed release APK
+# is built only by release.yml (the single release path, ENC-551);
+# this file's assemble-release-gate proves the release variant with an
+# ephemeral keystore and signs nothing for distribution.
 #
 # Required repo secrets (Settings -> Secrets and variables -> Actions):
 #   (app/google-services.json is committed in the repo — ENC-224; no
 #   GOOGLE_SERVICES_JSON secret is used or wanted by these workflows.)
-#   KEYSTORE_BASE64         base64-encoded enclave_keystore.jks
-#   RELEASE_STORE_PASSWORD  \
-#   RELEASE_KEY_ALIAS        > read by app/build.gradle.kts via
-#   RELEASE_KEY_PASSWORD    /  local.properties (written by the jobs below)
+#   (No release-signing secrets are used in this file anymore:
+#   KEYSTORE_BASE64 / RELEASE_* belong to release.yml only. The
+#   assemble-release-gate job signs with an ephemeral in-job key.)
 #   (No GitHub App token is minted for fetch-submodules anymore:
 #   sibling repos are public and fetched anonymously at pinned SHAs;
 #   see that action. TENSOR_APP_* secrets remain only for the
@@ -35,8 +37,8 @@
 # Trigger model:
 #   - PR targeting the default branch                  -> pull_request: [main]
 #   - push to default branch                           -> push: [main]
-#   - schedule (nightly)                             -> emulator tests + assemble-debug
-#   - manual jobs (assemble-release)                   -> workflow_dispatch
+#   - schedule (nightly)                             -> nightly-soak + assemble-debug
+#   - workflow_dispatch inputs                   -> force screenshot/rust/agent fallbacks
 name: CI
 
 "on":
@@ -326,6 +328,8 @@ jobs:
           else
             python3 .github/actions/blast-radius/test_classify.py
           fi
+      - name: land_gate_check unit tests
+        run: python3 .github/scripts/test_land_gate_check.py
       - id: classify
         env:
           TRUSTED: ${{ steps.extract.outputs.trusted }}
@@ -371,7 +375,8 @@ jobs:
   # static-analysis (stage check) ran `detekt lintDebug` in one
   # invocation. Split into detekt + lint jobs that run in PARALLEL; the
   # static-analysis job below aggregates them so the check keeps its
-  # name. ktlint was already its own job and stays standalone.
+  # name. (The former standalone ktlint job was cut in ENC-564;
+  # see AGENTFLOW.md §3.)
   detekt:
     name: detekt
     runs-on: ubuntu-latest
@@ -417,28 +422,6 @@ jobs:
         with:
           name: lint-reports
           path: "**/build/reports/lint-results-debug*"
-          if-no-files-found: ignore
-          retention-days: 7
-
-  ktlint:
-    name: ktlint
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: [blast-radius]
-    if: (github.event_name == 'pull_request' || github.event_name == 'push' ) && (github.event.action != 'edited' || github.event.changes.base != null) && (github.event_name == 'push' || needs.blast-radius.outputs.tier == '2')
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/fetch-submodules
-      - uses: ./.github/actions/android-setup
-      - uses: ./.github/actions/gradle-cache
-      - name: ktlint
-        run: ./gradlew ktlintCheck
-      - name: Upload ktlint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ktlint-reports
-          path: "**/build/reports/ktlint/"
           if-no-files-found: ignore
           retention-days: 7
 
@@ -847,13 +830,14 @@ jobs:
   # Tier 2 PR path, following the static-analysis/unit-tests pattern.
   # Required legs must succeed; path-filtered legs (screenshot,
   # functions, rust, agent-assemble) may skip on PRs but not on push.
-  # pr-title and chomp-review are separate workflows and stay separate
-  # required checks alongside land-gate on the PR path.
+  # pr-title is a separate workflow and stays a separate required
+  # check alongside land-gate on the PR path. Chomp is not a PR
+  # check (§8, ENC-586): it reviews once on main after landing.
   land-gate:
     name: land-gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [blast-radius, static-analysis, ktlint, unit-tests, screenshot-tests, functions-tests, rust-agent-core, core-agent-assemble]
+    needs: [blast-radius, static-analysis, unit-tests, screenshot-tests, functions-tests, rust-agent-core, core-agent-assemble]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v4
@@ -862,7 +846,6 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           R_BLAST: ${{ needs.blast-radius.result }}
           R_STATIC: ${{ needs.static-analysis.result }}
-          R_KTLINT: ${{ needs.ktlint.result }}
           R_UNIT: ${{ needs.unit-tests.result }}
           R_SCREENSHOT: ${{ needs.screenshot-tests.result }}
           R_FUNCTIONS: ${{ needs.functions-tests.result }}
@@ -870,7 +853,7 @@ jobs:
           R_AGENT_ASSEMBLE: ${{ needs.core-agent-assemble.result }}
           TIER: ${{ needs.blast-radius.outputs.tier }}
         run: |
-          echo "tier=$TIER blast=$R_BLAST static=$R_STATIC ktlint=$R_KTLINT unit=$R_UNIT screenshot=$R_SCREENSHOT functions=$R_FUNCTIONS rust=$R_RUST agent_assemble=$R_AGENT_ASSEMBLE"
+          echo "tier=$TIER blast=$R_BLAST static=$R_STATIC unit=$R_UNIT screenshot=$R_SCREENSHOT functions=$R_FUNCTIONS rust=$R_RUST agent_assemble=$R_AGENT_ASSEMBLE"
           if [ "$EVENT_NAME" = "pull_request" ] && { [ "$TIER" = "0" ] || [ "$TIER" = "1" ]; }; then
             echo "Tier $TIER PR: land-gate waived (Tier 0/1 route; push-to-main still full-gates)"
             exit 0
@@ -878,7 +861,6 @@ jobs:
           source .github/scripts/ci_gate_helpers.sh
           gate_required blast-radius "$R_BLAST"
           gate_required static-analysis "$R_STATIC"
-          gate_required ktlint "$R_KTLINT"
           gate_required unit-tests "$R_UNIT"
           if [ "$EVENT_NAME" = "push" ]; then
             gate_required screenshot-tests "$R_SCREENSHOT"
@@ -959,89 +941,6 @@ jobs:
       # give the daemon 2g metaspace for this job only.
       - name: Assemble release (ephemeral signing)
         uses: ./.github/actions/ephemeral-release-assemble
-
-  # assemble-release (stage package) — signed release APK,
-  # MANUAL on main only, for personal sideload. Never uploaded anywhere;
-  # there is no Play pipeline (AGENTS.md §3.6). Actions has no manual
-  # job inside a push run, so this lives in workflow_dispatch runs from
-  # main, mirroring the Stratum port's deploy-internal placement.
-  assemble-release:
-    name: assemble-release
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/fetch-submodules
-      - uses: ./.github/actions/android-setup
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/pinned-ndk
-      - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
-        run: ./scripts/fetch-native-deps.sh
-      - name: Materialize release keystore + local.properties (strict)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: |
-          test -n "$KEYSTORE_BASE64" || (echo "Missing KEYSTORE_BASE64 secret" && exit 1)
-          test -n "$RELEASE_STORE_PASSWORD" || (echo "Missing RELEASE_STORE_PASSWORD secret" && exit 1)
-          test -n "$RELEASE_KEY_ALIAS" || (echo "Missing RELEASE_KEY_ALIAS secret" && exit 1)
-          test -n "$RELEASE_KEY_PASSWORD" || (echo "Missing RELEASE_KEY_PASSWORD secret" && exit 1)
-          mkdir -p .keystore
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > .keystore/enclave_keystore.jks
-          printf 'RELEASE_STORE_PASSWORD=%s\nRELEASE_KEY_ALIAS=%s\nRELEASE_KEY_PASSWORD=%s\n' \
-            "$RELEASE_STORE_PASSWORD" "$RELEASE_KEY_ALIAS" "$RELEASE_KEY_PASSWORD" > local.properties
-      - name: Assemble signed release APK
-        run: ./gradlew assembleRelease
-      - name: Upload signed release APK (sideload artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: enclave-release-apk
-          path: app/build/outputs/apk/release/*.apk
-          retention-days: 30
-
-  # nightly-emulator-tests (stage nightly; schedule only,
-  # allow_failure, ENC-15). RUNNER NOTE: this job needs /dev/kvm.
-  # ubuntu-latest exposes KVM after the udev step below; the job fails
-  # fast with a clear message when KVM is unavailable.
-  nightly-emulator-tests:
-    name: nightly-emulator-tests
-    runs-on: ubuntu-latest
-    if: github.event_name == 'schedule'
-    continue-on-error: true
-    timeout-minutes: 120
-    env:
-      ANDROID_AVD_HOME: ${{ github.workspace }}/../ci-home/android-home/avd
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/fetch-submodules
-      - uses: ./.github/actions/android-setup
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/emulator-avd-setup
-      - name: Boot emulator and run device tests
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          test -c /dev/kvm || (echo "ERROR: /dev/kvm is not available on this runner; the nightly emulator job requires a KVM-capable runner (ENC-15)."; ls -la /dev/kvm* 2>/dev/null || true; exit 1)
-          "$ANDROID_HOME/emulator/emulator" -avd ci-test -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -wipe-data &
-          timeout 1200 bash -c 'adb wait-for-device; while [[ -z $(adb shell getprop sys.boot_completed | tr -d "\r") ]]; do sleep 5; done'
-          ./gradlew :app:connectedDebugAndroidTest :core:data:connectedDebugAndroidTest
-      - name: Publish test results
-        if: always()
-        uses: mikepenz/action-junit-report@v5
-        with:
-          report_paths: "**/build/outputs/androidTest-results/connected/*.xml"
-      - name: Upload device test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: emulator-test-reports
-          path: |
-            **/build/reports/androidTests/
-            **/build/outputs/androidTest-results/
-          if-no-files-found: ignore
-          retention-days: 7
 
   # nightly-soak (ENC-506): emulator soak of the ephemeral release APK
   # on the scheduled nightly workflow only (emulator tests are
