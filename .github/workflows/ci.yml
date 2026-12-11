@@ -666,7 +666,9 @@ jobs:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Validate screenshot goldens
-        run: ./gradlew validateDebugScreenshotTest
+        # ENC-627: core:ui migrated to AGP test suites (ENC-624 programme);
+        # legacy root task still covers not-yet-migrated modules until ENC-626.
+        run: ./gradlew validateDebugScreenshotTest :core:ui:testDebugScreenshotTestDefaultTestSuite
       - name: Upload screenshot results
         if: always()
         uses: actions/upload-artifact@v4
@@ -692,7 +694,8 @@ jobs:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Re-record screenshot goldens
-        run: ./gradlew updateDebugScreenshotTest
+        # ENC-627: dual-run during ENC-624 transition (see validate step).
+        run: ./gradlew updateDebugScreenshotTest :core:ui:updateDebugScreenshotTestDefaultTestSuite
       - name: Upload re-recorded goldens
         if: always()
         uses: actions/upload-artifact@v4

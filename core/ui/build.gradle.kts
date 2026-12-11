@@ -3,7 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.screenshot)
+    // ENC-627: standalone screenshot plugin removed; AGP test suite is
+    // wired centrally in root build.gradle.kts (ENC-624 programme).
 }
 
 android {
