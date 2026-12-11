@@ -181,6 +181,13 @@ subprojects {
         toolVersion = jacocoVersion
     }
 
+    // ENC-618: Hilt 2.61's dagger-compiler brings kotlin-metadata-jvm
+    // 2.3.21, which cannot read Kotlin 2.5 @Metadata. Force the metadata
+    // reader to track the Kotlin version (google/dagger#5415).
+    configurations.configureEach {
+        resolutionStrategy.force(libs.kotlin.metadata.jvm)
+    }
+
     // ENC-402: plain test runs do not attach the JaCoCo agent. Opt in with
     // -Pcoverage (or -Pcoverage=true) or by requesting a jacoco* report task,
     // which depends on the test task and needs the execution data.

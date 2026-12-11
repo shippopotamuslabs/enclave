@@ -14,7 +14,7 @@ coroutinesTestVersion = "1.11.0"
 espressoCore = "3.7.0"
 lifecycleRuntimeKtx = "2.11.1"
 activityCompose = "1.13.0"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 screenshot = "0.0.1-alpha16"
 composeBom = "2026.12.00"
 # 0.20.x ships Java 25 bytecode (class major 69): Android/D8 handle it, but
@@ -75,6 +75,7 @@ uniffi-kotlin-runtime = { group = "ch.ubique.uniffi", name = "runtime", version.
 jtokkit = { group = "com.knuddels", name = "jtokkit", version.ref = "jtokkit" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kotlin-reflect = { group = "org.jetbrains.kotlin", name = "kotlin-reflect", version.ref = "kotlin" }
+kotlin-metadata-jvm = { group = "org.jetbrains.kotlin", name = "kotlin-metadata-jvm", version.ref = "kotlin" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "androidx-core-splashscreen" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
