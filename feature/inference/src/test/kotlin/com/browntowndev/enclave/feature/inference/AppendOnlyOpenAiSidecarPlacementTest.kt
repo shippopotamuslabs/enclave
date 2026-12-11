@@ -46,12 +46,12 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = captured.params.single().messages()
+            val messages = captured.params.single().messagesOrThrow()
             assertEquals(2, messages.size)
             assertTrue(messages[0].isSystem())
-            assertEquals("You are a helpful assistant.", messages[0].asSystem().content().asText())
+            assertEquals("You are a helpful assistant.", messages[0].asSystem().contentOrThrow().asText())
             assertTrue(messages[1].isUser())
-            val userText = messages[1].asUser().content().asText()
+            val userText = messages[1].asUser().contentOrThrow().asText()
             assertTrue(userText.startsWith("Hello"))
             assertTrue(userText.contains("[Sidecar-"))
             assertTrue(userText.contains("""State ledger JSON: {"key":"value"}"""))
@@ -74,7 +74,7 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 onThinkingToken = {},
                 options = GenerationOptions(reasoningBudget = 0),
             )
-            val first = captured.params.single().messages()
+            val first = captured.params.single().messagesOrThrow()
 
             captured.service.completeSingleTurn(
                 sessionMessages =
@@ -104,22 +104,22 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 onThinkingToken = {},
                 options = GenerationOptions(reasoningBudget = 0),
             )
-            val second = captured.params.last().messages()
+            val second = captured.params.last().messagesOrThrow()
 
-            assertEquals(first[0].asSystem().content().asText(), second[0].asSystem().content().asText())
-            assertEquals("You are a helpful assistant.", first[0].asSystem().content().asText())
+            assertEquals(first[0].asSystem().contentOrThrow().asText(), second[0].asSystem().contentOrThrow().asText())
+            assertEquals("You are a helpful assistant.", first[0].asSystem().contentOrThrow().asText())
             // Turn-1 frozen sidecar replays as a [Sidecar-<uuid>:] suffix on
             // the first user message, not as a separate system message.
-            val firstUserSecond = second.first { it.isUser() }.asUser().content().asText()
+            val firstUserSecond = second.first { it.isUser() }.asUser().contentOrThrow().asText()
             assertTrue(firstUserSecond.contains("[Sidecar-"))
             assertTrue(firstUserSecond.contains("""State ledger JSON: {"turn":1}"""))
-            assertEquals("Search for cats", first[1].asUser().content().asText().substringBefore("\n\n[Sidecar-"))
+            assertEquals("Search for cats", first[1].asUser().contentOrThrow().asText().substringBefore("\n\n[Sidecar-"))
             assertEquals("Search for cats", firstUserSecond.substringBefore("\n\n[Sidecar-"))
             // Turn-2 live sidecar is on the tail user message (trailing anchor
             // for tool-result tails attaches to the last user message).
             val turnTwoSidecarPresent = second.any { message ->
                 message.isUser() &&
-                    message.asUser().content().asText().contains("""State ledger JSON: {"turn":2}""")
+                    message.asUser().contentOrThrow().asText().contains("""State ledger JSON: {"turn":2}""")
             }
             assertTrue(turnTwoSidecarPresent)
         }
@@ -185,7 +185,7 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val thirdTurn = captured.params.last().messages()
+            val thirdTurn = captured.params.last().messagesOrThrow()
             assertEquals(5, thirdTurn.size)
             assertTrue(thirdTurn[0].isSystem())
             assertTrue(thirdTurn[1].isUser())
@@ -193,7 +193,7 @@ class AppendOnlyOpenAiSidecarPlacementTest {
             assertTrue(thirdTurn[3].isTool())
             assertTrue(thirdTurn[4].isAssistant())
 
-            val userText = thirdTurn[1].asUser().content().asText()
+            val userText = thirdTurn[1].asUser().contentOrThrow().asText()
             assertTrue(userText.startsWith("Search for cats"))
             assertTrue(userText.contains("""State ledger JSON: {"turn":1}"""))
             assertTrue(userText.contains("""State ledger JSON: {"turn":2}"""))
@@ -284,14 +284,14 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 onThinkingToken = {},
                 options = GenerationOptions(reasoningBudget = 0),
             )
-            val second = captured.params.last().messages()
+            val second = captured.params.last().messagesOrThrow()
             assertEquals(4, second.size)
             assertTrue(second[0].isSystem())
             assertTrue(second[1].isUser())
             assertTrue(second[2].isAssistant())
             assertTrue(second[3].isTool())
 
-            val userText = second[1].asUser().content().asText()
+            val userText = second[1].asUser().contentOrThrow().asText()
             assertTrue(userText.contains("""State ledger JSON: {"turn":1}"""))
             assertTrue(userText.contains("""State ledger JSON: {"turn":2}"""))
         }
@@ -343,11 +343,11 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = captured.params.single().messages()
+            val messages = captured.params.single().messagesOrThrow()
             assertEquals(2, messages.size)
             assertTrue(messages[0].isSystem())
             assertTrue(messages[1].isUser())
-            val userText = messages[1].asUser().content().asText()
+            val userText = messages[1].asUser().contentOrThrow().asText()
             assertTrue(userText.startsWith("Hello"))
             assertTrue(userText.contains("[Sidecar-"))
             assertTrue(userText.contains("""State ledger JSON: {"key":"value"}"""))
@@ -417,10 +417,10 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = captured.params.single().messages()
+            val messages = captured.params.single().messagesOrThrow()
             assertEquals(4, messages.size)
-            val u1Text = messages[1].asUser().content().asText()
-            val u2Text = messages[3].asUser().content().asText()
+            val u1Text = messages[1].asUser().contentOrThrow().asText()
+            val u2Text = messages[3].asUser().contentOrThrow().asText()
             assertFalse(u1Text.contains("[Sidecar-"))
             assertTrue(u2Text.contains("[Sidecar-"))
             assertTrue(u2Text.contains("""State ledger JSON: {"k":1}"""))
@@ -447,7 +447,7 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 2,
                 captured.params
                     .single()
-                    .messages()
+                    .messagesOrThrow()
                     .size,
             )
 
@@ -468,7 +468,7 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 2,
                 captured.params
                     .last()
-                    .messages()
+                    .messagesOrThrow()
                     .size,
             )
         }
@@ -507,10 +507,10 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = captured.params.single().messages()
+            val messages = captured.params.single().messagesOrThrow()
             assertEquals(4, messages.size)
-            assertEquals("You are a helpful assistant.", messages[0].asSystem().content().asText())
-            val userText = messages[1].asUser().content().asText()
+            assertEquals("You are a helpful assistant.", messages[0].asSystem().contentOrThrow().asText())
+            val userText = messages[1].asUser().contentOrThrow().asText()
             assertTrue(userText.startsWith("Search for cats"))
             assertTrue(userText.contains("[Sidecar-"))
             assertTrue(userText.contains(sidecars))
@@ -544,7 +544,7 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 onThinkingToken = {},
                 options = GenerationOptions(reasoningBudget = 0),
             )
-            val second = captured.params.last().messages()
+            val second = captured.params.last().messagesOrThrow()
 
             captured.service.completeSingleTurn(
                 sessionMessages =
@@ -562,7 +562,7 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 onThinkingToken = {},
                 options = GenerationOptions(reasoningBudget = 0),
             )
-            val third = captured.params.last().messages()
+            val third = captured.params.last().messagesOrThrow()
 
             assertEquals(4, second.size)
             assertEquals(5, third.size)
@@ -570,8 +570,8 @@ class AppendOnlyOpenAiSidecarPlacementTest {
             assertEquals(second[2].asWireText(), third[2].asWireText())
             assertEquals(second[3].asWireText(), third[3].asWireText())
 
-            val secondUserClean = SidecarUserContentEmbedder.stripSidecarBlocks(second[1].asUser().content().asText())
-            val thirdUserClean = SidecarUserContentEmbedder.stripSidecarBlocks(third[1].asUser().content().asText())
+            val secondUserClean = SidecarUserContentEmbedder.stripSidecarBlocks(second[1].asUser().contentOrThrow().asText())
+            val thirdUserClean = SidecarUserContentEmbedder.stripSidecarBlocks(third[1].asUser().contentOrThrow().asText())
             assertEquals(secondUserClean, thirdUserClean)
             assertEquals("Search for cats", secondUserClean)
         }
@@ -602,8 +602,8 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 onThinkingToken = {},
                 options = GenerationOptions(reasoningBudget = 0),
             )
-            val second = captured.params.last().messages()
-            val userTextSecond = second[1].asUser().content().asText()
+            val second = captured.params.last().messagesOrThrow()
+            val userTextSecond = second[1].asUser().contentOrThrow().asText()
             assertTrue(userTextSecond.contains("""State ledger JSON: {"turn":1}"""))
             assertTrue(userTextSecond.contains("""State ledger JSON: {"turn":2}"""))
 
@@ -623,8 +623,8 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 onThinkingToken = {},
                 options = GenerationOptions(reasoningBudget = 0),
             )
-            val third = captured.params.last().messages()
-            val userTextThird = third[1].asUser().content().asText()
+            val third = captured.params.last().messagesOrThrow()
+            val userTextThird = third[1].asUser().contentOrThrow().asText()
             assertTrue(userTextThird.contains("""State ledger JSON: {"turn":1}"""))
             assertTrue(userTextThird.contains("""State ledger JSON: {"turn":2}"""))
             assertTrue(userTextThird.contains("""State ledger JSON: {"turn":3}"""))
@@ -674,7 +674,7 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 onThinkingToken = {},
                 options = GenerationOptions(reasoningBudget = 0),
             )
-            val third = captured.params.last().messages()
+            val third = captured.params.last().messagesOrThrow()
             val indexOneOnThird = third[1].asWireText()
 
             captured.service.completeSingleTurn(
@@ -694,7 +694,7 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 onThinkingToken = {},
                 options = GenerationOptions(reasoningBudget = 0),
             )
-            val fourth = captured.params.last().messages()
+            val fourth = captured.params.last().messagesOrThrow()
 
             assertEquals(
                 indexOneOnThird,
@@ -733,13 +733,13 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = captured.params.single().messages()
+            val messages = captured.params.single().messagesOrThrow()
             assertEquals(5, messages.size)
-            assertTrue(messages[1].asUser().content().asText().contains("[Sidecar-"))
-            assertTrue(messages[1].asUser().content().asText().contains(sidecars))
+            assertTrue(messages[1].asUser().contentOrThrow().asText().contains("[Sidecar-"))
+            assertTrue(messages[1].asUser().contentOrThrow().asText().contains(sidecars))
             assertTrue(messages[3].isTool())
             assertTrue(messages[4].isSystem())
-            assertTrue(messages[4].asSystem().content().asText().contains("Tool budget"))
+            assertTrue(messages[4].asSystem().contentOrThrow().asText().contains("Tool budget"))
         }
 
     @Test
@@ -765,12 +765,12 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = captured.params.single().messages()
+            val messages = captured.params.single().messagesOrThrow()
             assertEquals(3, messages.size)
-            val helloParts = messages[1].asUser().content().asArrayOfContentParts()
+            val helloParts = messages[1].asUser().contentOrThrow().asArrayOfContentParts()
             assertTrue(helloParts.any { it.isText() })
-            assertEquals("Hello", helloParts.first { it.isText() }.asText().text())
-            val followUpText = messages[2].asUser().content().asText()
+            assertEquals("Hello", helloParts.first { it.isText() }.asText().textOrThrow())
+            val followUpText = messages[2].asUser().contentOrThrow().asText()
             assertTrue(followUpText.startsWith("Follow up"))
             assertTrue(followUpText.contains("[Sidecar-"))
             assertTrue(followUpText.contains("""State ledger JSON: {"key":"value"}"""))
@@ -815,15 +815,15 @@ class AppendOnlyOpenAiSidecarPlacementTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = captured.params.last().messages()
+            val messages = captured.params.last().messagesOrThrow()
             assertEquals(4, messages.size)
-            val priorUserParts = messages[1].asUser().content().asArrayOfContentParts()
+            val priorUserParts = messages[1].asUser().contentOrThrow().asArrayOfContentParts()
             val priorUserText = priorUserParts.first { it.isText() }.asText()
-            assertEquals("Hello", priorUserText.text().substringBefore("\n\n[Sidecar-"))
-            assertTrue(priorUserText.text().contains(firstSidecar))
-            assertTrue(priorUserText._additionalProperties().containsKey("cache_control"))
+            assertEquals("Hello", priorUserText.textOrThrow().substringBefore("\n\n[Sidecar-"))
+            assertTrue(priorUserText.textOrThrow().contains(firstSidecar))
+            assertTrue(priorUserText._allProperties().containsKey("cache_control"))
 
-            val followUpText = messages[3].asUser().content().asText()
+            val followUpText = messages[3].asUser().contentOrThrow().asText()
             assertTrue(followUpText.contains("""State ledger JSON: {"turn":2}"""))
         }
 
@@ -980,14 +980,14 @@ class AppendOnlyOpenAiSidecarPlacementTest {
             val context = requireNotNull(captured.service.appendOnlyContextForTests())
             assertEquals(1, context.frozenSidecarsForWireReplay().size)
 
-            val hop2Messages = captured.params[1].messages()
+            val hop2Messages = captured.params[1].messagesOrThrow()
             assertEquals(3, hop2Messages.size)
-            assertTrue(hop2Messages[1].asUser().content().asText().contains(identicalSidecar))
+            assertTrue(hop2Messages[1].asUser().contentOrThrow().asText().contains(identicalSidecar))
 
-            val hop3Messages = captured.params[2].messages()
+            val hop3Messages = captured.params[2].messagesOrThrow()
             assertEquals(4, hop3Messages.size)
-            assertTrue(hop3Messages[1].asUser().content().asText().contains(identicalSidecar))
-            assertFalse(hop3Messages[3].asUser().content().asText().contains("[Sidecar-"))
+            assertTrue(hop3Messages[1].asUser().contentOrThrow().asText().contains(identicalSidecar))
+            assertFalse(hop3Messages[3].asUser().contentOrThrow().asText().contains("[Sidecar-"))
         }
 
     @Test
@@ -1133,10 +1133,10 @@ class AppendOnlyOpenAiSidecarPlacementTest {
 
             assertEquals(1, context.frozenSidecarsForWireReplay().size)
             assertNull(context.resolveContextSidecarsForWire(sidecar))
-            val hop2Wire = captured.params.last().messages()
+            val hop2Wire = captured.params.last().messagesOrThrow()
             assertTrue(
                 hop2Wire.any { message ->
-                    message.isUser() && message.asUser().content().asText().contains(sidecar)
+                    message.isUser() && message.asUser().contentOrThrow().asText().contains(sidecar)
                 },
             )
         }
@@ -1172,10 +1172,10 @@ class AppendOnlyOpenAiSidecarPlacementTest {
 
     private fun com.openai.models.chat.completions.ChatCompletionMessageParam.asWireText(): String =
         when {
-            isSystem() -> "SYSTEM:${asSystem().content().asText()}"
-            isUser() -> "USER:${asUser().content().asText()}"
+            isSystem() -> "SYSTEM:${asSystem().contentOrThrow().asText()}"
+            isUser() -> "USER:${asUser().contentOrThrow().asText()}"
             isAssistant() -> "ASSISTANT:${asAssistant().toolCalls().isPresent}"
-            isTool() -> "TOOL:${asTool().content().asText()}"
+            isTool() -> "TOOL:${asTool().contentOrThrow().asText()}"
             else -> toString()
         }
 

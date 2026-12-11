@@ -246,10 +246,10 @@ class RustLoopVolatileTurnContextCommitTest {
                         ),
                 ).toList()
 
-            val turn1Messages = providerCapture.params.last().messages()
+            val turn1Messages = providerCapture.params.last().messagesOrThrow()
             assertEquals(1, turn1Messages.size)
             assertTrue(turn1Messages[0].isUser())
-            val userText1 = turn1Messages[0].asUser().content().asText()
+            val userText1 = turn1Messages[0].asUser().contentOrThrow().asText()
             assertTrue(userText1.contains("RELEVANT WEB SEARCH RESULTS"))
 
             val port2 =
@@ -275,9 +275,9 @@ class RustLoopVolatileTurnContextCommitTest {
                     options = GenerationOptions(reasoningBudget = 0, volatileTurnContext = null),
                 ).toList()
 
-            val turn2SessionMessages = providerCapture.params.last().messages()
+            val turn2SessionMessages = providerCapture.params.last().messagesOrThrow()
             assertEquals(3, turn2SessionMessages.size)
-            val user1Text = turn2SessionMessages[0].asUser().content().asText()
+            val user1Text = turn2SessionMessages[0].asUser().contentOrThrow().asText()
             assertTrue(user1Text.startsWith(barePrompt))
             assertTrue(user1Text.contains("[Sidecar-"))
             assertTrue(user1Text.contains("RELEVANT WEB SEARCH RESULTS"))
@@ -336,9 +336,9 @@ class RustLoopVolatileTurnContextCommitTest {
                     options = GenerationOptions(reasoningBudget = 0, volatileTurnContext = null),
                 ).toList()
 
-            val turn2Wire = providerCapture.params.last().messages()
+            val turn2Wire = providerCapture.params.last().messagesOrThrow()
             assertEquals(3, turn2Wire.size)
-            val user1Text = turn2Wire[0].asUser().content().asText()
+            val user1Text = turn2Wire[0].asUser().contentOrThrow().asText()
             assertTrue(user1Text.startsWith(barePrompt))
             assertTrue(user1Text.contains("[Sidecar-"))
             assertTrue(user1Text.contains("RELEVANT X SEARCH RESULTS"))
@@ -397,9 +397,9 @@ class RustLoopVolatileTurnContextCommitTest {
                     options = GenerationOptions(reasoningBudget = 0, volatileTurnContext = null),
                 ).toList()
 
-            val turn2Wire = providerCapture.params.last().messages()
+            val turn2Wire = providerCapture.params.last().messagesOrThrow()
             assertEquals(3, turn2Wire.size)
-            val user1Text = turn2Wire[0].asUser().content().asText()
+            val user1Text = turn2Wire[0].asUser().contentOrThrow().asText()
             assertTrue(user1Text.startsWith(barePrompt))
             assertTrue(user1Text.contains("[Sidecar-"))
             assertTrue(user1Text.contains("RELEVANT WEB SEARCH RESULTS"))
@@ -459,9 +459,9 @@ class RustLoopVolatileTurnContextCommitTest {
                     options = GenerationOptions(reasoningBudget = 0, volatileTurnContext = null),
                 ).toList()
 
-            val turn2Wire = providerCapture.params.last().messages()
+            val turn2Wire = providerCapture.params.last().messagesOrThrow()
             assertEquals(3, turn2Wire.size)
-            val user1Text = turn2Wire[0].asUser().content().asText()
+            val user1Text = turn2Wire[0].asUser().contentOrThrow().asText()
             assertTrue(user1Text.startsWith(barePrompt))
             assertTrue(user1Text.contains("[Sidecar-"))
             assertTrue(user1Text.contains("RELEVANT FACTS & CONTEXT"))
@@ -527,10 +527,10 @@ class RustLoopVolatileTurnContextCommitTest {
                     options = GenerationOptions(reasoningBudget = 0),
                 ).toList()
 
-            val turn2Wire = providerCapture.params.last().messages()
+            val turn2Wire = providerCapture.params.last().messagesOrThrow()
             assertEquals(3, turn2Wire.size)
-            val user1Text = turn2Wire[0].asUser().content().asText()
-            val user2Text = turn2Wire[2].asUser().content().asText()
+            val user1Text = turn2Wire[0].asUser().contentOrThrow().asText()
+            val user2Text = turn2Wire[2].asUser().contentOrThrow().asText()
             assertFalse(user1Text.contains(turn1Needle))
             assertFalse(user1Text.contains("[Sidecar-"))
             assertTrue(user2Text.contains(turn2Needle))

@@ -78,7 +78,7 @@ class SystemPromptPrependToolTurnRegressionTest {
             )
 
             assertEquals(1, capturedParams.size)
-            val messages = capturedParams[0].messages()
+            val messages = capturedParams[0].messagesOrThrow()
             // System prompt MUST be prepended at index 0 even when session has no system messages.
             assertTrue(messages.isNotEmpty(), "messages must not be empty")
             assertTrue(
@@ -86,7 +86,7 @@ class SystemPromptPrependToolTurnRegressionTest {
                 "expected system message at index 0 but got ${messages[0]::class.simpleName}",
             )
             assertTrue(
-                messages[0].asSystem().content().asText().contains("helpful assistant"),
+                messages[0].asSystem().contentOrThrow().asText().contains("helpful assistant"),
                 "system prompt content must be prepended",
             )
         }
@@ -133,7 +133,7 @@ class SystemPromptPrependToolTurnRegressionTest {
             )
 
             assertEquals(1, capturedParams.size)
-            val messages = capturedParams[0].messages()
+            val messages = capturedParams[0].messagesOrThrow()
             // The empty-content engine-internal system message must NOT suppress the prepend.
             assertTrue(
                 messages.isNotEmpty(),
@@ -145,7 +145,7 @@ class SystemPromptPrependToolTurnRegressionTest {
                     "(engine-internal empty system message likely suppressed prepend)",
             )
             assertTrue(
-                messages[0].asSystem().content().asText().contains("helpful assistant"),
+                messages[0].asSystem().contentOrThrow().asText().contains("helpful assistant"),
                 "stable system prompt content must be prepended",
             )
         }
@@ -193,10 +193,10 @@ class SystemPromptPrependToolTurnRegressionTest {
             )
 
             assertEquals(1, capturedParams.size)
-            val messages = capturedParams[0].messages()
+            val messages = capturedParams[0].messagesOrThrow()
             assertTrue(messages[0].isSystem(), "stable system prompt must be at index 0")
             assertTrue(
-                messages[0].asSystem().content().asText().contains("helpful assistant"),
+                messages[0].asSystem().contentOrThrow().asText().contains("helpful assistant"),
                 "stable system prompt content must be prepended",
             )
         }

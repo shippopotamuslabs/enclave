@@ -84,12 +84,12 @@ internal object OpenAiCompatibleVolatilePlacement {
 
     private fun isRealUserMessage(param: ChatCompletionMessageParam): Boolean {
         if (!param.isUser()) return false
-        val content = param.asUser().content()
+        val content = param.asUser().contentOrThrow()
         return if (content.isText()) {
             val text = content.asText()
             !com.browntowndev.enclave.feature.inference.EngineInternalMessageMapper.isEngineInternalWireText(text)
         } else if (content.isArrayOfContentParts()) {
-            val firstText = content.asArrayOfContentParts().firstOrNull { it.isText() }?.asText()?.text()
+            val firstText = content.asArrayOfContentParts().firstOrNull { it.isText() }?.asText()?.textOrThrow()
             if (firstText != null) {
                 !com.browntowndev.enclave.feature.inference.EngineInternalMessageMapper.isEngineInternalWireText(firstText)
             } else {
@@ -105,7 +105,7 @@ internal object OpenAiCompatibleVolatilePlacement {
         markers: List<SidecarMarker>,
     ): ChatCompletionMessageParam {
         val userParam = param.asUser()
-        val content = userParam.content()
+        val content = userParam.contentOrThrow()
         return if (content.isText()) {
             val baseText = content.asText()
             ChatCompletionMessageParam.ofUser(
@@ -119,7 +119,7 @@ internal object OpenAiCompatibleVolatilePlacement {
             val firstTextIndex = parts.indexOfFirst { it.isText() }
             if (firstTextIndex >= 0) {
                 val originalTextPart = parts[firstTextIndex].asText()
-                val baseText = originalTextPart.text()
+                val baseText = originalTextPart.textOrThrow()
                 val embeddedText = SidecarUserContentEmbedder.embed(baseText, markers)
                 parts[firstTextIndex] = ChatCompletionContentPart.ofText(
                     originalTextPart.toBuilder()
