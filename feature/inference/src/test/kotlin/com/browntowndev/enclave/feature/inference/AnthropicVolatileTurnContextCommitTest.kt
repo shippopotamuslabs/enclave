@@ -67,7 +67,7 @@ class AnthropicVolatileTurnContextCommitTest {
             val firstUserText1 =
                 msgs1[0]
                     .content()
-                    .asBlockParams()
+                    .asContentBlockParams()
                     .single()
                     .asText()
                     .text()
@@ -111,7 +111,7 @@ class AnthropicVolatileTurnContextCommitTest {
             val firstUserText2 =
                 msgs2[0]
                     .content()
-                    .asBlockParams()
+                    .asContentBlockParams()
                     .single()
                     .asText()
                     .text()
@@ -124,7 +124,7 @@ class AnthropicVolatileTurnContextCommitTest {
             val thirdUserText2 =
                 msgs2[2]
                     .content()
-                    .asBlockParams()
+                    .asContentBlockParams()
                     .single()
                     .asText()
                     .text()
@@ -140,7 +140,7 @@ class AnthropicVolatileTurnContextCommitTest {
                     runCatching {
                         msg
                             .content()
-                            .asBlockParams()
+                            .asContentBlockParams()
                             .single()
                             .asText()
                             .text()
@@ -190,7 +190,7 @@ class AnthropicVolatileTurnContextCommitTest {
             val firstUserText1 =
                 msgs1[0]
                     .content()
-                    .asBlockParams()
+                    .asContentBlockParams()
                     .single()
                     .asText()
                     .text()
@@ -231,7 +231,7 @@ class AnthropicVolatileTurnContextCommitTest {
             val firstUserText2 =
                 msgs2[0]
                     .content()
-                    .asBlockParams()
+                    .asContentBlockParams()
                     .single()
                     .asText()
                     .text()

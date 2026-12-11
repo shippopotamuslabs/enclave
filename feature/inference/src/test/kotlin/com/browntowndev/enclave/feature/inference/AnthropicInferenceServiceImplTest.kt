@@ -152,7 +152,7 @@ class AnthropicInferenceServiceImplTest {
             val budgetWireText =
                 messages[1]
                     .content()
-                    .asBlockParams()
+                    .asContentBlockParams()
                     .single()
                     .asText()
                     .text()
