@@ -51,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -84,6 +85,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDisabledActionT
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.rememberEnclaveDisabledClick
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveNeoTokens
@@ -118,9 +120,17 @@ fun UniversalInputBar(
     val hazeState = rememberGlassHazeState()
 
     // Surface matches the bar face so the dock reads full-bleed edge-to-edge.
+    // In glass mode the face is transparent (ENC-426, mirroring
+    // EnclaveAppBarChrome): the bottom-bar tint must composite over the
+    // haze source behind the dock, not over this Surface — with an opaque
+    // face the pending-presentation underlay in enclaveGlassEffect would
+    // tint over the face itself (white tint over white surface in light
+    // mode) and read as no glass at all. Content color stays frozen to
+    // the solid face's pairing so children keep today's colors.
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = backgroundColor,
+        color = enclaveGlassBarColor(backgroundColor),
+        contentColor = contentColorFor(backgroundColor),
     ) {
         Box(
             modifier =
