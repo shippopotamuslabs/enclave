@@ -40,6 +40,24 @@ class VerdictTest(unittest.TestCase):
         self.assertFalse(v["all_quarantined"])
         self.assertEqual(v["failed_classes"], [])
 
+    def test_non_test_failure_lines_yield_no_classes(self):
+        # ENC-645: a detekt-style failure names no *Test class, so
+        # this layer alone sees no failures and never attributes.
+        v = qg.verdict("> Task :app:detekt FAILED\nBUILD FAILED\n", ENTRIES)
+        self.assertEqual(v["failed_classes"], [])
+        self.assertFalse(v["all_quarantined"])
+
+    def test_mixed_non_test_line_invisible_to_this_layer(self):
+        # Documented limitation (ENC-645): log attribution only
+        # extracts *Test classes, so a simultaneous non-test
+        # failure is invisible here. land_gate_check.py now
+        # guards the carve-out with structured check-run data
+        # (failed_jobs_for_suite); this layer stays a necessary,
+        # not sufficient, condition.
+        v = qg.verdict(GRADLE_LOG + "> Task :app:detekt FAILED\n", ENTRIES)
+        self.assertEqual(v["failed_classes"], ["com.example.GatedTest"])
+        self.assertTrue(v["all_quarantined"])
+
 
 if __name__ == "__main__":
     unittest.main()
