@@ -6,14 +6,20 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
 
 /**
  * The single Haze style construction site (ENC-138): resolves one spec
- * [EnclaveGlassStyle] role value to a Haze 2.x blur style, mirroring
+ * [EnclaveGlassStyle] role value to a Haze blur style, mirroring
  * [ColorSchemeResolver]. Composables never build styles inline; they pass
  * a role style from `EnclaveThemeAccessor.glass` to the glass modifier.
  *
- * Haze 2.0.1 API note: the artifact ships `hazeBlur` + `HazeBlurStyle`
- * builder (no `hazeChild`/`HazeStyle`/`Thick` — see PR body). The spec
- * tint becomes a SrcOver color effect over the blurred source, with the
- * same tint as the fallback effect for platforms without real blur.
+ * Haze 2.2.0 note (ENC-622): the artifact ships `hazeBlur` + the opaque,
+ * replayable `HazeBlurStyle` leaf (no `hazeChild`/`HazeStyle`/`Thick`).
+ * A leaf compares by identity and its block runs only when a node resolves
+ * the style, so callers must hoist the result (`remember(style)` in
+ * `enclaveGlassEffect`) rather than rebuilding it per composition. The
+ * spec tint becomes a SrcOver color effect over the blurred source, with
+ * the same tint as `fallbackColorEffect`: on the unblurred (scrim) path
+ * Haze 2.2 draws the fallback effect ahead of any boosted first color
+ * effect, so the fallback bar keeps the spec tint at its authored alpha.
+ * Noise is a Blur effect only; the Glass API has no noise equivalent.
  */
 object GlassStyleResolver {
     fun resolve(style: EnclaveGlassStyle): HazeBlurStyle =

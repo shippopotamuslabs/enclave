@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -40,7 +42,9 @@ import org.robolectric.junit.jupiter.RobolectricExtension
  * height (`paddingValues.calculateTopPadding()`), so a two-line bar gets
  * more clearance than any fixed bar-height formula would give. Inactive
  * (Neo, or no host) the chrome is `(active=false, top=0.dp)` and the
- * scaffold lays the bar out in-flow instead.
+ * scaffold lays the bar out in-flow instead. The same matrix pins the
+ * ENC-426 bar color: transparent only while the gate is active (Tonal
+ * with a host), the caller's solid color otherwise (ENC-622).
  *
  * ONE @Test with sequential recompositions inside a single
  * `runComposeUiTest` block (repo wedge caution: multi-method Compose classes
@@ -53,16 +57,20 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @DisplayName("Glass host activation")
 class GlassHostActivationTest {
 
+    private val solidSentinel = Color(0xFF123456)
+
     private data class Observed(
         val chrome: GlassChromePadding,
         val measuredBarHeight: Dp,
         val measuredBottomHeight: Dp,
+        val barColor: Color,
     )
 
     private class Holder {
         var chrome: GlassChromePadding = GlassChromePadding(active = false, top = 0.dp)
         var measuredBarHeight: Dp = 0.dp
         var measuredBottomHeight: Dp = 0.dp
+        var barColor: Color = Color.Unspecified
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -85,14 +93,32 @@ class GlassHostActivationTest {
                     }
                 }
             }
-            val tonalHost = Observed(holder.chrome, holder.measuredBarHeight, holder.measuredBottomHeight)
+            val tonalHost =
+                Observed(
+                    chrome = holder.chrome,
+                    measuredBarHeight = holder.measuredBarHeight,
+                    measuredBottomHeight = holder.measuredBottomHeight,
+                    barColor = holder.barColor,
+                )
             family = EnclaveThemeId.NeoBrutalist
             waitForIdle()
-            val neoHost = Observed(holder.chrome, holder.measuredBarHeight, holder.measuredBottomHeight)
+            val neoHost =
+                Observed(
+                    chrome = holder.chrome,
+                    measuredBarHeight = holder.measuredBarHeight,
+                    measuredBottomHeight = holder.measuredBottomHeight,
+                    barColor = holder.barColor,
+                )
             family = EnclaveThemeId.Tonal
             provideHost = false
             waitForIdle()
-            val tonalNoHost = Observed(holder.chrome, holder.measuredBarHeight, holder.measuredBottomHeight)
+            val tonalNoHost =
+                Observed(
+                    chrome = holder.chrome,
+                    measuredBarHeight = holder.measuredBarHeight,
+                    measuredBottomHeight = holder.measuredBottomHeight,
+                    barColor = holder.barColor,
+                )
             result = Triple(tonalHost, neoHost, tonalNoHost)
         }
         val (tonalHost, neoHost, tonalNoHost) = result
@@ -113,6 +139,12 @@ class GlassHostActivationTest {
 
         assertFalse(tonalNoHost.chrome.active, "Tonal without a host must stay solid")
         assertEquals(0.dp, tonalNoHost.chrome.top, "No-host top clearance must be zero")
+
+        // ENC-426/ENC-622: the glazed bar face is transparent only while
+        // the shared gate is active; every opaque case keeps the solid.
+        assertEquals(Color.Transparent, tonalHost.barColor, "Active glass gate must clear the bar face")
+        assertEquals(solidSentinel, neoHost.barColor, "Neo carve-out must keep the solid bar face")
+        assertEquals(solidSentinel, tonalNoHost.barColor, "No-host case must keep the solid bar face")
 
         // ENC-441 bottom mirror: same measured-clearance contract for the
         // glazed bottom bar (48.dp bar in the observed scaffold below).
@@ -167,6 +199,7 @@ class GlassHostActivationTest {
                 horizontalPadding = 0.dp,
             ) { chrome ->
                 holder.chrome = chrome
+                holder.barColor = enclaveGlassBarColor(solidSentinel)
                 Box(modifier = Modifier.fillMaxSize())
             }
         }

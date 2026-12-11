@@ -41,13 +41,18 @@ fun enclaveShadowColor(): Color = EnclaveThemeAccessor.elevations.hardShadowColo
  * [rememberGlassHazeState] (ENC-421 Chomp F3); no-op when glass does not
  * apply, so callers render solid chrome under opaque specs without
  * branching on theme family.
+ *
+ * Haze 2.2.0 (ENC-622): styles created with `HazeBlurStyle { }` compare by
+ * identity, so the resolver output is hoisted with `remember(style)` —
+ * one leaf per spec value, rebuilt only when the spec role changes.
  */
 @Composable
 fun Modifier.enclaveGlassEffect(style: EnclaveGlassStyle): Modifier {
     val hazeState = rememberGlassHazeState() ?: return this
+    val blurStyle = remember(style) { GlassStyleResolver.resolve(style) }
     return hazeBlur(
         input = HazeInput.Sources(hazeState),
-        style = GlassStyleResolver.resolve(style),
+        style = blurStyle,
     )
 }
 
