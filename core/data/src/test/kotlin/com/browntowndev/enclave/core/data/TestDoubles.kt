@@ -309,6 +309,10 @@ fun testWorkerParameters(): WorkerParameters {
         directExecutor,
         Dispatchers.Default,
         object : TaskExecutor {
+            private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+            override fun getCoroutineScope(): CoroutineScope = coroutineScope
+
             override fun getMainThreadExecutor(): Executor = directExecutor
 
             override fun getSerialTaskExecutor(): SerialExecutor = SerialExecutorImpl(directExecutor)

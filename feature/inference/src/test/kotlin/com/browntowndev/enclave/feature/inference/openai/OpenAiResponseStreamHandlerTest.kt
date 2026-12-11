@@ -449,6 +449,7 @@ class OpenAiResponseStreamHandlerTest {
             every { usage.inputTokensDetails() } returns inputDetails
             every { usage.outputTokensDetails() } returns outputDetails
             every { inputDetails.cachedTokens() } returns 400L
+            every { inputDetails.cacheWriteTokens() } returns 0L
             every { inputDetails._additionalProperties() } returns emptyMap()
             every { outputDetails.reasoningTokens() } returns 0L
             every { usage._additionalProperties() } returns emptyMap()
@@ -585,11 +586,12 @@ class OpenAiResponseStreamHandlerTest {
             val firstCallDone =
                 mockFunctionCallArgumentsDoneEvent(
                     itemId = "call_1",
-                    name = "web_search",
                     arguments = """{"query":"first search"}""",
                 )
             every { firstEvent.isFunctionCallArgumentsDone() } returns true
             every { firstEvent.functionCallArgumentsDone() } returns Optional.of(firstCallDone)
+            state.capturedFunctionCallByKey["call_1"] =
+                CapturedFunctionCall("call_1", "call_1", "web_search", "{\"query\":\"first search\"}")
 
             handler.handleEvent(firstEvent, state)
             assertEquals("web_search", state.toolCallRequests.firstOrNull()?.toolName)
@@ -598,11 +600,12 @@ class OpenAiResponseStreamHandlerTest {
             val secondCallDone =
                 mockFunctionCallArgumentsDoneEvent(
                     itemId = "call_2",
-                    name = "attached_image_inspect",
                     arguments = """{"question":"describe this image"}""",
                 )
             every { secondEvent.isFunctionCallArgumentsDone() } returns true
             every { secondEvent.functionCallArgumentsDone() } returns Optional.of(secondCallDone)
+            state.capturedFunctionCallByKey["call_2"] =
+                CapturedFunctionCall("call_2", "call_2", "attached_image_inspect", "{\"question\":\"describe this image\"}")
 
             handler.handleEvent(secondEvent, state)
 
@@ -622,11 +625,12 @@ class OpenAiResponseStreamHandlerTest {
             val functionCallDone =
                 mockFunctionCallArgumentsDoneEvent(
                     itemId = "fc_1",
-                    name = "web_search",
                     arguments = """{"query":"test"}""",
                 )
             every { event.isFunctionCallArgumentsDone() } returns true
             every { event.functionCallArgumentsDone() } returns Optional.of(functionCallDone)
+            state.capturedFunctionCallByKey["fc_1"] =
+                CapturedFunctionCall("fc_1", "fc_1", "web_search", "{\"query\":\"test\"}")
 
             handler.handleEvent(event, state)
             assertNotNull(state.toolCallRequests.firstOrNull())
@@ -658,7 +662,6 @@ class OpenAiResponseStreamHandlerTest {
             val functionCallDone =
                 mockFunctionCallArgumentsDoneEvent(
                     itemId = "call_1",
-                    name = "web_search",
                     arguments = """{"query":"test"}""",
                 )
             every { event.isFunctionCallArgumentsDone() } returns true
@@ -671,12 +674,10 @@ class OpenAiResponseStreamHandlerTest {
 
     private fun mockFunctionCallArgumentsDoneEvent(
         itemId: String,
-        name: String,
         arguments: String,
     ): com.openai.models.responses.ResponseFunctionCallArgumentsDoneEvent {
         val functionCallDone = mockk<com.openai.models.responses.ResponseFunctionCallArgumentsDoneEvent>()
         every { functionCallDone.itemId() } returns itemId
-        every { functionCallDone.name() } returns name
         every { functionCallDone.arguments() } returns arguments
         return functionCallDone
     }

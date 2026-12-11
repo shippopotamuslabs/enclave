@@ -11,16 +11,16 @@ internal fun OpenAiStreamHandlerContext.handleFunctionCallArgumentsDone(
 ): StreamState {
     val functionCallDone = event.functionCallArgumentsDone().get()
     val cachedFunctionCall = state.capturedFunctionCallByKey[functionCallDone.itemId()]
+    // openai-java 4.119 dropped `name` from ResponseFunctionCallArgumentsDoneEvent;
+    // resolve the tool name from the captured function-call metadata instead.
     val toolName =
-        runCatching { functionCallDone.name() }
-            .getOrElse { error ->
-                cachedFunctionCall?.toolName?.let { return@getOrElse it }
+        cachedFunctionCall?.toolName
+            ?: run {
                 val defaultTool = ToolDefinition.WEB_SEARCH.name
-                val errorDetail = error.message ?: error::class.java.simpleName
                 loggingPort.warning(
                     tag,
                     "Function call done event missing name provider=$provider model=$modelId; " +
-                        "defaulting to $defaultTool. error=$errorDetail",
+                        "defaulting to $defaultTool.",
                 )
                 defaultTool
             }

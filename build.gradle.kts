@@ -7,6 +7,8 @@ import org.gradle.api.provider.ValueSourceParameters
 
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.jvm.toolchain.JavaToolchainService
 
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -343,6 +345,15 @@ subprojects {
         maxParallelForks = testMaxParallelForks
         maxHeapSize = testMaxHeapSize
         usesService(testJvmBudget)
+        // AGP 9.5 replaces unit-test classpath jars with index-only stubs
+        // (META-INF/INDEX.LIST only). On JDK 17, URLClassPath follows such an
+        // index to the stub itself and throws InvalidJarIndexError during
+        // Robolectric discovery; JDK 21 does not. Run tests on the daemon JDK.
+        javaLauncher.set(
+            this.project.extensions.getByType(JavaToolchainService::class.java).launcherFor {
+                languageVersion.set(JavaLanguageVersion.of(21))
+            },
+        )
         dependsOn(installRobolectricAndroidAll)
         configure<JacocoTaskExtension> {
             isEnabled = coverageEnabled

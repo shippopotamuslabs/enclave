@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.browntowndev.enclave.core.application"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 34

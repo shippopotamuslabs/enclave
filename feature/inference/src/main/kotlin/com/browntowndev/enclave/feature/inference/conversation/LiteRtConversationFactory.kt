@@ -2,10 +2,11 @@ package com.browntowndev.enclave.feature.inference.conversation
 
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Capabilities
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
+import com.google.ai.edge.litertlm.LlmCapability
+import com.google.ai.edge.litertlm.ModelInfo
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.concurrent.CancellationException as JavaCancellationException
@@ -115,25 +116,18 @@ internal class LiteRtConversationFactory(
         }
     }
 
-    fun supportsSpeculativeDecoding(modelPath: String): Boolean {
-        var capabilities: Capabilities? = null
-        return try {
-            capabilities = Capabilities(modelPath)
-            capabilities.hasSpeculativeDecodingSupport()
+    fun supportsSpeculativeDecoding(modelPath: String): Boolean =
+        try {
+            ModelInfo.from(modelPath).use { info ->
+                (info as? LlmCapability)?.hasSpeculativeDecodingSupport() ?: false
+            }
         } catch (t: Throwable) {
             loggingPort.debug(
                 TAG,
                 "Unable to read LiteRT speculative decoding capabilities for $modelPath\n${t.stackTraceToString()}",
             )
             false
-        } finally {
-            try {
-                capabilities?.close()
-            } catch (t: Throwable) {
-                loggingPort.debug(TAG, "Failed to close LiteRT capabilities for $modelPath\n${t.stackTraceToString()}")
-            }
         }
-    }
 
     fun closeConversation() {
         loggingPort.debug(TAG, "Closing LiteRT conversation memoryBeforeClose=${memoryDiagnostics.snapshot()}")
