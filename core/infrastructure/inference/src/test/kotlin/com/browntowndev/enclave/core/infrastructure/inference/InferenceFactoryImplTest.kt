@@ -3,6 +3,16 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.anthropic.client.AnthropicClient
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
+import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.application.usecase.inference.InferenceType
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -22,18 +32,10 @@ import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfigurati
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.application.usecase.inference.InferenceType
-import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
-import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.google.genai.Client
 import com.openai.client.OpenAIClient
 import io.mockk.mockk
+import javax.inject.Provider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -42,7 +44,6 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import javax.inject.Provider
 
 class InferenceFactoryImplTest {
     private val defaultModelRepository = FakeFailingDefaultModelRepository()
@@ -52,7 +53,7 @@ class InferenceFactoryImplTest {
     private val apiKeyProvider = FakeApiKeyProvider()
     private val processThinkingTokens = FakeProcessThinkingTokensUseCase()
     private val llamaSessionManager = LlamaChatSessionManager(FakeLlamaEnginePort())
-    private val conversationProvider: Provider<ConversationManager> = providerOf(FakeConversationManager())
+    private val conversationProvider: Provider<ConversationManagerPort> = providerOf(FakeConversationManager())
     private val openAiClientProvider = FakeOpenAiClientProviderPort()
     private val anthropicClientProvider = FakeAnthropicClientProviderPort()
     private val googleGenAiClientProvider = FakeGoogleGenAiClientProviderPort()

@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference.appendonly
 
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarker
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerRegex
+import com.browntowndev.enclave.domain.model.inference.appendonly.wireBlock
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue

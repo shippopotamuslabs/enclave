@@ -1,7 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.application.port.inference.ConversationBenchmarkSnapshot
+import com.browntowndev.enclave.application.port.inference.ConversationResponse
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
@@ -15,7 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Implementation of [LiteRtConversation] that wraps LiteRT's [Conversation].
+ * Implementation of [OnDeviceConversation] that wraps LiteRT's [Conversation].
  * This adapter handles Message creation and Content parsing, providing a clean
  * domain-focused interface.
  *
@@ -25,7 +28,7 @@ class ConversationImpl(
     private val conversation: Conversation,
     private val loggingPort: LoggingPort,
     private val imageToPngBytes: suspend (String) -> ByteArray,
-) : LiteRtConversation {
+) : OnDeviceConversation {
     companion object {
         private const val TAG = "ConversationImpl"
     }
@@ -38,10 +41,10 @@ class ConversationImpl(
     }
 
     @OptIn(ExperimentalApi::class)
-    override fun benchmarkInfo(): LiteRtBenchmarkSnapshot? =
+    override fun benchmarkInfo(): ConversationBenchmarkSnapshot? =
         try {
             val info = conversation.getBenchmarkInfo()
-            LiteRtBenchmarkSnapshot(
+            ConversationBenchmarkSnapshot(
                 initTimeInSecond = info.initTimeInSecond,
                 timeToFirstTokenInSecond = info.timeToFirstTokenInSecond,
                 lastPrefillTokenCount = info.lastPrefillTokenCount,

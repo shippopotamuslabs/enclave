@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference.appendonly
 
+import com.browntowndev.enclave.domain.model.inference.appendonly.FrozenSidecarSnapshot
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarker
 import com.openai.models.chat.completions.ChatCompletionContentPart
 import com.openai.models.chat.completions.ChatCompletionMessageParam
 import com.openai.models.chat.completions.ChatCompletionUserMessageParam

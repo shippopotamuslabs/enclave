@@ -1,12 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SamplerConfig
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.infrastructure.inference.LiteRtConversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -28,7 +29,7 @@ internal class ConversationSessionCoordinator(
         modelPath: String,
         isMultimodal: Boolean,
         onLoadingStarted: suspend () -> Unit,
-    ): LiteRtConversation {
+    ): OnDeviceConversation {
         val requestId = cancellationGate.currentRequestId()
         val requestCancellationEpoch = cancellationGate.cancellationEpoch.get()
         ensureRequestActive(requestId, requestCancellationEpoch, "Request cancelled before initialization")
@@ -324,7 +325,7 @@ internal class ConversationSessionCoordinator(
         )
 
     companion object {
-        private const val TAG = "ConversationManager"
+        private const val TAG = "ConversationManagerPort"
         private const val DEFAULT_TEMPERATURE = 0.7
         private const val DEFAULT_TOP_P = 0.95
         private const val DEFAULT_TOP_K = 40

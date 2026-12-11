@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.FrozenSidecarSnapshot
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ResolvedSidecar
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SidecarMarker
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SidecarUserContentEmbedder
+import com.browntowndev.enclave.domain.model.inference.appendonly.FrozenSidecarSnapshot
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarker
 import com.openai.models.responses.ResponseInputItem
 
 /**

@@ -4,6 +4,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
@@ -18,8 +21,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.Engine
 import io.mockk.every
@@ -104,7 +105,7 @@ class TeardownLoggingTest {
             // Then: A warning records the teardown failure
             assertTrue(
                 warnLogLogged(
-                    tag = "ConversationManager",
+                    tag = "ConversationManagerPort",
                     message = "Failed to close engine during error cleanup",
                     throwable = teardownError,
                 ),
@@ -140,7 +141,7 @@ class TeardownLoggingTest {
             // And: Teardown failure was logged
             assertTrue(
                 loggingPort.warningWithThrowableCalls.any {
-                    it.tag == "ConversationManager" && it.message.contains("cleanup") && it.throwable === teardownError
+                    it.tag == "ConversationManagerPort" && it.message.contains("cleanup") && it.throwable === teardownError
                 },
             )
         }

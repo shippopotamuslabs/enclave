@@ -1,5 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.inference.appendonly
 
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarker
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerRegex
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerSpan
+import com.browntowndev.enclave.domain.model.inference.appendonly.findNextSidecarMarkerSpan
+import com.browntowndev.enclave.domain.model.inference.appendonly.wireBlock
+
 /**
  * Embeds UUID-stamped sidecar markers as suffix annotations on user message
  * content, and strips them for display/diagnostics.

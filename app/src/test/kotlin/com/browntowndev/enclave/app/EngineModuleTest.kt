@@ -1,12 +1,13 @@
 package com.browntowndev.enclave.app
 
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.core.infrastructure.inference.ConversationManagerImpl
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.core.infrastructure.inference.ConversationManagerImpl
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -19,7 +20,7 @@ import org.junit.jupiter.api.assertThrows
  */
 class EngineModuleTest {
     /**
-     * Verify that ConversationManager throws when no active configuration is registered.
+     * Verify that ConversationManagerPort throws when no active configuration is registered.
      * This replaces the old "model registry returns null" test with the new
      * ActiveModelProviderPort / LocalModelPort logic.
      */

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
@@ -7,9 +8,9 @@ import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.LlmCapability
 import com.google.ai.edge.litertlm.ModelInfo
-import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.concurrent.CancellationException as JavaCancellationException
+import kotlinx.coroutines.CancellationException
 
 internal typealias LiteRtEngineCreator = (
     modelPath: String,
@@ -156,7 +157,7 @@ internal class LiteRtConversationFactory(
         }
 
     companion object {
-        private const val TAG = "ConversationManager"
+        private const val TAG = "ConversationManagerPort"
     }
 }
 

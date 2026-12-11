@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -23,7 +24,6 @@ import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContext
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContextFactory
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ResolvedSidecar
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ensureAppendOnlyContext
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toAppendOnlySyncMessages
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.toToolsFingerprint

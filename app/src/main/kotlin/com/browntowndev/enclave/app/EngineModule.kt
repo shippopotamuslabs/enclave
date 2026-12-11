@@ -3,25 +3,23 @@ package com.browntowndev.enclave.app
 import android.content.Context
 import android.os.Debug
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
-import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.update.InstalledAppVersionPort
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.update.InstalledAppVersionPort
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLlamaInferenceFiles
-import com.browntowndev.enclave.core.infrastructure.inference.ConversationManager
 import com.browntowndev.enclave.core.infrastructure.inference.ConversationManagerImpl
 import com.browntowndev.enclave.core.infrastructure.inference.ImageDownscaler
 import com.browntowndev.enclave.core.infrastructure.inference.InferenceFactoryImpl
@@ -32,6 +30,8 @@ import com.browntowndev.enclave.core.infrastructure.inference.compaction.OnnxCom
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.OnnxChatTitleGenerator
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.AndroidUtilityModelAssets
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityModelAssets
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -81,7 +81,7 @@ abstract class EngineModule {
     abstract fun bindInstalledAppVersionPort(impl: InstalledAppVersionProvider): InstalledAppVersionPort
 
     companion object {
-        // Consolidated ConversationManager provider - resolve models lazily via ModelRegistry
+        // Consolidated ConversationManagerPort provider - resolve models lazily via ModelRegistry
         // Each InferenceService gets its own manager instance to isolate Engine lifecycle per model file
         @Provides
         fun provideConversationManager(
@@ -96,7 +96,7 @@ abstract class EngineModule {
             modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
             outboundToolConfirmationPort: OutboundToolConfirmationPort,
             cryptoManager: CryptoManagerPort,
-        ): ConversationManager =
+        ): ConversationManagerPort =
             ConversationManagerImpl(
                 externalFilesDir = { context.getExternalFilesDir(null) },
                 localModelRepository = localModelRepository,

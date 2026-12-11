@@ -1,5 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.inference.appendonly
 
+import com.browntowndev.enclave.domain.model.inference.appendonly.AppendOnlyMessage
+import com.browntowndev.enclave.domain.model.inference.appendonly.AppendOnlyMessageDigest
+import com.browntowndev.enclave.domain.model.inference.appendonly.AppendOnlyMessageLog
+import com.browntowndev.enclave.domain.model.inference.appendonly.AppendOnlyInvalidationPolicy
+import com.browntowndev.enclave.domain.model.inference.appendonly.FrozenSidecarSnapshot
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarkerFactory
+import com.browntowndev.enclave.domain.model.inference.appendonly.StablePrefixSnapshot
 import com.browntowndev.enclave.core.infrastructure.inference.openai.PreRetrievalContextSidecar
 
 /**
@@ -31,12 +39,15 @@ internal class ProviderAppendOnlyContext(
         val current = stablePrefix
         if (
             current != null &&
-            current.systemPrompt == systemPrompt &&
-            current.toolsFingerprint == toolsFingerprint
+            AppendOnlyInvalidationPolicy.shouldReuseStablePrefix(
+                existing = current,
+                systemPrompt = systemPrompt,
+                toolsFingerprint = toolsFingerprint,
+            )
         ) {
             return current
         }
-        val nextVersion = (current?.version ?: 0) + 1
+        val nextVersion = AppendOnlyInvalidationPolicy.nextStablePrefixVersion(current)
         val snapshot =
             StablePrefixSnapshot(
                 systemPrompt = systemPrompt,
@@ -56,7 +67,7 @@ internal class ProviderAppendOnlyContext(
     }
 
     fun syncMessages(
-        normalized: List<ProviderNormalizedMessage>,
+        normalized: List<AppendOnlyMessage>,
         transcriptRevision: Long? = null,
     ) {
         // Proactively clear on Rust compaction boundary before comparing digests.
@@ -65,8 +76,12 @@ internal class ProviderAppendOnlyContext(
         // the revision bump here to avoid a false-positive digest_mismatch that
         // would wipe all frozen sidecars and destroy the prompt-cache prefix.
         if (transcriptRevision != null) {
-            val last = lastSeenRevision
-            if (last != null && transcriptRevision > last) {
+            if (
+                AppendOnlyInvalidationPolicy.shouldClearOnRevisionAdvance(
+                    lastSeenRevision = lastSeenRevision,
+                    transcriptRevision = transcriptRevision,
+                )
+            ) {
                 clearLogState(reason = "rust_compaction_boundary")
             }
             lastSeenRevision = transcriptRevision
@@ -78,13 +93,18 @@ internal class ProviderAppendOnlyContext(
         if (shouldClearOnDigestMismatch(skipDigestMismatchOnReanchor, normalized)) {
             clearLogState(reason = "digest_mismatch")
         }
-        if (normalized.size < lastSyncCount) {
+        if (
+            AppendOnlyInvalidationPolicy.shouldClearOnShorterArray(
+                normalizedSize = normalized.size,
+                lastSyncCount = lastSyncCount,
+            )
+        ) {
             clearLogState(reason = "compaction_shorter_array")
         }
         val newMessages = normalized.drop(lastSyncCount)
         log.extend(newMessages)
         lastSyncCount = normalized.size
-        syncedDigest = ProviderMessageDigest.compute(normalized)
+        syncedDigest = AppendOnlyMessageDigest.compute(normalized)
     }
 
     fun committedMessageCount(): Int = log.size
@@ -154,7 +174,7 @@ internal class ProviderAppendOnlyContext(
         lastShippedSidecarText = sidecarText.trim()
     }
 
-    fun logMessages(): List<ProviderNormalizedMessage> = log.toMessages()
+    fun logMessages(): List<AppendOnlyMessage> = log.toMessages()
 
     fun invalidate() {
         stablePrefix = null
@@ -165,17 +185,15 @@ internal class ProviderAppendOnlyContext(
 
     private fun shouldClearOnDigestMismatch(
         skipDigestMismatchOnReanchor: Boolean,
-        normalized: List<ProviderNormalizedMessage>,
-    ): Boolean {
-        if (skipDigestMismatchOnReanchor || lastSyncCount <= 0) {
-            return false
-        }
-        if (lastSyncCount > normalized.size) {
-            return false
-        }
-        val prefixDigest = ProviderMessageDigest.compute(normalized.take(lastSyncCount))
-        return prefixDigest != syncedDigest
-    }
+        normalized: List<AppendOnlyMessage>,
+    ): Boolean =
+        AppendOnlyInvalidationPolicy.shouldClearOnDigestMismatch(
+            skipOnReanchor = skipDigestMismatchOnReanchor,
+            lastSyncCount = lastSyncCount,
+            normalizedSize = normalized.size,
+            syncedDigest = syncedDigest,
+            prefixDigest = { AppendOnlyMessageDigest.compute(normalized.take(lastSyncCount)) },
+        )
 
     private fun clearLogState(reason: String) {
         val hadCommitted = log.size > 0 || lastSyncCount > 0

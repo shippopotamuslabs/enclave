@@ -1,10 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.inference.appendonly
 
-import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.core.infrastructure.inference.EngineInternalMessageMapper
 import com.browntowndev.enclave.core.infrastructure.inference.openai.PreRetrievalContextSidecar
 import com.browntowndev.enclave.core.infrastructure.inference.wire.hasToolCallMetadata
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.appendonly.FrozenSidecarSnapshot
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarker
 
 /**
  * Session-index sidecar placement for providers that map [AgentLoopMessage] rows directly

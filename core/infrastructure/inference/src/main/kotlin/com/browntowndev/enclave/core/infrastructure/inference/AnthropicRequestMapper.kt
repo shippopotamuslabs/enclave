@@ -9,20 +9,20 @@ import com.anthropic.models.messages.ThinkingConfigEnabled
 import com.anthropic.models.messages.Tool
 import com.anthropic.models.messages.ToolChoice
 import com.anthropic.models.messages.ToolChoiceNone
-import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
-import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.core.infrastructure.inference.JsonSchemaWireSupport.toAnthropicJsonValue
 import com.browntowndev.enclave.core.infrastructure.inference.JsonSchemaWireSupport.toWireMap
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContext
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ResolvedSidecar
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SessionIndexVolatilePlacement
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SidecarUserContentEmbedder
 import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
 import com.browntowndev.enclave.core.infrastructure.inference.wire.AnthropicWireMessageMapper
 import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
 import com.browntowndev.enclave.core.infrastructure.inference.wire.lastNonToolResultUserIndex
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
 import kotlinx.serialization.json.JsonObject
 
 /**

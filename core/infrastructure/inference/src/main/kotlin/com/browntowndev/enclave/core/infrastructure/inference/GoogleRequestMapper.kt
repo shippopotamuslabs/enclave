@@ -1,14 +1,14 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContext
+import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SessionIndexVolatilePlacement
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ProviderAppendOnlyContext
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ResolvedSidecar
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SessionIndexVolatilePlacement
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.SidecarMarker
+import com.browntowndev.enclave.domain.model.inference.appendonly.ResolvedSidecar
+import com.browntowndev.enclave.domain.model.inference.appendonly.SidecarMarker
 import com.google.genai.types.Content
 import com.google.genai.types.FunctionCallingConfig
 import com.google.genai.types.FunctionCallingConfigMode
