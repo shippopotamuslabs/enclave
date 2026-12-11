@@ -25,15 +25,15 @@ class OpenAiStreamUsageAccumulatorTest {
         val promptDetails = mockk<PromptTokensDetails>()
 
         every { event.usage() } returns Optional.of(usage)
-        every { usage.promptTokens() } returns 12_000L
-        every { usage.completionTokens() } returns 50L
+        every { usage.promptTokensOrThrow() } returns 12_000L
+        every { usage.completionTokensOrThrow() } returns 50L
         every { usage.completionTokensDetails() } returns Optional.empty()
         every { usage.promptTokensDetails() } returns Optional.of(promptDetails)
-        every { usage._additionalProperties() } returns emptyMap()
+        every { usage._allProperties() } returns emptyMap()
         every { promptDetails.cachedTokens() } returns Optional.of(9_500L)
         every { promptDetails.cacheWriteTokens() } returns Optional.empty()
-        every { promptDetails._additionalProperties() } returns emptyMap()
-        every { event.choices() } returns emptyList()
+        every { promptDetails._allProperties() } returns emptyMap()
+        every { event.choices() } returns Optional.empty()
 
         accumulateOpenAiStreamUsage(event, state)
 
@@ -49,15 +49,15 @@ class OpenAiStreamUsageAccumulatorTest {
         val inputDetails = mockk<ResponseUsage.InputTokensDetails>()
         val outputDetails = mockk<ResponseUsage.OutputTokensDetails>()
 
-        every { usage.inputTokens() } returns 12_000L
-        every { usage.outputTokens() } returns 50L
-        every { usage.inputTokensDetails() } returns inputDetails
-        every { usage.outputTokensDetails() } returns outputDetails
-        every { inputDetails.cachedTokens() } returns 9_500L
-        every { inputDetails.cacheWriteTokens() } returns 0L
-        every { inputDetails._additionalProperties() } returns emptyMap()
-        every { outputDetails.reasoningTokens() } returns 12L
-        every { usage._additionalProperties() } returns emptyMap()
+        every { usage.inputTokensOrThrow() } returns 12_000L
+        every { usage.outputTokensOrThrow() } returns 50L
+        every { usage.inputTokensDetailsOrThrow() } returns inputDetails
+        every { usage.outputTokensDetailsOrThrow() } returns outputDetails
+        every { inputDetails.cachedTokensOrThrow() } returns 9_500L
+        every { inputDetails.cacheWriteTokens() } returns Optional.of(0L)
+        every { inputDetails._allProperties() } returns emptyMap()
+        every { outputDetails.reasoningTokensOrThrow() } returns 12L
+        every { usage._allProperties() } returns emptyMap()
 
         accumulateResponseStreamUsage(usage, state)
 
@@ -76,15 +76,15 @@ class OpenAiStreamUsageAccumulatorTest {
         val outputDetails = mockk<ResponseUsage.OutputTokensDetails>()
 
         every { response.usage() } returns Optional.of(usage)
-        every { usage.inputTokens() } returns 1_000L
-        every { usage.outputTokens() } returns 200L
-        every { usage.inputTokensDetails() } returns inputDetails
-        every { usage.outputTokensDetails() } returns outputDetails
-        every { inputDetails.cachedTokens() } returns 400L
-        every { inputDetails.cacheWriteTokens() } returns 0L
-        every { inputDetails._additionalProperties() } returns emptyMap()
-        every { outputDetails.reasoningTokens() } returns 0L
-        every { usage._additionalProperties() } returns emptyMap()
+        every { usage.inputTokensOrThrow() } returns 1_000L
+        every { usage.outputTokensOrThrow() } returns 200L
+        every { usage.inputTokensDetailsOrThrow() } returns inputDetails
+        every { usage.outputTokensDetailsOrThrow() } returns outputDetails
+        every { inputDetails.cachedTokensOrThrow() } returns 400L
+        every { inputDetails.cacheWriteTokens() } returns Optional.of(0L)
+        every { inputDetails._allProperties() } returns emptyMap()
+        every { outputDetails.reasoningTokensOrThrow() } returns 0L
+        every { usage._allProperties() } returns emptyMap()
 
         accumulateResponseStreamUsage(response, state)
 
@@ -126,15 +126,15 @@ class OpenAiStreamUsageAccumulatorTest {
         val promptDetails = mockk<PromptTokensDetails>()
 
         every { event.usage() } returns Optional.of(usage)
-        every { usage.promptTokens() } returns 12_000L
-        every { usage.completionTokens() } returns 50L
+        every { usage.promptTokensOrThrow() } returns 12_000L
+        every { usage.completionTokensOrThrow() } returns 50L
         every { usage.completionTokensDetails() } returns Optional.empty()
         every { usage.promptTokensDetails() } returns Optional.of(promptDetails)
-        every { usage._additionalProperties() } returns emptyMap()
+        every { usage._allProperties() } returns emptyMap()
         every { promptDetails.cachedTokens() } returns Optional.of(9_500L)
         every { promptDetails.cacheWriteTokens() } returns Optional.empty()
-        every { promptDetails._additionalProperties() } returns emptyMap()
-        every { event.choices() } returns emptyList()
+        every { promptDetails._allProperties() } returns emptyMap()
+        every { event.choices() } returns Optional.empty()
 
         accumulateOpenAiStreamUsage(event, state)
 
@@ -150,12 +150,12 @@ class OpenAiStreamUsageAccumulatorTest {
         val usage = mockk<CompletionUsage>()
 
         every { event.usage() } returns Optional.of(usage)
-        every { usage.promptTokens() } returns 100L
-        every { usage.completionTokens() } returns 20L
+        every { usage.promptTokensOrThrow() } returns 100L
+        every { usage.completionTokensOrThrow() } returns 20L
         every { usage.completionTokensDetails() } returns Optional.empty()
         every { usage.promptTokensDetails() } returns Optional.empty()
-        every { usage._additionalProperties() } returns mapOf("cost" to JsonValue.from(0.0012))
-        every { event.choices() } returns emptyList()
+        every { usage._allProperties() } returns mapOf("cost" to JsonValue.from(0.0012))
+        every { event.choices() } returns Optional.empty()
 
         accumulateOpenAiStreamUsage(event, state)
 
@@ -169,12 +169,12 @@ class OpenAiStreamUsageAccumulatorTest {
         val event = mockk<ChatCompletionChunk>()
         val usage = mockk<CompletionUsage>()
         every { event.usage() } returns Optional.of(usage)
-        every { usage.promptTokens() } returns promptTokens
-        every { usage.completionTokens() } returns completionTokens
+        every { usage.promptTokensOrThrow() } returns promptTokens
+        every { usage.completionTokensOrThrow() } returns completionTokens
         every { usage.completionTokensDetails() } returns Optional.empty()
         every { usage.promptTokensDetails() } returns Optional.empty()
-        every { usage._additionalProperties() } returns emptyMap()
-        every { event.choices() } returns emptyList()
+        every { usage._allProperties() } returns emptyMap()
+        every { event.choices() } returns Optional.empty()
         return event
     }
 
@@ -192,8 +192,8 @@ class OpenAiStreamUsageAccumulatorTest {
         """.trimIndent()
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val usage = mapper.readValue(json, CompletionUsage::class.java)
-        assertEquals(12000L, usage.promptTokens())
-        assertEquals(50L, usage.completionTokens())
+        assertEquals(12000L, usage.promptTokensOrThrow())
+        assertEquals(50L, usage.completionTokensOrThrow())
         val detailsOpt = usage.promptTokensDetails()
         org.junit.jupiter.api.Assertions.assertTrue(detailsOpt.isPresent)
         val details = detailsOpt.get()
@@ -261,17 +261,17 @@ class OpenAiStreamUsageAccumulatorTest {
         val inputDetails = mockk<ResponseUsage.InputTokensDetails>()
         val outputDetails = mockk<ResponseUsage.OutputTokensDetails>()
 
-        every { usage.inputTokens() } returns 12_000L
-        every { usage.outputTokens() } returns 50L
-        every { usage.inputTokensDetails() } returns inputDetails
-        every { usage.outputTokensDetails() } returns outputDetails
-        every { inputDetails.cachedTokens() } returns 9_500L
-        every { inputDetails.cacheWriteTokens() } returns 0L
-        every { outputDetails.reasoningTokens() } returns 0L
-        every { usage._additionalProperties() } returns emptyMap()
+        every { usage.inputTokensOrThrow() } returns 12_000L
+        every { usage.outputTokensOrThrow() } returns 50L
+        every { usage.inputTokensDetailsOrThrow() } returns inputDetails
+        every { usage.outputTokensDetailsOrThrow() } returns outputDetails
+        every { inputDetails.cachedTokensOrThrow() } returns 9_500L
+        every { inputDetails.cacheWriteTokens() } returns Optional.of(0L)
+        every { outputDetails.reasoningTokensOrThrow() } returns 0L
+        every { usage._allProperties() } returns emptyMap()
         
         val cacheWriteVal = JsonValue.from(1000)
-        every { inputDetails._additionalProperties() } returns mapOf("cache_write_tokens" to cacheWriteVal)
+        every { inputDetails._allProperties() } returns mapOf("cache_write_tokens" to cacheWriteVal)
 
         accumulateResponseStreamUsage(usage, state)
 
@@ -289,17 +289,17 @@ class OpenAiStreamUsageAccumulatorTest {
         val promptDetails = mockk<PromptTokensDetails>()
 
         every { event.usage() } returns Optional.of(usage)
-        every { usage.promptTokens() } returns 12_000L
-        every { usage.completionTokens() } returns 50L
+        every { usage.promptTokensOrThrow() } returns 12_000L
+        every { usage.completionTokensOrThrow() } returns 50L
         every { usage.completionTokensDetails() } returns Optional.empty()
         every { usage.promptTokensDetails() } returns Optional.of(promptDetails)
-        every { usage._additionalProperties() } returns emptyMap()
+        every { usage._allProperties() } returns emptyMap()
         every { promptDetails.cachedTokens() } returns Optional.of(9_500L)
         every { promptDetails.cacheWriteTokens() } returns Optional.empty()
         
         val cacheWriteVal = JsonValue.from(1000)
-        every { promptDetails._additionalProperties() } returns mapOf("cache_write_tokens" to cacheWriteVal)
-        every { event.choices() } returns emptyList()
+        every { promptDetails._allProperties() } returns mapOf("cache_write_tokens" to cacheWriteVal)
+        every { event.choices() } returns Optional.empty()
 
         accumulateOpenAiStreamUsage(event, state)
 
@@ -341,16 +341,16 @@ class OpenAiStreamUsageAccumulatorTest {
         val inputDetails = mockk<ResponseUsage.InputTokensDetails>()
         val outputDetails = mockk<ResponseUsage.OutputTokensDetails>()
 
-        every { usage.inputTokens() } returns 12_000L
-        every { usage.outputTokens() } returns 50L
-        every { usage.inputTokensDetails() } returns inputDetails
-        every { usage.outputTokensDetails() } returns outputDetails
-        every { inputDetails.cachedTokens() } returns 0L
-        every { inputDetails.cacheWriteTokens() } returns 0L
-        every { inputDetails._additionalProperties() } returns emptyMap()
-        every { outputDetails.reasoningTokens() } returns 0L
+        every { usage.inputTokensOrThrow() } returns 12_000L
+        every { usage.outputTokensOrThrow() } returns 50L
+        every { usage.inputTokensDetailsOrThrow() } returns inputDetails
+        every { usage.outputTokensDetailsOrThrow() } returns outputDetails
+        every { inputDetails.cachedTokensOrThrow() } returns 0L
+        every { inputDetails.cacheWriteTokens() } returns Optional.of(0L)
+        every { inputDetails._allProperties() } returns emptyMap()
+        every { outputDetails.reasoningTokensOrThrow() } returns 0L
         
-        every { usage._additionalProperties() } returns mapOf(
+        every { usage._allProperties() } returns mapOf(
             "cache_read_tokens" to JsonValue.from(9500),
             "cache_write_tokens" to JsonValue.from(1000)
         )

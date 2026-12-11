@@ -50,7 +50,7 @@ firebaseBomVersion = "35.3.0"
 grpc = "1.86.0"
 
 kotlinx-serialization = "1.13.0"
-openai = "4.119.0"
+openai = "5.0.1"
 anthropic = "2.75.0"
 googleGenai = "2.8.0"
 coil = "3.7.0"
