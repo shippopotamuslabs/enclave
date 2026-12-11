@@ -1,31 +1,14 @@
 package com.browntowndev.enclave.feature.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
-import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.collect
@@ -258,127 +241,94 @@ fun ByokConfigureScreen(
                 )
         }
 
-    // Glass-host detail route (ENC-431, ENC-430 seam): with an
-    // EnclaveGlassHost above and the Tonal family, the content column is
-    // the haze source and the back header glazes over the form scrolling
-    // beneath it; without a host or under Neo the header renders solid
-    // in-flow (chrome.top = 0 there).
-    EnclaveTabScaffold(
+    ProviderConfigureScaffold(
+        title = title,
+        saveText =
+            when {
+                isSearchMode -> "Save Search Settings"
+                isPresetMode -> "Save Preset"
+                else -> "Save Credentials"
+            },
+        saveEnabled = isSaveEnabled,
+        onNavigateBack = onNavigateBack,
+        onSave =
+            when {
+                isSearchMode -> onSaveSearchSettings
+                isPresetMode -> onSaveApiModelConfig
+                else -> onSaveApiCredentials
+            },
         snackbarHostState = snackbarHostState,
-        horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
-        overlayTopBar = true,
-        topBar = {
-            EnclaveBackScreenHeader(
-                title = title,
-                onBackClick = onNavigateBack,
+    ) {
+        if (isSearchMode) {
+            SearchSkillConfigurationForm(
+                state = uiState.searchSkillEditor,
+                apiKey = searchApiKey,
+                onEnabledChange = onSearchEnabledChange,
+                onApiKeyChange = onSearchApiKeyChange,
+                onClearSavedKey = onClearSearchApiKey,
             )
-        },
-        bottomBar = {
-            EnclavePrimaryButton(
-                text =
-                    when {
-                        isSearchMode -> "Save Search Settings"
-                        isPresetMode -> "Save Preset"
-                        else -> "Save Credentials"
+        } else if (selectedConfig != null) {
+            PresetConfigurationForm(
+                provider = draftAsset.provider.toDomain().toUi(),
+                parameterSupport = uiState.apiProviderEditor.parameterSupport,
+                config = selectedConfig,
+                selectedModelMetadata =
+                    uiState.apiProviderEditor.discovery.models.find {
+                        it.modelId == selectedConfig.modelId
                     },
-                onClick =
-                    when {
-                        isSearchMode -> onSaveSearchSettings
-                        isPresetMode -> onSaveApiModelConfig
-                        else -> onSaveApiCredentials
-                    },
-                enabled = isSaveEnabled,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
-                        .padding(bottom = 20.dp),
+                discovery = uiState.apiProviderEditor.discovery,
+                canFetchModels =
+                    !uiState.apiProviderEditor.discovery.isLoading &&
+                        (
+                            apiKey.isNotBlank() ||
+                                draftAsset.credentialsId.isNotEmpty() ||
+                                uiState.apiProviderEditor.selectedReusableCredential != null
+                        ),
+                onConfigChange = onApiModelConfigFieldChange,
+                onNavigateToCustomHeaders = onNavigateToCustomHeaders,
+                discoveryCallbacks =
+                    ModelDiscoveryFieldCallbacks(
+                        onFetchModels = onFetchApiModels,
+                        onUpdateSearchQuery = onUpdateModelSearchQuery,
+                        onToggleProviderFilter = onToggleModelProviderFilter,
+                        onClearProviderFilters = onClearModelProviderFilters,
+                        onUpdateSortOption = onUpdateModelSortOption,
+                    ),
+                onShowOpenRouterProvidersSheet = {
+                    if (selectedConfig.modelId.isBlank()) {
+                        return@PresetConfigurationForm
+                    }
+                    val credentialAlias =
+                        uiState.apiProviderEditor.selectedReusableCredential?.credentialAlias
+                            ?: draftAsset.credentialAlias.takeIf { it.isNotBlank() }
+                    onShowOpenRouterProvidersSheet(
+                        selectedConfig.modelId,
+                        credentialAlias,
+                        draftAsset.baseUrl,
+                    )
+                },
             )
-        },
-    ) { chrome ->
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = chrome.top)
-                    .imePadding()
-                    .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
-        ) {
-            if (isSearchMode) {
-                SearchSkillConfigurationForm(
-                    state = uiState.searchSkillEditor,
-                    apiKey = searchApiKey,
-                    onEnabledChange = onSearchEnabledChange,
-                    onApiKeyChange = onSearchApiKeyChange,
-                    onClearSavedKey = onClearSearchApiKey,
-                )
-            } else if (selectedConfig != null) {
-                PresetConfigurationForm(
-                    provider = draftAsset.provider.toDomain().toUi(),
-                    parameterSupport = uiState.apiProviderEditor.parameterSupport,
-                    config = selectedConfig,
-                    selectedModelMetadata =
-                        uiState.apiProviderEditor.discovery.models.find {
-                            it.modelId == selectedConfig.modelId
-                        },
-                    discovery = uiState.apiProviderEditor.discovery,
-                    canFetchModels =
-                        !uiState.apiProviderEditor.discovery.isLoading &&
-                            (
-                                apiKey.isNotBlank() ||
-                                    draftAsset.credentialsId.isNotEmpty() ||
-                                    uiState.apiProviderEditor.selectedReusableCredential != null
-                            ),
-                    onConfigChange = onApiModelConfigFieldChange,
-                    onNavigateToCustomHeaders = onNavigateToCustomHeaders,
-                    discoveryCallbacks =
-                        ModelDiscoveryFieldCallbacks(
-                            onFetchModels = onFetchApiModels,
-                            onUpdateSearchQuery = onUpdateModelSearchQuery,
-                            onToggleProviderFilter = onToggleModelProviderFilter,
-                            onClearProviderFilters = onClearModelProviderFilters,
-                            onUpdateSortOption = onUpdateModelSortOption,
-                        ),
-                    onShowOpenRouterProvidersSheet = {
-                        if (selectedConfig.modelId.isBlank()) {
-                            return@PresetConfigurationForm
-                        }
-                        val credentialAlias =
-                            uiState.apiProviderEditor.selectedReusableCredential?.credentialAlias
-                                ?: draftAsset.credentialAlias.takeIf { it.isNotBlank() }
-                        onShowOpenRouterProvidersSheet(
-                            selectedConfig.modelId,
-                            credentialAlias,
-                            draftAsset.baseUrl,
-                        )
-                    },
-                )
-            } else {
-                CredentialsConfigurationForm(
-                    asset = draftAsset,
-                    reusableCredentials =
-                        reusableCredentialsForProvider(
-                            provider = draftAsset.provider.toDomain(),
-                            apiAssets = uiState.apiProvidersSheet.assets,
-                            mediaAssets = uiState.mediaProvidersSheet.assets,
-                            ttsAssets = uiState.ttsProvidersSheet.assets,
-                            excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.isNotEmpty() }?.let { ApiCredentialsId(it) },
-                        ),
-                    selectedReusableCredential = uiState.apiProviderEditor.selectedReusableCredential,
-                    apiKey = uiState.currentApiKey,
-                    connectionTestStatus = uiState.apiProviderEditor.connectionTestStatus,
-                    onAssetChange = onApiModelAssetFieldChange,
-                    onApiKeyChange = onApiKeyChange,
-                    onSelectReusableCredential = onSelectReusableApiCredential,
-                    onTestConnection = onTestApiProviderConnection,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
+        } else {
+            CredentialsConfigurationForm(
+                asset = draftAsset,
+                reusableCredentials =
+                    reusableCredentialsForProvider(
+                        provider = draftAsset.provider.toDomain(),
+                        apiAssets = uiState.apiProvidersSheet.assets,
+                        mediaAssets = uiState.mediaProvidersSheet.assets,
+                        ttsAssets = uiState.ttsProvidersSheet.assets,
+                        excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.isNotEmpty() }?.let { ApiCredentialsId(it) },
+                    ),
+                selectedReusableCredential = uiState.apiProviderEditor.selectedReusableCredential,
+                apiKey = uiState.currentApiKey,
+                connectionTestStatus = uiState.apiProviderEditor.connectionTestStatus,
+                onAssetChange = onApiModelAssetFieldChange,
+                onApiKeyChange = onApiKeyChange,
+                onSelectReusableCredential = onSelectReusableApiCredential,
+                onTestConnection = onTestApiProviderConnection,
+            )
         }
+
     }
 
     if (uiState.apiProviderEditor.isOpenRouterProvidersSheetOpen && selectedConfig != null) {
