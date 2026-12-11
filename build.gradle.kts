@@ -72,6 +72,11 @@ fun memoryLimitBytes(): Long? {
 
 val jacocoVersion = libs.versions.jacocoVersion.get()
 
+// ENC-618: captured at root scope (like jacocoVersion above) because the
+// `libs` accessor is not available on subproject receivers inside the
+// `subprojects {}` block below.
+val kotlinMetadataJvm = libs.kotlin.metadata.jvm
+
 val fileFilter = mutableListOf(
     "**/R.class",
     "**/R$*.class",
@@ -185,7 +190,7 @@ subprojects {
     // 2.3.21, which cannot read Kotlin 2.5 @Metadata. Force the metadata
     // reader to track the Kotlin version (google/dagger#5415).
     configurations.configureEach {
-        resolutionStrategy.force(libs.kotlin.metadata.jvm)
+        resolutionStrategy.force(kotlinMetadataJvm)
     }
 
     // ENC-402: plain test runs do not attach the JaCoCo agent. Opt in with
