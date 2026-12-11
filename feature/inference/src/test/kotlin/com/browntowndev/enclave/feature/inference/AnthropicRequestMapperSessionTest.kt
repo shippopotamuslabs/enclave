@@ -150,7 +150,7 @@ class AnthropicRequestMapperSessionTest {
         // messages[2] is the tool result (third transcript row).
         val toolResultMessage = messages[2]
         assertEquals(MessageParam.Role.USER, toolResultMessage.role())
-        val blocks = toolResultMessage.content().asBlockParams()
+        val blocks = toolResultMessage.content().asContentBlockParams()
         assertTrue(blocks[0].isToolResult())
     }
 
@@ -226,7 +226,7 @@ class AnthropicRequestMapperSessionTest {
         )
         val messages = params.messages()
         val tail = messages.last()
-        val text = tail.content().asBlockParams()[0].asText().text()
+        val text = tail.content().asContentBlockParams()[0].asText().text()
         assertTrue(text.contains("extra retrieval context"))
         assertTrue(text.contains("hi"))
     }

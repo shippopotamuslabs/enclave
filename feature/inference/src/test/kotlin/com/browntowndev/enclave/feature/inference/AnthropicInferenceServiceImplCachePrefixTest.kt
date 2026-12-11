@@ -311,12 +311,12 @@ class AnthropicInferenceServiceImplCachePrefixTest {
     private fun textBlock(params: MessageCreateParams, index: Int) =
         params.messages()[index]
             .content()
-            .asBlockParams()
+            .asContentBlockParams()
             .single()
             .asText()
 
     private fun userBlocks(params: MessageCreateParams, index: Int): List<ContentBlockParam> =
-        params.messages()[index].content().asBlockParams()
+        params.messages()[index].content().asContentBlockParams()
 
     private fun extractSidecarUuid(text: String): String {
         val match =

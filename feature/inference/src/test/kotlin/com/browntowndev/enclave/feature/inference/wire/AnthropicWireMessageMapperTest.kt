@@ -18,7 +18,7 @@ class AnthropicWireMessageMapperTest {
         mapper.readValue(json, object : TypeReference<Map<String, Any?>>() {}).entries
             .associate { (key, value) -> key to JsonValue.from(value) }
 
-    private fun MessageParam.blocks() = content().asBlockParams()
+    private fun MessageParam.blocks() = content().asContentBlockParams()
 
     @Test
     fun `userText emits user role with text block`() {

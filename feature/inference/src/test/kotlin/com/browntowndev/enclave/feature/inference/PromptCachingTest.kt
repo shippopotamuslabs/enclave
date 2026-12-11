@@ -267,24 +267,24 @@ class PromptCachingTest {
             assertEquals(3, messages.size)
             // U1 "Hello"
             val u1Content = messages[0].content()
-            assertTrue(u1Content.isBlockParams())
-            val u1Blocks = u1Content.asBlockParams()
+            assertTrue(u1Content.isContentBlockParams())
+            val u1Blocks = u1Content.asContentBlockParams()
             assertEquals(1, u1Blocks.size)
             assertEquals("Hello", u1Blocks[0].asText().text())
             assertFalse(u1Blocks[0].asText().cacheControl().isPresent)
 
             // A1 "Hi!" — stable history tail gets the third cache breakpoint
             val a1Content = messages[1].content()
-            assertTrue(a1Content.isBlockParams())
-            val a1Blocks = a1Content.asBlockParams()
+            assertTrue(a1Content.isContentBlockParams())
+            val a1Blocks = a1Content.asContentBlockParams()
             assertEquals(1, a1Blocks.size)
             assertEquals("Hi!", a1Blocks[0].asText().text())
             assertTrue(a1Blocks[0].asText().cacheControl().isPresent)
 
             // U2 live turn: sidecars present, no cache_control on volatile content
             val u2Content = messages[2].content()
-            assertTrue(u2Content.isBlockParams())
-            val u2Blocks = u2Content.asBlockParams()
+            assertTrue(u2Content.isContentBlockParams())
+            val u2Blocks = u2Content.asContentBlockParams()
             assertEquals(1, u2Blocks.size)
             val u2Text = u2Blocks[0].asText()
             assertFalse(u2Text.cacheControl().isPresent)
@@ -358,8 +358,8 @@ class PromptCachingTest {
 
             val messages = params.messages()
             messages.forEach { msg ->
-                if (msg.content().isBlockParams()) {
-                    msg.content().asBlockParams().forEach { block ->
+                if (msg.content().isContentBlockParams()) {
+                    msg.content().asContentBlockParams().forEach { block ->
                         val hasCc =
                             when {
                                 block.isText() -> block.asText().cacheControl().isPresent
@@ -391,7 +391,7 @@ class PromptCachingTest {
             assertFalse(
                 messages[0]
                     .content()
-                    .asBlockParams()[0]
+                    .asContentBlockParams()[0]
                     .asText()
                     .cacheControl()
                     .isPresent,
@@ -399,7 +399,7 @@ class PromptCachingTest {
             assertFalse(
                 messages[1]
                     .content()
-                    .asBlockParams()[0]
+                    .asContentBlockParams()[0]
                     .asText()
                     .cacheControl()
                     .isPresent,
@@ -407,7 +407,7 @@ class PromptCachingTest {
             assertFalse(
                 messages[2]
                     .content()
-                    .asBlockParams()[0]
+                    .asContentBlockParams()[0]
                     .asText()
                     .cacheControl()
                     .isPresent,
@@ -415,7 +415,7 @@ class PromptCachingTest {
             assertTrue(
                 messages[3]
                     .content()
-                    .asBlockParams()[0]
+                    .asContentBlockParams()[0]
                     .asText()
                     .cacheControl()
                     .isPresent,
@@ -423,7 +423,7 @@ class PromptCachingTest {
             assertFalse(
                 messages[4]
                     .content()
-                    .asBlockParams()[0]
+                    .asContentBlockParams()[0]
                     .asText()
                     .cacheControl()
                     .isPresent,
@@ -431,7 +431,7 @@ class PromptCachingTest {
             assertTrue(
                 messages[4]
                     .content()
-                    .asBlockParams()[0]
+                    .asContentBlockParams()[0]
                     .asText()
                     .text()
                     .contains("Volatile sidecars JSON"),
@@ -900,7 +900,7 @@ class PromptCachingTest {
             )
 
             fun anthropicUserText(params: MessageCreateParams, index: Int): String =
-                params.messages()[index].content().asBlockParams()[0].asText().text()
+                params.messages()[index].content().asContentBlockParams()[0].asText().text()
 
             val hop1 = capturedParams.first()
             val hop1UserText = anthropicUserText(hop1, 0)
@@ -995,7 +995,7 @@ class PromptCachingTest {
                 requireNotNull(service.appendOnlyContextForTests()).frozenSidecarsForWireReplay().size,
             )
             fun anthropicUserText(params: MessageCreateParams, index: Int): String =
-                params.messages()[index].content().asBlockParams()[0].asText().text()
+                params.messages()[index].content().asContentBlockParams()[0].asText().text()
 
             val hop2 = capturedParams[1]
             val hop2FrozenText = anthropicUserText(hop2, 0)
@@ -1221,7 +1221,7 @@ class PromptCachingTest {
             )
 
             fun anthropicUserText(params: MessageCreateParams, index: Int): String =
-                params.messages()[index].content().asBlockParams()[0].asText().text()
+                params.messages()[index].content().asContentBlockParams()[0].asText().text()
 
             val hop2 = capturedParams[1]
             val hop2FrozenText = anthropicUserText(hop2, 0)
