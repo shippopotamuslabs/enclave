@@ -60,6 +60,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Validate release version inputs
+        env:
+          VERSION_NAME: ${{ inputs.versionName }}
+          VERSION_CODE: ${{ inputs.versionCode }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid versionName: expected MAJOR.MINOR.PATCH with optional -suffix (e.g. 1.2.3 or 1.2.3-rc.1)" >&2
+            exit 1
+          fi
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid versionCode: expected a non-negative integer" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           # Build from the verified ref itself (ENC-585), whatever ref
@@ -77,10 +91,11 @@ jobs:
       - name: Fail if tag already exists
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ inputs.versionName }}
         run: |
           set -euo pipefail
-          if gh release view "v${{ inputs.versionName }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            echo "Tag v${{ inputs.versionName }} already exists — refusing to overwrite an existing release." >&2
+          if gh release view "v${VERSION_NAME}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Tag v${VERSION_NAME} already exists — refusing to overwrite an existing release." >&2
             exit 1
           fi
       - name: Materialize release keystore + local.properties (strict)
@@ -103,26 +118,32 @@ jobs:
         # Same 2g-metaspace daemon args as the ephemeral composite
         # (ENC-519 R8 OOM fix) but the FULL task incl. Crashlytics
         # mapping upload, which works with the real keystore here.
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease -PversionCode="${{ inputs.versionCode }}" -PversionName="${{ inputs.versionName }}"
+        env:
+          VERSION_NAME: ${{ inputs.versionName }}
+          VERSION_CODE: ${{ inputs.versionCode }}
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
       - name: Package APK + sha256 + latest.json
+        env:
+          VERSION_NAME: ${{ inputs.versionName }}
+          VERSION_CODE: ${{ inputs.versionCode }}
         run: |
           set -euo pipefail
           # minSdk literal 34 — kept in sync with app/build.gradle.kts:73.
           src_apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           test -n "$src_apk"
-          apk_name="enclave-v${{ inputs.versionName }}.apk"
+          apk_name="enclave-v${VERSION_NAME}.apk"
           cp "$src_apk" "$apk_name"
           sha256sum "$apk_name" > "${apk_name}.sha256"
           hex="$(cut -d' ' -f1 < "${apk_name}.sha256")"
           bytes="$(stat -c%s "$apk_name")"
           published="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           python3 - "$hex" "$bytes" "$published" <<'EOF'
-          import json, sys
+          import json, os, sys
           hex_digest, size_bytes, published_at = sys.argv[1], int(sys.argv[2]), sys.argv[3]
           payload = {
-              "versionCode": ${{ inputs.versionCode }},
-              "versionName": "${{ inputs.versionName }}",
-              "apkFileName": "enclave-v${{ inputs.versionName }}.apk",
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "versionName": os.environ["VERSION_NAME"],
+              "apkFileName": "enclave-v" + os.environ["VERSION_NAME"] + ".apk",
               "sha256": hex_digest,
               "sizeBytes": size_bytes,
               "minSdk": 34,
@@ -133,15 +154,17 @@ jobs:
               f.write("\n")
           EOF
       - name: Verify APK signature (apksigner)
+        env:
+          VERSION_NAME: ${{ inputs.versionName }}
         run: |
           set -euo pipefail
-          apk_name="enclave-v${{ inputs.versionName }}.apk"
+          apk_name="enclave-v${VERSION_NAME}.apk"
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" verify --print-certs "$apk_name" | tee apksigner-certs.txt
           fingerprint="$(grep -m1 'SHA-256 digest' apksigner-certs.txt || true)"
           {
-            echo "## Release v${{ inputs.versionName }} signature"
+            echo "## Release v${VERSION_NAME} signature"
             echo ""
             echo "Compare this SHA-256 certificate fingerprint with the ADC-registered fingerprint (ENC-247):"
             echo ""
@@ -152,9 +175,10 @@ jobs:
       - name: Collect release notes (merged PR titles since previous v* tag)
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ inputs.versionName }}
         run: |
           set -euo pipefail
-          prev_tag="$(git tag --list 'v*' --sort=-v:refname | grep -v "^v${{ inputs.versionName }}$" | head -n 1 || true)"
+          prev_tag="$(git tag --list 'v*' --sort=-v:refname | grep -v "^v${VERSION_NAME}$" | head -n 1 || true)"
           if [ -n "$prev_tag" ]; then
             prev_date="$(git log -1 --format=%cs "$prev_tag")"
             gh pr list --repo "${{ github.repository }}" --state merged --limit 100 \
@@ -168,7 +192,7 @@ jobs:
             header="Merged PRs:"
           fi
           {
-            echo "Enclave v${{ inputs.versionName }}"
+            echo "Enclave v${VERSION_NAME}"
             echo ""
             echo "$header"
             if [ -s pr-titles.txt ]; then cat pr-titles.txt; else echo "No merged PRs found."; fi
@@ -176,11 +200,12 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ inputs.versionName }}
         run: |
           set -euo pipefail
-          apk_name="enclave-v${{ inputs.versionName }}.apk"
-          gh release create "v${{ inputs.versionName }}" \
+          apk_name="enclave-v${VERSION_NAME}.apk"
+          gh release create "v${VERSION_NAME}" \
             --target "$(git rev-parse HEAD)" \
-            --title "Enclave v${{ inputs.versionName }}" \
+            --title "Enclave v${VERSION_NAME}" \
             --notes-file notes.md \
             "$apk_name" "${apk_name}.sha256" latest.json
