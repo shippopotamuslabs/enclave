@@ -8,7 +8,7 @@ the test pyramid (§1) and the level-escalation decision test (§2) are the
 canon pointers for level choice; schools (§3), test doubles (§4), and best
 practices (§5) are the canon pointers for double choice and assertions. The
 Android grounding is in its §6. This contract keeps Enclave's
-instantiations: its `:core:testing` fakes, worked examples, golden references,
+instantiations: its `:core:support:testing` fakes, worked examples, golden references,
 and gates.
 
 ---
@@ -26,7 +26,7 @@ Canon: `contracts/gospel/TESTING-GOSPEL.md` §6.1. Enclave's table (it carries E
 | **ALWAYS** Use Turbine | Use the Turbine library for testing Kotlin Flows and StateFlows to ensure event-by-event verification. |
 | **ALWAYS** MainDispatcherExtension | In JUnit 5, use a custom `MainDispatcherExtension` to swap `Dispatchers.Main` for a `TestDispatcher`. |
 | **NEVER** Mock Android Classes | Do not mock `Context`, `SharedPreferences`, or `Bundle`. Use Robolectric's real implementations or appropriate fakes. |
-| **NEVER** Mock Owned Ports | Do not `mockk` Enclave-owned application ports (`*Port` interfaces). Use fakes from `:core:testing` (Detekt `ForbiddenMockKInTests`, ENC-4). |
+| **NEVER** Mock Owned Ports | Do not `mockk` Enclave-owned application ports (`*Port` interfaces). Use fakes from `:core:support:testing` (Detekt `ForbiddenMockKInTests`, ENC-4). |
 | **NEVER** `verify()` ViewModels | Do not use MockK `verify` / `coVerify` in `*ViewModelTest.kt` — assert UI state instead (Detekt `ForbiddenVerifyInViewModelTests`). |
 | **NEVER** Use JUnit 4 in New Tests | Avoid `@Rule`, `@Test(expected=...)`, and `@Before`. Migrated tests must be JUnit 5 compliant. |
 | **NEVER** Mock Implementation Details | Avoid mocking private methods or internal helper classes. Test the public API of the unit. |
@@ -40,7 +40,7 @@ Canon: `contracts/gospel/TESTING-GOSPEL.md` §6.2. Enclave's stack:
 
 
 - **JUnit 5:** The engine for all local unit tests.
-- **`:core:testing`:** Shared hand-written fakes (`Fake<Port>` per owned outbound port, with `seed`/`setShouldFail`/`clear` toggles), `MainDispatcherRule`, fixtures. A new outbound port must ship its fake in the same PR. Feature-local fakes only when single-use.
+- **`:core:support:testing`:** Shared hand-written fakes (`Fake<Port>` per owned outbound port, with `seed`/`setShouldFail`/`clear` toggles), `MainDispatcherRule`, fixtures. A new outbound port must ship its fake in the same PR. Feature-local fakes only when single-use.
 - **MockK:** Use only when a Fake is impractical (third-party SDK boundaries, static Android APIs). Requires `@file:Suppress("ForbiddenMockKInTests")` with a one-line justification comment. Never for Enclave-owned ports, never `verify` in ViewModel tests.
 - **Turbine:** For all Flow/StateFlow assertions.
 - **Robolectric:** For tests requiring Android framework APIs on the JVM.
@@ -182,7 +182,7 @@ Canon: `contracts/gospel/TESTING-GOSPEL.md` §6.5 (Implementation Mandate).
 Canon: `contracts/gospel/TESTING-GOSPEL.md` §6.5.1.
 
 ### 5.2 Screenshot & preview tests (ENC-4/ENC-19)
-- Shared `:core:ui` components carry `@Preview` covering **Tonal + Neo × Light + Dark** and Compose screenshot goldens (`testDebugScreenshotTestDefaultTestSuite`, AGP test suites per ENC-624); re-record only via the documented `screenshot-record` flow and review every regenerated PNG.
+- Shared `:core:presentation:ui` components carry `@Preview` covering **Tonal + Neo × Light + Dark** and Compose screenshot goldens (`testDebugScreenshotTestDefaultTestSuite`, AGP test suites per ENC-624); re-record only via the documented `screenshot-record` flow and review every regenerated PNG.
 - Screenshot tests run in CI on UI-path changes (PR) and unconditionally on every push to main (ENC-3, ENC-493). Device/emulator tests (`connectedDebugAndroidTest`) are nightly-only.
 - Firestore sync tests are unchanged by this section — Enclave sync coverage is ahead of Stratum and must not be replaced by Stratum patterns.
 

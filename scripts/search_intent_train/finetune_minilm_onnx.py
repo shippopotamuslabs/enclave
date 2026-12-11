@@ -8,7 +8,7 @@ frozen embeddings (scripts/search_intent_train/train.py).
 
 Usage (after pip install torch transformers optimum onnx onnxruntime):
   python scripts/search_intent_train/finetune_minilm_onnx.py \\
-    --out-dir core/data/src/main/assets/utility_models/search_intent
+    --out-dir core/infrastructure/data/src/main/assets/utility_models/search_intent
 
 The app's MiniLMEmbeddingEngine would need a separate code path to load this model
 for search-intent only — not wired by default.
@@ -106,7 +106,7 @@ def main() -> None:
     )
     tokenizer.save_pretrained(args.out_dir)
     print(f"Exported ONNX to {onnx_path}")
-    print("Wire a dedicated SearchIntentOnnxEngine in :core:data to load this file.")
+    print("Wire a dedicated SearchIntentOnnxEngine in :core:infrastructure:data to load this file.")
 
 
 if __name__ == "__main__":

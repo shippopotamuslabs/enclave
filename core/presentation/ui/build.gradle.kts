@@ -1,0 +1,108 @@
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.ksp)
+    alias(libs.plugins.hilt)
+    // ENC-627: standalone screenshot plugin removed; AGP test suite is
+    // wired centrally in root build.gradle.kts (ENC-624 programme).
+}
+
+android {
+    namespace = "com.browntowndev.enclave.core.ui"
+    compileSdk = 37
+    compileSdkMinor = 2
+
+    defaultConfig {
+        minSdk = 34
+        buildConfigField("boolean", "ALLOW_CANCEL_DOWNLOAD", "false")
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+        }
+    }
+
+    testFixtures {
+        enable = true
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+
+dependencies {
+    implementation(project(":core:infrastructure:logging"))
+    implementation(project(":core:domain"))
+    implementation(project(":core:application"))
+
+    // AndroidX Core
+    implementation(libs.androidx.core.ktx)
+
+    // Compose
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.compose.ui.text)
+    implementation(libs.androidx.compose.animation)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.telephoto.zoomable.image.coil3)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
+
+    // Lifecycle
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+
+    // Hilt
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+
+    // Markdown rendering
+    implementation(libs.markdown.parser)
+    implementation(libs.markdown.renderer)
+
+    // Media3
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+
+    // Testing
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric.junit.platform)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(project(":core:support:testing"))
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.junit.vintage.engine)
+
+    // TestFixtures (ENC-444): shared staged-sheet harness for screenshot
+    // tests in this module and downstream feature modules.
+    testFixturesImplementation(platform(libs.androidx.compose.bom))
+    testFixturesImplementation(libs.androidx.compose.ui)
+    testFixturesImplementation(libs.androidx.compose.material3)
+    testFixturesImplementation(libs.androidx.compose.foundation)
+    testFixturesImplementation(libs.haze)
+}
+
+tasks.withType<Test> {
+    useJUnitPlatform()
+}

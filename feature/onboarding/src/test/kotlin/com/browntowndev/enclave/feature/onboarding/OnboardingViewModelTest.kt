@@ -48,7 +48,7 @@ class OnboardingViewModelTest {
     private lateinit var fakeBulkAssign: FakeBulkAssignApiProviderUseCase
     private lateinit var fakeLogging: FakeLoggingPort
 
-    // ENC-28: fakes from :core:testing; the real use cases run over them.
+    // ENC-28: fakes from :core:support:testing; the real use cases run over them.
     private lateinit var fakeTtsRepository: FakeTtsProviderPort
     private lateinit var fakeMediaRepository: FakeMediaProviderPort
     private lateinit var fakeFetchModels: FakeFetchApiProviderModelsUseCase

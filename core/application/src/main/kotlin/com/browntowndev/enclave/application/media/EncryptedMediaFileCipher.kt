@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.port.security.CryptoManagerPort
  * Byte-level encrypt/decrypt for [EncryptedMediaFileFormat] blobs (ENC-356 slice C).
  *
  * Pure and synchronous (no file IO): file handling, legacy migration, and atomic
- * rewrite live in the `:core:data` `EncryptedMediaFileStore`; Coil and inference
+ * rewrite live in the `:core:infrastructure:data` `EncryptedMediaFileStore`; Coil and inference
  * consumers use this cipher directly on bytes they already loaded.
  *
  * Locked-vault contract matches slices A/B: both directions fail closed. Legacy

@@ -8,7 +8,7 @@ import com.browntowndev.enclave.app.telemetry.AutomaticErrorTrackingCoordinator
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
 import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
+import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.docgen.RustDocGenSchemaProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.auth.AuthManager

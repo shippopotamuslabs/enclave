@@ -124,7 +124,7 @@ def main() -> None:
             "preRetrievalXResultJson on PreparedChatInferenceRequest; prompt composer hook.",
         ),
         (
-            ":core:data",
+            ":core:infrastructure:data",
             "Reuse XSearchRepository / XSearchToolExecutorImpl; optional early persist of X sources.",
         ),
         (
@@ -132,7 +132,7 @@ def main() -> None:
             "Sources pill / projection if X pre-results should appear like web sources.",
         ),
         (
-            ":feature:inference",
+            ":core:infrastructure:inference",
             "No change to provider-native x_search on Grok 4.20+ (separate xAI-hosted path).",
         ),
     ]
@@ -250,7 +250,7 @@ def main() -> None:
     hdr2[1].text = "Changes"
     oauth_rows = [
         (":core:domain", "XUserSessionPort; OAuth use cases; new ToolDefinitions; gating in preparer."),
-        (":core:data", "OAuth PKCE client; token store; user-context X API adapters per tool."),
+        (":core:infrastructure:data", "OAuth PKCE client; token store; user-context X API adapters per tool."),
         (":feature:settings", "Connect / disconnect UI; session state in ViewModel."),
         (":app", "Deep link intent filter for enclave://oauth/x/callback."),
         (":feature:chat", "Write-confirmation composable / ViewModel flow before executor runs."),

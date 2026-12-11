@@ -37,10 +37,10 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    implementation(project(":core:logging"))
+    implementation(project(":core:infrastructure:logging"))
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
-    implementation(project(":core:ui"))
+    implementation(project(":core:presentation:ui"))
 
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
@@ -71,8 +71,8 @@ dependencies {
     testImplementation(libs.kotlin.reflect)
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(testFixtures(project(":core:application")))
-    testImplementation(project(":core:testing"))
-    // ENC-626: :core:ui harness now comes from the central AGP
+    testImplementation(project(":core:support:testing"))
+    // ENC-626: :core:presentation:ui harness now comes from the central AGP
     // test-suite convention in root build.gradle.kts.
 
     // JUnit 5 Engine for test discovery

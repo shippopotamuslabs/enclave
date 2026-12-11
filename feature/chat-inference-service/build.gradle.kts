@@ -26,10 +26,10 @@ android {
 }
 
 dependencies {
-    implementation(project(":core:logging"))
+    implementation(project(":core:infrastructure:logging"))
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
-    implementation(project(":core:ui"))
+    implementation(project(":core:presentation:ui"))
 
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
@@ -44,7 +44,7 @@ dependencies {
 
 
     // Test dependencies
-    testImplementation(project(":core:testing"))
+    testImplementation(project(":core:support:testing"))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)

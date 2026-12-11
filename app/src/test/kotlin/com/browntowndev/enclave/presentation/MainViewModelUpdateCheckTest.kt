@@ -51,7 +51,7 @@ import org.junit.jupiter.api.extension.RegisterExtension
 
 /**
  * ENC-250: update-check wiring in [MainViewModel] uses the real update use
- * cases over `:core:testing` fakes. No `verify` — assertions read `UiState`.
+ * cases over `:core:support:testing` fakes. No `verify` — assertions read `UiState`.
  */
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)

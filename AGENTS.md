@@ -52,13 +52,13 @@ Enclave is a mixed Android monorepo, not a single-module app.
 
 - `app/`: Android application shell, DI wiring, navigation entrypoints, app resources, signing, Firebase/Google services integration.
 - `core/domain/`: domain models, ports, use cases, and test fixtures.
-- `core/data/`: Room, repositories, Firebase/network persistence, WorkManager, entity/domain mapping, schemas.
-- `core/ui/`: shared Compose UI components, themes, media/rendering helpers.
-- `core/testing/`: shared hand-written fakes, `MainDispatcherRule`, test fixtures (see `contracts/UNIT_TESTING.md`).
+- `core/infrastructure/data/`: Room, repositories, Firebase/network persistence, WorkManager, entity/domain mapping, schemas.
+- `core/presentation/ui/`: shared Compose UI components, themes, media/rendering helpers.
+- `core/support/testing/`: shared hand-written fakes, `MainDispatcherRule`, test fixtures (see `contracts/UNIT_TESTING.md`).
 - `detekt-rules/`: custom Detekt rules (`enclave` rule set) enforcing architecture/UI/testing contracts; JVM-only, not an app runtime dependency. Scaffold tracked in Linear ENC-10 — until it lands, the contract rules below are agent-enforced and must not be weakened to match existing violations.
-- `core/agent/`: Android UniFFI/JNI bridge for Rust `third_party/agent_core`; read `core/agent/README.md` for bridge work.
-- `core/docgen/`: Android UniFFI/JNI bridge for Rust `third_party/docgen_core`.
-- `feature/*/`: feature modules for chat, settings, history, downloads, inference, studio, and background services.
+- `core/infrastructure/agent/`: Android UniFFI/JNI bridge for Rust `third_party/agent_core`; read `core/infrastructure/agent/README.md` for bridge work.
+- `core/infrastructure/docgen/`: Android UniFFI/JNI bridge for Rust `third_party/docgen_core`.
+- `feature/*/`: feature modules for chat, settings, history, downloads, studio, onboarding, and background services. Inference implementations live in `core/infrastructure/inference/` (ENC-276), not in a feature module.
 - `desktop/`: Rust & Iced companion desktop application.
 - `llama-android/` and `whisper-android/`: native Android library wrappers over C/C++ code in `third_party`.
 - `functions/`: Firebase Cloud Functions TypeScript project.
@@ -77,7 +77,7 @@ Rust/Cargo/UniFFI/Iced, CMake/Android NDK, and npm/TypeScript for Firebase funct
 
 ### 3.1 Android Clean Architecture — Zero Tolerance (Android Only)
 
-Canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §0 and §12.4 — dependencies inward to `:core:domain`, domain models never reach composables, no `NavController` in composables, ViewModels depend on use cases only. Enclave enforcement: the `enclave` Detekt rule set (ENC-2); local graph and §3.4-equivalent: `contracts/ARCHITECTURE_RULES.md`. Feature UI: neutral spec-driven components + semantic tokens from `:core:ui` (ENC-1/ENC-2, `contracts/UI_DESIGN_SPEC.md` §§1.4/8.4).
+Canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §0 and §12.4 — dependencies inward to `:core:domain`, domain models never reach composables, no `NavController` in composables, ViewModels depend on use cases only. Enclave enforcement: the `enclave` Detekt rule set (ENC-2); local graph and §3.4-equivalent: `contracts/ARCHITECTURE_RULES.md`. Feature UI: neutral spec-driven components + semantic tokens from `:core:presentation:ui` (ENC-1/ENC-2, `contracts/UI_DESIGN_SPEC.md` §§1.4/8.4).
 
 **Violation response:** Stop and tell the user, in plain words, which contract the code would violate and where. Do not generate the violating code.
 
@@ -98,7 +98,7 @@ For every Kotlin, XML, or Gradle code block generated:
 
 ### 3.3 Test Coverage — Mandatory
 
-Whenever production code is added or modified (new classes, public functions, logic in `:core:domain`, `:core:data`, `:feature:inference`, ViewModels, repositories, mappers, use cases, or desktop screens and native crates):
+Whenever production code is added or modified (new classes, public functions, logic in `:core:domain`, `:core:infrastructure:data`, `:core:infrastructure:inference`, ViewModels, repositories, mappers, use cases, or desktop screens and native crates):
 - **Android**: Canon: `contracts/gospel/TESTING-GOSPEL.md` §6 and `contracts/gospel/CODE-STYLE-GOSPEL.md` §8.1. Enclave instantiation, fakes catalogue and gates: `contracts/UNIT_TESTING.md`. Local exceptions kept here: MockK only at third-party SDK boundaries with `@Suppress` + one-line justification; never `verify`/`coVerify` in ViewModel tests; theme/preview-matrix changes are not styling-exempt (`contracts/UI_DESIGN_SPEC.md` §5.3).
 - **Desktop/Rust**: Write or extend cargo tests. Run using `cargo test --workspace`.
 - Tests must pass before declaring a task complete.
@@ -143,8 +143,8 @@ Prefer the narrowest command that covers the changed area.
 
 ### Android Commands
 - Android app compile: `./gradlew :app:assembleDebug`
-- Single Android module compile: `./gradlew :core:data:assembleDebug` or `./gradlew :feature:chat:assembleDebug`
-- Single Android module tests: `./gradlew :feature:inference:testDebugUnitTest`
+- Single Android module compile: `./gradlew :core:infrastructure:data:assembleDebug` or `./gradlew :feature:chat:assembleDebug`
+- Single Android module tests: `./gradlew :core:infrastructure:inference:testDebugUnitTest`
 - Full Android unit tests: `./gradlew testDebugUnitTest`
 - Full style check: `./gradlew ktlintCheck`
 - Full static analysis: `./gradlew detekt`
@@ -280,8 +280,8 @@ Before declaring a task complete, run the narrowest relevant validations based o
 ### Android Validations (Android Tasks Only)
 - **Architecture / Domain:** `./gradlew :core:domain:assembleDebug`
 - **App Compilation:** `./gradlew :app:assembleDebug`
-- **Data Layer:** `./gradlew :core:data:assembleDebug` + `./gradlew :app:kspDebugKotlin`
-- **Inference Layer:** `./gradlew :feature:inference:assembleDebug`
+- **Data Layer:** `./gradlew :core:infrastructure:data:assembleDebug` + `./gradlew :app:kspDebugKotlin`
+- **Inference Layer:** `./gradlew :core:infrastructure:inference:assembleDebug`
 - **Tests:** `./gradlew testDebugUnitTest`
 - **Style:** `./gradlew ktlintCheck`
 - **Static analysis:** `./gradlew detekt` (required — `maxIssues: 0`; must pass before completion)

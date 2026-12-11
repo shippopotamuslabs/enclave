@@ -39,7 +39,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
-    implementation(project(":core:ui"))
+    implementation(project(":core:presentation:ui"))
 
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
@@ -84,10 +84,10 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.compose.ui.test.junit4)
-    testImplementation(project(":core:testing"))
+    testImplementation(project(":core:support:testing"))
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(libs.turbine)
-    // ENC-626: :core:ui harness now comes from the central AGP
+    // ENC-626: :core:presentation:ui harness now comes from the central AGP
     // test-suite convention in root build.gradle.kts.
     testRuntimeOnly(libs.junit.vintage.engine)
 }

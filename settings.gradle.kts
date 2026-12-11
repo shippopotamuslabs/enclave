@@ -43,16 +43,19 @@ include(":app")
 include(":llama-android")
 include(":local-image-gen-android")
 
-// Core modules
+// Core modules, grouped by layer role (directory = Gradle path).
+// Domain/application are the true layers; everything under
+// infrastructure/ implements application ports and is wired in :app.
 include(":core:domain")
 include(":core:application")
-include(":core:data")
-include(":core:ui")
-include(":core:logging")
-include(":core:testing")
+include(":core:infrastructure:data")
+include(":core:infrastructure:inference")
+include(":core:infrastructure:agent")
+include(":core:infrastructure:docgen")
+include(":core:infrastructure:logging")
+include(":core:presentation:ui")
+include(":core:support:testing")
 include(":detekt-rules")
-include(":core:docgen")
-include(":core:agent")
 
 // Feature modules
 include(":feature:chat")
@@ -60,7 +63,6 @@ include(":feature:download")
 include(":feature:history")
 include(":feature:settings")
 include(":feature:moa-pipeline-worker")
-include(":feature:inference")
 include(":feature:chat-inference-service")
 include(":feature:studio")
 include(":feature:studio-generation-service")

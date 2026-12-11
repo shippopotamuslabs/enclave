@@ -3,7 +3,7 @@ package com.browntowndev.enclave.app.telemetry
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import com.browntowndev.enclave.core.data.sync.TelemetryUploadScheduler
+import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope

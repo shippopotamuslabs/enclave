@@ -21,7 +21,7 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object CoilModule {
-    /** Binds the :core:ui exceptional-failure callback to logging (ENC-231 inversion). */
+    /** Binds the :core:presentation:ui exceptional-failure callback to logging (ENC-231 inversion). */
     @Provides
     @Singleton
     fun provideExceptionalFailureRecorder(loggingPort: LoggingPort): ExceptionalFailureRecorder =

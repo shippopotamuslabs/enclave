@@ -54,7 +54,7 @@ class LocalImageGenerationCapabilityPolicyTest {
     }
 
     // CAP-008 ("When LocalImageGenerationCapabilityPortImpl.getCapabilities() runs") is asserted once
-    // in feature/inference/.../LocalImageGenerationDevicePolicyTest.kt per its test_spec "When" clause.
+    // in core/infrastructure/inference/.../LocalImageGenerationDevicePolicyTest.kt per its test_spec "When" clause.
 
     @Test
     fun `MUT-002 QNN only SDXL-family gate fails because Gen2 QNN blocks SDXL and Juggernaut`() {

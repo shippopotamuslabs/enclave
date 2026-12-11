@@ -3,7 +3,7 @@
 **Date:** 2026-06-17  
 **Scope:** Cache-safe tool discovery without full catalog dump  
 **Contracts read:** `contracts/INFERENCE_RULES.md`, `contracts/ARCHITECTURE_RULES.md`  
-**Sources:** `plans/FEAT-tool-search-discovery/spec.md`, `plans/prompt-caching/spec.md`, `plans/FEAT-append-only-provider-context/spec.md`, `docs/provider-wire-context-spec.html`, `:feature:inference` implementation
+**Sources:** `plans/FEAT-tool-search-discovery/spec.md`, `plans/prompt-caching/spec.md`, `plans/FEAT-append-only-provider-context/spec.md`, `docs/provider-wire-context-spec.html`, `:core:infrastructure:inference` implementation
 
 ---
 
@@ -45,7 +45,7 @@ executeTools(tool_discovery_tool)
 
 **Key code:**
 
-```727:738:feature/inference/src/main/kotlin/com/browntowndev/enclave/feature/inference/RustLoopInferenceService.kt
+```727:738:core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/inference/RustLoopInferenceService.kt
     /**
      * Session append-only wire registry: preload ∪ tools activated via [tool_discovery_tool] this prompt.
      */
@@ -89,7 +89,7 @@ class ToolSessionActivationRegistry(
 
 **Compaction:**
 
-```26:40:feature/inference/src/main/kotlin/com/browntowndev/enclave/feature/inference/appendonly/ContextSidecarCompaction.kt
+```26:40:core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/inference/appendonly/ContextSidecarCompaction.kt
     fun compactToolContextIndexJson(raw: String): String =
         runCatching {
             val root = json.parseToJsonElement(raw).jsonObject
@@ -111,7 +111,7 @@ class ToolSessionActivationRegistry(
 
 ### 2.3 Stable prefix fingerprint
 
-```23:26:feature/inference/src/main/kotlin/com/browntowndev/enclave/feature/inference/appendonly/AgentLoopMessageNormalization.kt
+```23:26:core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/inference/appendonly/AgentLoopMessageNormalization.kt
 internal fun List<ToolDefinition>.toToolsFingerprint(): String {
     if (isEmpty()) return "tools:empty"
     return "tools:" + map { it.name }.sorted().joinToString(",")
@@ -124,7 +124,7 @@ internal fun List<ToolDefinition>.toToolsFingerprint(): String {
 
 `plans/prompt-caching/spec.md` requires identical `tools[]` when toggling `allowToolCall`; providers use `tool_choice` / `toolConfig` NONE instead of omitting tools:
 
-```490:502:feature/inference/src/main/kotlin/com/browntowndev/enclave/feature/inference/BaseOpenAiSdkInferenceService.kt
+```490:502:core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/inference/BaseOpenAiSdkInferenceService.kt
             val toolsAvailable = availableTools.isNotEmpty() && supportsClientToolsForModel(requestModelId)
             if (toolsAvailable) {
                 availableTools.forEach { builder.addTool(it.toChatCompletionTool(strict = useStrictToolSchemas)) }
@@ -171,7 +171,7 @@ internal fun List<ToolDefinition>.toToolsFingerprint(): String {
 - Tools in dedicated parameter; cache control on system block, **last tool**, and stable history tail (`plans/prompt-caching/spec.md` §1).
 - Enclave sets ephemeral breakpoint on last tool:
 
-```409:422:feature/inference/src/main/kotlin/com/browntowndev/enclave/feature/inference/AnthropicInferenceServiceImpl.kt
+```409:422:core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/inference/AnthropicInferenceServiceImpl.kt
             if (availableTools.isNotEmpty()) {
                 availableTools.forEachIndexed { idx, toolDef ->
                     val isLast = idx == availableTools.size - 1
@@ -197,7 +197,7 @@ internal fun List<ToolDefinition>.toToolsFingerprint(): String {
 - `CachedContent` created with `systemInstruction`, stable `contents`, and **`tools`** together.
 - Reuse requires `CacheSignature.startsWith` — includes **`toolNames` equality**:
 
-```156:177:feature/inference/src/main/kotlin/com/browntowndev/enclave/feature/inference/GooglePromptCacheSession.kt
+```156:177:core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/inference/GooglePromptCacheSession.kt
     private data class CacheSignature(
         val systemPrompt: String,
         val messages: List<MessageSignature>,
@@ -222,7 +222,7 @@ internal fun List<ToolDefinition>.toToolsFingerprint(): String {
 - Sidecars merged into last user message via `[context]…[/context]`.
 - KV continuation validates message prefix + `systemPrompt`, not explicit tools fingerprint:
 
-```271:280:feature/inference/src/main/kotlin/com/browntowndev/enclave/feature/inference/LlamaInferenceServiceImpl.kt
+```271:280:core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/inference/LlamaInferenceServiceImpl.kt
             val continuation =
                 kvContinuationValid &&
                     revision == kvTranscriptRevision &&

@@ -1,0 +1,126 @@
+package com.browntowndev.enclave.core.infrastructure.data.repository
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.infrastructure.data.FakeCleanupDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
+import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.junit.jupiter.RobolectricExtension
+
+/**
+ * Translated from MockK to hand-written fakes (ENC-28): recording DAO
+ * fakes capture the rows the repository writes, the recording sync trigger
+ * counts its calls, and Context is the Robolectric application context
+ * (StudioRepositoryImpl requires an android.content.Context constructor
+ * argument; no hand-written fake Context exists and the test contract
+ * forbids mocking Context, so Robolectric stays — ENC-452). Incidental
+ * cleanup DAO / read-repair applier are the real implementations over the
+ * map-backed fakes in `FakeEnclaveDatabase`.
+ */
+@ExtendWith(RobolectricExtension::class)
+@Tag("slow")
+class StudioRepositorySyncTest {
+    private val studioMediaDao = FakeStudioMediaDao()
+    private val studioAlbumDao = FakeStudioAlbumDao()
+    private lateinit var syncTrigger: RecordingCloudSyncTrigger
+    private val transactionProvider = FakeTransactionProvider()
+    private lateinit var context: Context
+    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort())
+    private lateinit var activeGenerationPersistence: ActiveStudioGenerationPersistence
+
+    private lateinit var repository: StudioRepositoryImpl
+
+    private fun unlockedStore(): EncryptedMediaFileStore {
+        val cryptoManager = CryptoManagerImpl()
+        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
+        return EncryptedMediaFileStore(cryptoManager)
+    }
+
+    @BeforeEach
+    fun setup() {
+        syncTrigger = RecordingCloudSyncTrigger()
+        context = ApplicationProvider.getApplicationContext()
+        activeGenerationPersistence = ActiveStudioGenerationPersistence(InMemoryPreferencesDataStore())
+
+        repository =
+            StudioRepositoryImpl(
+                studioMediaDao = studioMediaDao,
+                studioAlbumDao = studioAlbumDao,
+                transactionProvider = transactionProvider,
+                cleanupDao = FakeCleanupDao(),
+                syncTrigger = syncTrigger,
+                healer = healer,
+                readRepairApplier = FakeEnclaveDatabase().realReadRepairApplier(),
+                activeGenerationPersistence = activeGenerationPersistence,
+                mediaStore = unlockedStore(),
+                context = context,
+            )
+    }
+
+    @Test
+    fun `saveMedia sets pendingSync to 1 and triggers sync`() =
+        runTest {
+            studioMediaDao.getMediaByIdOverride =
+                StudioMediaEntity(
+                    id = "id",
+                    prompt = "PCENC:v1:aes-gcm:prompt",
+                    mediaUri = "PCENC:v1:aes-gcm:uri",
+                    mediaType = "IMAGE",
+                    pendingSync = 1,
+                )
+
+            repository.saveMedia("uri", "prompt", "IMAGE", albumId = null)
+
+            assertEquals(1, studioMediaDao.insertCalls.single().pendingSync)
+            assertEquals(1, syncTrigger.triggerCalls)
+        }
+
+    @Test
+    fun `createAlbum sets pendingSync to 1 and triggers sync`() =
+        runTest {
+            repository.createAlbum("New Album")
+
+            assertEquals(1, studioAlbumDao.insertCalls.single().pendingSync)
+            assertEquals(1, syncTrigger.triggerCalls)
+        }
+
+    @Test
+    fun `moveMediaToAlbum triggers sync`() =
+        runTest {
+            repository.moveMediaToAlbum(listOf("media-1"), "album-1")
+
+            assertEquals(1, studioMediaDao.updateMediaAlbumCalls.size)
+            assertEquals(1, syncTrigger.triggerCalls)
+        }
+
+    @Test
+    fun `deleteMedia triggers sync`() =
+        runTest {
+            repository.deleteMedia("media-1")
+
+            assertEquals(listOf("media-1"), studioMediaDao.softDeleteCalls.map { it.first })
+            assertEquals(1, syncTrigger.triggerCalls)
+        }
+
+    @Test
+    fun `deleteAlbum triggers sync`() =
+        runTest {
+            repository.deleteAlbum("album-1")
+
+            assertEquals(1, syncTrigger.triggerCalls)
+        }
+
+    private class FakeTransactionProvider : TransactionProvider {
+        override suspend fun <T> runInTransaction(block: suspend () -> T): T = block()
+    }
+}

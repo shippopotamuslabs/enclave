@@ -39,7 +39,7 @@ class HistoryViewModelTest {
     @RegisterExtension
     val mainDispatcherRule = MainDispatcherRule(testDispatcher)
 
-    // ENC-28: real use cases over :core:testing fakes; recorded invocations live on the fakes.
+    // ENC-28: real use cases over :core:support:testing fakes; recorded invocations live on the fakes.
     private lateinit var fakeChatRepository: FakeChatPort
     private lateinit var fakeMessageRepository: FakeMessagePort
     private lateinit var fakeEmbeddingEngine: FakeEmbeddingEngine

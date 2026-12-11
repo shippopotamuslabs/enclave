@@ -52,7 +52,7 @@ data class TurnTelemetry(
      * chunk was applied) against in-memory rows captured during the turn.
      *
      * Keep field coverage in sync with
-     * [com.browntowndev.enclave.core.data.mapper.telemetry.MessageInferenceTelemetryEntity.coalesceTokenFieldsWith].
+     * [com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.MessageInferenceTelemetryEntity.coalesceTokenFieldsWith].
      */
     fun coalesceTokenFieldsWith(other: TurnTelemetry): TurnTelemetry = copy(
         firstOutputTokenAtMs = firstOutputTokenAtMs ?: other.firstOutputTokenAtMs,

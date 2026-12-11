@@ -26,7 +26,7 @@ import dev.chrisbanes.haze.hazeSource
  * Both-family goldens for the migrated chat input bar (ENC-419): the §3
  * locked shape now comes from `EnclaveThemeAccessor.shapes.inputBarShape`.
  * The TonalGlass pair wraps the bar in `EnclaveGlassHost` over colored
- * bands registered as the haze source (mirroring :core:ui ENC-421); under
+ * bands registered as the haze source (mirroring :core:presentation:ui ENC-421); under
  * Neo the spec glass is disabled, so the Neo solid goldens also cover the
  * hosted case.
  */

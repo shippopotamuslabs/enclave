@@ -133,8 +133,8 @@ add(
     heading("8. Module Map", 1),
     bullet("functions/src/syncEventFeed.ts — allowlist, pure handler, production trigger"),
     bullet("core/domain — CloudSyncPort, CloudSyncEventReplayResult, StartCloudSyncListeningUseCase"),
-    bullet("core/data/remote/firestore — codec, feed client, applier, dependency graph, state store, production wiring"),
-    bullet("core/data/remote/firestore/handlers — EntitySyncAdapter implementations (no placeholder inserts on feed path)"),
+    bullet("core/infrastructure/data/remote/firestore — codec, feed client, applier, dependency graph, state store, production wiring"),
+    bullet("core/infrastructure/data/remote/firestore/handlers — EntitySyncAdapter implementations (no placeholder inserts on feed path)"),
     heading("9. Summary", 1),
     para(
         "Sync is event-sourced at the cloud boundary: every allowlisted write becomes one "

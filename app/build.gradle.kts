@@ -37,7 +37,7 @@ kotlin {
 }
 
 ksp {
-    // Empty as room is in :core:data
+    // Empty as room is in :core:infrastructure:data
 }
 
 android {
@@ -142,18 +142,18 @@ tasks.matching { it.name.startsWith("connected") && it.name.endsWith("AndroidTes
 }
 
 dependencies {
-    implementation(project(":core:logging"))
-    // Using custom llama-android (llama.cpp with KleidiAI)
-    // Native libraries are built automatically via build-kleidiai.sh
-    implementation(project(":llama-android"))
+    implementation(project(":core:infrastructure:logging"))
+    // llama-android / local-image-gen-android native libraries are
+    // depended on only by :core:infrastructure:inference; their .so
+    // files reach the APK transitively through that module.
     // whisper-android is an external library (own repo), substituted by the
     // composite build in settings.gradle.kts during development (ENC-53).
     implementation(libs.whisper.android)
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
-    implementation(project(":core:data"))
-    implementation(project(":core:agent"))
-    implementation(project(":core:ui"))
+    implementation(project(":core:infrastructure:data"))
+    implementation(project(":core:infrastructure:agent"))
+    implementation(project(":core:presentation:ui"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:history"))
@@ -161,10 +161,10 @@ dependencies {
     implementation(project(":feature:chat"))
     implementation(project(":feature:moa-pipeline-worker"))
     implementation(project(":feature:chat-inference-service"))
-    implementation(project(":feature:inference"))
+    implementation(project(":core:infrastructure:inference"))
     implementation(project(":feature:studio"))
     implementation(project(":feature:studio-generation-service"))
-    implementation(project(":core:docgen"))
+    implementation(project(":core:infrastructure:docgen"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.biometric)
@@ -211,8 +211,8 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.media3.datasource)
-    testImplementation(project(":core:data"))
-    testImplementation(project(":core:testing"))
+    testImplementation(project(":core:infrastructure:data"))
+    testImplementation(project(":core:support:testing"))
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(testFixtures(project(":core:application")))
     testImplementation(libs.junit.jupiter)
@@ -227,7 +227,6 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.hilt.android.testing)
-    androidTestImplementation(project(":local-image-gen-android"))
     kspAndroidTest(libs.hilt.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
@@ -312,7 +311,7 @@ androidComponents {
                     if (!packaged) {
                         throw GradleException(
                             "App packaging is missing libsqlite_vec.so in variants: [$variantName]. " +
-                                "It is vendored at core/data/src/main/jniLibs/arm64-v8a/libsqlite_vec.so " +
+                                "It is vendored at core/infrastructure/data/src/main/jniLibs/arm64-v8a/libsqlite_vec.so " +
                                 "(ENC-496) and must be tracked in git (see the .gitignore allowlist).",
                         )
                     }

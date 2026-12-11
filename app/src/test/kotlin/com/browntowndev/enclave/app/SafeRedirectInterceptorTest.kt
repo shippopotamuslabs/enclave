@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.app
 
-import com.browntowndev.enclave.feature.inference.SafeRedirectInterceptor
+import com.browntowndev.enclave.core.infrastructure.inference.SafeRedirectInterceptor
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient

@@ -40,7 +40,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
     testImplementation(testFixtures(project(":core:domain")))
-    implementation(project(":core:ui"))
+    implementation(project(":core:presentation:ui"))
 
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
@@ -59,7 +59,7 @@ dependencies {
     // Navigation
     implementation(libs.navigation.compose)
 
-    // ENC-626: :core:ui harness now comes from the central AGP
+    // ENC-626: :core:presentation:ui harness now comes from the central AGP
     // test-suite convention in root build.gradle.kts.
 
     // Hilt
@@ -68,7 +68,7 @@ dependencies {
     implementation(libs.hilt.navigation.compose)
 
     // Test dependencies
-    testImplementation(project(":core:testing"))
+    testImplementation(project(":core:support:testing"))
     testImplementation(libs.mockk)
     testImplementation(libs.mockk.agent)
     testImplementation(libs.turbine)

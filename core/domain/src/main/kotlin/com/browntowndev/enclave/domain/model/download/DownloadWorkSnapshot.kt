@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.domain.model.download
 
-/** Lifecycle of the unique download work chain, mapped from WorkManager in :core:data. */
+/** Lifecycle of the unique download work chain, mapped from WorkManager in :core:infrastructure:data. */
 enum class DownloadWorkLifecycle {
     ENQUEUED,
     RUNNING,
@@ -12,7 +12,7 @@ enum class DownloadWorkLifecycle {
 
 /**
  * Domain snapshot of download work state (ENC-11). Replaces WorkInfo in
- * ViewModels so feature code never touches WorkManager or :core:data types.
+ * ViewModels so feature code never touches WorkManager or :core:infrastructure:data types.
  * Chain-stage flags and derived progress are computed by the data adapter.
  */
 data class DownloadWorkSnapshot(

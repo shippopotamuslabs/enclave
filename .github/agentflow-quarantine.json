@@ -4,21 +4,21 @@
   "quarantined": [
     {
       "test": "com/browntowndev/enclave/core/agent/RustAgentEngineAdapterActiveSessionContractTest.class",
-      "module": ":core:agent",
+      "module": ":core:infrastructure:agent",
       "scope": "land_gate",
       "ticket": "ENC-216",
       "reason": "Real UniFFI round-trip; checked-in native lib is arm64 and cannot load on the x86_64 CI JVM (dies at class init). Runs post-merge; failures attributed to ENC-216 by the quarantine gate."
     },
     {
       "test": "com/browntowndev/enclave/core/agent/RustToolEnvelopeParserContractTest.class",
-      "module": ":core:agent",
+      "module": ":core:infrastructure:agent",
       "scope": "land_gate",
       "ticket": "ENC-216",
       "reason": "Real UniFFI round-trip; checked-in native lib is arm64 and cannot load on the x86_64 CI JVM (dies at class init). Runs post-merge; failures attributed to ENC-216 by the quarantine gate."
     },
     {
       "test": "com/browntowndev/enclave/core/agent/RustToolStreamGateContractTest.class",
-      "module": ":core:agent",
+      "module": ":core:infrastructure:agent",
       "scope": "land_gate",
       "ticket": "ENC-216",
       "reason": "Real UniFFI round-trip; checked-in native lib is arm64 and cannot load on the x86_64 CI JVM (dies at class init). Runs post-merge; failures attributed to ENC-216 by the quarantine gate."

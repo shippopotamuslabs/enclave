@@ -126,7 +126,7 @@ fun String.capitalize() = replaceFirstChar { if (it.isLowerCase()) it.titlecase(
 
 // Robolectric's JUnit 5 runner downloads android-all-instrumented itself from
 // repo1.maven.org. That client ignores Gradle's repository mirror, and CI
-// starts a fresh JVM per :core:data class, so a failed fetch fails the class.
+// starts a fresh JVM per :core:infrastructure:data class, so a failed fetch fails the class.
 // The fetcher skips the network when the jar is already in ~/.m2, so resolve
 // the sdk 34 artifact with Gradle (version matches Robolectric 4.16.1) and
 // install that one file before any test JVM starts.
@@ -221,7 +221,7 @@ subprojects {
             // ENC-625: replicate the legacy screenshotTestImplementation
             // additions per module (suites do not inherit them): own
             // testFixtures only where the module declares them (core:ui),
-            // the :core:ui harness where screenshot tests import it, and
+            // the :core:presentation:ui harness where screenshot tests import it, and
             // haze where screenshot tests referenced it directly.
             val hasOwnTestFixtures = projectDir.resolve("src/testFixtures").isDirectory
             val ownTestFixtures = if (hasOwnTestFixtures) dependencies.testFixtures(this) else null
@@ -234,7 +234,7 @@ subprojects {
                     ":feature:studio",
                 )
             val coreUiTestFixtures =
-                if (usesCoreUiHarness) dependencies.testFixtures(project(":core:ui")) else null
+                if (usesCoreUiHarness) dependencies.testFixtures(project(":core:presentation:ui")) else null
             val usesHazeDirectly = project.path in setOf(":feature:chat", ":feature:download")
             val createSuite: (com.android.build.api.dsl.TestOptions) -> Unit = { testOptions ->
                 testOptions.screenshotTests.create("screenshotTest") {
@@ -281,7 +281,7 @@ subprojects {
     // JVM. -Ptest.maxParallelForks overrides the count (CI pins 1).
     // -Ptest.maxHeapSize overrides the heap (CI keeps 3g).
     // Without an override, fork count is how many 10 GiB workers fit beside a
-    // 4 GiB daemon inside the cgroup. One :core:data fork with -Xmx1g peaked
+    // 4 GiB daemon inside the cgroup. One :core:infrastructure:data fork with -Xmx1g peaked
     // at 9.6 GiB RSS (anon; the Java heap stayed inside 1g, metaspace used
     // grew past 3.7 GiB). On this 14.63 GiB limit that is 1 fork. A larger
     // limit keeps up to processors/2.
@@ -305,7 +305,7 @@ subprojects {
             parsed
         }
     }
-    // Heap measured on a 4-core/16GB machine against :core:data:testDebugUnitTest:
+    // Heap measured on a 4-core/16GB machine against :core:infrastructure:data:testDebugUnitTest:
     // 512m dies with Java heap space on one fork; 2g x two forks is SIGKILL'd
     // (exit 137) because each Robolectric fork holds several GB of native RSS.
     // 1g x two forks finishes the suite.

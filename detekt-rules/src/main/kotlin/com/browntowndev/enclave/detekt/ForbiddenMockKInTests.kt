@@ -19,7 +19,7 @@ class ForbiddenMockKInTests(config: Config) : Rule(config) {
             id = "ForbiddenMockKInTests",
             severity = Severity.CodeSmell,
             description =
-                "Do not import MockK in Enclave tests. Use fakes from :core:testing. " +
+                "Do not import MockK in Enclave tests. Use fakes from :core:support:testing. " +
                     "MockK is allowed only for third-party SDKs with an explicit suppress + comment.",
             debt = Debt.FIVE_MINS,
         )
@@ -42,7 +42,7 @@ class ForbiddenMockKInTests(config: Config) : Rule(config) {
                 issue = issue,
                 entity = Entity.from(importDirective),
                 message =
-                    "Forbidden MockK import `$importPath`. Use a Fake from :core:testing. " +
+                    "Forbidden MockK import `$importPath`. Use a Fake from :core:support:testing. " +
                         "See contracts/UNIT_TESTING.md §1 and golden-test-examples/.",
             ),
         )

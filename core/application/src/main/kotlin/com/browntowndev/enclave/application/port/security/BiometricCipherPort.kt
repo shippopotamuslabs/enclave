@@ -7,7 +7,7 @@ import javax.crypto.Cipher
  *
  * Split from [BiometricPort] because these methods hand a live [Cipher] to the UI layer
  * (BiometricPrompt `CryptoObject`), while the value-based [BiometricPort] API cannot.
- * Implemented by the AndroidKeyStore-backed biometric manager in `:core:data`.
+ * Implemented by the AndroidKeyStore-backed biometric manager in `:core:infrastructure:data`.
  */
 interface BiometricCipherPort {
     /** Creates a fresh encrypt cipher bound to the keystore key for [key], or null on failure. */

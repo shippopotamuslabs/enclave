@@ -9,14 +9,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import quarantine_gate as qg
 
 ENTRIES = [
-    {"test": "com/example/GatedTest.class", "module": ":core:data",
+    {"test": "com/example/GatedTest.class", "module": ":core:infrastructure:data",
      "scope": "land_gate", "ticket": "ENC-999"},
-    {"test": "com/example/OtherTest.class", "module": ":core:data",
+    {"test": "com/example/OtherTest.class", "module": ":core:infrastructure:data",
      "scope": "land_gate", "ticket": "ENC-998"},
 ]
 
 GRADLE_LOG = "com.example.GatedTest > does thing FAILED\n"
-JUNIT_LOG = "core/data/src/test/kotlin/com/example/GatedTest.kt:42 | org.opentest4j.AssertionFailedError: x\n"
+JUNIT_LOG = "core/infrastructure/data/src/test/kotlin/com/example/GatedTest.kt:42 | org.opentest4j.AssertionFailedError: x\n"
 MIXED_LOG = GRADLE_LOG + "com.example.RealTest > breaks FAILED\n"
 
 

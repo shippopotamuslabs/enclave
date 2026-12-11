@@ -44,7 +44,7 @@ EXPORTED_DIFF = """+++ b/core/domain/src/main/kotlin/com/example/Api.kt
 +fun doThing() { }
 """
 
-COMPOSABLE_DIFF = """+++ b/core/ui/src/main/kotlin/com/example/Card.kt
+COMPOSABLE_DIFF = """+++ b/core/presentation/ui/src/main/kotlin/com/example/Card.kt
 @@ -1 +1 @@
 +@Composable
 +fun Card() { }
@@ -131,11 +131,11 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(self.tier(files, EXPORTED_DIFF), 1)
 
     def test_new_composable_is_tier1(self):
-        files = ["core/ui/src/main/kotlin/com/example/Card.kt"]
+        files = ["core/presentation/ui/src/main/kotlin/com/example/Card.kt"]
         self.assertEqual(self.tier(files, COMPOSABLE_DIFF), 1)
 
     def test_migration_is_tier2(self):
-        f = "core/data/src/main/kotlin/com/example/EnclaveDatabaseMigrations.kt"
+        f = "core/infrastructure/data/src/main/kotlin/com/example/EnclaveDatabaseMigrations.kt"
         self.assertEqual(self.tier([f]), 2)
 
     def test_agentcore_pin_tier2_whisper_pin_tier1(self):
@@ -143,18 +143,18 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(self.tier(["third_party/whisper.cpp"]), 1)
 
     def test_standalone_golden_tier2(self):
-        f = "core/ui/src/screenshotTestDebug/reference/x/Shot_0.png"
+        f = "core/presentation/ui/src/screenshotTestDebug/reference/x/Shot_0.png"
         self.assertEqual(self.tier([f]), 2)
 
     def test_golden_with_main_source_inherits(self):
-        g = "core/ui/src/screenshotTestDebug/reference/x/Shot_0.png"
-        s = "core/ui/src/main/kotlin/com/example/Card.kt"
+        g = "core/presentation/ui/src/screenshotTestDebug/reference/x/Shot_0.png"
+        s = "core/presentation/ui/src/main/kotlin/com/example/Card.kt"
         self.assertEqual(self.tier([g, s], INTERNAL_DIFF.replace("Foo.kt", "Card.kt")), 0)
         self.assertEqual(self.tier([g, s], COMPOSABLE_DIFF), 1)
 
     def test_golden_with_test_only_touch_still_tier2(self):
-        g = "core/ui/src/screenshotTestDebug/reference/x/Shot_0.png"
-        t = "core/ui/src/test/kotlin/com/example/CardTest.kt"
+        g = "core/presentation/ui/src/screenshotTestDebug/reference/x/Shot_0.png"
+        t = "core/presentation/ui/src/test/kotlin/com/example/CardTest.kt"
         self.assertEqual(self.tier([g, t]), 2)
 
     def test_mixed_takes_highest(self):
@@ -163,7 +163,7 @@ class ClassifyTest(unittest.TestCase):
 
 
     def test_core_testing_addition_tier1(self):
-        f = "core/testing/src/main/kotlin/com/example/FakeThing.kt"
+        f = "core/support/testing/src/main/kotlin/com/example/FakeThing.kt"
         diff = ("diff --git a/" + f + " b/" + f + "\n"
                 "new file mode 100644\n"
                 "--- /dev/null\n"
@@ -173,12 +173,12 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(self.tier([f], diff), 1)
 
     def test_core_testing_addition_fabricated_patch_tier1(self):
-        f = "core/testing/src/main/kotlin/com/example/FakeThing.kt"
+        f = "core/support/testing/src/main/kotlin/com/example/FakeThing.kt"
         diff = "+++ b/" + f + "\n+class FakeThing {\n"
         self.assertEqual(self.tier([f], diff), 1)
 
     def test_core_testing_modification_tier2(self):
-        f = "core/testing/src/main/kotlin/com/example/FakeThing.kt"
+        f = "core/support/testing/src/main/kotlin/com/example/FakeThing.kt"
         diff = ("diff --git a/" + f + " b/" + f + "\n"
                 "--- a/" + f + "\n"
                 "+++ b/" + f + "\n"
@@ -188,7 +188,7 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(self.tier([f], diff), 2)
 
     def test_core_testing_deletion_tier2(self):
-        f = "core/testing/src/main/kotlin/com/example/FakeThing.kt"
+        f = "core/support/testing/src/main/kotlin/com/example/FakeThing.kt"
         diff = ("diff --git a/" + f + " b/" + f + "\n"
                 "deleted file mode 100644\n"
                 "--- a/" + f + "\n"
@@ -217,12 +217,12 @@ class ClassifyTest(unittest.TestCase):
     def test_continuation_param_counts_body_does_not(self):
         header_ctx = " override fun update(\n"
         param = "+    newParam: Int,\n"
-        diff = ("+++ b/core/data/src/main/kotlin/com/example/Repo.kt\n"
+        diff = ("+++ b/core/infrastructure/data/src/main/kotlin/com/example/Repo.kt\n"
                 "@@ -1,3 +1,3 @@\n" + header_ctx + param + " ) { }\n")
-        self.assertEqual(self.tier(["core/data/src/main/kotlin/com/example/Repo.kt"], diff), 1)
-        body_diff = ("+++ b/core/data/src/main/kotlin/com/example/Repo.kt\n"
+        self.assertEqual(self.tier(["core/infrastructure/data/src/main/kotlin/com/example/Repo.kt"], diff), 1)
+        body_diff = ("+++ b/core/infrastructure/data/src/main/kotlin/com/example/Repo.kt\n"
                      "@@ -1,3 +1,3 @@\n fun doThing() {\n+    return 2\n }\n")
-        self.assertEqual(self.tier(["core/data/src/main/kotlin/com/example/Repo.kt"], body_diff), 0)
+        self.assertEqual(self.tier(["core/infrastructure/data/src/main/kotlin/com/example/Repo.kt"], body_diff), 0)
 
     def test_deleted_exported_file_counts(self):
         diff = ("diff --git a/core/domain/src/main/kotlin/com/example/Api.kt "

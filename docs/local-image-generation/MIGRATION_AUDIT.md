@@ -7,7 +7,7 @@
 | `third_party/stable-diffusion.cpp/` | No longer referenced by Gradle/CMake (vendored tree may remain on disk) |
 | `stable-diffusion-android/` module | Renamed → `local-image-gen-android/`; all GGML/Vulkan JNI removed |
 | `sd_bridge_core.cpp`, `stable_diffusion_jni.cpp`, `FindVulkan.cmake` | Deleted |
-| `feature/inference/.../JniStableDiffusionBridge.kt` | Replaced by engine + backend adapters |
+| `core/infrastructure/inference/.../JniStableDiffusionBridge.kt` | Replaced by engine + backend adapters |
 | `GpuCapabilityPortImpl` Vulkan/RAM gate | Replaced by Snapdragon + backend probe policy |
 | `ImageGenerationBackend.STABLE_DIFFUSION_CPP` | Replaced by `QNN_NPU` / `CPU_MNN` / `GPU_EXPERIMENTAL` / `NONE` |
 | `app/.../StableDiffusionJniDiagnosticTest.kt` | Removed (Vulkan-specific) |
@@ -24,7 +24,7 @@
 
 - `:local-image-gen-android` — JNI seam for QNN + MNN (stub until SDK/libs packaged)
 - Domain: `LocalImageGenerationCapabilityPort`, model registry, backend selection, typed errors
-- `:feature:inference`: `LocalImageGenerationEngine`, QNN/MNN/Noop/Fake backends, Snapdragon classifier
+- `:core:infrastructure:inference`: `LocalImageGenerationEngine`, QNN/MNN/Noop/Fake backends, Snapdragon classifier
 
 ## Manual steps (operators)
 

@@ -134,6 +134,9 @@ run_affected_checks() {
     fi
     case "$f" in
       app/*) tasks="$tasks :app:testFastDebugUnitTest"; need_gradle=1 ;;
+      core/*/*/*)
+        local cmod3; cmod3="$(printf '%s' "$f" | cut -d/ -f1-3 | sed 's#core/##' | tr '/' ':')"
+        tasks="$tasks $(module_task ":core:$cmod3")"; need_gradle=1 ;;
       core/*/*)
         local cmod; cmod="$(printf '%s' "$f" | cut -d/ -f1-2 | sed 's#core/##')"
         tasks="$tasks $(module_task ":core:$cmod")"; need_gradle=1 ;;

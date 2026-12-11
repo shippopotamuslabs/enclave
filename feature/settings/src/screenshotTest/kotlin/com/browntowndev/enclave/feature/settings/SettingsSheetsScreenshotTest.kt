@@ -12,7 +12,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
  * Both-family goldens for the ENC-445 settings sheet spec pass.
  *
  * Sheet samples are staged via the shared `EnclaveStagedSheet` harness
- * (:core:ui testFixtures, ENC-444), not live `EnclaveModalBottomSheet`s:
+ * (:core:presentation:ui testFixtures, ENC-444), not live `EnclaveModalBottomSheet`s:
  * the preview harness captures a live sheet before its enter animation
  * settles (ENC-443 verified: live-sheet goldens recorded blank in all
  * four combos). Staging reproduces the exact spec chrome (sheet shape,

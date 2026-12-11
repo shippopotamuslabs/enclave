@@ -34,7 +34,7 @@ import com.browntowndev.enclave.feature.chat.stats.SummaryMetricRowUi
  * Both-family goldens for the ENC-444 chat sheet/menu/empty-state spec pass.
  *
  * Sheet samples are staged via the shared `EnclaveStagedSheet` harness
- * (:core:ui testFixtures, ENC-444), not live `EnclaveModalBottomSheet`s:
+ * (:core:presentation:ui testFixtures, ENC-444), not live `EnclaveModalBottomSheet`s:
  * the preview harness captures a live sheet before its enter animation
  * settles (ENC-443 verified: live-sheet goldens recorded blank in all
  * four combos). Menu samples stage the production menu content

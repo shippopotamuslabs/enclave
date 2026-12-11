@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.app
 
 import com.browntowndev.enclave.domain.qualifier.DownloadHttpClient
-import com.browntowndev.enclave.feature.inference.withSafeRedirects
+import com.browntowndev.enclave.core.infrastructure.inference.withSafeRedirects
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

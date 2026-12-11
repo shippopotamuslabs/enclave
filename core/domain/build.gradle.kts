@@ -42,7 +42,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    testImplementation(project(":core:logging"))
+    testImplementation(project(":core:infrastructure:logging"))
     // Kotlin stdlib
     implementation("org.jetbrains.kotlin:kotlin-stdlib")
     implementation(libs.kotlin.reflect)
@@ -67,7 +67,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlin.reflect)
     testImplementation(libs.turbine)
-    testImplementation(project(":core:testing"))
+    testImplementation(project(":core:support:testing"))
     testImplementation(project(":core:application"))
     testImplementation(testFixtures(project(":core:application")))
 
