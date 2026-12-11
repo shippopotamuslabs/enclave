@@ -81,6 +81,7 @@ val kotlinMetadataJvm = libs.kotlin.metadata.jvm
 val screenshotValidationApi = libs.screenshot.validation.api
 val composeUiTooling = libs.androidx.compose.ui.tooling
 val customviewPoolingcontainer = libs.androidx.customview.poolingcontainer
+val hazeArtifact = libs.haze
 
 val fileFilter = mutableListOf(
     "**/R.class",
@@ -238,10 +239,24 @@ subprojects {
             !plugins.hasPlugin("com.android.compose.screenshot") &&
             projectDir.resolve("src/screenshotTest").isDirectory
         ) {
-            // ENC-627: suites do not inherit the module testFixtures
-            // classpath the way the legacy plugin wired it; depend on the
-            // own-project test-fixtures variant explicitly.
-            val ownTestFixtures = dependencies.testFixtures(this)
+            // ENC-625: replicate the legacy screenshotTestImplementation
+            // additions per module (suites do not inherit them): own
+            // testFixtures only where the module declares them (core:ui),
+            // the :core:ui harness where screenshot tests import it, and
+            // haze where screenshot tests referenced it directly.
+            val hasOwnTestFixtures = projectDir.resolve("src/testFixtures").isDirectory
+            val ownTestFixtures = if (hasOwnTestFixtures) dependencies.testFixtures(this) else null
+            val usesCoreUiHarness =
+                project.path in setOf(
+                    ":feature:chat",
+                    ":feature:history",
+                    ":feature:onboarding",
+                    ":feature:settings",
+                    ":feature:studio",
+                )
+            val coreUiTestFixtures =
+                if (usesCoreUiHarness) dependencies.testFixtures(project(":core:ui")) else null
+            val usesHazeDirectly = project.path in setOf(":feature:chat", ":feature:download")
             val createSuite: (com.android.build.api.dsl.TestOptions) -> Unit = { testOptions ->
                 testOptions.screenshotTests.create("screenshotTest") {
                     engineVersion = "0.0.1-alpha16"
@@ -250,7 +265,9 @@ subprojects {
                         implementation(screenshotValidationApi)
                         implementation(composeUiTooling)
                         implementation(customviewPoolingcontainer)
-                        implementation(ownTestFixtures)
+                        if (ownTestFixtures != null) implementation(ownTestFixtures)
+                        if (coreUiTestFixtures != null) implementation(coreUiTestFixtures)
+                        if (usesHazeDirectly) implementation(hazeArtifact)
                         // ENC-627: AGP suites do not put android-variant R
                         // jars on the host classpath (layoutlib dies on
                         // poolingcontainer.R$id otherwise); feed the linked
