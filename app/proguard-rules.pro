@@ -30,6 +30,12 @@
 -keep class com.browntowndev.enclave.core.docgen.** { *; }
 
 # JNI native library wrappers (llama-android, local-image-gen-android, whisper-android).
--keep class com.browntowndev.enclave.llama.** { *; }
+# JniLlamaEngine lives in core.infrastructure.inference.llama (ENC-276); its
+# 11 private external fun native* bind to Java_..._JniLlamaEngine_* exports in
+# llama-jni.cpp, and NativeTokenCallback methods are looked up by name from
+# native code (GetMethodID), so neither class nor members may be renamed (ENC-643).
+-keep class com.browntowndev.enclave.core.infrastructure.inference.llama.** { *; }
+-keep class com.browntowndev.enclave.core.infrastructure.inference.llama.JniLlamaEngine { *; }
+-keep class com.browntowndev.enclave.core.infrastructure.inference.llama.NativeTokenCallback { *; }
 -keep class com.browntowndev.enclave.localimagegen.** { *; }
 -keep class com.whispercpp.** { *; }
