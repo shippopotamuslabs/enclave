@@ -24,7 +24,7 @@ name: Chomp Range Review
 # whose before sha is the zero sha (no pushed range to name) and
 # schedule events (which carry no before sha).
 #
-# Supply-chain pinning: the pin is at the v2.5.0
+# Supply-chain pinning: the pin is at the v2.5.1
 # tag, secrets passed explicitly, never inherit-all-secrets. The
 # Enclave org-level secret is FORGE_APP_PRIVATE_KEY, mapped into
 # the reusable workflow's CHOMP_APP_PRIVATE_KEY name. LINEAR_API_KEY
@@ -69,9 +69,9 @@ jobs:
     needs: [compute-range]
     permissions:
       contents: read
-    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-range-review.yml@v2.5.0
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-range-review.yml@v2.5.1
     with:
-      chomp_ref: v2.5.0
+      chomp_ref: v2.5.1
       base: ${{ needs.compute-range.outputs.base }}
       head: ${{ needs.compute-range.outputs.head }}
       linear_team: ENC
