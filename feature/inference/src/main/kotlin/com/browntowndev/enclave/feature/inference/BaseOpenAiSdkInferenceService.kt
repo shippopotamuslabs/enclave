@@ -1084,7 +1084,7 @@ abstract class BaseOpenAiSdkInferenceService(
 
     private fun ChatCompletionMessageParam.isVolatileOrEngineSystemMessage(): Boolean {
         if (!isSystem()) return false
-        val text = asSystem().content().asText()
+        val text = asSystem().contentOrThrow().asText()
         // formatForProviderWire collapses _agent payloads to ""; a real stable session
         // system message is never blank. Treat blank as volatile so it cannot suppress
         // the stable system-prompt prepend (which would drop the system message off the
@@ -1175,7 +1175,7 @@ abstract class BaseOpenAiSdkInferenceService(
                         argumentsJson = argsJson,
                         provider = provider,
                         modelType = modelType,
-                        modelId = params.model().toString() ?: modelId,
+                        modelId = params.model().map { it.toString() }.orElse(modelId),
                         chatId = chatId,
                         userMessageId = userMessageId,
                         assistantMessageId = assistantMessageId,
@@ -1265,16 +1265,16 @@ abstract class BaseOpenAiSdkInferenceService(
         emitEvent: suspend (InferenceEvent) -> Unit,
     ): Boolean {
         if (state.responseId == null) {
-            state.responseId = event.id()
+            state.responseId = event.idOrThrow()
         }
         accumulateOpenAiStreamUsage(event, state.usageAccumulator)
-        val choices = event.choices()
+        val choices = event.choicesOrThrow()
         if (choices.isEmpty()) {
             loggingPort.debug(tag, "Chat stream chunk had no choices model=$modelId")
             return false
         }
         val choice = choices[0]
-        val delta = choice.delta()
+        val delta = choice.deltaOrThrow()
 
         if (processTextDelta(delta, state, emitEvent)) {
             state.finishReason = "length"
@@ -1284,7 +1284,7 @@ abstract class BaseOpenAiSdkInferenceService(
 
         processToolCallDeltas(delta, state)
 
-        val reasoningText = openAiChatDeltaReasoningText(delta._additionalProperties())
+        val reasoningText = openAiChatDeltaReasoningText(delta._allProperties())
         if (reasoningText != null) {
             state.accumulatedReasoning.append(reasoningText)
             emitEvent(InferenceEvent.Thinking(reasoningText, modelType))
@@ -1340,7 +1340,7 @@ abstract class BaseOpenAiSdkInferenceService(
     ) {
         if (!delta.toolCalls().isPresent) return
         delta.toolCalls().get().forEach { toolCallDelta ->
-            val index = toolCallDelta.index()
+            val index = toolCallDelta.indexOrThrow()
             val tracked = state.trackedToolCalls.getOrPut(index) { TrackedToolCall() }
             toolCallDelta.id().ifPresent { tracked.id = it }
             toolCallDelta.function().ifPresent { functionDelta ->

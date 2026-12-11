@@ -135,20 +135,20 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = capturedParams!!.messages()
+            val messages = capturedParams!!.messagesOrThrow()
             assertEquals(1, messages.size)
             assertTrue(messages[0].isSystem())
             assertTrue(
                 messages[0]
                     .asSystem()
-                    .content()
+                    .contentOrThrow()
                     .asText()
                     .contains("[Conversation summary]"),
             )
             assertTrue(
                 messages[0]
                     .asSystem()
-                    .content()
+                    .contentOrThrow()
                     .asText()
                     .contains("Prior summary"),
             )
@@ -192,11 +192,11 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = capturedParams!!.messages()
+            val messages = capturedParams!!.messagesOrThrow()
             assertEquals(2, messages.size)
             assertTrue(messages[0].isAssistant())
             assertTrue(messages[1].isTool())
-            assertEquals("call_xyz", messages[1].asTool().toolCallId())
+            assertEquals("call_xyz", messages[1].asTool().toolCallIdOrThrow())
         }
 
     @Test
@@ -228,16 +228,16 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = capturedParams!!.messages()
+            val messages = capturedParams!!.messagesOrThrow()
             assertEquals(1, messages.size)
             assertTrue(messages[0].isAssistant())
             val toolCalls = messages[0].asAssistant().toolCalls()
             assertTrue(toolCalls.isPresent)
             assertEquals(1, toolCalls.get().size)
             val functionCall = toolCalls.get()[0].asFunction()
-            assertEquals("web_search", functionCall.function().name())
-            assertEquals("call_1", functionCall.id())
-            assertEquals("""{"query":"rust"}""", functionCall.function().arguments())
+            assertEquals("web_search", functionCall.functionOrThrow().nameOrThrow())
+            assertEquals("call_1", functionCall.idOrThrow())
+            assertEquals("""{"query":"rust"}""", functionCall.functionOrThrow().argumentsOrThrow())
         }
 
     @Test
@@ -272,12 +272,12 @@ class BaseOpenAiSdkInferenceServiceTest {
 
             val functionCall =
                 capturedParams!!
-                    .messages()[0]
+                    .messagesOrThrow()[0]
                     .asAssistant()
                     .toolCalls()
                     .get()[0]
                     .asFunction()
-            assertEquals(expectedArgs, functionCall.function().arguments())
+            assertEquals(expectedArgs, functionCall.functionOrThrow().argumentsOrThrow())
         }
 
     @Test
@@ -312,15 +312,15 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = capturedParams!!.messages()
+            val messages = capturedParams!!.messagesOrThrow()
             assertEquals(1, messages.size)
             assertTrue(messages[0].isAssistant())
             val toolCalls = messages[0].asAssistant().toolCalls()
             assertTrue(toolCalls.isPresent)
             assertEquals(1, toolCalls.get().size)
             val functionCall = toolCalls.get()[0].asFunction()
-            assertEquals("web_search", functionCall.function().name())
-            assertEquals("call_1", functionCall.id())
+            assertEquals("web_search", functionCall.functionOrThrow().nameOrThrow())
+            assertEquals("call_1", functionCall.idOrThrow())
         }
 
     @Test
@@ -362,10 +362,10 @@ class BaseOpenAiSdkInferenceServiceTest {
                     ),
             )
 
-            val assistant = requireNotNull(capturedParams).messages()[0].asAssistant()
+            val assistant = requireNotNull(capturedParams).messagesOrThrow()[0].asAssistant()
             val reasoning =
                 assistant
-                    ._additionalProperties()["reasoning_content"]
+                    ._allProperties()["reasoning_content"]
                     ?.convert(String::class.java)
             assertEquals("need tool output first", reasoning)
         }
@@ -398,7 +398,7 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = capturedParams!!.messages()
+            val messages = capturedParams!!.messagesOrThrow()
             assertEquals(1, messages.size)
             assertTrue(messages[0].isAssistant())
             assertFalse(messages[0].asAssistant().toolCalls().isPresent)
@@ -839,13 +839,13 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = requireNotNull(capturedParams).messages()
+            val messages = requireNotNull(capturedParams).messagesOrThrow()
             assertEquals(3, messages.size)
             assertTrue(messages[0].isAssistant())
             assertTrue(messages[1].isTool())
-            assertEquals("call_reject", messages[1].asTool().toolCallId())
+            assertEquals("call_reject", messages[1].asTool().toolCallIdOrThrow())
             assertTrue(messages[2].isTool())
-            assertEquals("call_ok", messages[2].asTool().toolCallId())
+            assertEquals("call_ok", messages[2].asTool().toolCallIdOrThrow())
         }
 
     @Test
@@ -890,7 +890,7 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = requireNotNull(capturedParams).messages()
+            val messages = requireNotNull(capturedParams).messagesOrThrow()
             assertEquals(3, messages.size)
             assertTrue(messages[0].isAssistant())
             assertTrue(messages[1].isTool())
@@ -898,7 +898,7 @@ class BaseOpenAiSdkInferenceServiceTest {
             val budgetWireText =
                 messages[2]
                     .asSystem()
-                    .content()
+                    .contentOrThrow()
                     .asText()
             assertTrue(budgetWireText.contains("<system_context>"))
             assertTrue(budgetWireText.contains("Tool budget: 3/50 used (47 remaining). Tools enabled."))
@@ -934,13 +934,13 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = requireNotNull(capturedParams).messages()
+            val messages = requireNotNull(capturedParams).messagesOrThrow()
             assertEquals(1, messages.size)
             assertTrue(messages[0].isUser())
             assertTrue(
                 messages[0]
                     .asUser()
-                    .content()
+                    .contentOrThrow()
                     .asText()
                     .contains("[Tool result]"),
             )
@@ -978,10 +978,10 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = requireNotNull(capturedParams).messages()
+            val messages = requireNotNull(capturedParams).messagesOrThrow()
             assertEquals(1, messages.size)
             assertTrue(messages[0].isUser())
-            assertEquals("continue", messages[0].asUser().content().asText())
+            assertEquals("continue", messages[0].asUser().contentOrThrow().asText())
         }
 
     @Test
@@ -1043,9 +1043,9 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = requireNotNull(capturedParams).messages()
+            val messages = requireNotNull(capturedParams).messagesOrThrow()
             assertTrue(messages[0].isSystem())
-            assertEquals("You are a helpful assistant.", messages[0].asSystem().content().asText())
+            assertEquals("You are a helpful assistant.", messages[0].asSystem().contentOrThrow().asText())
             assertEquals(2, messages.size)
         }
 
@@ -1078,10 +1078,10 @@ class BaseOpenAiSdkInferenceServiceTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = requireNotNull(capturedParams).messages()
+            val messages = requireNotNull(capturedParams).messagesOrThrow()
             val systemMessages = messages.filter { it.isSystem() }
             assertEquals(1, systemMessages.size, "Should not double-prepend system message")
-            assertEquals("Existing system message", systemMessages[0].asSystem().content().asText())
+            assertEquals("Existing system message", systemMessages[0].asSystem().contentOrThrow().asText())
         }
 
     // ── Image attachment ─────────────────────────────────────────────────────────
@@ -1111,13 +1111,13 @@ class BaseOpenAiSdkInferenceServiceTest {
                     options = GenerationOptions(reasoningBudget = 0, imageUris = listOf(imageFile.toURI().toString())),
                 )
 
-                val messages = requireNotNull(capturedParams).messages()
+                val messages = requireNotNull(capturedParams).messagesOrThrow()
                 val userMsg = messages.first { it.isUser() }
-                val contentParts = userMsg.asUser().content().asArrayOfContentParts()
+                val contentParts = userMsg.asUser().contentOrThrow().asArrayOfContentParts()
                 assertTrue(contentParts.any { it.isText() }, "Should have text part")
                 assertTrue(contentParts.any { it.isImageUrl() }, "Should have image_url part")
                 val textPart = contentParts.first { it.isText() }
-                assertEquals("what is this?", textPart.asText().text())
+                assertEquals("what is this?", textPart.asText().textOrThrow())
             } finally {
                 imageFile.delete()
             }
@@ -1161,11 +1161,11 @@ class BaseOpenAiSdkInferenceServiceTest {
                     options = GenerationOptions(reasoningBudget = 0, imageUris = listOf(imageFile.toURI().toString())),
                 )
 
-                val messages = requireNotNull(capturedParams).messages()
+                val messages = requireNotNull(capturedParams).messagesOrThrow()
                 val toolMsg = messages.first { it.isTool() }
                 assertTrue(toolMsg.isTool(), "Tool result must remain a tool message")
                 val userMsg = messages.first { it.isUser() }
-                val content = userMsg.asUser().content()
+                val content = userMsg.asUser().contentOrThrow()
                 assertTrue(content.asArrayOfContentParts().any { it.isImageUrl() }, "Image should be on the USER message")
             } finally {
                 imageFile.delete()
