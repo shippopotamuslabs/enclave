@@ -86,7 +86,10 @@ interface DocumentDao {
     @Query("SELECT * FROM documents WHERE pending_sync = 2")
     suspend fun getClaimedForSync(): List<DocumentEntity>
 
-    @Query("UPDATE documents SET pending_sync = 0 WHERE id IN (:ids)")
+    // Guard on pending_sync = 2 (claimed): a newer local edit during upload rewrites
+    // the row to pending_sync = 1, and acknowledging the older upload must not clear
+    // it; the newer version syncs on the next pass (ENC-636).
+    @Query("UPDATE documents SET pending_sync = 0 WHERE id IN (:ids) AND pending_sync = 2")
     suspend fun markSynced(ids: List<String>)
 
     @Query("SELECT id FROM documents")
