@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -20,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hrm.codehigh.renderer.CodeColors
 import com.hrm.codehigh.renderer.CodeDefaults
+import com.hrm.codehigh.renderer.CodeLayout
 import com.hrm.codehigh.renderer.CodeTypography
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexTheme
@@ -221,10 +224,11 @@ private fun admonitionIcons(): Map<String, String> =
 
 /**
  * The 1.8.1 markdown slots (ENC-623) as one bundle: Markdown() now takes
- * colors/typography/layout plus separate code-block colors/typography,
- * a LaTeX config and components, so the ENC-422 single entry point
- * returns them together instead of the removed MarkdownTheme. Callers
- * pass each field to the matching Markdown() parameter.
+ * colors/typography/layout plus separate code-block
+ * colors/typography/layout, a LaTeX config and components, so the
+ * ENC-422 single entry point returns them together instead of the
+ * removed MarkdownTheme. Callers pass each field to the matching
+ * Markdown() parameter.
  */
 @Immutable
 data class EnclaveMarkdownTheme(
@@ -233,6 +237,7 @@ data class EnclaveMarkdownTheme(
     val layout: MarkdownLayout,
     val codeColors: CodeColors,
     val codeTypography: CodeTypography,
+    val codeLayout: CodeLayout,
     val latexConfig: LatexConfig,
     val components: MarkdownComponents,
 )
@@ -242,36 +247,34 @@ data class EnclaveMarkdownTheme(
  * typography comes from [spec] (ENC-38) and every markdown color reads
  * `spec.colors`, so both families render on-palette in light and dark.
  * A null [bodyStyle] falls back to the spec reading style tinted with
- * `textPrimary`.
+ * `textPrimary`. Code surfaces are the one deliberate exception (see
+ * the ENC-623 code-surface note below).
  *
  * Slot to role (1.2.8 MarkdownTheme slot -> 1.8.1 slot): headings 1-4
  * (headingStyles[0..3] -> typography h1-h4, colors.heading) and body
  * (bodyStyle -> typography.text, colors.text) -> `textPrimary`;
- * headings 5-6 -> `textMuted`; blockquote text -> `textMuted`; inline
- * code text (inlineCodeStyle -> codeColors.inlineText +
- * codeTypography.inlineCode) and code text (codeBlockStyle ->
- * codeColors.text + codeTypography.text) and math text (mathColor ->
- * latexConfig theme color) -> `textPrimary`; links and task-checked ->
- * `accent`; inset surfaces (inlineCodeBackground ->
- * codeColors.inlineBackground, codeBlockBackground ->
- * codeColors.background and colors.containerBackground, math block ->
- * latexConfig theme background, kbdBackground, tableHeaderBackground)
- * -> `surfaceSunken`; borders (blockQuoteBorder, divider, tableBorder,
- * taskUnchecked, codeColors.inlineBorder) -> `borderSubtle`; admonition
- * background -> `surfaceRaised`. The 1.2.8 codeBlockTitleBackground
- * only ever painted the tab-block header strip (the fenced-code header
- * had no such slot), so it lands on colors.containerHeaderBackground
- * -> `surfaceRaised`; the 1.8.1 fenced-code toolbar is transparent
- * over codeColors.background. Highlight is `accentMuted` at 35% over
- * the page surface: opaque `accentMuted` behind `textPrimary` text is
- * only about 3.0-3.5:1 under Neo, while the translucent wash stays
- * above 8:1 in all four family-by-mode combos. Admonition borders: tip
- * `accent`, warning `accentMuted`, danger `error` (identical to the
- * former Neo constants); info `borderStrong` and note `textMuted`
- * replace the former hex literals, which had no spec counterpart.
- * Keys are uppercase: the renderer uppercases the parsed type before
- * its map lookup, so the former lowercase keys never matched and
- * admonitions were dropped.
+ * headings 5-6 -> `textMuted`; blockquote text -> `textMuted`; math
+ * text (mathColor -> latexConfig theme color) -> `textPrimary`; links
+ * and task-checked -> `accent`; inset surfaces (math block ->
+ * latexConfig theme background, kbdBackground, tableHeaderBackground,
+ * and codeBlockBackground in its container role ->
+ * colors.containerBackground) -> `surfaceSunken`; borders
+ * (blockQuoteBorder, divider, tableBorder, taskUnchecked) ->
+ * `borderSubtle`; admonition background -> `surfaceRaised`. The 1.2.8
+ * codeBlockTitleBackground only ever painted the tab-block header
+ * strip (the fenced-code header had no such slot), so it lands on
+ * colors.containerHeaderBackground -> `surfaceRaised`; the 1.8.1
+ * fenced-code toolbar is transparent over codeColors.background.
+ * Highlight is `accentMuted` at 35% over the page surface: opaque
+ * `accentMuted` behind `textPrimary` text is only about 3.0-3.5:1
+ * under Neo, while the translucent wash stays above 8:1 in all four
+ * family-by-mode combos. Admonition borders: tip `accent`, warning
+ * `accentMuted`, danger `error` (identical to the former Neo
+ * constants); info `borderStrong` and note `textMuted` replace the
+ * former hex literals, which had no spec counterpart. Keys are
+ * uppercase: the renderer uppercases the parsed type before its map
+ * lookup, so the former lowercase keys never matched and admonitions
+ * were dropped.
  *
  * ENC-623 admonition decision: icons are preserved, not dropped.
  * MarkdownAdmonitionColors has no iconText, but MarkdownComponents.
@@ -280,21 +283,44 @@ data class EnclaveMarkdownTheme(
  * Types the bundle does not list (CAUTION, IMPORTANT) fall back to
  * NOTE colors/icons, exactly as in 1.2.8.
  *
+ * ENC-623 code-surface note (round 2, from the 1.2.8 goldens and
+ * sources): fenced and inline code render on the upstream OneDarkPro
+ * palette in BOTH modes and families -- dark block, dark inline chip,
+ * light tokens -- via CodeDefaults.darkColors() with no spec
+ * overrides, fixed 13sp/20sp Monospace typography (title 12sp
+ * Medium), and CodeLayout horizontal 12.dp / vertical 8.dp with an
+ * 8.dp rounded shape. That replicates what 1.2.8 actually rendered:
+ * its LocalCodeTheme defaulted unconditionally to OneDarkProTheme,
+ * this entry point never passed a code theme, and its production
+ * paths ignored the MarkdownTheme code slots above (fenced code
+ * painted through the codehigh CodeTheme; inline code through
+ * InlineCodeDefaults with a fixed 13sp/20sp style on a dark chip --
+ * the MarkdownTheme inline/code slots were only null-measurer
+ * fallbacks). The 1.8.1 OneDarkProColors carry identical token
+ * hexes to OneDarkProTheme, and the layout matches the old codehigh
+ * geometry (vertical 8.dp around lines, horizontal 12.dp per line)
+ * plus the old markdown clip radius default (8.dp, never overridden
+ * here). Typography colors are left unspecified on purpose: the 1.8.1
+ * painters apply CodeColors per token / as inlineText, and a
+ * typography color would win the merge over inlineText.
+ *
  * Slots with no ENC-422 counterpart: footnote reads `textPrimary`
  * (the 1.2.8 footnoteStyle carried no color over the body style);
  * spoiler reads `textMuted`, the nearest muted role for the obscuring
- * bar (ENC-422 never themed spoiler). Code syntax tokens (keyword,
- * string, comment, diff, ...) have no spec role and ENC-422 never
- * themed them -- 1.2.8 fenced code rendered through the codehigh
- * CodeTheme default -- so they keep the upstream mode-matched palette
- * (CodeDefaults light/dark by [EnclaveThemeSpec.dark]) and only the
- * ENC-422-evidenced code slots above are overridden. CodeLayout is
- * likewise not bundled: the Markdown() default (12.dp padding, 8.dp
- * rounded shape) matches the 1.2.8 corner/padding defaults this
- * entry point never overrode. Math has no block-background slot in
- * 1.8.1 (the block paints no background box), so surfaceSunken rides
- * on the LaTeX theme background; the 19.2.sp size preserves the
- * 1.2.8 effective size (default mathFontSize 16, scaled by 1.2).
+ * bar (ENC-422 never themed spoiler). Math has no block-background
+ * slot in 1.8.1 (the block paints no background box), so
+ * surfaceSunken rides on the LaTeX theme background; the 19.2.sp
+ * size preserves the 1.2.8 effective size (default mathFontSize 16,
+ * scaled by 1.2).
+ *
+ * Known 1.8.1 limits (no theming slot exists): tables always stretch
+ * to the viewport width (AutoTableViewport pins a viewport minimum
+ * width and the auto column algorithm distributes the extra equally;
+ * MarkdownLayout.tableCellPadding is the only table geometry slot),
+ * and the task-checkbox marker gap is the internal
+ * TaskListMarkerGap (8.dp) with no public slot (listIndent shifts
+ * the whole row, not the checkbox-to-label gap). Neither table nor
+ * list rendering is replaceable through MarkdownRenderKeys.
  */
 fun markdownTheme(
     spec: EnclaveThemeSpec,
@@ -303,7 +329,6 @@ fun markdownTheme(
     val colors = spec.colors
     val typography = TypographyResolver.resolve(spec)
     val headings = headingStyles(spec, typography, colors.textPrimary, colors.textMuted)
-    val codeBase = if (spec.dark) CodeDefaults.darkColors() else CodeDefaults.lightColors()
     return EnclaveMarkdownTheme(
         colors =
             MarkdownColors(
@@ -337,33 +362,32 @@ fun markdownTheme(
                 text = bodyStyle ?: spec.typography.readingTextStyle.copy(color = colors.textPrimary),
             ),
         layout = MarkdownLayout(blockSpacing = 18.dp),
-        codeColors =
-            codeBase.copy(
-                background = colors.surfaceSunken,
-                text = colors.textPrimary,
-                inlineText = colors.textPrimary,
-                inlineBackground = colors.surfaceSunken,
-                inlineBorder = colors.borderSubtle,
-            ),
+        codeColors = CodeDefaults.darkColors(),
         codeTypography =
             CodeTypography(
                 text =
-                    typography.bodySmall.copy(
+                    TextStyle(
                         fontFamily = FontFamily.Monospace,
-                        color = colors.textPrimary,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
                     ),
                 inlineCode =
                     TextStyle(
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                        color = colors.textPrimary,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
                     ),
                 title =
                     TextStyle(
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     ),
+            ),
+        codeLayout =
+            CodeLayout(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(8.dp),
             ),
         latexConfig =
             LatexConfig(

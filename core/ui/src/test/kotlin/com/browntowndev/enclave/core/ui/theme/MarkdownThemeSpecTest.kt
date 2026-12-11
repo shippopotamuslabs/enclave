@@ -1,6 +1,9 @@
 package com.browntowndev.enclave.core.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hrm.codehigh.renderer.CodeDefaults
@@ -9,9 +12,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-422 (remapped in ENC-623): every markdown color reads `spec.colors`
+ * ENC-422 (remapped in ENC-623): markdown colors read `spec.colors`
  * for all four family-by-mode combos via the single `markdownTheme`
- * entry point, now returning the 1.8.1 slot bundle.
+ * entry point, now returning the 1.8.1 slot bundle. Code colors are
+ * the documented exception: OneDarkPro in all four combos (see
+ * `markdownTheme_codePaletteIsOneDarkProInAllFourCombos`).
  */
 class MarkdownThemeSpecTest {
     private val specs: List<EnclaveThemeSpec> =
@@ -47,15 +52,6 @@ class MarkdownThemeSpecTest {
             assertEquals(colors.textPrimary, mdColors.heading)
             assertEquals(colors.textPrimary, theme.typography.text.color)
             assertEquals(colors.textPrimary, mdColors.text)
-            assertEquals(colors.textPrimary, theme.codeColors.inlineText)
-            assertEquals(colors.textPrimary, theme.codeTypography.inlineCode.color)
-            assertEquals(FontFamily.Monospace, theme.codeTypography.inlineCode.fontFamily)
-            assertEquals(colors.surfaceSunken, theme.codeColors.inlineBackground)
-            assertEquals(colors.borderSubtle, theme.codeColors.inlineBorder)
-            assertEquals(colors.textPrimary, theme.codeColors.text)
-            assertEquals(colors.textPrimary, theme.codeTypography.text.color)
-            assertEquals(FontFamily.Monospace, theme.codeTypography.text.fontFamily)
-            assertEquals(colors.surfaceSunken, theme.codeColors.background)
             assertEquals(18.dp, theme.layout.blockSpacing)
             assertEquals(colors.borderSubtle, mdColors.blockQuoteBorder)
             assertEquals(colors.textMuted, mdColors.blockQuoteText)
@@ -111,16 +107,43 @@ class MarkdownThemeSpecTest {
     }
 
     @Test
-    fun markdownTheme_codeSyntaxPaletteMatchesSpecModeAllFourCombos() {
+    fun markdownTheme_codePaletteIsOneDarkProInAllFourCombos() {
         for (spec in specs) {
             val theme = markdownTheme(spec)
-            val base =
-                if (spec.dark) CodeDefaults.darkColors() else CodeDefaults.lightColors()
 
-            assertEquals(base.keyword, theme.codeColors.keyword, "keyword $spec")
-            assertEquals(base.string, theme.codeColors.string, "string $spec")
-            assertEquals(base.comment, theme.codeColors.comment, "comment $spec")
-            assertEquals(base.function, theme.codeColors.function, "function $spec")
+            // ENC-623 round 2: 1.2.8 rendered fenced/inline code through the
+            // unconditional OneDarkProTheme default in both modes, so the
+            // whole code palette (dark block + chip + light tokens) is the
+            // upstream dark palette with no spec overrides, all four combos.
+            assertEquals(CodeDefaults.darkColors(), theme.codeColors, "codeColors $spec")
+            assertEquals(CodeDefaults.darkColors().background, theme.codeColors.background)
+            assertEquals(CodeDefaults.darkColors().inlineBackground, theme.codeColors.inlineBackground)
+            assertEquals(CodeDefaults.darkColors().inlineText, theme.codeColors.inlineText)
+        }
+    }
+
+    @Test
+    fun markdownTheme_codeTypographyAndLayoutMatchReferenceGeometryAllFourCombos() {
+        for (spec in specs) {
+            val theme = markdownTheme(spec)
+
+            assertEquals(FontFamily.Monospace, theme.codeTypography.text.fontFamily)
+            assertEquals(13.sp, theme.codeTypography.text.fontSize)
+            assertEquals(20.sp, theme.codeTypography.text.lineHeight)
+            assertEquals(FontFamily.Monospace, theme.codeTypography.inlineCode.fontFamily)
+            assertEquals(13.sp, theme.codeTypography.inlineCode.fontSize)
+            assertEquals(20.sp, theme.codeTypography.inlineCode.lineHeight)
+            assertEquals(FontFamily.Monospace, theme.codeTypography.title.fontFamily)
+            assertEquals(12.sp, theme.codeTypography.title.fontSize)
+            assertEquals(FontWeight.Medium, theme.codeTypography.title.fontWeight)
+
+            val padding = theme.codeLayout.contentPadding
+            assertEquals(12.dp, padding.calculateStartPadding(LayoutDirection.Ltr))
+            assertEquals(12.dp, padding.calculateEndPadding(LayoutDirection.Ltr))
+            assertEquals(8.dp, padding.calculateTopPadding())
+            assertEquals(8.dp, padding.calculateBottomPadding())
+            assertEquals(true, theme.codeLayout.shape is RoundedCornerShape)
+            assertEquals(8.dp, (theme.codeLayout.shape as RoundedCornerShape).topStart.size)
         }
     }
 }

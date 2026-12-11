@@ -99,6 +99,7 @@ private fun MarkdownSample() {
                 layout = theme.layout,
                 codeColors = theme.codeColors,
                 codeTypography = theme.codeTypography,
+                codeLayout = theme.codeLayout,
                 latexConfig = theme.latexConfig,
                 components = theme.components,
                 enableScroll = false,
