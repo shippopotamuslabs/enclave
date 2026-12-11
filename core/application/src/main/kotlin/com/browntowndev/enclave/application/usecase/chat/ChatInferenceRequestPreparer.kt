@@ -21,7 +21,9 @@ import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.application.util.isWebSearchSkillConfigured
 import com.browntowndev.enclave.application.util.isXSearchSkillConfigured
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -82,27 +84,49 @@ class ChatInferenceRequestPreparer(
         assistantMessageId: MessageId,
         modelType: ModelType,
         explicitConfiguration: ActiveModelConfiguration? = null,
+        historyMessages: List<Message>? = null,
     ): PreparedChatInferenceRequest {
         val settings = settingsRepository.settingsFlow.first()
         val config = explicitConfiguration ?: activeModelProvider.getActiveConfiguration(modelType)
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
-        runCatching {
-            messageRepository.getMessagesForChat(chatId)
-        }.onSuccess { historyMessages ->
-            historyMessages
-                .asSequence()
-                .filter { it.role == Role.USER }
-                .forEach { message ->
-                    allowedExtractUrlStore.registerUrlsFromText(chatId, message.content.text)
-                }
-        }.onFailure { error ->
-            if (error is kotlinx.coroutines.CancellationException) throw error
-        }
-        val visionConfig = activeModelProvider.getActiveConfiguration(ModelType.VISION)
-        val userMessage = messageRepository.getMessageById(userMessageId)
-        val resolvedImageTarget = messageRepository.resolveLatestImageBearingUserMessage(chatId, userMessageId)
         val webSearchConfigured = settings.isWebSearchSkillConfigured()
         val xSearchConfigured = settings.isXSearchSkillConfigured()
+        // Turn-local history snapshot (ENC-641): the executor loads the conversation
+        // once and shares it with URL registration, image resolution, and
+        // rehydration. Standalone callers load here only when web-search URL
+        // registration actually needs history (WEB_EXTRACT is unavailable
+        // otherwise); on any other path they fall back to the repository reads.
+        val turnHistory: List<Message>? =
+            historyMessages
+                ?: if (webSearchConfigured) {
+                    try {
+                        messageRepository.getMessagesForChat(chatId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else {
+                    null
+                }
+        turnHistory
+            ?.asSequence()
+            ?.filter { it.role == Role.USER }
+            ?.forEach { message ->
+                allowedExtractUrlStore.registerUrlsFromText(chatId, message.content.text)
+            }
+        val visionConfig = activeModelProvider.getActiveConfiguration(ModelType.VISION)
+        // Only a caller-supplied snapshot switches resolution to in-memory;
+        // standalone callers keep the repository reads exactly as before.
+        val userMessage =
+            historyMessages?.firstOrNull { it.id == userMessageId }
+                ?: messageRepository.getMessageById(userMessageId)
+        val resolvedImageTarget =
+            if (historyMessages != null) {
+                resolveImageTargetFromHistory(historyMessages, userMessageId)
+            } else {
+                messageRepository.resolveLatestImageBearingUserMessage(chatId, userMessageId)
+            }
         val activeVisionCapable = config?.isMultimodal == true
         val apiVisionConfigured = visionConfig?.isLocal == false && visionConfig.isMultimodal
         val hasImageContext = resolvedImageTarget != null
@@ -584,6 +608,24 @@ class ChatInferenceRequestPreparer(
                 embeddingCache = toolSearchEmbeddingCache,
             )
         }
+
+    // Mirrors MessageReadCoordinator.resolveLatestImageBearingUserMessage
+    // resolution rules against an already-loaded turn snapshot (ENC-641).
+    private fun resolveImageTargetFromHistory(
+        history: List<Message>,
+        currentUserMessageId: MessageId,
+    ): ResolvedImageTarget? {
+        val current = history.firstOrNull { it.id == currentUserMessageId }
+        val target =
+            if (current != null && current.content.imageUris.isNotEmpty()) {
+                current
+            } else {
+                history
+                    .filter { it.role == Role.USER && it.content.imageUris.isNotEmpty() && it.id != currentUserMessageId }
+                    .maxByOrNull { it.createdAt ?: 0L }
+            }
+        return target?.let { ResolvedImageTarget(userMessageId = it.id, imageUris = it.content.imageUris) }
+    }
 
     companion object {
         private val PRELOADED_TOOL_NAMES =

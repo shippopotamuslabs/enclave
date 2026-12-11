@@ -128,6 +128,18 @@ class GenerateChatResponseUseCaseImageToolTest {
                             userMessageId = MessageId("1"), // Resolved from PREVIOUS message
                             imageUris = listOf("file:///tmp/image.jpg"),
                         ),
+                    // The previous image-bearing message is part of chat history;
+                    // the turn snapshot (ENC-641) resolves from it directly.
+                    chatMessages =
+                        listOf(
+                            Message(
+                                id = MessageId("1"),
+                                chatId = ChatId("chat"),
+                                content = Content(text = "brand?", imageUris = listOf("file:///tmp/image.jpg")),
+                                role = Role.USER,
+                                createdAt = 1L,
+                            ),
+                        ),
                 )
 
             val useCase =
