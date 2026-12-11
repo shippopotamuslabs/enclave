@@ -2,12 +2,13 @@
 set -e
 
 # Configuration (match scripts/build-docgen-bindings.sh)
-NDK_VERSION="27.0.11718014"
 ANDROID_API=34
 TARGET_ARCH="aarch64-linux-android"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# The repo's single NDK pin (ENC-579)
+NDK_VERSION="$(sed -n 's/^enclave\.ndkVersion=//p' "$PROJECT_ROOT/gradle.properties")"
 RUST_ROOT="$PROJECT_ROOT/third_party/classifier_core"
 
 ANDROID_HOME="${ANDROID_HOME:-$(grep '^sdk.dir=' "$PROJECT_ROOT/local.properties" 2>/dev/null | cut -d'=' -f2 | tr -d ' ')}"

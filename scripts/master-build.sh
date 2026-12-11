@@ -130,7 +130,9 @@ build_kleidiai_llama_jni_libs() {
   log "Preparing KleidiAI dual-variant llama jniLibs (SVE + NEON via release CMake)"
   local llama_dir="$PROJECT_ROOT/llama-android"
   local jni_libs_dir="$llama_dir/src/main/jniLibs/arm64-v8a"
-  local ndk_version="28.2.13676358"
+  # The repo's single NDK pin (ENC-579)
+  local ndk_version
+  ndk_version="$(sed -n 's/^enclave\.ndkVersion=//p' "$PROJECT_ROOT/gradle.properties")"
   local host_prebuilt
   host_prebuilt="$(ndk_host_prebuilt)"
   local ndk_lib_dir="$ANDROID_HOME/ndk/$ndk_version/toolchains/llvm/prebuilt/$host_prebuilt/sysroot/usr/lib/aarch64-linux-android"

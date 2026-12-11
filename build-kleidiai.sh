@@ -21,7 +21,8 @@ if [ -z "$ANDROID_HOME" ]; then
     exit 1
 fi
 
-NDK_VERSION="28.2.13676358"
+# The repo's single NDK pin (ENC-579)
+NDK_VERSION="$(sed -n 's/^enclave\.ndkVersion=//p' "$SCRIPT_DIR/gradle.properties")"
 NDK_LIB_DIR="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android"
 KLEIDIAI_DIR="$SCRIPT_DIR/third_party/kleidiai-1.22.0"
 

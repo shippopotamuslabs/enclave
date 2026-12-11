@@ -10,7 +10,7 @@ android {
     namespace = "com.browntowndev.enclave.llama"
     compileSdk = 37
     compileSdkMinor = 2
-    ndkVersion = "28.2.13676358"
+    ndkVersion = providers.gradleProperty("enclave.ndkVersion").get()
 
     defaultConfig {
         minSdk = 34

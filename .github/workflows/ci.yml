@@ -519,8 +519,8 @@ jobs:
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       # Only the native leg configures modules with externalNativeBuild;
-      # gradle.properties pins NDK 27.0.11718014 globally and
-      # llama-android overrides to 28.2.13676358.
+      # both native modules build with the single NDK pin
+      # (enclave.ndkVersion in gradle.properties).
       - uses: ./.github/actions/pinned-ndk
         if: matrix.ndk
       # CI-only test configuration, kept in the workflow so module build
@@ -765,7 +765,8 @@ jobs:
 
   # core-agent-assemble (stage check) — NDK cross-compile of the
   # Rust agent core + :core:infrastructure:agent assemble smoke, changes-gated.
-  # scripts/build-agent-bindings.sh hardcodes NDK 27.0.11718014 and the
+  # scripts/build-agent-bindings.sh uses the single NDK pin
+  # (enclave.ndkVersion in gradle.properties) and the
   # aarch64-linux-android target; both are installed explicitly here
   # (a docker image previously bundled them).
   core-agent-assemble:
@@ -794,7 +795,6 @@ jobs:
           targets: "aarch64-linux-android"
       - uses: ./.github/actions/pinned-ndk
         with:
-          ndk_versions: "27.0.11718014"
           cmake_version: ""
       - name: Build agent bindings and assemble :core:infrastructure:agent
         run: |
