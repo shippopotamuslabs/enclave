@@ -3,8 +3,10 @@
 
 This is the governing contract for how changes land in this repository.
 Where a ticket and this contract disagree, this contract wins and the
-ticket is updated. If this contract is wrong, amend it in the open, in
-its own Tier 2 change (see §3).
+ticket is updated. If this contract is wrong, amend it in the open:
+amendments Sean commissions land like any other change, under the
+same tier rules (§§2–3) — the classifier decides, and a small
+wording/process amendment is small.
 
 Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
 no Play lane, ever). AgentFlow is the full workflow for that scope, not
@@ -56,15 +58,21 @@ the classifier, not an ownership construct.
 | **2** | Room migrations/schema; `firestore.rules`/`storage.rules`; `functions/` auth and key handling; BYOK/credential code; UniFFI generated bindings, agent_core public API, or submodule pin bumps; anything in the harness set; `release.yml` | PR only. The landing wrapper refuses a direct push and routes the change to a PR. |
 
 The **harness set** is every path where an agent would be editing its
-own grading machinery, with one status-aware exception: purely
-additive changes under `core/testing/` (new fake files, nothing
-modified or deleted) are not harness Tier 2 and classify by the
-normal rules below (typically Tier 1); modifying or deleting
-existing `core/testing/` fixtures stays Tier 2 (ENC-531). The exact set lives solely in the data file
+own grading machinery, with two exceptions: purely additive changes
+under `core/testing/` (new fake files, nothing modified or
+deleted) are not harness Tier 2 and classify by the normal rules
+below (typically Tier 1), while modifying or deleting existing
+`core/testing/` fixtures stays Tier 2 (ENC-531); and this contract
+file itself (`contracts/AGENTFLOW.md`) is not harness Tier 2
+(ENC-587) — an amendment to it classifies like any other change
+(§3), typically Tier 0 for a wording/process amendment, while
+every other path under `contracts/` stays harness Tier 2. The
+exact set lives in the data file
 (`.github/agentflow.yml`, ENC-500), which is the single source of
 truth for the exact path sets per tier and is itself Tier 2 by
-construction; this contract states the criterion only and does not
-duplicate the list.
+construction, including the exact-path harness exemption for this
+file just stated; this contract states the criterion only and does
+not duplicate the list.
 
 **Goldens refinement.** Screenshot goldens arriving with the UI source
 change they depict inherit that change's tier. Only a standalone
@@ -75,6 +83,15 @@ golden re-record (no accompanying source change) is Tier 2.
 `land-gate` is an aggregator job in ci.yml (ENC-501), following the
 existing `static-analysis`/`unit-tests` aggregator pattern
 (`always()` plus verification of its needs).
+
+**Contract amendments are not a special path (ENC-587).** An
+amendment Sean commissions to this contract classifies like any
+other change (§2): a small wording/process amendment is Tier 0 and
+lands directly (§4), and an amendment that touches anything the
+classifier tiers higher takes that higher path. There is no
+separate Tier 2 gate for amending this contract, and the rule
+above stands unchanged: where a ticket and this contract
+disagree, this contract wins.
 
 - **Tier 2 PR path:** the gate is two required checks that bind
   only when a PR is opened. `land-gate` (ci.yml) aggregates ci.yml

@@ -38,6 +38,13 @@ harness_paths:
   - "scripts/check-catalog-schema-parity.py"
   - "scripts/check-tool-catalog-sync.sh"
 
+# Exact paths exempt from harness Tier 2 (ENC-587):
+# contracts/AGENTFLOW.md itself — amendments to the landing
+# contract classify like other docs (typically Tier 0), while
+# every other contracts/** path stays harness Tier 2 above.
+harness_exempt_paths:
+  - "contracts/AGENTFLOW.md"
+
 # Tier 2 by content (in addition to the harness set).
 tier2_paths:
   - "firestore.rules"

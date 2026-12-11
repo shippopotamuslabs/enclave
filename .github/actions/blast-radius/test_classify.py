@@ -93,6 +93,9 @@ class RealConfigTest(unittest.TestCase):
             cfg = cl.parse_config(fh.read())
         cl.validate_config(cfg)
         tier, _ = cl.classify(["contracts/AGENTFLOW.md"], "", cfg)
+        # ENC-587: this contract file itself is not harness Tier 2.
+        self.assertEqual(tier, 0)
+        tier, _ = cl.classify(["contracts/DATA_LAYER_RULES.md"], "", cfg)
         self.assertEqual(tier, 2)
 
 
@@ -100,8 +103,18 @@ class ClassifyTest(unittest.TestCase):
     def tier(self, files, diff=""):
         return cl.classify(files, diff, CONFIG)[0]
 
-    def test_contracts_is_tier2(self):
-        self.assertEqual(self.tier(["contracts/AGENTFLOW.md"]), 2)
+    def test_agentflow_contract_is_tier0(self):
+        # ENC-587: amendments to the landing contract itself classify
+        # like other docs; other contract paths stay Tier 2. The
+        # exemption is data-driven: without the exempt entry the
+        # same path tiers 2 again.
+        self.assertEqual(self.tier(["contracts/AGENTFLOW.md"]), 0)
+        cfg = dict(CONFIG)
+        cfg.pop("harness_exempt_paths", None)
+        self.assertEqual(cl.classify(["contracts/AGENTFLOW.md"], "", cfg)[0], 2)
+
+    def test_other_contracts_is_tier2(self):
+        self.assertEqual(self.tier(["contracts/DATA_LAYER_RULES.md"]), 2)
 
     def test_agentflow_yml_is_tier2(self):
         self.assertEqual(self.tier([".github/agentflow.yml"]), 2)
