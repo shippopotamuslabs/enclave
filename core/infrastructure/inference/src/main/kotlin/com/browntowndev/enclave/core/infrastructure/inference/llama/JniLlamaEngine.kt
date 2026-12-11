@@ -16,7 +16,9 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,6 +32,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessa
  * We use a dedicated single-thread executor to ensure thread safety.
  */
 @Singleton
+@Suppress("TooManyFunctions")
 open class JniLlamaEngine
     @Inject
     constructor(
@@ -38,6 +41,8 @@ open class JniLlamaEngine
         companion object {
             private const val TAG = "JniLlamaEngine"
             private const val UNLOAD_TIMEOUT_SECONDS = 30L
+            private const val GENERATION_IDLE_TIMEOUT_MS = 10_000L
+            private const val GENERATION_IDLE_POLL_MS = 25L
             private const val LIBRARY_LLAMA_JNI = "llama-jni"
 
             init {
@@ -67,8 +72,70 @@ open class JniLlamaEngine
                 setState = { nativeSetState(it) },
             )
 
+        // `generating` ownership (ENC-648): set true only by the CAS at generation
+        // start; cleared only by (a) the finally block of the executor-submitted
+        // generation task on the llama thread, after startCompletion returns or
+        // throws, or (b) unloadInternal after nativeUnloadModel. The RejectedExecution
+        // catch in the generate flows is the no-task-submitted case of (a). Callbacks,
+        // stopGeneration, awaitClose and timeout/error catches never clear it, so a
+        // new generation / reset / unload cannot race the still-unwinding native
+        // task. Because (a) runs after startCompletion returns, any history append
+        // made by onGenerationComplete (invoked from within startCompletion on the
+        // llama thread) happens-before the flag clears, which awaitGenerationIdle
+        // relies on. Some native error paths ThrowNew and return without invoking
+        // onComplete/onError, so callback-only clearing would leak the flag.
         private val generating = AtomicBoolean(false)
+
+        private val historyLock = Any()
         private val history = mutableListOf<ChatMessage>()
+
+        internal fun historySnapshot(): List<ChatMessage> = synchronized(historyLock) { history.toList() }
+
+        private fun appendHistory(message: ChatMessage) {
+            synchronized(historyLock) { history += message }
+        }
+
+        private fun replaceHistory(messages: List<ChatMessage>) {
+            synchronized(historyLock) {
+                history.clear()
+                history.addAll(messages)
+            }
+        }
+
+        /**
+         * Signals native stop directly on the calling thread. Safe cross-thread:
+         * nativeStopCompletion (llama-jni.cpp ~L1617) only flips the `g_generating`
+         * atomic, which the startCompletion token loop checks every token; per the
+         * comment at startCompletion (~L704) it must NOT take `g_mutex`. It must
+         * therefore never be submitted to the single-threaded [llamaExecutor], where
+         * it would queue behind the running completion. The catch keeps callers safe
+         * when the native library is unavailable (JVM unit tests).
+         */
+        private fun signalStopSafely(reason: String) {
+            try {
+                stopNativeCompletion()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to signal native stop ($reason): ${t.message}")
+            }
+        }
+
+        private suspend fun awaitGenerationIdle(reason: String) {
+            if (!generating.get()) return
+            signalStopSafely(reason)
+            var waitedMs = 0L
+            while (generating.get()) {
+                if (waitedMs >= GENERATION_IDLE_TIMEOUT_MS) {
+                    Log.w(
+                        TAG,
+                        "Timed out waiting for generation idle ($reason) after ${waitedMs}ms; " +
+                            "native task may still be unwinding and will clear generating when it ends",
+                    )
+                    return
+                }
+                delay(GENERATION_IDLE_POLL_MS)
+                waitedMs += GENERATION_IDLE_POLL_MS
+            }
+        }
 
         override suspend fun initialize(config: LlamaModelConfig) =
             withContext(ioDispatcher) {
@@ -81,6 +148,7 @@ open class JniLlamaEngine
 
                 if (modelLifecycle.loaded.get()) {
                     Log.i(TAG, "Unloading previous model")
+                    awaitGenerationIdle("initialize")
                     unloadInternal()
                 }
 
@@ -101,46 +169,45 @@ open class JniLlamaEngine
 
                 modelLifecycle.currentConfig = config
                 modelLifecycle.loaded.set(true)
-                history.clear()
-                history += ChatMessage(ChatRole.SYSTEM, config.systemPrompt)
+                replaceHistory(listOf(ChatMessage(ChatRole.SYSTEM, config.systemPrompt)))
             }
 
         override suspend fun startConversation(systemPrompt: String?) =
             withContext(ioDispatcher) {
                 check(modelLifecycle.loaded.get()) { "Engine not initialized" }
-                history.clear()
 
                 val prompt =
                     systemPrompt ?: modelLifecycle.currentConfig?.systemPrompt
                         ?: "You are a helpful assistant."
 
-                history += ChatMessage(ChatRole.SYSTEM, prompt)
+                replaceHistory(listOf(ChatMessage(ChatRole.SYSTEM, prompt)))
             }
 
         override suspend fun appendMessage(message: DomainChatMessage) =
             withContext(ioDispatcher) {
                 check(modelLifecycle.loaded.get()) { "Engine not initialized" }
-                history +=
+                appendHistory(
                     ChatMessage(
                         role = ChatRole.fromDomainRole(message.role),
                         content = message.content,
-                    )
+                    ),
+                )
             }
 
         override suspend fun setHistory(messages: List<DomainChatMessage>) =
             withContext(ioDispatcher) {
                 check(modelLifecycle.loaded.get()) { "Engine not initialized" }
-                history.clear()
                 val systemPrompt =
                     modelLifecycle.currentConfig?.systemPrompt ?: "You are a helpful assistant."
-                history += ChatMessage(ChatRole.SYSTEM, systemPrompt)
+                val newHistory = mutableListOf(ChatMessage(ChatRole.SYSTEM, systemPrompt))
                 messages.forEach { domainMsg ->
-                    history +=
+                    newHistory +=
                         ChatMessage(
                             role = ChatRole.fromDomainRole(domainMsg.role),
                             content = domainMsg.content,
                         )
                 }
+                replaceHistory(newHistory)
             }
 
         override fun generate(): Flow<GenerationEvent> =
@@ -151,7 +218,8 @@ open class JniLlamaEngine
 
                 val cfg = requireNotNull(modelLifecycle.currentConfig) { "Missing config" }
                 val params = LlamaGenerationOptionsMapper.resolveFromSampling(cfg.sampling)
-                val (roles, contents) = LlamaGenerationSession.buildNativeMessages(history)
+                val (roles, contents) =
+                    LlamaGenerationSession.buildNativeMessages(historySnapshot())
                 Log.i(
                     TAG,
                     @Suppress("MaxLineLength")
@@ -173,11 +241,9 @@ open class JniLlamaEngine
                         onGenerationComplete = { promptTokens, generatedTokens, fullText ->
                             modelLifecycle.recordGenerationComplete(promptTokens, generatedTokens)
                             modelLifecycle.checkAndCompressContext()
-                            history += ChatMessage(ChatRole.ASSISTANT, fullText)
-                            generating.set(false)
+                            appendHistory(ChatMessage(ChatRole.ASSISTANT, fullText))
                         },
                         onTerminal = {
-                            generating.set(false)
                             close()
                         },
                     )
@@ -185,35 +251,54 @@ open class JniLlamaEngine
                 try {
                     val future =
                         llamaExecutor.submit<Unit> {
-                            startCompletion(
-                                roles = roles,
-                                contents = contents,
-                                imagePaths = emptyArray(),
-                                temperature = params.temperature,
-                                topK = params.topK,
-                                topP = params.topP,
-                                minP = params.minP,
-                                maxTokens = params.maxTokens,
-                                repeatPenalty = cfg.sampling.repeatPenalty,
-                                penaltyFreq = params.penaltyFreq,
-                                penaltyPresent = params.penaltyPresent,
-                                reasoningBudget = params.reasoningBudget,
-                                continuation = false,
-                                prevMessageCount = 0,
-                                callback = callback,
-                            )
+                            try {
+                                startCompletion(
+                                    roles = roles,
+                                    contents = contents,
+                                    imagePaths = emptyArray(),
+                                    temperature = params.temperature,
+                                    topK = params.topK,
+                                    topP = params.topP,
+                                    minP = params.minP,
+                                    maxTokens = params.maxTokens,
+                                    repeatPenalty = cfg.sampling.repeatPenalty,
+                                    penaltyFreq = params.penaltyFreq,
+                                    penaltyPresent = params.penaltyPresent,
+                                    reasoningBudget = params.reasoningBudget,
+                                    continuation = false,
+                                    prevMessageCount = 0,
+                                    callback = callback,
+                                )
+                            } finally {
+                                generating.set(false)
+                            }
                         }
                     future.get(params.timeoutSeconds, TimeUnit.SECONDS)
-                } catch (e: Exception) {
+                } catch (e: TimeoutException) {
+                    signalStopSafely("generate timeout/error")
+                    Log.w(
+                        TAG,
+                        "Generation timed out; native task may still be unwinding and " +
+                            "will clear generating in its finally block when it ends",
+                    )
                     Log.e(TAG, "Error during generation", e)
                     trySend(GenerationEvent.Error(e))
+                    close(e)
+                } catch (e: RejectedExecutionException) {
+                    signalStopSafely("generate timeout/error")
                     generating.set(false)
+                    Log.e(TAG, "Error during generation", e)
+                    trySend(GenerationEvent.Error(e))
+                    close(e)
+                } catch (e: Exception) {
+                    signalStopSafely("generate timeout/error")
+                    Log.e(TAG, "Error during generation", e)
+                    trySend(GenerationEvent.Error(e))
                     close(e)
                 }
 
                 awaitClose {
-                    llamaExecutor.submit { nativeStopCompletion() }
-                    generating.set(false)
+                    signalStopSafely("generate awaitClose")
                 }
             }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO)
 
@@ -231,7 +316,7 @@ open class JniLlamaEngine
                 val params = LlamaGenerationOptionsMapper.resolveFromOptions(options, cfg)
                 val (roles, contents) =
                     LlamaGenerationSession.buildNativeMessages(
-                        history = history,
+                        history = historySnapshot(),
                         systemPromptOverride = options.systemPrompt,
                         mediaMarkerCount = options.imageUris.size,
                     )
@@ -254,11 +339,9 @@ open class JniLlamaEngine
                         onGenerationComplete = { promptTokens, generatedTokens, fullText ->
                             modelLifecycle.recordGenerationComplete(promptTokens, generatedTokens)
                             modelLifecycle.checkAndCompressContext()
-                            history += ChatMessage(ChatRole.ASSISTANT, fullText)
-                            generating.set(false)
+                            appendHistory(ChatMessage(ChatRole.ASSISTANT, fullText))
                         },
                         onTerminal = {
-                            generating.set(false)
                             close()
                         },
                     )
@@ -266,69 +349,89 @@ open class JniLlamaEngine
                 try {
                     val future =
                         llamaExecutor.submit<Unit> {
-                            startCompletion(
-                                roles = roles,
-                                contents = contents,
-                                imagePaths = options.imageUris.toTypedArray(),
-                                temperature = params.temperature,
-                                topK = params.topK,
-                                topP = params.topP,
-                                minP = params.minP,
-                                maxTokens = params.maxTokens,
-                                repeatPenalty = cfg.sampling.repeatPenalty,
-                                penaltyFreq = params.penaltyFreq,
-                                penaltyPresent = params.penaltyPresent,
-                                reasoningBudget = params.reasoningBudget,
-                                continuation = continuation,
-                                prevMessageCount = prevMessageCount,
-                                callback = callback,
-                            )
+                            try {
+                                startCompletion(
+                                    roles = roles,
+                                    contents = contents,
+                                    imagePaths = options.imageUris.toTypedArray(),
+                                    temperature = params.temperature,
+                                    topK = params.topK,
+                                    topP = params.topP,
+                                    minP = params.minP,
+                                    maxTokens = params.maxTokens,
+                                    repeatPenalty = cfg.sampling.repeatPenalty,
+                                    penaltyFreq = params.penaltyFreq,
+                                    penaltyPresent = params.penaltyPresent,
+                                    reasoningBudget = params.reasoningBudget,
+                                    continuation = continuation,
+                                    prevMessageCount = prevMessageCount,
+                                    callback = callback,
+                                )
+                            } finally {
+                                generating.set(false)
+                            }
                         }
                     future.get(params.timeoutSeconds, TimeUnit.SECONDS)
-                } catch (e: Exception) {
+                } catch (e: TimeoutException) {
+                    signalStopSafely("generate timeout/error")
+                    Log.w(
+                        TAG,
+                        "Generation timed out; native task may still be unwinding and " +
+                            "will clear generating in its finally block when it ends",
+                    )
                     Log.e(TAG, "Error during generation", e)
                     trySend(GenerationEvent.Error(e))
+                    close(e)
+                } catch (e: RejectedExecutionException) {
+                    signalStopSafely("generate timeout/error")
                     generating.set(false)
+                    Log.e(TAG, "Error during generation", e)
+                    trySend(GenerationEvent.Error(e))
+                    close(e)
+                } catch (e: Exception) {
+                    signalStopSafely("generate timeout/error")
+                    Log.e(TAG, "Error during generation", e)
+                    trySend(GenerationEvent.Error(e))
                     close(e)
                 }
 
                 awaitClose {
-                    llamaExecutor.submit { nativeStopCompletion() }
-                    generating.set(false)
+                    signalStopSafely("generate awaitClose")
                 }
             }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO)
 
         override suspend fun stopGeneration() =
             withContext(ioDispatcher) {
-                if (generating.compareAndSet(true, false)) {
-                    llamaExecutor.submit { nativeStopCompletion() }
+                // Signal only: the submitted generation task clears generating in
+                // its finally block when the native loop actually unwinds.
+                if (generating.get()) {
+                    signalStopSafely("stopGeneration")
                 }
             }
 
         override suspend fun resetConversation(systemPrompt: String?) =
             withContext(ioDispatcher) {
                 check(modelLifecycle.loaded.get()) { "Engine not initialized" }
-                history.clear()
-                history +=
-                    ChatMessage(
-                        ChatRole.SYSTEM,
-                        systemPrompt ?: modelLifecycle.currentConfig?.systemPrompt ?: "You are a helpful assistant.",
-                    )
+                awaitGenerationIdle("resetConversation")
+                replaceHistory(
+                    listOf(
+                        ChatMessage(
+                            ChatRole.SYSTEM,
+                            systemPrompt
+                                ?: modelLifecycle.currentConfig?.systemPrompt
+                                ?: "You are a helpful assistant.",
+                        ),
+                    ),
+                )
                 llamaExecutor
                     .submit<Unit> {
-                        nativeClearKvCache()
+                        clearNativeKvCache()
                     }.get(10, TimeUnit.SECONDS)
             }
 
         override suspend fun unload(): Unit =
             withContext(ioDispatcher) {
-                llamaExecutor
-                    .submit {
-                        nativeStopCompletion()
-                        Unit
-                    }.get(10, TimeUnit.SECONDS)
-
-                delay(500)
+                awaitGenerationIdle("unload")
 
                 llamaExecutor
                     .submit {
@@ -342,20 +445,16 @@ open class JniLlamaEngine
         override suspend fun contextUsage(): Int = withContext(ioDispatcher) { modelLifecycle.readContextUsage() }
 
         private fun unloadInternal() {
-            try {
-                nativeStopCompletion()
-            } catch (_: Throwable) {
-                Log.w(TAG, "Ignoring stop error during unload")
-            }
-            nativeUnloadModel()
-            history.clear()
+            signalStopSafely("unloadInternal")
+            unloadNativeModel()
+            synchronized(historyLock) { history.clear() }
             modelLifecycle.clearAfterUnload()
             generating.set(false)
         }
 
-        internal fun getContextSizeForCompression(): Int = nativeGetContextSize()
+        internal open fun getContextSizeForCompression(): Int = nativeGetContextSize()
 
-        internal fun getContextUsageForCompression(): Int = nativeGetContextUsage()
+        internal open fun getContextUsageForCompression(): Int = nativeGetContextUsage()
 
         internal fun applyCompressionForContext(factor: Int): Boolean = modelLifecycle.applyCompression(factor)
 
@@ -405,6 +504,18 @@ open class JniLlamaEngine
                 prevMessageCount,
                 callback,
             )
+        }
+
+        internal open fun stopNativeCompletion() {
+            nativeStopCompletion()
+        }
+
+        internal open fun clearNativeKvCache() {
+            nativeClearKvCache()
+        }
+
+        internal open fun unloadNativeModel() {
+            nativeUnloadModel()
         }
 
         @Suppress("LongParameterList")
