@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.local
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
@@ -12,6 +13,7 @@ import java.io.File
 import java.util.zip.ZipFile
 
 internal object SQLiteVecInstaller {
+    private const val TAG = "SQLiteVecInstaller"
     private const val SQLITE_VEC_LIBRARY_NAME = "libsqlite_vec"
     private const val SQLITE_VEC_LIBRARY_FILE_NAME = "$SQLITE_VEC_LIBRARY_NAME.so"
     internal const val SQLITE_VEC_ENTRY_POINT = "sqlite3_vec_init"
@@ -62,6 +64,55 @@ internal object SQLiteVecInstaller {
             )
             """.trimIndent(),
         )
+    }
+
+    /**
+     * Deletes vec0 rows whose parent row is gone (ENC-649).
+     *
+     * `document_embeddings.id` is a message id (parent `message`) and
+     * `memory_embeddings.id` is a memory id (parent `memories`); rows left
+     * behind when a parent was deleted outside the embedding delete call
+     * sites would otherwise linger forever. `artifact_block_embeddings` is
+     * deliberately not pruned here: its ids have the form
+     * `<artifactId>_<block...>` (see the LIKE prefix search in
+     * SearchArtifactToolExecutor), so there is no single-row parent to
+     * check, and its existing delete call sites manage it.
+     *
+     * Failures are logged and swallowed per table: embeddings are
+     * regenerable, so a prune bug must never brick database open.
+     */
+    fun pruneOrphanedEmbeddings(db: SupportSQLiteDatabase) {
+        pruneOrphanedEmbeddings(db, "document_embeddings", "message")
+        pruneOrphanedEmbeddings(db, "memory_embeddings", "memories")
+    }
+
+    private fun pruneOrphanedEmbeddings(
+        db: SupportSQLiteDatabase,
+        embeddingTable: String,
+        parentTable: String,
+    ) {
+        try {
+            if (!tableExists(db, embeddingTable) || !tableExists(db, parentTable)) {
+                return
+            }
+            db.execSQL(
+                "DELETE FROM $embeddingTable WHERE id NOT IN (SELECT id FROM $parentTable)",
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to prune orphaned rows from $embeddingTable", e)
+        }
+    }
+
+    private fun tableExists(
+        db: SupportSQLiteDatabase,
+        tableName: String,
+    ): Boolean {
+        val cursor =
+            db.query(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                arrayOf(tableName),
+            )
+        return cursor.use { it.count > 0 }
     }
 
     internal fun sqliteVecExtensionPath(context: Context): String {
