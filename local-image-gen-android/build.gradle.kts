@@ -8,6 +8,7 @@ android {
     namespace = "com.browntowndev.enclave.localimagegen"
     compileSdk = 37
     compileSdkMinor = 2
+    ndkVersion = providers.gradleProperty("enclave.ndkVersion").get()
 
     defaultConfig {
         minSdk = 34

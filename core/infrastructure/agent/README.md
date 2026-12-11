@@ -9,7 +9,7 @@ Generated Kotlin bindings and native `.so` outputs are checked in with the Andro
 
 ## Regenerating bindings
 
-Requires Android NDK **27.0.11718014** and `sdk.dir` in the repo root `local.properties` (or `ANDROID_HOME`).
+Requires the Android NDK version pinned by `enclave.ndkVersion` in the repo root `gradle.properties`, and `sdk.dir` in the repo root `local.properties` (or `ANDROID_HOME`).
 
 ```bash
 ./scripts/build-agent-bindings.sh

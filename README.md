@@ -75,12 +75,12 @@ Long work runs outside the UI. Foreground services carry the chat inference sess
 
 - JDK 17. The build files set a Java 17 toolchain throughout.
 - Android SDK with the API 37 platform. The app compiles against SDK 37 and targets SDK 36.
-- Android NDK 28.2.13676358. `:llama-android` and `:local-image-gen-android` pin that version.
+- The Android NDK version set by `enclave.ndkVersion` in `gradle.properties`. `:llama-android`, `:local-image-gen-android`, the binding scripts, and CI all read that one pin.
 - CMake 3.22.1, installable through the Android SDK manager. The native modules name that version.
 - Git, for the clone and the submodules.
 - An arm64 phone or tablet running Android 14 or newer, if you want to install the result.
 
-Gradle comes from the wrapper (Gradle 9.8.1, Android Gradle Plugin 9.4.1, Kotlin 2.3.21). Rust is not required to build the app. Regenerating the UniFFI bindings takes a Rust toolchain (the crates set rust-version 1.78, edition 2021) and NDK 27.0.11718014. That workflow sits at the end of this document.
+Gradle comes from the wrapper (Gradle 9.8.1, Android Gradle Plugin 9.4.1, Kotlin 2.3.21). Rust is not required to build the app. Regenerating the UniFFI bindings takes a Rust toolchain (the crates set rust-version 1.78, edition 2021) and the same pinned NDK. That workflow sits at the end of this document.
 
 ### The Qualcomm SDK, for Studio image generation
 
@@ -168,7 +168,7 @@ Skip this section unless you changed a Rust crate's public UniFFI types. The che
 - `scripts/build-docgen-bindings.sh` does the same for `docgen_core`. The compiled library is checked into `core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/`, so a clone builds `:core:infrastructure:docgen` without running Cargo. Run the script after changing docgen_core's UniFFI types, and commit the library with the generated bindings.
 - `scripts/build-classifier-bindings.sh` does the same for `classifier_core`.
 
-`core/infrastructure/agent/README.md` gives the requirements and the order of operations: NDK 27.0.11718014, `sdk.dir` set, `cargo test` in the crate, then the module build, with the Rust source change, the generated Kotlin, and the generated libraries committed together.
+`core/infrastructure/agent/README.md` gives the requirements and the order of operations: the pinned NDK, `sdk.dir` set, `cargo test` in the crate, then the module build, with the Rust source change, the generated Kotlin, and the generated libraries committed together.
 
 ## Repository layout
 

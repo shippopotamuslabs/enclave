@@ -39,8 +39,8 @@ lookup() {
 }
 
 installed_revision() {
-  # Pkg.Revision without a pre-release suffix: beta zips record e.g.
-  # 27.0.11718014-beta1 for the sdkmanager package 27.0.11718014.
+  # Pkg.Revision without a pre-release suffix: a beta zip records
+  # <version>-beta1 for the sdkmanager package <version>.
   local props="$ANDROID_HOME/ndk/$1/source.properties"
   [ -f "$props" ] || return 0
   sed -n 's/^Pkg\.Revision *= *\([^ -]*\).*/\1/p' "$props"

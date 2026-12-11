@@ -9,9 +9,9 @@ description: Install the pinned NDK(s) and CMake every native build needs, from 
 # is small and was not the source of the corrupt-zip flakes.
 inputs:
   ndk_versions:
-    description: "Space-separated NDK versions to install"
+    description: "Space-separated NDK versions to install (empty = the repo's single pin, enclave.ndkVersion in gradle.properties)"
     required: false
-    default: "27.0.11718014 28.2.13676358"
+    default: ""
   cmake_version:
     description: "CMake version (empty = skip CMake install, e.g. cargo-only jobs)"
     required: false
@@ -26,6 +26,11 @@ runs:
       env:
         NDK_VERSIONS: ${{ inputs.ndk_versions }}
       run: |
+        if [ -z "$NDK_VERSIONS" ]; then
+          NDK_VERSIONS=$(sed -n 's/^enclave\.ndkVersion=//p' "$GITHUB_WORKSPACE/gradle.properties")
+          [ -n "$NDK_VERSIONS" ] || { echo "::error::enclave.ndkVersion missing from gradle.properties"; exit 1; }
+        fi
+        # shellcheck disable=SC2086 # word-split the version list on purpose
         versions=$(printf '%s\n' $NDK_VERSIONS | sort -u | paste -sd_ -)
         echo "versions=$versions" >> "$GITHUB_OUTPUT"
         echo "key=${RUNNER_OS}-ndk-zips-v1-${versions}" >> "$GITHUB_OUTPUT"
@@ -38,10 +43,10 @@ runs:
     - if: steps.key.outputs.versions != ''
       shell: bash
       env:
-        NDK_VERSIONS: ${{ inputs.ndk_versions }}
+        NDK_VERSIONS: ${{ steps.key.outputs.versions }}
       run: |
         # shellcheck disable=SC2086 # word-split the version list on purpose
-        "$GITHUB_ACTION_PATH/install-ndk.sh" "$HOME/.cache/pinned-ndk-zips" $NDK_VERSIONS
+        "$GITHUB_ACTION_PATH/install-ndk.sh" "$HOME/.cache/pinned-ndk-zips" ${NDK_VERSIONS//_/ }
     # Saved only on a key miss, and only after every zip passed its
     # sha256 check above, so a corrupt zip is never written to the cache.
     - if: steps.key.outputs.versions != '' && steps.restore.outputs.cache-hit != 'true'

@@ -2,7 +2,6 @@
 set -e
 
 # Configuration
-NDK_VERSION="27.0.11718014"
 ANDROID_API=34
 TARGET_ARCH="aarch64-linux-android"
 
@@ -11,6 +10,8 @@ TARGET_ARCH="aarch64-linux-android"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # PROJECT_ROOT is pocket-crew
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# The repo's single NDK pin (ENC-579)
+NDK_VERSION="$(sed -n 's/^enclave\.ndkVersion=//p' "$PROJECT_ROOT/gradle.properties")"
 # RUST_ROOT is now the submodule path inside pocket-crew
 RUST_ROOT="$PROJECT_ROOT/third_party/docgen_core"
 
