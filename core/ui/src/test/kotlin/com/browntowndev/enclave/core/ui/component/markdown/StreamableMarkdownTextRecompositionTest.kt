@@ -18,8 +18,8 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Verifies that markdownTheme() is memoised inside StreamableMarkdownText so the
- * Markdown renderer does not receive a fresh MarkdownTheme object on every token-driven
- * recomposition.
+ * Markdown renderer does not receive a fresh EnclaveMarkdownTheme object on every
+ * token-driven recomposition.
  *
  * The test relies on the `themeFactory` seam: production code calls `remember { themeFactory() }`,
  * so the factory is invoked only once per composable lifetime regardless of how many times
@@ -35,16 +35,16 @@ class StreamableMarkdownTextRecompositionTest {
     fun `markdownTheme applies custom body style when provided`() {
         val custom = LlmBodyTextStyle.copy(fontSize = 18.sp, lineHeight = 29.sp)
         val theme = markdownTheme(spec = NeoBrutalistSpec.resolve(dark = true), bodyStyle = custom)
-        assertEquals(18.sp, theme.bodyStyle.fontSize)
-        assertEquals(29.sp, theme.bodyStyle.lineHeight)
+        assertEquals(18.sp, theme.typography.text.fontSize)
+        assertEquals(29.sp, theme.typography.text.lineHeight)
     }
 
     @Test
     fun `markdownTheme applies custom body style in light mode when provided`() {
         val custom = LlmBodyTextStyle.copy(fontSize = 18.sp, lineHeight = 29.sp)
         val theme = markdownTheme(spec = NeoBrutalistSpec.resolve(dark = false), bodyStyle = custom)
-        assertEquals(18.sp, theme.bodyStyle.fontSize)
-        assertEquals(29.sp, theme.bodyStyle.lineHeight)
+        assertEquals(18.sp, theme.typography.text.fontSize)
+        assertEquals(29.sp, theme.typography.text.lineHeight)
     }
 
     @Test

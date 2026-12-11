@@ -94,7 +94,13 @@ private fun MarkdownSample() {
         Column(modifier = Modifier.width(320.dp).padding(16.dp)) {
             Markdown(
                 document = document,
-                theme = theme,
+                colors = theme.colors,
+                typography = theme.typography,
+                layout = theme.layout,
+                codeColors = theme.codeColors,
+                codeTypography = theme.codeTypography,
+                latexConfig = theme.latexConfig,
+                components = theme.components,
                 enableScroll = false,
             )
         }
