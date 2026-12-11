@@ -17,9 +17,9 @@ activityCompose = "1.13.0"
 kotlin = "2.4.21"
 screenshot = "0.0.1-alpha16"
 composeBom = "2026.12.00"
-# 0.20.x ships Java 25 bytecode (class major 69), unloadable on the JDK 21
-# unit-test JVM; 0.19.1 is the latest Java 21 build.
-litertlm = "0.19.1"
+# 0.20.x ships Java 25 bytecode (class major 69): Android/D8 handle it, but
+# the unit-test JVM must be JDK 25 to load it (ENC-617; root build pin).
+litertlm = "0.20.1"
 onnxruntime = "1.32.0"
 hilt = "2.61"
 ksp = "2.3.15"

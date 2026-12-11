@@ -348,12 +348,18 @@ subprojects {
         // AGP 9.5 replaces unit-test classpath jars with index-only stubs
         // (META-INF/INDEX.LIST only). On JDK 17, URLClassPath follows such an
         // index to the stub itself and throws InvalidJarIndexError during
-        // Robolectric discovery; JDK 21 does not. Run tests on the daemon JDK.
+        // Robolectric discovery; JDK 21 does not. LiteRTLM 0.20.x classes are
+        // Java 25 bytecode (major 69), which a JDK 21 test JVM cannot load,
+        // so run tests on a JDK 25 toolchain instead (ENC-617).
         javaLauncher.set(
             this.project.extensions.getByType(JavaToolchainService::class.java).launcherFor {
-                languageVersion.set(JavaLanguageVersion.of(21))
+                languageVersion.set(JavaLanguageVersion.of(25))
             },
         )
+        // JDK 24+ restricts System.load (JEP 472); Robolectric's native
+        // runtime loads that way and warns without native access for unnamed
+        // modules (robolectric#11470, fixed in 4.19-beta-1).
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
         dependsOn(installRobolectricAndroidAll)
         configure<JacocoTaskExtension> {
             isEnabled = coverageEnabled
