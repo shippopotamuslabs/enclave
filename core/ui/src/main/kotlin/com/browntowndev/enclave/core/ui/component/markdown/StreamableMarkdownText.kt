@@ -19,6 +19,7 @@ import com.browntowndev.enclave.core.ui.theme.markdownTheme
 import com.hrm.markdown.parser.MarkdownParser
 import com.hrm.markdown.parser.ast.Document
 import com.hrm.markdown.renderer.Markdown
+import com.hrm.markdown.renderer.MarkdownInteractions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -111,9 +112,16 @@ fun StreamableMarkdownText(
         SelectionContainer(modifier = modifier) {
             Markdown(
                 document = cachedDocument,
-                theme = theme,
+                colors = theme.colors,
+                typography = theme.typography,
+                layout = theme.layout,
+                codeColors = theme.codeColors,
+                codeTypography = theme.codeTypography,
+                codeLayout = theme.codeLayout,
+                latexConfig = theme.latexConfig,
+                components = theme.components,
                 enableScroll = enableScroll,
-                onLinkClick = onLinkClick,
+                interactions = MarkdownInteractions(onLinkClick = onLinkClick),
             )
         }
     } else {
@@ -124,9 +132,16 @@ fun StreamableMarkdownText(
             Markdown(
                 markdown = markdown,
                 isStreaming = isStreaming,
-                theme = theme,
+                colors = theme.colors,
+                typography = theme.typography,
+                layout = theme.layout,
+                codeColors = theme.codeColors,
+                codeTypography = theme.codeTypography,
+                codeLayout = theme.codeLayout,
+                latexConfig = theme.latexConfig,
+                components = theme.components,
                 enableScroll = enableScroll,
-                onLinkClick = onLinkClick,
+                interactions = MarkdownInteractions(onLinkClick = onLinkClick),
             )
         }
     }

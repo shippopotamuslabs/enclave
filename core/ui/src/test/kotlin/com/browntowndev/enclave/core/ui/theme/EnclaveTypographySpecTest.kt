@@ -155,26 +155,26 @@ class EnclaveTypographySpecTest {
             )
 
         val darkTheme = markdownTheme(darkSpec)
-        assertEquals(FontFamily.Monospace, darkTheme.bodyStyle.fontFamily)
-        assertEquals(FontFamily.Monospace, darkTheme.headingStyles.first().fontFamily)
+        assertEquals(FontFamily.Monospace, darkTheme.typography.text.fontFamily)
+        assertEquals(FontFamily.Monospace, darkTheme.typography.h1.fontFamily)
         // Heading sizes follow the spec-derived (Tonal/Gospel) scale, not Neo Type.kt.
-        assertEquals(32.sp, darkTheme.headingStyles.first().fontSize)
+        assertEquals(32.sp, darkTheme.typography.h1.fontSize)
 
         val lightTheme = markdownTheme(lightSpec)
-        assertEquals(FontFamily.Monospace, lightTheme.bodyStyle.fontFamily)
-        assertEquals(FontFamily.Monospace, lightTheme.headingStyles.first().fontFamily)
-        assertEquals(32.sp, lightTheme.headingStyles.first().fontSize)
+        assertEquals(FontFamily.Monospace, lightTheme.typography.text.fontFamily)
+        assertEquals(FontFamily.Monospace, lightTheme.typography.h1.fontFamily)
+        assertEquals(32.sp, lightTheme.typography.h1.fontSize)
     }
 
     @Test
     fun markdownThemeFromNeoSpec_keepsFormerHeadingSizesAndSerifFamily() {
         val darkTheme = markdownTheme(NeoBrutalistSpec.resolve(dark = true))
-        assertEquals(EnclaveReadingFontFamily, darkTheme.bodyStyle.fontFamily)
-        assertEquals(EnclaveReadingFontFamily, darkTheme.headingStyles.first().fontFamily)
-        assertEquals(28.sp, darkTheme.headingStyles.first().fontSize)
+        assertEquals(EnclaveReadingFontFamily, darkTheme.typography.text.fontFamily)
+        assertEquals(EnclaveReadingFontFamily, darkTheme.typography.h1.fontFamily)
+        assertEquals(28.sp, darkTheme.typography.h1.fontSize)
 
         val lightTheme = markdownTheme(NeoBrutalistSpec.resolve(dark = false))
-        assertEquals(EnclaveReadingFontFamily, lightTheme.bodyStyle.fontFamily)
-        assertEquals(28.sp, lightTheme.headingStyles.first().fontSize)
+        assertEquals(EnclaveReadingFontFamily, lightTheme.typography.text.fontFamily)
+        assertEquals(28.sp, lightTheme.typography.h1.fontSize)
     }
 }
