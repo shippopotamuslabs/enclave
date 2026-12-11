@@ -77,11 +77,9 @@ internal class AnthropicWireMessageMapper(
         if (useCacheControl) {
             toolResultBuilder.cacheControl(cacheControl)
         }
-        return MessageParam
-            .builder()
-            .role(MessageParam.Role.USER)
-            .contentOfBlockParams(listOf(ContentBlockParam.ofToolResult(toolResultBuilder.build())))
-            .build()
+        return MessageParam.ofUserOfContentBlockParams(
+            listOf(ContentBlockParam.ofToolResult(toolResultBuilder.build())),
+        )
     }
 
     override fun assistantText(
@@ -119,11 +117,7 @@ internal class AnthropicWireMessageMapper(
             contentBlocks.add(ContentBlockParam.ofToolUse(toolUseBuilder.build()))
         }
         if (contentBlocks.isEmpty()) return null
-        return MessageParam
-            .builder()
-            .role(MessageParam.Role.ASSISTANT)
-            .contentOfBlockParams(contentBlocks)
-            .build()
+        return MessageParam.ofAssistantOfContentBlockParams(contentBlocks)
     }
 
     private fun userTextMessage(text: String, cacheBreakpoint: Boolean): MessageParam {
@@ -131,11 +125,9 @@ internal class AnthropicWireMessageMapper(
         if (cacheBreakpoint) {
             textBlockBuilder.cacheControl(cacheControl)
         }
-        return MessageParam
-            .builder()
-            .role(MessageParam.Role.USER)
-            .contentOfBlockParams(listOf(ContentBlockParam.ofText(textBlockBuilder.build())))
-            .build()
+        return MessageParam.ofUserOfContentBlockParams(
+            listOf(ContentBlockParam.ofText(textBlockBuilder.build())),
+        )
     }
 
     private fun userImageMessage(
@@ -171,10 +163,6 @@ internal class AnthropicWireMessageMapper(
             textBlockBuilder.cacheControl(cacheControl)
         }
         contentBlocks.add(ContentBlockParam.ofText(textBlockBuilder.build()))
-        return MessageParam
-            .builder()
-            .role(MessageParam.Role.USER)
-            .contentOfBlockParams(contentBlocks)
-            .build()
+        return MessageParam.ofUserOfContentBlockParams(contentBlocks)
     }
 }
