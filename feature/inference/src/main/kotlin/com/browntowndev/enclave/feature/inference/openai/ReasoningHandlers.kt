@@ -8,12 +8,12 @@ internal suspend fun OpenAiStreamHandlerContext.handleReasoningTextDelta(
     state: StreamState,
 ): StreamState {
     val reasoningTextDelta = event.reasoningTextDelta().get()
-    val text = reasoningTextDelta.delta()
+    val text = reasoningTextDelta.deltaOrThrow()
     val key =
         streamPartKey(
-            itemId = reasoningTextDelta.itemId(),
-            outputIndex = reasoningTextDelta.outputIndex(),
-            contentIndex = reasoningTextDelta.contentIndex(),
+            itemId = reasoningTextDelta.itemIdOrThrow(),
+            outputIndex = reasoningTextDelta.outputIndexOrThrow(),
+            contentIndex = reasoningTextDelta.contentIndexOrThrow(),
         )
     appendStreamDelta(state.reasoningTextByPart, key, text)
     state.emittedAny = true
@@ -29,15 +29,15 @@ internal suspend fun OpenAiStreamHandlerContext.handleReasoningTextDone(
     val reasoningTextDone = event.reasoningTextDone().get()
     val key =
         streamPartKey(
-            itemId = reasoningTextDone.itemId(),
-            outputIndex = reasoningTextDone.outputIndex(),
-            contentIndex = reasoningTextDone.contentIndex(),
+            itemId = reasoningTextDone.itemIdOrThrow(),
+            outputIndex = reasoningTextDone.outputIndexOrThrow(),
+            contentIndex = reasoningTextDone.contentIndexOrThrow(),
         )
     val fallbackText =
         resolveNovelStreamText(
             parts = state.reasoningTextByPart,
             key = key,
-            finalizedText = reasoningTextDone.text(),
+            finalizedText = reasoningTextDone.textOrThrow(),
         )
     if (fallbackText.isNotEmpty()) {
         loggingPort.debug(
@@ -56,11 +56,11 @@ internal suspend fun OpenAiStreamHandlerContext.handleReasoningSummaryTextDelta(
     state: StreamState,
 ): StreamState {
     val reasoningSummaryTextDelta = event.reasoningSummaryTextDelta().get()
-    val text = reasoningSummaryTextDelta.delta()
+    val text = reasoningSummaryTextDelta.deltaOrThrow()
     val key =
         streamItemKey(
-            itemId = reasoningSummaryTextDelta.itemId(),
-            outputIndex = reasoningSummaryTextDelta.outputIndex(),
+            itemId = reasoningSummaryTextDelta.itemIdOrThrow(),
+            outputIndex = reasoningSummaryTextDelta.outputIndexOrThrow(),
         )
     appendStreamDelta(state.reasoningSummaryByPart, key, text)
     state.emittedAny = true
@@ -76,14 +76,14 @@ internal suspend fun OpenAiStreamHandlerContext.handleReasoningSummaryTextDone(
     val reasoningSummaryTextDone = event.reasoningSummaryTextDone().get()
     val key =
         streamItemKey(
-            itemId = reasoningSummaryTextDone.itemId(),
-            outputIndex = reasoningSummaryTextDone.outputIndex(),
+            itemId = reasoningSummaryTextDone.itemIdOrThrow(),
+            outputIndex = reasoningSummaryTextDone.outputIndexOrThrow(),
         )
     val fallbackText =
         resolveNovelStreamText(
             parts = state.reasoningSummaryByPart,
             key = key,
-            finalizedText = reasoningSummaryTextDone.text(),
+            finalizedText = reasoningSummaryTextDone.textOrThrow(),
         )
     if (fallbackText.isNotEmpty()) {
         loggingPort.debug(

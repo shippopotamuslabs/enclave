@@ -63,12 +63,12 @@ class XaiPromptCacheSidecarPlacementTest {
                 options = GenerationOptions(reasoningBudget = 0),
             )
 
-            val messages = capturedParams.single().messages()
+            val messages = capturedParams.single().messagesOrThrow()
             assertEquals(4, messages.size)
             assertTrue(messages[0].isSystem())
-            assertEquals("You are a helpful assistant.", messages[0].asSystem().content().asText())
+            assertEquals("You are a helpful assistant.", messages[0].asSystem().contentOrThrow().asText())
             assertTrue(messages[1].isUser())
-            val userText = messages[1].asUser().content().asText()
+            val userText = messages[1].asUser().contentOrThrow().asText()
             assertTrue(userText.startsWith("Search for cats"))
             assertTrue(userText.contains("[Sidecar-"))
             assertTrue(userText.contains(sidecars))

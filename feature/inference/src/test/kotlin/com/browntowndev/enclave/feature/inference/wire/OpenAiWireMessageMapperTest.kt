@@ -46,14 +46,14 @@ class OpenAiWireMessageMapperTest {
     fun `systemPrompt emits system message`() {
         val param = mapper.systemPrompt("You are helpful", useCacheControl = false)
         assertTrue(param.isSystem())
-        assertEquals("You are helpful", param.asSystem().content().asText())
+        assertEquals("You are helpful", param.asSystem().contentOrThrow().asText())
     }
 
     @Test
     fun `userText emits user message`() {
         val param = mapper.userText("hi", imageUris = emptyList(), useCacheControl = false)
         assertTrue(param.isUser())
-        assertEquals("hi", param.asUser().content().asText())
+        assertEquals("hi", param.asUser().contentOrThrow().asText())
     }
 
     @Test
@@ -67,7 +67,7 @@ class OpenAiWireMessageMapperTest {
     fun `compactSummary emits system message with conversation summary label`() {
         val param = mapper.compactSummary("the summary", useCacheControl = false)
         assertTrue(param.isSystem())
-        assertEquals("[Conversation summary]\nthe summary", param.asSystem().content().asText())
+        assertEquals("[Conversation summary]\nthe summary", param.asSystem().contentOrThrow().asText())
     }
 
     @Test
@@ -80,7 +80,7 @@ class OpenAiWireMessageMapperTest {
     fun `toolResult rewrites orphan as user message`() {
         val param = mapper.toolResult("call_orphan", "{}", isOrphan = true, useCacheControl = false)
         assertTrue(param.isUser())
-        assertTrue(param.asUser().content().asText().startsWith("[Tool result]"))
+        assertTrue(param.asUser().contentOrThrow().asText().startsWith("[Tool result]"))
     }
 
     @Test

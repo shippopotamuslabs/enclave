@@ -106,7 +106,7 @@ internal object PromptCacheSidecarDiagnostics {
                 if (!param.isSystem()) {
                     return@mapIndexedNotNull null
                 }
-                val text = param.asSystem().content().wireContentText()
+                val text = param.asSystem().contentOrThrow().wireContentText()
                 val hash = shortHash(text)
                 val kind =
                     when {
@@ -143,13 +143,13 @@ internal object PromptCacheSidecarDiagnostics {
         val spans = mutableListOf<UserContentSidecarSpan>()
         messages.forEachIndexed { wireIndex, param ->
             if (!param.isUser()) return@forEachIndexed
-            val content = param.asUser().content()
+            val content = param.asUser().contentOrThrow()
             val text = when {
                 content.isText() -> content.asText()
                 content.isArrayOfContentParts() ->
                     content.asArrayOfContentParts()
                         .filter { it.isText() }
-                        .joinToString("") { it.asText().text() }
+                        .joinToString("") { it.asText().textOrThrow() }
                 else -> return@forEachIndexed
             }
             var span: SidecarMarkerSpan? = findNextSidecarMarkerSpan(text, startIndex = 0)
@@ -423,7 +423,7 @@ internal object PromptCacheSidecarDiagnostics {
     private fun ChatCompletionSystemMessageParam.Content.wireContentText(): String =
         when {
             isText() -> asText()
-            isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.text() }
+            isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
             else -> "content_parts"
         }
 

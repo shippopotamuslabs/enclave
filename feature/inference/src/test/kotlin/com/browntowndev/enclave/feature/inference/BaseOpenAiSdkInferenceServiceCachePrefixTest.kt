@@ -77,8 +77,8 @@ class BaseOpenAiSdkInferenceServiceCachePrefixTest {
             assertEquals("chat-123", params2.promptCacheKey().orElse(null))
 
             // Verify message content mapping prefix stability
-            val msgs1 = params1.messages()
-            val msgs2 = params2.messages()
+            val msgs1 = params1.messagesOrThrow()
+            val msgs2 = params2.messagesOrThrow()
 
             // At Turn 2, the prefix of the message array sent to the model must match the message array sent in Turn 1
             // (excluding the current turn's active/volatile sidecar text, which is appended at tail insert index).
@@ -142,8 +142,8 @@ class BaseOpenAiSdkInferenceServiceCachePrefixTest {
             assertEquals(listOf("chat-123"), params2._headers().values("x-grok-conv-id"))
 
             // Verify message content mapping prefix stability
-            val msgs1 = params1.messages()
-            val msgs2 = params2.messages()
+            val msgs1 = params1.messagesOrThrow()
+            val msgs2 = params2.messagesOrThrow()
 
             assertTrue(msgs2.size >= msgs1.size)
             for (i in msgs1.indices) {
@@ -199,8 +199,8 @@ class BaseOpenAiSdkInferenceServiceCachePrefixTest {
             val params2 = capturedParams[1]
 
             // Verify message content mapping prefix stability
-            val msgs1 = params1.messages()
-            val msgs2 = params2.messages()
+            val msgs1 = params1.messagesOrThrow()
+            val msgs2 = params2.messagesOrThrow()
 
             assertTrue(msgs2.size >= msgs1.size)
             for (i in msgs1.indices) {
@@ -354,26 +354,26 @@ class BaseOpenAiSdkInferenceServiceCachePrefixTest {
         when {
             isSystem() -> {
                 val sys = asSystem()
-                val content = sys.content()
+                val content = sys.contentOrThrow()
                 val contentStr =
                     if (content.isText()) {
                         content.asText()
                     } else {
                         content.asArrayOfContentParts().joinToString { part ->
-                            part.text()
+                            part.textOrThrow()
                         }
                     }
                 "SYSTEM:$contentStr"
             }
             isUser() -> {
                 val user = asUser()
-                val content = user.content()
+                val content = user.contentOrThrow()
                 val contentStr =
                     if (content.isText()) {
                         content.asText()
                     } else {
                         content.asArrayOfContentParts().joinToString { part ->
-                            if (part.isText()) part.asText().text() else "IMAGE"
+                            if (part.isText()) part.asText().textOrThrow() else "IMAGE"
                         }
                     }
                 "USER:$contentStr"
@@ -383,7 +383,9 @@ class BaseOpenAiSdkInferenceServiceCachePrefixTest {
                 val toolCallsText =
                     if (assistant.toolCalls().isPresent) {
                         assistant.toolCalls().get().joinToString { tc ->
-                            "${tc.asFunction().id()}:${tc.asFunction().function().name()}:${tc.asFunction().function().arguments()}"
+                            val fn = tc.asFunction()
+                            "${fn.idOrThrow()}:${fn.functionOrThrow().nameOrThrow()}:" +
+                                fn.functionOrThrow().argumentsOrThrow()
                         }
                     } else {
                         "no_tools"
@@ -399,7 +401,7 @@ class BaseOpenAiSdkInferenceServiceCachePrefixTest {
             }
             isTool() -> {
                 val tool = asTool()
-                "TOOL:id=${tool.toolCallId()};content=${tool.content().asText()}"
+                "TOOL:id=${tool.toolCallIdOrThrow()};content=${tool.contentOrThrow().asText()}"
             }
             else -> toString()
         }

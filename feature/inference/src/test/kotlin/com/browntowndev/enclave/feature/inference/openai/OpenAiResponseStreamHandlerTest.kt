@@ -203,10 +203,10 @@ class OpenAiResponseStreamHandlerTest {
             val state = StreamState()
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             val delta = mockk<ResponseTextDeltaEvent>()
-            every { delta.delta() } returns "Hello"
-            every { delta.itemId() } returns "item_1"
-            every { delta.outputIndex() } returns 0L
-            every { delta.contentIndex() } returns 0L
+            every { delta.deltaOrThrow() } returns "Hello"
+            every { delta.itemIdOrThrow() } returns "item_1"
+            every { delta.outputIndexOrThrow() } returns 0L
+            every { delta.contentIndexOrThrow() } returns 0L
             every { event.isOutputTextDelta() } returns true
             every { event.isOutputTextDone() } returns false
             every { event.outputTextDelta() } returns Optional.of(delta)
@@ -230,10 +230,10 @@ class OpenAiResponseStreamHandlerTest {
             state.outputTextByPart[key] = StringBuilder("Hello")
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             val done = mockk<ResponseTextDoneEvent>()
-            every { done.text() } returns "Hello world"
-            every { done.itemId() } returns "item_1"
-            every { done.outputIndex() } returns 0L
-            every { done.contentIndex() } returns 0L
+            every { done.textOrThrow() } returns "Hello world"
+            every { done.itemIdOrThrow() } returns "item_1"
+            every { done.outputIndexOrThrow() } returns 0L
+            every { done.contentIndexOrThrow() } returns 0L
             every { event.isOutputTextDelta() } returns false
             every { event.isOutputTextDone() } returns true
             every { event.outputTextDone() } returns Optional.of(done)
@@ -276,7 +276,7 @@ class OpenAiResponseStreamHandlerTest {
                     .build()
             val item = ResponseOutputItem.ofMessage(message)
             val doneEvent = mockk<ResponseOutputItemDoneEvent>()
-            every { doneEvent.item() } returns item
+            every { doneEvent.itemOrThrow() } returns item
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             every { event.isOutputItemDone() } returns true
             every { event.outputItemDone() } returns Optional.of(doneEvent)
@@ -316,11 +316,11 @@ class OpenAiResponseStreamHandlerTest {
                     .build()
             val item = ResponseOutputItem.ofMessage(message)
             val response = mockk<Response>()
-            every { response.id() } returns "resp_1"
-            every { response.output() } returns listOf(item)
+            every { response.idOrThrow() } returns "resp_1"
+            every { response.outputOrThrow() } returns listOf(item)
             every { response.usage() } returns Optional.empty()
             val completed = mockk<ResponseCompletedEvent>()
-            every { completed.response() } returns response
+            every { completed.responseOrThrow() } returns response
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             every { event.isCompleted() } returns true
             every { event.completed() } returns Optional.of(completed)
@@ -342,10 +342,10 @@ class OpenAiResponseStreamHandlerTest {
             val state = StreamState()
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             val delta = mockk<ResponseReasoningTextDeltaEvent>()
-            every { delta.delta() } returns "think"
-            every { delta.itemId() } returns "item_r"
-            every { delta.outputIndex() } returns 0L
-            every { delta.contentIndex() } returns 0L
+            every { delta.deltaOrThrow() } returns "think"
+            every { delta.itemIdOrThrow() } returns "item_r"
+            every { delta.outputIndexOrThrow() } returns 0L
+            every { delta.contentIndexOrThrow() } returns 0L
             every { event.isReasoningTextDelta() } returns true
             every { event.reasoningTextDelta() } returns Optional.of(delta)
 
@@ -366,10 +366,10 @@ class OpenAiResponseStreamHandlerTest {
             state.reasoningTextByPart[key] = StringBuilder("think")
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             val done = mockk<ResponseReasoningTextDoneEvent>()
-            every { done.text() } returns "thinking more"
-            every { done.itemId() } returns "item_r"
-            every { done.outputIndex() } returns 0L
-            every { done.contentIndex() } returns 0L
+            every { done.textOrThrow() } returns "thinking more"
+            every { done.itemIdOrThrow() } returns "item_r"
+            every { done.outputIndexOrThrow() } returns 0L
+            every { done.contentIndexOrThrow() } returns 0L
             every { event.isReasoningTextDone() } returns true
             every { event.reasoningTextDone() } returns Optional.of(done)
 
@@ -389,10 +389,10 @@ class OpenAiResponseStreamHandlerTest {
             val state = StreamState()
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             val refusalDelta = mockk<ResponseRefusalDeltaEvent>()
-            every { refusalDelta.delta() } returns "No."
-            every { refusalDelta.itemId() } returns "item_ref"
-            every { refusalDelta.outputIndex() } returns 0L
-            every { refusalDelta.contentIndex() } returns 0L
+            every { refusalDelta.deltaOrThrow() } returns "No."
+            every { refusalDelta.itemIdOrThrow() } returns "item_ref"
+            every { refusalDelta.outputIndexOrThrow() } returns 0L
+            every { refusalDelta.contentIndexOrThrow() } returns 0L
             every { event.isRefusalDelta() } returns true
             every { event.refusalDelta() } returns Optional.of(refusalDelta)
 
@@ -414,10 +414,10 @@ class OpenAiResponseStreamHandlerTest {
             state.refusalTextByPart[key] = StringBuilder("No")
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             val done = mockk<ResponseRefusalDoneEvent>()
-            every { done.refusal() } returns "No thanks"
-            every { done.itemId() } returns "item_ref"
-            every { done.outputIndex() } returns 0L
-            every { done.contentIndex() } returns 0L
+            every { done.refusalOrThrow() } returns "No thanks"
+            every { done.itemIdOrThrow() } returns "item_ref"
+            every { done.outputIndexOrThrow() } returns 0L
+            every { done.contentIndexOrThrow() } returns 0L
             every { event.isRefusalDone() } returns true
             every { event.refusalDone() } returns Optional.of(done)
 
@@ -441,19 +441,19 @@ class OpenAiResponseStreamHandlerTest {
             val usage = mockk<ResponseUsage>()
             val inputDetails = mockk<ResponseUsage.InputTokensDetails>()
             val outputDetails = mockk<ResponseUsage.OutputTokensDetails>()
-            every { response.id() } returns "resp_done"
-            every { response.output() } returns emptyList()
+            every { response.idOrThrow() } returns "resp_done"
+            every { response.outputOrThrow() } returns emptyList()
             every { response.usage() } returns Optional.of(usage)
-            every { usage.inputTokens() } returns 1_000L
-            every { usage.outputTokens() } returns 200L
-            every { usage.inputTokensDetails() } returns inputDetails
-            every { usage.outputTokensDetails() } returns outputDetails
-            every { inputDetails.cachedTokens() } returns 400L
-            every { inputDetails.cacheWriteTokens() } returns 0L
-            every { inputDetails._additionalProperties() } returns emptyMap()
-            every { outputDetails.reasoningTokens() } returns 0L
-            every { usage._additionalProperties() } returns emptyMap()
-            every { completed.response() } returns response
+            every { usage.inputTokensOrThrow() } returns 1_000L
+            every { usage.outputTokensOrThrow() } returns 200L
+            every { usage.inputTokensDetailsOrThrow() } returns inputDetails
+            every { usage.outputTokensDetailsOrThrow() } returns outputDetails
+            every { inputDetails.cachedTokensOrThrow() } returns 400L
+            every { inputDetails.cacheWriteTokens() } returns Optional.of(0L)
+            every { inputDetails._allProperties() } returns emptyMap()
+            every { outputDetails.reasoningTokensOrThrow() } returns 0L
+            every { usage._allProperties() } returns emptyMap()
+            every { completed.responseOrThrow() } returns response
             every { event.isCompleted() } returns true
             every { event.completed() } returns Optional.of(completed)
 
@@ -475,10 +475,10 @@ class OpenAiResponseStreamHandlerTest {
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             val incomplete = mockk<ResponseIncompleteEvent>()
             val response = mockk<Response>()
-            every { response.id() } returns "resp_partial"
+            every { response.idOrThrow() } returns "resp_partial"
             every { response.usage() } returns Optional.empty()
             every { response.incompleteDetails() } returns Optional.empty()
-            every { incomplete.response() } returns response
+            every { incomplete.responseOrThrow() } returns response
             every { event.isIncomplete() } returns true
             every { event.incomplete() } returns Optional.of(incomplete)
 
@@ -495,8 +495,8 @@ class OpenAiResponseStreamHandlerTest {
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             val failed = mockk<ResponseFailedEvent>()
             val response = mockk<com.openai.models.responses.Response>()
-            every { response.error() } returns Optional.of(mockk { every { message() } returns "fatal" })
-            every { failed.response() } returns response
+            every { response.error() } returns Optional.of(mockk { every { messageOrThrow() } returns "fatal" })
+            every { failed.responseOrThrow() } returns response
             every { event.isFailed() } returns true
             every { event.failed() } returns Optional.of(failed)
 
@@ -515,8 +515,8 @@ class OpenAiResponseStreamHandlerTest {
             val failed = mockk<ResponseFailedEvent>()
             val response = mockk<com.openai.models.responses.Response>()
             every { response.error() } returns
-                Optional.of(mockk { every { message() } returns "stream ended unexpectedly" })
-            every { failed.response() } returns response
+                Optional.of(mockk { every { messageOrThrow() } returns "stream ended unexpectedly" })
+            every { failed.responseOrThrow() } returns response
             every { event.isFailed() } returns true
             every { event.failed() } returns Optional.of(failed)
 
@@ -533,7 +533,7 @@ class OpenAiResponseStreamHandlerTest {
             val state = StreamState()
             val event = mockk<ResponseStreamEvent>(relaxed = true)
             val errorEvent = mockk<ResponseErrorEvent>()
-            every { errorEvent.message() } returns "broken pipe"
+            every { errorEvent.messageOrThrow() } returns "broken pipe"
             every { event.isError() } returns true
             every { event.error() } returns Optional.of(errorEvent)
 
@@ -677,8 +677,8 @@ class OpenAiResponseStreamHandlerTest {
         arguments: String,
     ): com.openai.models.responses.ResponseFunctionCallArgumentsDoneEvent {
         val functionCallDone = mockk<com.openai.models.responses.ResponseFunctionCallArgumentsDoneEvent>()
-        every { functionCallDone.itemId() } returns itemId
-        every { functionCallDone.arguments() } returns arguments
+        every { functionCallDone.itemIdOrThrow() } returns itemId
+        every { functionCallDone.arguments() } returns Optional.of(arguments)
         return functionCallDone
     }
 }

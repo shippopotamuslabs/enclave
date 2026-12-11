@@ -8,12 +8,12 @@ internal suspend fun OpenAiStreamHandlerContext.handleRefusalDelta(
     state: StreamState,
 ): StreamState {
     val refusalTextDelta = event.refusalDelta().get()
-    val text = refusalTextDelta.delta()
+    val text = refusalTextDelta.deltaOrThrow()
     val key =
         streamPartKey(
-            itemId = refusalTextDelta.itemId(),
-            outputIndex = refusalTextDelta.outputIndex(),
-            contentIndex = refusalTextDelta.contentIndex(),
+            itemId = refusalTextDelta.itemIdOrThrow(),
+            outputIndex = refusalTextDelta.outputIndexOrThrow(),
+            contentIndex = refusalTextDelta.contentIndexOrThrow(),
         )
     appendStreamDelta(state.refusalTextByPart, key, text)
     state.streamedAssistantMessage.append(text)
@@ -30,15 +30,15 @@ internal suspend fun OpenAiStreamHandlerContext.handleRefusalDone(
     val refusalTextDone = event.refusalDone().get()
     val key =
         streamPartKey(
-            itemId = refusalTextDone.itemId(),
-            outputIndex = refusalTextDone.outputIndex(),
-            contentIndex = refusalTextDone.contentIndex(),
+            itemId = refusalTextDone.itemIdOrThrow(),
+            outputIndex = refusalTextDone.outputIndexOrThrow(),
+            contentIndex = refusalTextDone.contentIndexOrThrow(),
         )
     val fallbackText =
         resolveNovelStreamText(
             parts = state.refusalTextByPart,
             key = key,
-            finalizedText = refusalTextDone.refusal(),
+            finalizedText = refusalTextDone.refusalOrThrow(),
         )
     if (fallbackText.isNotEmpty()) {
         loggingPort.debug(

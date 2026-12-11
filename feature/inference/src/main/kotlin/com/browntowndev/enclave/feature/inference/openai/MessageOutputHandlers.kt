@@ -6,11 +6,11 @@ import com.openai.models.responses.ResponseOutputMessage
 
 internal fun extractAssistantMessageText(message: ResponseOutputMessage): String =
     message
-        .content()
+        .contentOrThrow()
         .mapNotNull { content ->
             when {
-                content.isOutputText() -> content.asOutputText().text()
-                content.isRefusal() -> content.asRefusal().refusal()
+                content.isOutputText() -> content.asOutputText().textOrThrow()
+                content.isRefusal() -> content.asRefusal().refusalOrThrow()
                 else -> null
             }
         }.joinToString(separator = "")

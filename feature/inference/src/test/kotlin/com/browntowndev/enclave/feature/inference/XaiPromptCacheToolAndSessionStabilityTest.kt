@@ -60,7 +60,7 @@ class XaiPromptCacheToolAndSessionStabilityTest {
                     .last()
                     .tools()
                     .get()
-                    .map { tool -> tool.asFunction().function().name() }
+                    .map { tool -> tool.asFunction().functionOrThrow().nameOrThrow() }
 
             service.completeSingleTurn(
                 sessionMessages =
@@ -95,7 +95,7 @@ class XaiPromptCacheToolAndSessionStabilityTest {
                     .last()
                     .tools()
                     .get()
-                    .map { tool -> tool.asFunction().function().name() }
+                    .map { tool -> tool.asFunction().functionOrThrow().nameOrThrow() }
 
             assertEquals(toolsTurn1, toolsTurn2, "tools[] must not shrink or grow when only Rust active schema changes")
         }
@@ -142,18 +142,18 @@ class XaiPromptCacheToolAndSessionStabilityTest {
                 options = options,
             )
 
-            val wire = capturedParams.last().messages()
+            val wire = capturedParams.last().messagesOrThrow()
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"turn":1}""")
+                        message.asUser().contentOrThrow().asText().contains("""State ledger JSON: {"turn":1}""")
                 },
                 "same-chat frozen sidecars must replay because xAI caches the real messages[] prefix",
             )
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"turn":2}""")
+                        message.asUser().contentOrThrow().asText().contains("""State ledger JSON: {"turn":2}""")
                 },
             )
         }
@@ -187,18 +187,18 @@ class XaiPromptCacheToolAndSessionStabilityTest {
                 options = GenerationOptions(reasoningBudget = 0, chatId = ChatId("chat-2")),
             )
 
-            val wire = capturedParams.last().messages()
+            val wire = capturedParams.last().messagesOrThrow()
             assertTrue(
                 wire.none { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"chat":1}""")
+                        message.asUser().contentOrThrow().asText().contains("""State ledger JSON: {"chat":1}""")
                 },
                 "frozen sidecars must not leak between x-grok-conv-id values",
             )
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"chat":2}""")
+                        message.asUser().contentOrThrow().asText().contains("""State ledger JSON: {"chat":2}""")
                 },
             )
         }
@@ -254,11 +254,11 @@ class XaiPromptCacheToolAndSessionStabilityTest {
             assertEquals(0, appendOnly.clearCount)
             assertNull(appendOnly.lastClearReason)
             assertTrue(appendOnly.committedVolatileSidecarTexts().isNotEmpty())
-            val wire = capturedParams.last().messages()
+            val wire = capturedParams.last().messagesOrThrow()
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"turn":1}""")
+                        message.asUser().contentOrThrow().asText().contains("""State ledger JSON: {"turn":1}""")
                 },
                 "frozen sidecars must still replay after cross-turn rehydrate without budget row",
             )
@@ -324,11 +324,11 @@ class XaiPromptCacheToolAndSessionStabilityTest {
             assertEquals(0, appendOnly.clearCount)
             assertNull(appendOnly.lastClearReason)
             assertEquals(2, appendOnly.committedVolatileSidecarTexts().size)
-            val wire = capturedParams.last().messages()
+            val wire = capturedParams.last().messagesOrThrow()
             assertTrue(
                 wire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains("""State ledger JSON: {"turn":1}""")
+                        message.asUser().contentOrThrow().asText().contains("""State ledger JSON: {"turn":1}""")
                 },
                 "frozen turn:1 sidecar must replay after cross-turn rehydrate prefix drift",
             )

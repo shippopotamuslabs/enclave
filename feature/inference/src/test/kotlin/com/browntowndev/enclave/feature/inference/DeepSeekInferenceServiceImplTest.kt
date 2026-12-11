@@ -79,10 +79,10 @@ class DeepSeekInferenceServiceImplTest {
 
             val assistant =
                 requireNotNull(capturedParams)
-                    .messages()
+                    .messagesOrThrow()
                     .first { it.isAssistant() }
                     .asAssistant()
-            assertNull(assistant._additionalProperties()["reasoning_content"])
+            assertNull(assistant._allProperties()["reasoning_content"])
         }
 
     @Test
@@ -210,9 +210,9 @@ class DeepSeekInferenceServiceImplTest {
 
             val reasoning =
                 requireNotNull(capturedParams)
-                    .messages()[0]
+                    .messagesOrThrow()[0]
                     .asAssistant()
-                    ._additionalProperties()["reasoning_content"]
+                    ._allProperties()["reasoning_content"]
                     ?.convert(String::class.java)
             assertEquals("need tool output first", reasoning)
         }
@@ -345,7 +345,7 @@ class DeepSeekInferenceServiceImplTest {
 
             val assistantContent =
                 requireNotNull(capturedParams)
-                    .messages()[0]
+                    .messagesOrThrow()[0]
                     .asAssistant()
                     .content()
             assertTrue(assistantContent.isPresent)
@@ -447,9 +447,9 @@ class DeepSeekInferenceServiceImplTest {
 
             val assistant =
                 requireNotNull(capturedParams)
-                    .messages()[0]
+                    .messagesOrThrow()[0]
                     .asAssistant()
-            assertNull(assistant._additionalProperties()["reasoning_content"])
+            assertNull(assistant._allProperties()["reasoning_content"])
         }
 
     @Test
@@ -493,9 +493,9 @@ class DeepSeekInferenceServiceImplTest {
 
             val reasoning =
                 requireNotNull(capturedParams)
-                    .messages()[0]
+                    .messagesOrThrow()[0]
                     .asAssistant()
-                    ._additionalProperties()["reasoning_content"]
+                    ._allProperties()["reasoning_content"]
                     ?.convert(String::class.java)
             assertEquals("need tool output first", reasoning)
         }
@@ -646,13 +646,13 @@ class DeepSeekInferenceServiceImplTest {
         val event = mockk<ChatCompletionChunk>()
         val choice = mockk<ChatCompletionChunk.Choice>()
         val delta = mockk<ChatCompletionChunk.Choice.Delta>()
-        every { event.id() } returns "chatcmpl-deepseek-test"
+        every { event.idOrThrow() } returns "chatcmpl-deepseek-test"
         every { event.usage() } returns Optional.empty()
-        every { event.choices() } returns listOf(choice)
-        every { choice.delta() } returns delta
+        every { event.choicesOrThrow() } returns listOf(choice)
+        every { choice.deltaOrThrow() } returns delta
         every { choice.finishReason() } returns Optional.empty()
         every { delta.content() } returns Optional.empty()
-        every { delta._additionalProperties() } returns mapOf("reasoning_content" to JsonValue.from(reasoning))
+        every { delta._allProperties() } returns mapOf("reasoning_content" to JsonValue.from(reasoning))
         every { delta.toolCalls() } returns Optional.empty()
         return event
     }
@@ -661,13 +661,13 @@ class DeepSeekInferenceServiceImplTest {
         val event = mockk<ChatCompletionChunk>()
         val choice = mockk<ChatCompletionChunk.Choice>()
         val delta = mockk<ChatCompletionChunk.Choice.Delta>()
-        every { event.id() } returns "chatcmpl-deepseek-test"
+        every { event.idOrThrow() } returns "chatcmpl-deepseek-test"
         every { event.usage() } returns Optional.empty()
-        every { event.choices() } returns listOf(choice)
-        every { choice.delta() } returns delta
+        every { event.choicesOrThrow() } returns listOf(choice)
+        every { choice.deltaOrThrow() } returns delta
         every { choice.finishReason() } returns Optional.of(ChatCompletionChunk.Choice.FinishReason.STOP)
         every { delta.content() } returns Optional.empty()
-        every { delta._additionalProperties() } returns emptyMap<String, JsonValue>()
+        every { delta._allProperties() } returns emptyMap<String, JsonValue>()
         every { delta.toolCalls() } returns Optional.empty()
         return event
     }

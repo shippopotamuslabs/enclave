@@ -40,9 +40,9 @@ class AgentLoopOpenAiResponseMapperTest {
         assertEquals(2, input.size)
         assertTrue(input[0].isEasyInputMessage())
         assertTrue(input[1].isFunctionCall())
-        assertEquals("web_search", input[1].asFunctionCall().name())
-        assertEquals("call_1", input[1].asFunctionCall().callId())
-        assertEquals("""{"query":"rust"}""", input[1].asFunctionCall().arguments())
+        assertEquals("web_search", input[1].asFunctionCall().nameOrThrow())
+        assertEquals("call_1", input[1].asFunctionCall().callIdOrThrow())
+        assertEquals("""{"query":"rust"}""", input[1].asFunctionCall().argumentsOrThrow())
     }
 
     @Test
@@ -78,7 +78,7 @@ class AgentLoopOpenAiResponseMapperTest {
                 .map { it.item }
                 .first { it.isFunctionCallOutput() }
         assertEquals("call_xyz", outputItem.asFunctionCallOutput().callId().orElse(null))
-        assertTrue(outputItem.asFunctionCallOutput().output().toString().contains("""{"result":"ok"}"""))
+        assertTrue(outputItem.asFunctionCallOutput().outputOrThrow().toString().contains("""{"result":"ok"}"""))
     }
 
     @Test
@@ -115,7 +115,7 @@ class AgentLoopOpenAiResponseMapperTest {
         assertEquals("Be concise.", params.instructions().orElse(null))
         val input = params.input().orElseThrow().asResponse()
         assertTrue(input.any { it.isFunctionCall() })
-        assertFalse(input.any { it.isMessage() && it.asMessage().role().toString().contains("system") })
+        assertFalse(input.any { it.isMessage() && it.asMessage().roleOrThrow().toString().contains("system") })
     }
 
     @Test

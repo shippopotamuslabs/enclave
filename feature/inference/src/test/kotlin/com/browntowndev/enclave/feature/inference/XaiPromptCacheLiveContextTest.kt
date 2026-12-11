@@ -99,8 +99,8 @@ class XaiPromptCacheLiveContextTest {
                 options = chatOptions,
             )
             val turnOneFinal = captured.last()
-            val turnOneEligible = turnOneFinal.messages().cacheEligibleWire()
-            val turnOneTools = turnOneFinal.tools().get().map { it.asFunction().function().name() }
+            val turnOneEligible = turnOneFinal.messagesOrThrow().cacheEligibleWire()
+            val turnOneTools = turnOneFinal.tools().get().map { it.asFunction().functionOrThrow().nameOrThrow() }
 
             // ── New user prompt boundary (RustLoop sendPrompt start) ──
             service.resetAppendOnlyForNewPrompt()
@@ -127,9 +127,9 @@ class XaiPromptCacheLiveContextTest {
                 options = chatOptions,
             )
             val turnTwoFirst = captured.last()
-            val turnTwoEligible = turnTwoFirst.messages().cacheEligibleWire()
-            val turnOneWire = turnOneFinal.messages().map { it.asWireText() }
-            val turnTwoWireLines = turnTwoFirst.messages().map { it.asWireText() }
+            val turnTwoEligible = turnTwoFirst.messagesOrThrow().cacheEligibleWire()
+            val turnOneWire = turnOneFinal.messagesOrThrow().map { it.asWireText() }
+            val turnTwoWireLines = turnTwoFirst.messagesOrThrow().map { it.asWireText() }
 
             assertEquals(
                 listOf("chat-live-context"),
@@ -140,7 +140,7 @@ class XaiPromptCacheLiveContextTest {
                 listOf("chat-live-context"),
                 turnTwoFirst._headers().values("x-grok-conv-id"),
             )
-            assertEquals(turnOneTools, turnTwoFirst.tools().get().map { it.asFunction().function().name() })
+            assertEquals(turnOneTools, turnTwoFirst.tools().get().map { it.asFunction().functionOrThrow().nameOrThrow() })
 
             assertTrue(
                 turnTwoEligible.size > turnOneEligible.size,
@@ -163,11 +163,11 @@ class XaiPromptCacheLiveContextTest {
                 )
             }
 
-            val turnTwoWire = turnTwoFirst.messages()
+            val turnTwoWire = turnTwoFirst.messagesOrThrow()
             assertTrue(
                 turnTwoWire.any { message ->
                     message.isUser() &&
-                        message.asUser().content().asText().contains(ledgerSidecar(1))
+                        message.asUser().contentOrThrow().asText().contains(ledgerSidecar(1))
                 },
                 "prior sidecars are part of the xAI messages[] prefix and must be replayed",
             )
@@ -179,7 +179,7 @@ class XaiPromptCacheLiveContextTest {
                     message.isUser() &&
                         message
                             .asUser()
-                            .content()
+                            .contentOrThrow()
                             .asText()
                             .contains("advertised_tools")
                 },
@@ -207,9 +207,9 @@ class XaiPromptCacheLiveContextTest {
                 onThinkingToken = {},
                 options = chatOptions.copy(volatileTurnContext = ragContext),
             )
-            val turnOneWire = captured.last().messages()
+            val turnOneWire = captured.last().messagesOrThrow()
             val turnOneEligible = turnOneWire.cacheEligibleWire()
-            val userText = turnOneWire.first { it.isUser() }.asUser().content().asText()
+            val userText = turnOneWire.first { it.isUser() }.asUser().contentOrThrow().asText()
             assertTrue(userText.startsWith("Question needing search?"))
             assertTrue(userText.contains("[Sidecar-"))
             assertTrue(userText.contains("RELEVANT WEB SEARCH RESULTS"))
@@ -231,7 +231,7 @@ class XaiPromptCacheLiveContextTest {
                 onThinkingToken = {},
                 options = chatOptions,
             )
-            val turnTwoEligible = captured.last().messages().cacheEligibleWire()
+            val turnTwoEligible = captured.last().messagesOrThrow().cacheEligibleWire()
             assertTrue(turnTwoEligible.size > turnOneEligible.size)
             for (index in turnOneEligible.indices) {
                 assertEquals(
@@ -268,7 +268,7 @@ class XaiPromptCacheLiveContextTest {
                 onThinkingToken = {},
                 options = chatOptions,
             )
-            val afterTools = captured.last().messages().first { it.isTool() }
+            val afterTools = captured.last().messagesOrThrow().first { it.isTool() }
 
             service.completeSingleTurn(
                 sessionMessages =
@@ -289,14 +289,14 @@ class XaiPromptCacheLiveContextTest {
             val afterSummary =
                 captured
                     .last()
-                    .messages()
-                    .first { it.isTool() && it.asTool().content().asText() == toolResultJson }
+                    .messagesOrThrow()
+                    .first { it.isTool() && it.asTool().contentOrThrow().asText() == toolResultJson }
 
             assertEquals(
-                afterTools.asTool().toolCallId(),
-                afterSummary.asTool().toolCallId(),
+                afterTools.asTool().toolCallIdOrThrow(),
+                afterSummary.asTool().toolCallIdOrThrow(),
             )
-            assertEquals(toolResultJson, afterSummary.asTool().content().asText())
+            assertEquals(toolResultJson, afterSummary.asTool().contentOrThrow().asText())
         }
 
     @Test
@@ -316,7 +316,7 @@ class XaiPromptCacheLiveContextTest {
                 onThinkingToken = {},
                 options = chatOptions,
             )
-            val preTool = captured.last().messages()
+            val preTool = captured.last().messagesOrThrow()
 
             service.completeSingleTurn(
                 sessionMessages =
@@ -338,7 +338,7 @@ class XaiPromptCacheLiveContextTest {
                 onThinkingToken = {},
                 options = chatOptions,
             )
-            val postTool = captured.last().messages()
+            val postTool = captured.last().messagesOrThrow()
             val preToolParams = captured[captured.size - 2]
             val postToolParams = captured.last()
 
@@ -391,7 +391,7 @@ class XaiPromptCacheLiveContextTest {
                     .last()
                     .tools()
                     .get()
-                    .map { it.asFunction().function().name() }
+                    .map { it.asFunction().functionOrThrow().nameOrThrow() }
 
             service.completeSingleTurn(
                 sessionMessages =
@@ -412,13 +412,13 @@ class XaiPromptCacheLiveContextTest {
                 onThinkingToken = {},
                 options = chatOptions,
             )
-            val call2Eligible = captured.last().messages().cacheEligibleWire()
+            val call2Eligible = captured.last().messagesOrThrow().cacheEligibleWire()
             val toolsCall2 =
                 captured
                     .last()
                     .tools()
                     .get()
-                    .map { it.asFunction().function().name() }
+                    .map { it.asFunction().functionOrThrow().nameOrThrow() }
 
             service.completeSingleTurn(
                 sessionMessages =
@@ -436,7 +436,7 @@ class XaiPromptCacheLiveContextTest {
                 onThinkingToken = {},
                 options = chatOptions,
             )
-            val call3Eligible = captured.last().messages().cacheEligibleWire()
+            val call3Eligible = captured.last().messagesOrThrow().cacheEligibleWire()
 
             assertEquals(toolsCall1, toolsCall2, "tools[] must be identical across in-turn model calls")
             assertTrue(call3Eligible.size >= call2Eligible.size)
@@ -537,9 +537,9 @@ class XaiPromptCacheLiveContextTest {
 
     private fun ChatCompletionMessageParam.toCacheEligibleWireLineClean(): String =
         when {
-            isSystem() -> "SYSTEM:${asSystem().content().asText()}"
+            isSystem() -> "SYSTEM:${asSystem().contentOrThrow().asText()}"
             isUser() -> {
-                val cleanText = SidecarUserContentEmbedder.stripSidecarBlocks(asUser().content().asText())
+                val cleanText = SidecarUserContentEmbedder.stripSidecarBlocks(asUser().contentOrThrow().asText())
                 "USER:$cleanText"
             }
             isAssistant() -> {
@@ -547,7 +547,7 @@ class XaiPromptCacheLiveContextTest {
                 val tools =
                     if (assistant.toolCalls().isPresent) {
                         assistant.toolCalls().get().joinToString { tc ->
-                            tc.asFunction().function().name()
+                            tc.asFunction().functionOrThrow().nameOrThrow()
                         }
                     } else {
                         ""
@@ -560,13 +560,13 @@ class XaiPromptCacheLiveContextTest {
                     }
                 "ASSISTANT:text=$text;tools=$tools"
             }
-            isTool() -> "TOOL:${asTool().toolCallId()}:${asTool().content().asText()}"
+            isTool() -> "TOOL:${asTool().toolCallIdOrThrow()}:${asTool().contentOrThrow().asText()}"
             else -> toString()
         }
 
     private fun ChatCompletionMessageParam.isVolatileSidecar(): Boolean {
         if (!isSystem()) return false
-        val text = asSystem().content().asText()
+        val text = asSystem().contentOrThrow().asText()
         return PreRetrievalContextSidecar.isSidecarText(text) ||
             text.startsWith("State ledger JSON:") ||
             text.startsWith("Tool context index JSON:") ||
@@ -629,14 +629,14 @@ class XaiPromptCacheLiveContextTest {
 
     private fun ChatCompletionMessageParam.toCacheEligibleWireLine(): String =
         when {
-            isSystem() -> "SYSTEM:${asSystem().content().asText()}"
-            isUser() -> "USER:${asUser().content().asText()}"
+            isSystem() -> "SYSTEM:${asSystem().contentOrThrow().asText()}"
+            isUser() -> "USER:${asUser().contentOrThrow().asText()}"
             isAssistant() -> {
                 val assistant = asAssistant()
                 val tools =
                     if (assistant.toolCalls().isPresent) {
                         assistant.toolCalls().get().joinToString { tc ->
-                            tc.asFunction().function().name()
+                            tc.asFunction().functionOrThrow().nameOrThrow()
                         }
                     } else {
                         ""
@@ -649,16 +649,16 @@ class XaiPromptCacheLiveContextTest {
                     }
                 "ASSISTANT:text=$text;tools=$tools"
             }
-            isTool() -> "TOOL:${asTool().toolCallId()}:${asTool().content().asText()}"
+            isTool() -> "TOOL:${asTool().toolCallIdOrThrow()}:${asTool().contentOrThrow().asText()}"
             else -> toString()
         }
 
     private fun ChatCompletionMessageParam.asWireText(): String =
         when {
-            isSystem() -> "SYSTEM:${asSystem().content().asText()}"
-            isUser() -> "USER:${asUser().content().asText()}"
+            isSystem() -> "SYSTEM:${asSystem().contentOrThrow().asText()}"
+            isUser() -> "USER:${asUser().contentOrThrow().asText()}"
             isAssistant() -> "ASSISTANT:${asAssistant().toolCalls().isPresent}"
-            isTool() -> "TOOL:${asTool().toolCallId()}:${asTool().content().asText()}"
+            isTool() -> "TOOL:${asTool().toolCallIdOrThrow()}:${asTool().contentOrThrow().asText()}"
             else -> toString()
         }
 }

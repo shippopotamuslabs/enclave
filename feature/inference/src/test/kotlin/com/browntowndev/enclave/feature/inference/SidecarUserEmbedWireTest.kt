@@ -40,12 +40,12 @@ class SidecarUserEmbedWireTest {
             onThinkingToken = {},
             options = GenerationOptions(reasoningBudget = 0),
         )
-        val messages = captured.params.single().messages()
+        val messages = captured.params.single().messagesOrThrow()
         assertEquals(2, messages.size)
         assertTrue(messages[0].isSystem())
-        assertEquals("You are a helpful assistant.", messages[0].asSystem().content().asText())
+        assertEquals("You are a helpful assistant.", messages[0].asSystem().contentOrThrow().asText())
         assertTrue(messages[1].isUser())
-        val userText = messages[1].asUser().content().asText()
+        val userText = messages[1].asUser().contentOrThrow().asText()
         assertTrue(userText.startsWith("Hello"))
         assertTrue(userText.contains("[Sidecar-"))
         assertTrue(userText.contains("""State ledger JSON: {"key":"value"}"""))
@@ -67,8 +67,8 @@ class SidecarUserEmbedWireTest {
             onThinkingToken = {},
             options = GenerationOptions(reasoningBudget = 0),
         )
-        val firstUserText = captured.params.first().messages()
-            .first { it.isUser() }.asUser().content().asText()
+        val firstUserText = captured.params.first().messagesOrThrow()
+            .first { it.isUser() }.asUser().contentOrThrow().asText()
 
         captured.service.completeSingleTurn(
             sessionMessages = listOf(fixture.userMessage, fixture.assistantWithTool, fixture.toolResult),
@@ -80,8 +80,8 @@ class SidecarUserEmbedWireTest {
             onThinkingToken = {},
             options = GenerationOptions(reasoningBudget = 0),
         )
-        val secondUserText = captured.params.last().messages()
-            .first { it.isUser() }.asUser().content().asText()
+        val secondUserText = captured.params.last().messagesOrThrow()
+            .first { it.isUser() }.asUser().contentOrThrow().asText()
         // The frozen turn-1 sidecar must replay byte-identically. The live
         // turn-2 sidecar may also be appended on this message when the tail
         // is a tool result (trailing-anchor case); verify the frozen block
@@ -113,13 +113,13 @@ class SidecarUserEmbedWireTest {
             onThinkingToken = {},
             options = GenerationOptions(reasoningBudget = 0),
         )
-        val messages = captured.params.single().messages()
+        val messages = captured.params.single().messagesOrThrow()
         val userMessagesWithSidecar = messages.filter { it.isUser() }
-            .filter { it.asUser().content().asText().contains("[Sidecar-") }
+            .filter { it.asUser().contentOrThrow().asText().contains("[Sidecar-") }
         assertEquals(1, userMessagesWithSidecar.size)
-        assertTrue(userMessagesWithSidecar.single().asUser().content().asText().startsWith("Second"))
+        assertTrue(userMessagesWithSidecar.single().asUser().contentOrThrow().asText().startsWith("Second"))
         val firstUser = messages.first { it.isUser() }
-        assertFalse(firstUser.asUser().content().asText().contains("[Sidecar-"))
+        assertFalse(firstUser.asUser().contentOrThrow().asText().contains("[Sidecar-"))
     }
 
     @Test
@@ -169,10 +169,10 @@ class SidecarUserEmbedWireTest {
             onThinkingToken = {},
             options = GenerationOptions(reasoningBudget = 0),
         )
-        val messages = captured.params.single().messages()
+        val messages = captured.params.single().messagesOrThrow()
         val systemMessages = messages.filter { it.isSystem() }
         assertEquals(1, systemMessages.size)
-        assertEquals("You are a helpful assistant.", systemMessages.single().asSystem().content().asText())
+        assertEquals("You are a helpful assistant.", systemMessages.single().asSystem().contentOrThrow().asText())
     }
 
     @Test
@@ -200,9 +200,9 @@ class SidecarUserEmbedWireTest {
             onThinkingToken = {},
             options = GenerationOptions(reasoningBudget = 0),
         )
-        val messages = captured.params.last().messages()
+        val messages = captured.params.last().messagesOrThrow()
         val lastUser = messages.last { it.isUser() }
-        assertTrue(lastUser.asUser().content().asText().contains("[Sidecar-"))
+        assertTrue(lastUser.asUser().contentOrThrow().asText().contains("[Sidecar-"))
     }
 
     @Test
@@ -220,8 +220,8 @@ class SidecarUserEmbedWireTest {
             onThinkingToken = {},
             options = GenerationOptions(reasoningBudget = 0),
         )
-        val userText = captured.params.single().messages()
-            .first { it.isUser() }.asUser().content().asText()
+        val userText = captured.params.single().messagesOrThrow()
+            .first { it.isUser() }.asUser().contentOrThrow().asText()
         val metadataIdx = userText.indexOf("[Metadata:")
         val sidecarIdx = userText.indexOf("[Sidecar-")
         assertTrue(metadataIdx in 0 until sidecarIdx, "Metadata must appear before Sidecar")
@@ -242,10 +242,10 @@ class SidecarUserEmbedWireTest {
             onThinkingToken = {},
             options = GenerationOptions(reasoningBudget = 0, imageUris = listOf(imageFile.toURI().toString())),
         )
-        val userMsg = captured.params.single().messages().first { it.isUser() }
-        val parts = userMsg.asUser().content().asArrayOfContentParts()
+        val userMsg = captured.params.single().messagesOrThrow().first { it.isUser() }
+        val parts = userMsg.asUser().contentOrThrow().asArrayOfContentParts()
         assertTrue(parts.first().isText(), "first part must be text")
-        val firstText = parts.first().asText().text()
+        val firstText = parts.first().asText().textOrThrow()
         assertTrue(firstText.contains("[Sidecar-"), "sidecar must be in first text part")
         assertTrue(firstText.contains("""State ledger JSON: {"k":1}"""))
         assertTrue(parts.any { it.isImageUrl() }, "an image part must be present")

@@ -111,10 +111,10 @@ class SidecarResponsesEmbedTest {
         val tailInput = segments.filterIsInstance<ResponseWireSegment.Input>().last()
         assertTrue(tailInput.item.isMessage())
         val msg = tailInput.item.asMessage()
-        val parts = msg.content()
+        val parts = msg.contentOrThrow()
         assertTrue(parts.first().isInputText())
-        assertTrue(parts.first().asInputText().text().contains("[Sidecar-"))
-        assertTrue(parts.first().asInputText().text().contains("ledger"))
+        assertTrue(parts.first().asInputText().textOrThrow().contains("[Sidecar-"))
+        assertTrue(parts.first().asInputText().textOrThrow().contains("ledger"))
         assertTrue(parts.any { it.isInputImage() }, "image part must be preserved")
         assertEquals(2, parts.size, "should have exactly one text part and one image part")
     }
@@ -155,11 +155,11 @@ class SidecarResponsesEmbedTest {
         )
 
         val tailInput = segments.filterIsInstance<ResponseWireSegment.Input>().single()
-        val parts = tailInput.item.asMessage().content()
+        val parts = tailInput.item.asMessage().contentOrThrow()
         assertEquals(2, parts.size, "sidecar text should be added without dropping the image")
         assertTrue(parts.first().isInputText())
-        assertTrue(parts.first().asInputText().text().contains("[Sidecar-"))
-        assertTrue(parts.first().asInputText().text().contains("ledger"))
+        assertTrue(parts.first().asInputText().textOrThrow().contains("[Sidecar-"))
+        assertTrue(parts.first().asInputText().textOrThrow().contains("ledger"))
         assertEquals(1, parts.count { it.isInputImage() })
         assertTrue(parts.single { it.isInputImage() }.asInputImage().toString().contains(imageUrl))
     }
@@ -216,12 +216,12 @@ class SidecarResponsesEmbedTest {
         val inputItems = segments.filterIsInstance<ResponseWireSegment.Input>().map { it.item }
         val userText =
             inputItems
-                .first { it.isMessage() && it.asMessage().role().toString().contains("user") }
+                .first { it.isMessage() && it.asMessage().roleOrThrow().toString().contains("user") }
                 .asMessage()
-                .content()
+                .contentOrThrow()
                 .first { it.isInputText() }
                 .asInputText()
-                .text()
+                .textOrThrow()
         assertTrue(userText.contains("""State ledger JSON: {"turn":1}"""))
         assertTrue(userText.contains("""State ledger JSON: {"turn":2}"""))
         assertTrue(inputItems.any { it.isFunctionCallOutput() }, "tool result replay must remain intact")

@@ -34,8 +34,8 @@ internal fun accumulateOpenAiStreamUsage(
 ) {
     if (!event.usage().isPresent) return
     val usage = event.usage().get()
-    state.inputTokens = coalesceMax(state.inputTokens, usage.promptTokens().toInt())
-    state.outputTokens = coalesceMax(state.outputTokens, usage.completionTokens().toInt())
+    state.inputTokens = coalesceMax(state.inputTokens, usage.promptTokensOrThrow().toInt())
+    state.outputTokens = coalesceMax(state.outputTokens, usage.completionTokensOrThrow().toInt())
     if (usage.completionTokensDetails().isPresent) {
         val details = usage.completionTokensDetails().get()
         if (details.reasoningTokens().isPresent) {
@@ -49,16 +49,16 @@ internal fun accumulateOpenAiStreamUsage(
             state.cacheReadInputTokens =
                 coalesceMax(state.cacheReadInputTokens, details.cachedTokens().get().toInt())
         }
-        // openai-java 4.119 promotes cache_write_tokens to a typed field;
-        // keep the additional-properties fallback for older payloads.
+        // cache_write_tokens is a typed field on the chat usage details; keep
+        // the additional-properties fallback for payloads that only carry it untyped.
         val writeTokens = details.cacheWriteTokens().orElse(null)?.toInt()
-            ?: parseJsonValueToInt(details._additionalProperties()["cache_write_tokens"])
+            ?: parseJsonValueToInt(details._allProperties()["cache_write_tokens"])
         writeTokens?.let { state.cacheWriteInputTokens = coalesceMax(state.cacheWriteInputTokens, it) }
     }
-    parseJsonValueToInt(usage._additionalProperties()["cache_read_tokens"])?.let { readTokens ->
+    parseJsonValueToInt(usage._allProperties()["cache_read_tokens"])?.let { readTokens ->
         state.cacheReadInputTokens = coalesceMax(state.cacheReadInputTokens, readTokens)
     }
-    parseJsonValueToInt(usage._additionalProperties()["cache_write_tokens"])?.let { writeTokens ->
+    parseJsonValueToInt(usage._allProperties()["cache_write_tokens"])?.let { writeTokens ->
         state.cacheWriteInputTokens = coalesceMax(state.cacheWriteInputTokens, writeTokens)
     }
     parseOpenRouterUsageCost(usage)?.let { state.costUsd = it }
@@ -76,33 +76,36 @@ internal fun accumulateResponseStreamUsage(
     usage: ResponseUsage,
     state: OpenAiStreamUsageAccumulator,
 ) {
-    state.inputTokens = coalesceMax(state.inputTokens, usage.inputTokens().toInt())
-    state.outputTokens = coalesceMax(state.outputTokens, usage.outputTokens().toInt())
-    val reasoning = usage.outputTokensDetails().reasoningTokens()
+    state.inputTokens = coalesceMax(state.inputTokens, usage.inputTokensOrThrow().toInt())
+    state.outputTokens = coalesceMax(state.outputTokens, usage.outputTokensOrThrow().toInt())
+    val reasoning = usage.outputTokensDetailsOrThrow().reasoningTokensOrThrow()
     if (reasoning > 0L) {
         state.reasoningTokens = coalesceMax(state.reasoningTokens, reasoning.toInt())
     }
+    val inputTokensDetails = usage.inputTokensDetailsOrThrow()
     state.cacheReadInputTokens =
-        coalesceMax(state.cacheReadInputTokens, usage.inputTokensDetails().cachedTokens().toInt())
-    val typedWriteTokens = usage.inputTokensDetails().cacheWriteTokens()
-    val writeTokens = if (typedWriteTokens > 0L) {
+        coalesceMax(state.cacheReadInputTokens, inputTokensDetails.cachedTokensOrThrow().toInt())
+    // The typed cache_write_tokens read is Optional in openai-java 5.x; keep the
+    // additional-properties fallback for payloads that only carry it untyped.
+    val typedWriteTokens = inputTokensDetails.cacheWriteTokens().orElse(null)
+    val writeTokens = if (typedWriteTokens != null && typedWriteTokens > 0L) {
         typedWriteTokens.toInt()
     } else {
-        parseJsonValueToInt(usage.inputTokensDetails()._additionalProperties()["cache_write_tokens"])
+        parseJsonValueToInt(inputTokensDetails._allProperties()["cache_write_tokens"])
     }
     writeTokens?.let { state.cacheWriteInputTokens = coalesceMax(state.cacheWriteInputTokens, it) }
-    parseJsonValueToInt(usage._additionalProperties()["cache_read_tokens"])?.let { readTokens ->
+    parseJsonValueToInt(usage._allProperties()["cache_read_tokens"])?.let { readTokens ->
         state.cacheReadInputTokens = coalesceMax(state.cacheReadInputTokens, readTokens)
     }
-    parseJsonValueToInt(usage._additionalProperties()["cache_write_tokens"])?.let { writeTokens ->
+    parseJsonValueToInt(usage._allProperties()["cache_write_tokens"])?.let { writeTokens ->
         state.cacheWriteInputTokens = coalesceMax(state.cacheWriteInputTokens, writeTokens)
     }
     parseOpenRouterUsageCost(usage)?.let { state.costUsd = it }
 }
 
-private fun parseOpenRouterUsageCost(usage: CompletionUsage): BigDecimal? = parseUsageCostJsonValue(usage._additionalProperties()["cost"])
+private fun parseOpenRouterUsageCost(usage: CompletionUsage): BigDecimal? = parseUsageCostJsonValue(usage._allProperties()["cost"])
 
-private fun parseOpenRouterUsageCost(usage: ResponseUsage): BigDecimal? = parseUsageCostJsonValue(usage._additionalProperties()["cost"])
+private fun parseOpenRouterUsageCost(usage: ResponseUsage): BigDecimal? = parseUsageCostJsonValue(usage._allProperties()["cost"])
 
 private fun parseUsageCostJsonValue(value: JsonValue?): BigDecimal? {
     if (value == null) return null

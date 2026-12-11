@@ -131,9 +131,9 @@ internal object OpenAiCompatibleResponseSidecarPlacement {
         markers: List<SidecarMarker>,
     ): ResponseWireSegment.Input? {
         val msg = item.asMessage()
-        val role = msg.role()
+        val role = msg.roleOrThrow()
         if (!role.toString().contains("user")) return null
-        val contentParts = msg.content()
+        val contentParts = msg.contentOrThrow()
         if (contentParts.any { part -> !part.isInputText() && !part.isInputImage() }) {
             // The SDK builder path here only round-trips typed text/image parts; keep
             // unknown content intact instead of silently dropping it during sidecar embed.
@@ -169,17 +169,17 @@ internal object OpenAiCompatibleResponseSidecarPlacement {
         firstTextIndex: Int,
         markers: List<SidecarMarker>,
     ): ResponseInputItem.Message {
-        val role = message.role()
-        val contentParts = message.content()
+        val role = message.roleOrThrow()
+        val contentParts = message.contentOrThrow()
         val builder = ResponseInputItem.Message.builder().role(role)
         for (i in contentParts.indices) {
             val part = contentParts[i]
             if (i == firstTextIndex) {
-                val baseText = part.asInputText().text()
+                val baseText = part.asInputText().textOrThrow()
                 val embeddedText = SidecarUserContentEmbedder.embed(baseText, markers)
                 builder.addInputTextContent(embeddedText)
             } else if (part.isInputText()) {
-                builder.addInputTextContent(part.asInputText().text())
+                builder.addInputTextContent(part.asInputText().textOrThrow())
             } else if (part.isInputImage()) {
                 builder.addContent(part.asInputImage())
             }
@@ -191,8 +191,8 @@ internal object OpenAiCompatibleResponseSidecarPlacement {
         message: ResponseInputItem.Message,
         markers: List<SidecarMarker>,
     ): ResponseInputItem.Message {
-        val role = message.role()
-        val contentParts = message.content()
+        val role = message.roleOrThrow()
+        val contentParts = message.contentOrThrow()
         val builder =
             ResponseInputItem.Message
                 .builder()
@@ -219,8 +219,8 @@ internal object OpenAiCompatibleResponseSidecarPlacement {
 
     private fun isUserInputItem(item: ResponseInputItem): Boolean =
         when {
-            item.isMessage() -> item.asMessage().role().toString().contains("user")
-            item.isEasyInputMessage() -> item.asEasyInputMessage().role().toString().contains("user")
+            item.isMessage() -> item.asMessage().roleOrThrow().toString().contains("user")
+            item.isEasyInputMessage() -> item.asEasyInputMessage().roleOrThrow().toString().contains("user")
             else -> false
         }
 
@@ -228,15 +228,15 @@ internal object OpenAiCompatibleResponseSidecarPlacement {
         when {
             item.isMessage() -> {
                 val msg = item.asMessage()
-                if (!msg.role().toString().contains("user")) return null
-                val textParts = msg.content().filter { it.isInputText() }
+                if (!msg.roleOrThrow().toString().contains("user")) return null
+                val textParts = msg.contentOrThrow().filter { it.isInputText() }
                 if (textParts.isEmpty()) return null
-                textParts.joinToString("") { it.asInputText().text() }
+                textParts.joinToString("") { it.asInputText().textOrThrow() }
             }
             item.isEasyInputMessage() -> {
                 val msg = item.asEasyInputMessage()
-                if (!msg.role().toString().contains("user")) return null
-                val content = msg.content()
+                if (!msg.roleOrThrow().toString().contains("user")) return null
+                val content = msg.contentOrThrow()
                 if (!content.isTextInput()) return null
                 content.asTextInput()
             }

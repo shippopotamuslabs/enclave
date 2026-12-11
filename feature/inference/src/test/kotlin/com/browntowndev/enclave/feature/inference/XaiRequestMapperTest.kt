@@ -101,11 +101,11 @@ class XaiRequestMapperTest {
                 .asResponse()
                 .firstOrNull { item ->
                     item.isEasyInputMessage() &&
-                        item.asEasyInputMessage().role() == EasyInputMessage.Role.ASSISTANT
+                        item.asEasyInputMessage().roleOrThrow() == EasyInputMessage.Role.ASSISTANT
                 }
 
         assertTrue(assistantItem != null)
-        assertTrue(assistantItem!!.asEasyInputMessage().content().toString().contains("Hi there!"))
+        assertTrue(assistantItem!!.asEasyInputMessage().contentOrThrow().toString().contains("Hi there!"))
         assertFalse(assistantItem.toString().contains("input_text"))
     }
 

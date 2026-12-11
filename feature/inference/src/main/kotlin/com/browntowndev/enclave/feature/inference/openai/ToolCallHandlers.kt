@@ -10,7 +10,7 @@ internal fun OpenAiStreamHandlerContext.handleFunctionCallArgumentsDone(
     state: StreamState,
 ): StreamState {
     val functionCallDone = event.functionCallArgumentsDone().get()
-    val cachedFunctionCall = state.capturedFunctionCallByKey[functionCallDone.itemId()]
+    val cachedFunctionCall = state.capturedFunctionCallByKey[functionCallDone.itemIdOrThrow()]
     // openai-java 4.119 dropped `name` from ResponseFunctionCallArgumentsDoneEvent;
     // resolve the tool name from the captured function-call metadata instead.
     val toolName =
@@ -25,14 +25,11 @@ internal fun OpenAiStreamHandlerContext.handleFunctionCallArgumentsDone(
                 defaultTool
             }
     val argumentsJson =
-        runCatching { functionCallDone.arguments() }
-            .getOrElse { error ->
-                cachedFunctionCall?.argumentsJson?.let { return@getOrElse it }
-                throw IllegalStateException(
-                    "Function call done event missing arguments provider=$provider model=$modelId",
-                    error,
-                )
-            }
+        functionCallDone.arguments().orElse(null)
+            ?: cachedFunctionCall?.argumentsJson
+            ?: throw IllegalStateException(
+                "Function call done event missing arguments provider=$provider model=$modelId",
+            )
     state.toolCallRequests +=
         ToolCallRequest(
             toolName = toolName,
@@ -44,8 +41,8 @@ internal fun OpenAiStreamHandlerContext.handleFunctionCallArgumentsDone(
             userMessageId = userMessageId,
             assistantMessageId = assistantMessageId,
         )
-    state.providerToolCallIds += cachedFunctionCall?.callId ?: functionCallDone.itemId()
-    state.providerToolItemIds += cachedFunctionCall?.itemId ?: functionCallDone.itemId()
+    state.providerToolCallIds += cachedFunctionCall?.callId ?: functionCallDone.itemIdOrThrow()
+    state.providerToolItemIds += cachedFunctionCall?.itemId ?: functionCallDone.itemIdOrThrow()
     return state
 }
 
@@ -53,7 +50,7 @@ internal suspend fun OpenAiStreamHandlerContext.handleOutputItemAdded(
     event: ResponseStreamEvent,
     state: StreamState,
 ): StreamState {
-    captureFunctionCallMetadata(event.outputItemAdded().get().item(), state.capturedFunctionCallByKey)
+    captureFunctionCallMetadata(event.outputItemAdded().get().itemOrThrow(), state.capturedFunctionCallByKey)
     return state
 }
 
@@ -61,7 +58,7 @@ internal suspend fun OpenAiStreamHandlerContext.handleOutputItemDone(
     event: ResponseStreamEvent,
     state: StreamState,
 ): StreamState {
-    val item = event.outputItemDone().get().item()
+    val item = event.outputItemDone().get().itemOrThrow()
     captureFunctionCallMetadata(item, state.capturedFunctionCallByKey)
     reconcileAssistantMessageOutputItem(
         item = item,
@@ -77,14 +74,14 @@ private fun captureFunctionCallMetadata(
 ) {
     if (!item.isFunctionCall()) return
     val functionCall = item.asFunctionCall()
-    val itemId = functionCall.id().orElse(functionCall.callId())
+    val itemId = functionCall.id().orElseGet { functionCall.callIdOrThrow() }
     val captured =
         CapturedFunctionCall(
             itemId = itemId,
-            callId = functionCall.callId(),
-            toolName = functionCall.name(),
-            argumentsJson = functionCall.arguments(),
+            callId = functionCall.callIdOrThrow(),
+            toolName = functionCall.nameOrThrow(),
+            argumentsJson = functionCall.argumentsOrThrow(),
         )
     sink[itemId] = captured
-    sink[functionCall.callId()] = captured
+    sink[functionCall.callIdOrThrow()] = captured
 }

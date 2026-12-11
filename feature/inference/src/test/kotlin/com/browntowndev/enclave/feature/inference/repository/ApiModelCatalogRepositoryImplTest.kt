@@ -503,19 +503,19 @@ class ApiModelCatalogRepositoryImplTest {
                         mockk {
                             every { list() } returns
                                 mockk {
-                                    every { data() } returns
+                                    every { dataOrThrow() } returns
                                         listOf(
                                             mockk {
-                                                every { id() } returns "gpt-4o"
-                                                every { created() } returns 123L
+                                                every { idOrThrow() } returns "gpt-4o"
+                                                every { createdOrThrow() } returns 123L
                                             },
                                             mockk {
-                                                every { id() } returns "dall-e-2"
-                                                every { created() } returns 123L
+                                                every { idOrThrow() } returns "dall-e-2"
+                                                every { createdOrThrow() } returns 123L
                                             },
                                             mockk {
-                                                every { id() } returns "whisper-1"
-                                                every { created() } returns 123L
+                                                every { idOrThrow() } returns "whisper-1"
+                                                every { createdOrThrow() } returns 123L
                                             },
                                         )
                                 }

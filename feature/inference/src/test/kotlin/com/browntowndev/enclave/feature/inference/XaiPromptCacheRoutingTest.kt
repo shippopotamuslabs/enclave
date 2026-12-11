@@ -296,10 +296,10 @@ class XaiPromptCacheRoutingTest {
             )
 
             val params = capturedParams.single()
-            val messages = params.messages()
+            val messages = params.messagesOrThrow()
             val assistantMessage = messages.first { it.isAssistant() }.asAssistant()
 
-            val reasoningContent = assistantMessage._additionalProperties()["reasoning_content"]?.convert(String::class.java)
+            val reasoningContent = assistantMessage._allProperties()["reasoning_content"]?.convert(String::class.java)
             assertEquals("let's search", reasoningContent)
             assertTrue(assistantMessage.content().isPresent)
             assertEquals(".", assistantMessage.content().get().asText())

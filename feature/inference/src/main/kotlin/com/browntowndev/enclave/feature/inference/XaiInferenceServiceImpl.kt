@@ -89,12 +89,12 @@ open class XaiInferenceServiceImpl(
                     when {
                         param.isSystem() ->
                             "sys:${
-                                param.asSystem().content().asText()
+                                param.asSystem().contentOrThrow().asText()
                                     .take(XAI_WIRE_LOG_SYSTEM_PREVIEW_CHARS)
                             }"
                         param.isUser() ->
                             "user:${
-                                param.asUser().content().asText()
+                                param.asUser().contentOrThrow().asText()
                                     .take(XAI_WIRE_LOG_USER_PREVIEW_CHARS)
                             }"
                         param.isAssistant() -> "asst"

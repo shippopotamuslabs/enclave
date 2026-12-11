@@ -10,11 +10,11 @@ internal suspend fun OpenAiStreamHandlerContext.handleCompleted(
         event
             .completed()
             .get()
-            .response()
-    state.responseId = response.id()
+            .responseOrThrow()
+    state.responseId = response.idOrThrow()
     state.receivedTerminalEvent = true
     state.applyResponseUsage(response)
-    response.output().forEach { item ->
+    response.outputOrThrow().forEach { item ->
         reconcileAssistantMessageOutputItem(
             item = item,
             state = state,
@@ -37,8 +37,8 @@ internal fun OpenAiStreamHandlerContext.handleIncomplete(
     state: StreamState,
 ): StreamState {
     val incompleteEvent = event.incomplete().get()
-    val response = incompleteEvent.response()
-    state.responseId = response.id()
+    val response = incompleteEvent.responseOrThrow()
+    state.responseId = response.idOrThrow()
     state.receivedTerminalEvent = true
     state.applyResponseUsage(response)
     val details = response.incompleteDetails().map { it.toString() }.orElse("none")
@@ -57,9 +57,9 @@ internal suspend fun OpenAiStreamHandlerContext.handleFailed(
     val failedEvent = event.failed().get()
     val errorMsg =
         failedEvent
-            .response()
+            .responseOrThrow()
             .error()
-            .map { it.message() }
+            .map { it.messageOrThrow() }
             .orElse("Unknown API error")
     if (shouldRecoverFromStreamTermination(state, errorMsg)) {
         loggingPort.warning(
@@ -78,7 +78,7 @@ internal suspend fun OpenAiStreamHandlerContext.handleError(
     state: StreamState,
 ): StreamState {
     val errorEvent = event.error().get()
-    val errorMsg = errorEvent.message()
+    val errorMsg = errorEvent.messageOrThrow()
     if (shouldRecoverFromStreamTermination(state, errorMsg)) {
         loggingPort.warning(
             tag,
