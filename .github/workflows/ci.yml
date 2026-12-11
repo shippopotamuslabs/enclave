@@ -126,6 +126,7 @@ jobs:
       test_infra: ${{ steps.filter.outputs.test_infra }}
       app: ${{ steps.filter.outputs.app }}
       core_domain: ${{ steps.filter.outputs.core_domain }}
+      core_application: ${{ steps.filter.outputs.core_application }}
       core_infrastructure_data: ${{ steps.filter.outputs.core_infrastructure_data }}
       core_presentation_ui: ${{ steps.filter.outputs.core_presentation_ui }}
       core_support_testing: ${{ steps.filter.outputs.core_support_testing }}
@@ -188,6 +189,8 @@ jobs:
               - 'app/**'
             core_domain:
               - 'core/domain/**'
+            core_application:
+              - 'core/application/**'
             core_infrastructure_data:
               - 'core/infrastructure/data/**'
             core_presentation_ui:
@@ -489,8 +492,8 @@ jobs:
             tasks: ":app:testDebugUnitTest"
             fast: ":app:testFastDebugUnitTest"
           - leg: core-domain
-            tasks: ":core:domain:testDebugUnitTest"
-            fast: ":core:domain:testFastDebugUnitTest"
+            tasks: ":core:domain:testDebugUnitTest :core:application:testDebugUnitTest"
+            fast: ":core:domain:testFastDebugUnitTest :core:application:testFastDebugUnitTest"
           - leg: core-infrastructure-data
             tasks: ":core:infrastructure:data:testDebugUnitTest"
             fast: ":core:infrastructure:data:testFastDebugUnitTest"
@@ -571,6 +574,7 @@ jobs:
                 ;;
               core-domain)
                 add_slow "${{ needs.changes.outputs.core_domain }}" ":core:domain:testSlowDebugUnitTest"
+                add_slow "${{ needs.changes.outputs.core_application }}" ":core:application:testSlowDebugUnitTest"
                 ;;
               core-infrastructure-data)
                 add_slow "${{ needs.changes.outputs.core_infrastructure_data }}" ":core:infrastructure:data:testSlowDebugUnitTest"
