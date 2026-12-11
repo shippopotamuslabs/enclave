@@ -1126,8 +1126,9 @@ class RustLoopInferenceServiceTest {
                 }
             val service = createService(agentLoopPort = port, inner = inner)
 
-            service.sendPrompt("stream").toList()
+            val events = service.sendPrompt("stream").toList()
 
+            assertTrue(events.none { it is InferenceEvent.Error }, "sendPrompt failed instead of streaming: " + events)
             assertEquals(listOf("Hello", " world"), streamedTokens)
         }
 
