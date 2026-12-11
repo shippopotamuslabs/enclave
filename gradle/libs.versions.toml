@@ -55,9 +55,11 @@ anthropic = "3.21.0"
 googleGenai = "2.8.0"
 coil = "3.7.0"
 telephoto = "0.19.0"
-# 2.2.0 changes fallback blur rendering (glass bars render un-tinted in
-# screenshot tests); held at 2.0.1 pending a dedicated Haze 2.2 migration.
-haze = "2.0.1"
+# 2.2.0 (ENC-622): Blur styles are opaque identity-compared leaves, so
+# EnclaveModifiers hoists the resolver output with remember(style);
+# fallbackColorEffect(tint) is retained and takes precedence in the
+# 2.2 scrim fallback (see GlassStyleResolver).
+haze = "2.2.0"
 jtokkit = "1.1.0"
 media3 = "1.11.1"
 commonmark = "0.33.0"
