@@ -8,12 +8,12 @@ internal suspend fun OpenAiStreamHandlerContext.handleOutputTextDelta(
     state: StreamState,
 ): StreamState {
     val outputTextDelta = event.outputTextDelta().get()
-    val text = outputTextDelta.delta()
+    val text = outputTextDelta.deltaOrThrow()
     val key =
         streamPartKey(
-            itemId = outputTextDelta.itemId(),
-            outputIndex = outputTextDelta.outputIndex(),
-            contentIndex = outputTextDelta.contentIndex(),
+            itemId = outputTextDelta.itemIdOrThrow(),
+            outputIndex = outputTextDelta.outputIndexOrThrow(),
+            contentIndex = outputTextDelta.contentIndexOrThrow(),
         )
     appendStreamDelta(state.outputTextByPart, key, text)
     state.streamedAssistantMessage.append(text)
@@ -30,15 +30,15 @@ internal suspend fun OpenAiStreamHandlerContext.handleOutputTextDone(
     val outputTextDone = event.outputTextDone().get()
     val key =
         streamPartKey(
-            itemId = outputTextDone.itemId(),
-            outputIndex = outputTextDone.outputIndex(),
-            contentIndex = outputTextDone.contentIndex(),
+            itemId = outputTextDone.itemIdOrThrow(),
+            outputIndex = outputTextDone.outputIndexOrThrow(),
+            contentIndex = outputTextDone.contentIndexOrThrow(),
         )
     val fallbackText =
         resolveNovelStreamText(
             parts = state.outputTextByPart,
             key = key,
-            finalizedText = outputTextDone.text(),
+            finalizedText = outputTextDone.textOrThrow(),
         )
     if (fallbackText.isNotEmpty()) {
         loggingPort.debug(
