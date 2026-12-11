@@ -5,9 +5,12 @@ import android.net.Uri
 import com.browntowndev.enclave.application.port.repository.PendingStudioMediaUpload
 import com.browntowndev.enclave.application.port.repository.StudioMediaCloudSyncPort
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
+import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -22,20 +25,37 @@ class StudioMediaCloudSyncAdapter
         private val studioMediaDao: StudioMediaDao,
         private val localEncryption: LocalDataEncryptionService,
         private val mediaStore: EncryptedMediaFileStore,
+        private val healer: SensitivePersistenceSelfHealer,
     ) : StudioMediaCloudSyncPort {
-        override suspend fun pendingUploads(): List<PendingStudioMediaUpload> =
-            studioMediaDao.getPendingUploads().map { media ->
+        // Persisted rows are encrypted at rest (saveMedia encrypts the whole
+        // entity, mediaUri included): recover plaintext through the same
+        // mapper the repository uses before handing URIs to the upload path
+        // (ENC-635). Previously FAILED rows are requeued only when their
+        // local bytes still exist, so a permanently missing file does not
+        // retry forever.
+        override suspend fun pendingUploads(): List<PendingStudioMediaUpload> {
+            val pending = studioMediaDao.getPendingUploads().map { decrypt(it) }
+            val recovered =
+                studioMediaDao.getFailedUploads()
+                    .map { decrypt(it) }
+                    .filter { hasLocalBytes(it.mediaUri) }
+            return (pending + recovered).map { media ->
                 PendingStudioMediaUpload(
                     id = media.id,
                     mediaUri = media.mediaUri,
-                    stagingDownloadUrl =
-                        media.stagingRemoteUrl?.let {
-                            localEncryption.decryptString(
-                                it,
-                                AadContext("StudioMediaEntity", "stagingRemoteUrl", media.id).toBytes(),
-                            )
-                        },
+                    stagingDownloadUrl = media.stagingRemoteUrl,
                 )
+            }
+        }
+
+        private fun decrypt(media: StudioMediaEntity): StudioMediaEntity =
+            SensitiveEntityFieldEncryptors.decrypt(media, healer, null)
+
+        private fun hasLocalBytes(mediaUri: String): Boolean =
+            when {
+                mediaUri.startsWith("content://") -> true
+                mediaUri.startsWith("file://") -> File(mediaUri.removePrefix("file://")).exists()
+                else -> File(mediaUri).exists()
             }
 
         override suspend fun pendingDeletionIds(): List<String> = studioMediaDao.getPendingDeletions().map { it.id }

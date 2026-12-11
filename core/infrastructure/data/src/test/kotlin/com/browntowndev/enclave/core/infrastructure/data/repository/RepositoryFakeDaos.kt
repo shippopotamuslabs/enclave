@@ -333,6 +333,8 @@ class FakeStudioMediaDao(
 
     override suspend fun getPendingUploads(): List<StudioMediaEntity> = emptyList()
 
+    override suspend fun getFailedUploads(): List<StudioMediaEntity> = emptyList()
+
     override suspend fun getUploaded(): List<StudioMediaEntity> = uploadedEntities
 
     override suspend fun getPendingDeletions(): List<StudioMediaEntity> = emptyList()

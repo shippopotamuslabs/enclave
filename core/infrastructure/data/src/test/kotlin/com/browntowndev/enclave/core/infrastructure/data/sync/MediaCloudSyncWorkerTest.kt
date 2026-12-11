@@ -17,6 +17,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDa
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
@@ -233,6 +235,106 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             verify(exactly = 0) { storage.reference }
         }
 
+
+    @Test
+    fun `doWork uploads newly saved media whose mediaUri is encrypted at rest`() =
+        runBlocking {
+            // Arrange: exactly what StudioRepositoryImpl.saveMedia persists — the
+            // whole row encrypted, mediaUri included (ENC-635).
+            val mediaFile = kotlin.io.path.createTempFile(suffix = ".jpg").toFile()
+            mediaFile.deleteOnExit()
+            EncryptedMediaFileStore(cryptoManager).writeEncryptedOrThrow(mediaFile, byteArrayOf(9, 8, 7))
+            val mediaId = "media-encrypted"
+            val healer = testSensitiveSelfHealer(localEncryption)
+            database.studioMediaDao().insertMedia(
+                SensitiveEntityFieldEncryptors.encrypt(
+                    StudioMediaEntity(
+                        id = mediaId,
+                        prompt = "test",
+                        mediaUri = "file://${mediaFile.absolutePath}",
+                        mediaType = "IMAGE",
+                    ),
+                    healer,
+                ),
+            )
+            val storageRef = mockk<StorageReference>(relaxed = true)
+            val uploadTask = mockk<com.google.firebase.storage.UploadTask>(relaxed = true)
+            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
+            every { storageRef.putBytes(any()) } returns uploadTask
+            every { uploadTask.isComplete } returns true
+            every { uploadTask.isSuccessful } returns true
+            every { uploadTask.exception } returns null
+            every { uploadTask.result } returns mockk(relaxed = true)
+            every { storageRef.downloadUrl } returns Tasks.forResult(android.net.Uri.parse("https://example.com/media"))
+
+            // Act
+            val result = worker.doWork()
+
+            // Assert
+            assertEquals(ListenableWorker.Result.success(), result)
+            verify(exactly = 1) { storageRef.putBytes(any()) }
+            assertEquals("UPLOADED", database.studioMediaDao().getMediaById(mediaId)?.syncStatus)
+        }
+
+    @Test
+    fun `doWork surfaces missing local file instead of reporting success`() =
+        runBlocking {
+            val mediaId = "media-missing-file"
+            val healer = testSensitiveSelfHealer(localEncryption)
+            database.studioMediaDao().insertMedia(
+                SensitiveEntityFieldEncryptors.encrypt(
+                    StudioMediaEntity(
+                        id = mediaId,
+                        prompt = "test",
+                        mediaUri = "file:///nonexistent/definitely-missing.jpg",
+                        mediaType = "IMAGE",
+                    ),
+                    healer,
+                ),
+            )
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
+            assertEquals("FAILED", database.studioMediaDao().getMediaById(mediaId)?.syncStatus)
+        }
+
+    @Test
+    fun `doWork recovers previously failed upload when local file exists`() =
+        runBlocking {
+            val mediaFile = kotlin.io.path.createTempFile(suffix = ".jpg").toFile()
+            mediaFile.deleteOnExit()
+            EncryptedMediaFileStore(cryptoManager).writeEncryptedOrThrow(mediaFile, byteArrayOf(1, 2, 3))
+            val mediaId = "media-failed-recover"
+            val healer = testSensitiveSelfHealer(localEncryption)
+            database.studioMediaDao().insertMedia(
+                SensitiveEntityFieldEncryptors.encrypt(
+                    StudioMediaEntity(
+                        id = mediaId,
+                        prompt = "test",
+                        mediaUri = "file://${mediaFile.absolutePath}",
+                        mediaType = "IMAGE",
+                        syncStatus = "FAILED",
+                    ),
+                    healer,
+                ),
+            )
+            val storageRef = mockk<StorageReference>(relaxed = true)
+            val uploadTask = mockk<com.google.firebase.storage.UploadTask>(relaxed = true)
+            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
+            every { storageRef.putBytes(any()) } returns uploadTask
+            every { uploadTask.isComplete } returns true
+            every { uploadTask.isSuccessful } returns true
+            every { uploadTask.exception } returns null
+            every { uploadTask.result } returns mockk(relaxed = true)
+            every { storageRef.downloadUrl } returns Tasks.forResult(android.net.Uri.parse("https://example.com/media"))
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertEquals("UPLOADED", database.studioMediaDao().getMediaById(mediaId)?.syncStatus)
+        }
+
     private fun storageNotAuthorized(): StorageException {
         val exception = mockk<StorageException>()
         every { exception.errorCode } returns StorageException.ERROR_NOT_AUTHORIZED
@@ -255,6 +357,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                         database.studioMediaDao(),
                         localEncryption,
                         EncryptedMediaFileStore(cryptoManager),
+                        testSensitiveSelfHealer(localEncryption, loggingPort),
                     ),
                     FirebaseCloudStorageAdapter(storage, loggingPort),
                     cryptoManager,
