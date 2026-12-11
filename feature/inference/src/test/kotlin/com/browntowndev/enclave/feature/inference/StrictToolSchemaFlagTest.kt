@@ -75,7 +75,7 @@ class StrictToolSchemaFlagTest {
 
             val tools = capturedParams!!.tools().get()
             assertEquals(1, tools.size, "Expected exactly 1 tool")
-            val strictValue: Optional<Boolean> = tools[0].asFunction().function().strict()
+            val strictValue: Optional<Boolean> = tools[0].asFunction().functionOrThrow().strict()
 
             // After T-4/T-5/T-6: strict() must be absent OR Optional.of(false).
             // Currently toChatCompletionTool() hardcodes strict=true → this assertion fails RED.
@@ -116,7 +116,7 @@ class StrictToolSchemaFlagTest {
             assertEquals(1, tools.size, "Expected exactly 1 tool")
             assertEquals(
                 Optional.of(true),
-                tools[0].asFunction().function().strict(),
+                tools[0].asFunction().functionOrThrow().strict(),
                 "strict must be Optional.of(true) when useStrictToolSchemas=true",
             )
         }

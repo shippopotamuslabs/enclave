@@ -382,11 +382,11 @@ class ApiModelCatalogRepositoryImpl
                                 .getClient(apiKey = apiKey, baseUrl = resolvedBaseUrl)
                                 .models()
                                 .list()
-                                .data()
+                                .dataOrThrow()
                                 .mapNotNull {
                                     DiscoveredApiModel(
-                                        id = it.id(),
-                                        created = it.created(),
+                                        id = it.idOrThrow(),
+                                        created = it.createdOrThrow(),
                                     ).applyCatalogCapabilities(provider)
                                 }.distinctBy(DiscoveredApiModel::id)
                                 .sortedBy(DiscoveredApiModel::id),

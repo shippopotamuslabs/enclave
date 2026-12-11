@@ -191,7 +191,7 @@ open class XaiImageGenerationAdapter
                 additionalBooleanProperty("respect_moderation") == false
 
         private fun com.openai.models.images.ImagesResponse.additionalBooleanProperty(name: String): Boolean? =
-            _additionalProperties()[name]?.let { value ->
+            _allProperties()[name]?.let { value ->
                 runCatching { value.convert(Boolean::class.javaObjectType) }.getOrNull()
             }
 

@@ -62,7 +62,7 @@ class XaiImageGenerationAdapterTest {
             assertTrue(result.isSuccess)
             assertArrayEquals("image".toByteArray(), result.getOrThrow().single())
             val params = paramsSlot.captured
-            assertEquals("A serene Japanese garden", params.prompt())
+            assertEquals("A serene Japanese garden", params.promptOrThrow())
             assertEquals("grok-imagine-image", params.model().orElseThrow().asString())
             assertEquals(3L, params.n().orElseThrow())
             assertEquals(ImageGenerateParams.ResponseFormat.B64_JSON, params.responseFormat().orElseThrow())

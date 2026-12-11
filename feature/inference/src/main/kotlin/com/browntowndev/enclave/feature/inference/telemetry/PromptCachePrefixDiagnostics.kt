@@ -168,8 +168,8 @@ internal object PromptCachePrefixDiagnostics {
             .take(maxMessages)
             .joinToString(" | ") { param ->
                 when {
-                    param.isSystem() -> "sys(${param.asSystem().content().wireContentText().length})"
-                    param.isUser() -> "user(${param.asUser().content().wireContentText().length})"
+                    param.isSystem() -> "sys(${param.asSystem().contentOrThrow().wireContentText().length})"
+                    param.isUser() -> "user(${param.asUser().contentOrThrow().wireContentText().length})"
                     param.isAssistant() -> "asst"
                     param.isTool() -> "tool"
                     else -> "other"
@@ -179,14 +179,16 @@ internal object PromptCachePrefixDiagnostics {
     private fun List<ChatCompletionMessageParam>.toWireFingerprint(): String =
         joinToString("\n") { param ->
             when {
-                param.isSystem() -> "S:${param.asSystem().content().wireContentText()}"
-                param.isUser() -> "U:${param.asUser().content().wireContentText()}"
+                param.isSystem() -> "S:${param.asSystem().contentOrThrow().wireContentText()}"
+                param.isUser() -> "U:${param.asUser().contentOrThrow().wireContentText()}"
                 param.isAssistant() -> {
                     val assistant = param.asAssistant()
                     val toolCallsText =
                         if (assistant.toolCalls().isPresent) {
                             assistant.toolCalls().get().joinToString { tc ->
-                                "${tc.asFunction().id()}:${tc.asFunction().function().name()}:${tc.asFunction().function().arguments()}"
+                                val fn = tc.asFunction()
+                                "${fn.idOrThrow()}:${fn.functionOrThrow().nameOrThrow()}:" +
+                                    fn.functionOrThrow().argumentsOrThrow()
                             }
                         } else {
                             "no_tools"
@@ -199,7 +201,7 @@ internal object PromptCachePrefixDiagnostics {
                         }
                     "A:text=$text;tools=$toolCallsText"
                 }
-                param.isTool() -> "T:${param.asTool().content().wireContentText()}#${param.asTool().toolCallId()}"
+                param.isTool() -> "T:${param.asTool().contentOrThrow().wireContentText()}#${param.asTool().toolCallIdOrThrow()}"
                 else -> param.toString()
             }
         }
@@ -207,7 +209,7 @@ internal object PromptCachePrefixDiagnostics {
     private fun ChatCompletionSystemMessageParam.Content.wireContentText(): String =
         when {
             isText() -> asText()
-            isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.text() }
+            isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
             else -> "content_parts"
         }
 
@@ -216,7 +218,7 @@ internal object PromptCachePrefixDiagnostics {
             isText() -> asText()
             isArrayOfContentParts() ->
                 asArrayOfContentParts().joinToString("|") { part ->
-                    if (part.isText()) part.asText().text() else "content_part"
+                    if (part.isText()) part.asText().textOrThrow() else "content_part"
                 }
             else -> "content_parts"
         }
@@ -231,7 +233,7 @@ internal object PromptCachePrefixDiagnostics {
     private fun ChatCompletionToolMessageParam.Content.wireContentText(): String =
         when {
             isText() -> asText()
-            isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.text() }
+            isArrayOfContentParts() -> asArrayOfContentParts().joinToString("|") { it.textOrThrow() }
             else -> "content_parts"
         }
 
