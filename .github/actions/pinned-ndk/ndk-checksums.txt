@@ -1,0 +1,7 @@
+# Pinned NDK zips (ENC-578): <version> <zip on dl.google.com/android/repository> <sha256>
+# The sha256 is taken from a download whose sha1 matched the checksum
+# Google publishes for the package in repository2-3.xml. To pin a new
+# version, download its zip, check the sha1 against that XML, and add a
+# line here.
+27.0.11718014 android-ndk-r27-beta1-linux.zip 399685efd24136d6790a51b969360e5fcbc0fbc6edc36ba82ac94fe7ea37f245
+28.2.13676358 android-ndk-r28c-linux.zip dfb20d396df28ca02a8c708314b814a4d961dc9074f9a161932746f815aa552f
