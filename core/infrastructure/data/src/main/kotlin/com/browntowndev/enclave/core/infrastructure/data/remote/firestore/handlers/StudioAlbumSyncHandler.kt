@@ -21,7 +21,13 @@ internal class StudioAlbumSyncHandler(
     }
 
     private suspend fun persistRepaired(entity: StudioAlbumEntity) {
-        ctx.daos.studioAlbumDao.insertAlbum(entity)
+        ctx.daos.studioAlbumDao.upsertAlbum(
+            id = entity.id,
+            name = entity.name,
+            pendingSync = entity.pendingSync,
+            updatedAt = entity.updatedAt,
+            deleted = entity.deleted,
+        )
     }
 
     override val collectionPath = "studio_albums"
@@ -57,7 +63,13 @@ internal class StudioAlbumSyncHandler(
     ) {
         val existing = ctx.daos.studioAlbumDao.getAlbumById(entity.id)
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
-            ctx.daos.studioAlbumDao.insertAlbum(entity.copy(pendingSync = 0))
+            ctx.daos.studioAlbumDao.upsertAlbum(
+                id = entity.id,
+                name = entity.name,
+                pendingSync = 0,
+                updatedAt = entity.updatedAt,
+                deleted = entity.deleted,
+            )
         } else {
             ctx.loggingPort.debug(
                 FirestoreSyncContext.TAG,

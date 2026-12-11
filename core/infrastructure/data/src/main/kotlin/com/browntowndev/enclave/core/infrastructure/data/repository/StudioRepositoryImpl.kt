@@ -392,8 +392,17 @@ class StudioRepositoryImpl
             val trimmedName = name.trim()
             if (trimmedName.isEmpty()) return
             val existing = studioAlbumDao.getAlbumById(id) ?: return
-            studioAlbumDao.insertAlbum(
-                SensitiveEntityFieldEncryptors.encrypt(existing.copy(name = trimmedName, pendingSync = 1), healer),
+            val renamed =
+                SensitiveEntityFieldEncryptors.encrypt(
+                    existing.copy(name = trimmedName, pendingSync = 1, updatedAt = System.currentTimeMillis()),
+                    healer,
+                )
+            studioAlbumDao.upsertAlbum(
+                id = renamed.id,
+                name = renamed.name,
+                pendingSync = renamed.pendingSync,
+                updatedAt = renamed.updatedAt,
+                deleted = renamed.deleted,
             )
             triggerSync()
         }

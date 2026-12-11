@@ -372,6 +372,18 @@ class FakeStudioAlbumDao(
         entities[album.id] = album
     }
 
+    override suspend fun upsertAlbum(
+        id: String,
+        name: String,
+        pendingSync: Int,
+        updatedAt: Long,
+        deleted: Boolean,
+    ) {
+        callLog += "upsertAlbum"
+        entities[id] =
+            StudioAlbumEntity(id = id, name = name, pendingSync = pendingSync, updatedAt = updatedAt, deleted = deleted)
+    }
+
     override suspend fun updateAlbumName(
         id: String,
         name: String,

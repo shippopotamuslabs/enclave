@@ -1380,6 +1380,16 @@ class FakeStudioAlbumDao : StudioAlbumDao {
 
     override suspend fun insertAlbum(album: StudioAlbumEntity) = put(album)
 
+    override suspend fun upsertAlbum(
+        id: String,
+        name: String,
+        pendingSync: Int,
+        updatedAt: Long,
+        deleted: Boolean,
+    ) = put(
+        StudioAlbumEntity(id = id, name = name, pendingSync = pendingSync, updatedAt = updatedAt, deleted = deleted),
+    )
+
     override suspend fun updateAlbumName(
         id: String,
         name: String,
