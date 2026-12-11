@@ -13,6 +13,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.EventListener
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -786,6 +787,8 @@ class ApiModelCatalogRepositoryImplTest {
         }
 
         override fun cancel() = Unit
+
+        override fun addEventListener(eventListener: EventListener): Unit = Unit
 
         override fun isExecuted(): Boolean = true
 

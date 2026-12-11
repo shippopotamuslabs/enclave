@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "com.browntowndev.enclave.core.docgen"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 34

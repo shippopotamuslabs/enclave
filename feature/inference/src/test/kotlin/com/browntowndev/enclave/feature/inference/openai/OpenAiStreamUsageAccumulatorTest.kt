@@ -31,6 +31,7 @@ class OpenAiStreamUsageAccumulatorTest {
         every { usage.promptTokensDetails() } returns Optional.of(promptDetails)
         every { usage._additionalProperties() } returns emptyMap()
         every { promptDetails.cachedTokens() } returns Optional.of(9_500L)
+        every { promptDetails.cacheWriteTokens() } returns Optional.empty()
         every { promptDetails._additionalProperties() } returns emptyMap()
         every { event.choices() } returns emptyList()
 
@@ -53,6 +54,7 @@ class OpenAiStreamUsageAccumulatorTest {
         every { usage.inputTokensDetails() } returns inputDetails
         every { usage.outputTokensDetails() } returns outputDetails
         every { inputDetails.cachedTokens() } returns 9_500L
+        every { inputDetails.cacheWriteTokens() } returns 0L
         every { inputDetails._additionalProperties() } returns emptyMap()
         every { outputDetails.reasoningTokens() } returns 12L
         every { usage._additionalProperties() } returns emptyMap()
@@ -79,6 +81,7 @@ class OpenAiStreamUsageAccumulatorTest {
         every { usage.inputTokensDetails() } returns inputDetails
         every { usage.outputTokensDetails() } returns outputDetails
         every { inputDetails.cachedTokens() } returns 400L
+        every { inputDetails.cacheWriteTokens() } returns 0L
         every { inputDetails._additionalProperties() } returns emptyMap()
         every { outputDetails.reasoningTokens() } returns 0L
         every { usage._additionalProperties() } returns emptyMap()
@@ -129,6 +132,7 @@ class OpenAiStreamUsageAccumulatorTest {
         every { usage.promptTokensDetails() } returns Optional.of(promptDetails)
         every { usage._additionalProperties() } returns emptyMap()
         every { promptDetails.cachedTokens() } returns Optional.of(9_500L)
+        every { promptDetails.cacheWriteTokens() } returns Optional.empty()
         every { promptDetails._additionalProperties() } returns emptyMap()
         every { event.choices() } returns emptyList()
 
@@ -262,6 +266,7 @@ class OpenAiStreamUsageAccumulatorTest {
         every { usage.inputTokensDetails() } returns inputDetails
         every { usage.outputTokensDetails() } returns outputDetails
         every { inputDetails.cachedTokens() } returns 9_500L
+        every { inputDetails.cacheWriteTokens() } returns 0L
         every { outputDetails.reasoningTokens() } returns 0L
         every { usage._additionalProperties() } returns emptyMap()
         
@@ -290,6 +295,7 @@ class OpenAiStreamUsageAccumulatorTest {
         every { usage.promptTokensDetails() } returns Optional.of(promptDetails)
         every { usage._additionalProperties() } returns emptyMap()
         every { promptDetails.cachedTokens() } returns Optional.of(9_500L)
+        every { promptDetails.cacheWriteTokens() } returns Optional.empty()
         
         val cacheWriteVal = JsonValue.from(1000)
         every { promptDetails._additionalProperties() } returns mapOf("cache_write_tokens" to cacheWriteVal)
@@ -340,6 +346,7 @@ class OpenAiStreamUsageAccumulatorTest {
         every { usage.inputTokensDetails() } returns inputDetails
         every { usage.outputTokensDetails() } returns outputDetails
         every { inputDetails.cachedTokens() } returns 0L
+        every { inputDetails.cacheWriteTokens() } returns 0L
         every { inputDetails._additionalProperties() } returns emptyMap()
         every { outputDetails.reasoningTokens() } returns 0L
         

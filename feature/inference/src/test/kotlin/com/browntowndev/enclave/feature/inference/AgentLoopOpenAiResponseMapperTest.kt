@@ -77,7 +77,7 @@ class AgentLoopOpenAiResponseMapperTest {
                 .filterIsInstance<ResponseWireSegment.Input>()
                 .map { it.item }
                 .first { it.isFunctionCallOutput() }
-        assertEquals("call_xyz", outputItem.asFunctionCallOutput().callId())
+        assertEquals("call_xyz", outputItem.asFunctionCallOutput().callId().orElse(null))
         assertTrue(outputItem.asFunctionCallOutput().output().toString().contains("""{"result":"ok"}"""))
     }
 

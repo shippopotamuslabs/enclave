@@ -49,9 +49,11 @@ internal fun accumulateOpenAiStreamUsage(
             state.cacheReadInputTokens =
                 coalesceMax(state.cacheReadInputTokens, details.cachedTokens().get().toInt())
         }
-        parseJsonValueToInt(details._additionalProperties()["cache_write_tokens"])?.let { writeTokens ->
-            state.cacheWriteInputTokens = coalesceMax(state.cacheWriteInputTokens, writeTokens)
-        }
+        // openai-java 4.119 promotes cache_write_tokens to a typed field;
+        // keep the additional-properties fallback for older payloads.
+        val writeTokens = details.cacheWriteTokens().orElse(null)?.toInt()
+            ?: parseJsonValueToInt(details._additionalProperties()["cache_write_tokens"])
+        writeTokens?.let { state.cacheWriteInputTokens = coalesceMax(state.cacheWriteInputTokens, it) }
     }
     parseJsonValueToInt(usage._additionalProperties()["cache_read_tokens"])?.let { readTokens ->
         state.cacheReadInputTokens = coalesceMax(state.cacheReadInputTokens, readTokens)
@@ -82,9 +84,13 @@ internal fun accumulateResponseStreamUsage(
     }
     state.cacheReadInputTokens =
         coalesceMax(state.cacheReadInputTokens, usage.inputTokensDetails().cachedTokens().toInt())
-    parseJsonValueToInt(usage.inputTokensDetails()._additionalProperties()["cache_write_tokens"])?.let { writeTokens ->
-        state.cacheWriteInputTokens = coalesceMax(state.cacheWriteInputTokens, writeTokens)
+    val typedWriteTokens = usage.inputTokensDetails().cacheWriteTokens()
+    val writeTokens = if (typedWriteTokens > 0L) {
+        typedWriteTokens.toInt()
+    } else {
+        parseJsonValueToInt(usage.inputTokensDetails()._additionalProperties()["cache_write_tokens"])
     }
+    writeTokens?.let { state.cacheWriteInputTokens = coalesceMax(state.cacheWriteInputTokens, it) }
     parseJsonValueToInt(usage._additionalProperties()["cache_read_tokens"])?.let { readTokens ->
         state.cacheReadInputTokens = coalesceMax(state.cacheReadInputTokens, readTokens)
     }

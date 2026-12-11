@@ -42,6 +42,7 @@ ksp {
 android {
     namespace = "com.browntowndev.enclave"
     compileSdk = 37
+    compileSdkMinor = 2
 
     testOptions {
         unitTests {
@@ -120,6 +121,8 @@ android {
             excludes += "mozilla/public-suffix-list.txt"
             excludes += "META-INF/AL2.0"
             excludes += "META-INF/LGPL2.1"
+            // jakarta.annotation-api + jakarta.inject-api (new transitives) both ship NOTICE.md
+            excludes += "META-INF/NOTICE.md"
         }
     }
 }

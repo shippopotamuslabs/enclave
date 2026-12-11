@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "com.browntowndev.enclave.feature.inference"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 34
