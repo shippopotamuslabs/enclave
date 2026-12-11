@@ -227,43 +227,35 @@ land at any hour.
   replaced by a newer push (or cancelled under the ci.yml main-push
   concurrency rule, ENC-502) never validates its intermediate tree
   individually, and a pass validates the combined tree at its commit,
-  not each intermediate commit alone. Bisect-base reasoning (§6)
-  must therefore treat the whole `verified..main` range as the
-  candidate set, not a single landing.
-- `verified` is the release input (§10) and the bisect base (§6).
+  not each intermediate commit alone.
+- `verified` is the release input (§10).
   It does not advance on a red run, subject to the §7 quarantine
   carve-out.
 
 ## 6. Main-red
 
-On failure of the push-to-`main` suite (ENC-504), alert-only
-(ENC-567, ENC-546 item 11; demoted from automated revert
-2026-12-10). Only completed-and-failed push runs trigger this;
-runs cancelled because a newer push superseded them are not
-failures (§5). The §7 quarantine carve-out applies here too.
+On failure of the push-to-`main` suite (ENC-504), a plain signal
+and nothing automated (ENC-583; replaces the bisect-and-ticket
+cycle, and the automated revert demoted earlier in ENC-566). Only
+completed-and-failed push runs trigger this; runs cancelled
+because a newer push superseded them are not failures (§5).
 
-1. Bisect the failed push range against `verified` and identify the
-   offending commit. If no single commit is isolated — a
-   cross-change collision where commits pass alone but fail
-   combined, which the ENC-493 foundation explicitly anticipates —
-   the whole interacting push range is the offender.
-2. File a Linear ticket with the failure trace and the bisect
-   result. Reopen the landed ticket to In Progress (§9); the
-   landed ticket's fix-forward work proceeds from the new ticket.
-   Main-red does **not** revert, re-land, or open a fallback PR:
-   recovery is a human fix-forward (or manual revert) on `main` —
-   cheap for the small direct landings this path serves — and
-   `verified` does not advance past the red range until the suite
-   is green again (§5), so release certification contains the
-   blast radius in the meantime. (The former automated revert
-   machinery was deleted because its only real firing,
-   2026-12-10 run 48591363258, failed on both the direct-push and
-   PR-fallback paths mid-incident, while a human fix-forward
-   landed in ~31m; audit counts: 121 triggers / 120 skipped /
-   1 firing / 0 successful reverts.)
+The Main Red workflow run fails visibly, naming the failing
+commit and the failed CI jobs. There is no bisect, no automatic
+Linear ticket, no reopened ticket, and no automatic revert or
+re-land: recovery is a human/agent decision on the day — fix
+forward on `main`, or revert by hand. `verified` does not advance
+past the red range until the suite is green again (§5), and
+releases ship only from `verified` (§10), so the blast radius is
+contained in the meantime. (The former automated machinery was
+deleted because it was out of proportion to the job for a
+one-person app: its only automated-revert firing failed
+mid-incident while a human fix-forward landed in ~31m, and a red
+`main` needs a signal naming the commit and job, not an automated
+investigation.)
 
-Main-red is drilled with a deliberately breaking commit before it is
-called done (ENC-507).
+Main-red is drilled with a deliberately breaking commit before it
+is called done (ENC-507).
 
 ## 7. Flake quarantine
 
@@ -279,12 +271,11 @@ invisible either (ENC-498).
   ENC-554) and attributes any failures to their entries and fix
   tickets in the job log, so they
   stay visible post-merge without reddening main, blocking
-  `verified` advancement (§5), or triggering main-red (§6). The
-  main-red quarantine guard remains as a backstop for a
-  wholly-quarantined leg failure (e.g. exclusion-pattern drift)
-  and reports those to the fix tickets on Linear. Any
-  non-quarantined failure in the same run is a real failure under
-  §§5–6.
+  `verified` advancement (§5), or triggering main-red (§6). If
+  exclusion-pattern drift ever reds a leg anyway, main-red (§6)
+  signals plainly like any other failure — no automatic ticket.
+  Any non-quarantined failure in the same run is a real failure
+  under §§5–6.
 - Each listed test has a named fix ticket. Listing or unlisting a
   test is a harness change and therefore Tier 2 (§2).
 - The pre-AgentFlow baseline (median time-to-land, CI wall time per
@@ -336,7 +327,7 @@ twice. `Merged` now means *landed on tip, unvalidated*.
 | Tier 0/1 direct push lands on `main` | In Progress → **Merged**, comment carries the landed sha | landing agent (owning this move explicitly, because the automations do not fire on pushes) |
 | Tier 2 PR lands on `main` | → **Merged** (= landed, not yet validated) | Linear automation on merge |
 | `verified` advances past the landing commit | Merged → **Verified** | `advance-verified` automation (ENC-502). **Interim:** until the `Verified` workflow state exists in Linear (see below), the automation posts a "verified at <sha>" comment and leaves the ticket at Merged. |
-| Main-red alerts on a failed landing (bisect + ticket; no automated revert, ENC-566) | Verified/Merged → **In Progress** (reopened), failure trace commented, linked fix ticket in Todo | main-red automation (ENC-504) |
+| Main-red signals a failed landing (workflow run fails naming the commit and failed jobs; no bisect, ticket, or revert, ENC-583) | no status change by automation; human/agent fix-forward or manual revert decides the next step | main-red workflow (ENC-504) |
 | Chomp range-review finding on a landing | new ticket in the Enclave team at severity-mapped priority (Critical → Urgent, High → High, Medium → Medium, Low → Low), linked as related to the landed ticket when the landing commit names one; landed ticket unaffected; fixed forward like other post-merge findings | Chomp range-review filer (ENC-532, CHOMP-86) |
 | Release cut from `verified` and sideloaded | parent only → Partially Deployed / Deployed / Released | manual, Sean |
 
