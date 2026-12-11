@@ -44,9 +44,12 @@ class ChatHistoryRehydrator(
         userMessageId: MessageId,
         assistantMessageId: MessageId,
         service: LlmInferencePort,
+        historyMessages: List<Message>? = null,
     ) {
         val summary = messageRepository.getChatSummary(chatId)
-        val allMessages = messageRepository.getMessagesForChat(chatId)
+        // Turn-local snapshot supplied by the executor (ENC-641); standalone
+        // callers load here as before. Summary slicing is in-memory only.
+        val allMessages = historyMessages ?: messageRepository.getMessagesForChat(chatId)
 
         val relevantMessages =
             if (summary != null) {

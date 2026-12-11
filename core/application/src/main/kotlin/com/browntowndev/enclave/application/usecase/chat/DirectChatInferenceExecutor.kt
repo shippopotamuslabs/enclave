@@ -255,6 +255,17 @@ open class DirectChatInferenceExecutor
             explicitConfiguration: ActiveModelConfiguration? = null,
         ): Flow<MessageGenerationState> =
             flow {
+                // Load the conversation once per turn and share the snapshot with
+                // preparation and rehydration (ENC-641). On failure the consumers
+                // fall back to their standalone loads, preserving prior behavior.
+                val historySnapshot =
+                    try {
+                        messageRepository.getMessagesForChat(chatId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
                 val preparedRequest =
                     inferenceRequestPreparer(
                         prompt = prompt,
@@ -263,6 +274,7 @@ open class DirectChatInferenceExecutor
                         assistantMessageId = assistantMessageId,
                         modelType = modelType,
                         explicitConfiguration = explicitConfiguration,
+                        historyMessages = historySnapshot,
                     )
 
                 if (preparedRequest.preRetrievalSources.isNotEmpty()) {
@@ -280,6 +292,7 @@ open class DirectChatInferenceExecutor
                         userMessageId = userMessageId,
                         assistantMessageId = assistantMessageId,
                         service = service,
+                        historyMessages = historySnapshot,
                     )
                 } catch (_: Exception) {
                     // Degraded: proceed without rehydrated history (canon section 10;
