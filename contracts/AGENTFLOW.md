@@ -371,14 +371,14 @@ twice. `Merged` now means *landed on tip, unvalidated*.
 
 ## 10. Release certification
 
-Releases dispatch only from validated code. This section is gated
-on ENC-506: until the `certify-ref` job merges, `release.yml` has no
-verified check, and releases must not be dispatched from unverified
-commits by operator rule. After ENC-506:
+Releases ship only validated code, by construction (ENC-585):
+`release.yml` builds from the `verified` ref itself, whichever ref
+it was dispatched from.
 
-- `release.yml` refuses dispatch unless the dispatched ref (main or
-  verified) is at or behind `verified`. A dispatch from an
-  unverified commit fails with a clear message.
+- Dispatching Release always ships the newest verified commit and
+  never refuses: commits not yet verified are simply not in the
+  build, because the workflow never checks them out. There is no
+  certify-ref refusal job.
 - No certification jobs run in the release workflow (ENC-584): it
   goes straight to keystore materialization, the signed assemble,
   packaging, and signature verification. The proof for the released
@@ -391,10 +391,10 @@ commits by operator rule. After ENC-506:
 - Promotion stays manual and Sean's (AGENTS.md §3.6 sideload model;
   no Play lane). Emergency fixes land on `main` through the normal
   tier rules, `verified` advances past them once the suite is green,
-  and the release then dispatches from `verified` like any other —
-  there is no release-branch cherry-pick path, because a cherry-picked
-  commit is by construction not an ancestor of `verified` and could
-  never pass the check above. Never fast-track around certification.
+  and the release then ships it like any other — there is no
+  release-branch cherry-pick path, because a commit that is not on
+  `verified` is never checked out by the release workflow, so it
+  cannot be in a release. There is no fast track around `verified`.
 
 ## 11. Rollback
 

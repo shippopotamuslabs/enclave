@@ -1,6 +1,6 @@
 # Enclave Release — signed sideload APK on GitHub Releases.
 #
-# Manual, main-only, workflow_dispatch pipeline (AGENTS.md §3.6, ENC-248):
+# Manual workflow_dispatch pipeline (AGENTS.md §3.6, ENC-248) that builds the verified ref (ENC-585):
 # Sean runs this by hand per release; it is never a Play lane and the APK
 # is never uploaded anywhere except the GitHub Release it creates.
 # The stable contracts this creates for ENC-250 + the website:
@@ -46,36 +46,10 @@ jobs:
   # workflow intentionally has no emulator/AVD job and no
   # certification jobs (ENC-584): the green main CI run that
   # advanced `verified` (§5) is the proof, so this workflow goes
-  # straight to the signed assemble below.
-  # certify-ref (ENC-506, contracts/AGENTFLOW.md §10): refuse dispatch
-  # unless the dispatched sha is at or behind `verified`. Emergency
-  # fixes land on main through the normal tier rules, verified
-  # advances past them, and the release dispatches from verified.
-  certify-ref:
-    name: certify-ref
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Require ref at or behind verified
-        env:
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          git fetch origin verified:refs/remotes/origin/verified || {
-            echo "::error::no verified ref exists yet; releases dispatch only from verified (ENC-506)" >&2
-            exit 1
-          }
-          VERIFIED_SHA="$(git rev-parse refs/remotes/origin/verified)"
-          if git merge-base --is-ancestor "$SHA" "$VERIFIED_SHA"; then
-            echo "certified: $SHA is at or behind verified ($VERIFIED_SHA)"
-          else
-            echo "::error::ref $SHA is ahead of verified ($VERIFIED_SHA); wait for advance-verified or dispatch from the verified branch" >&2
-            exit 1
-          fi
-
+  # straight to the signed assemble below. It builds the `verified`
+  # ref itself (ENC-585): whatever commit `verified` points at is
+  # what ships, so dispatching never refuses over commits that are
+  # simply not verified yet.
   # The single signed release path (ENC-248; the duplicate ci.yml
   # manual signed job was deleted in ENC-551): same checkout,
   # fetch-submodules, android-setup, Gradle cache, NDK/CMake,
@@ -85,12 +59,14 @@ jobs:
     name: release
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: [certify-ref]
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/verified')
     steps:
       - uses: actions/checkout@v4
         with:
-          # PR-title harvest needs full tag history for the previous v* tag.
+          # Build from the verified ref itself (ENC-585), whatever ref
+          # the workflow was dispatched from: commits not yet verified
+          # are simply not in the release. Full tag history is still
+          # fetched for the PR-title harvest below.
+          ref: verified
           fetch-depth: 0
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
@@ -204,6 +180,7 @@ jobs:
           set -euo pipefail
           apk_name="enclave-v${{ inputs.versionName }}.apk"
           gh release create "v${{ inputs.versionName }}" \
+            --target "$(git rev-parse HEAD)" \
             --title "Enclave v${{ inputs.versionName }}" \
             --notes-file notes.md \
             "$apk_name" "${apk_name}.sha256" latest.json
