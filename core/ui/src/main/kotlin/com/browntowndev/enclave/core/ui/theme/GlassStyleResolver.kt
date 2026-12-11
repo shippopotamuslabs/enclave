@@ -19,7 +19,10 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
  * the same tint as `fallbackColorEffect`: on the unblurred (scrim) path
  * Haze 2.2 draws the fallback effect ahead of any boosted first color
  * effect, so the fallback bar keeps the spec tint at its authored alpha.
- * Noise is a Blur effect only; the Glass API has no noise equivalent.
+ * The RenderScript path presents nothing until its async capture
+ * completes; `enclaveGlassEffect` covers that window with the same spec
+ * tint as an underlay beneath the blur node. Noise is a Blur effect
+ * only; the Glass API has no noise equivalent.
  */
 object GlassStyleResolver {
     fun resolve(style: EnclaveGlassStyle): HazeBlurStyle =

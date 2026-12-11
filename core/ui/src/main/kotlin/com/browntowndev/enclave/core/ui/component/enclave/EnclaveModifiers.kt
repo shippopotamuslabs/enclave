@@ -45,12 +45,20 @@ fun enclaveShadowColor(): Color = EnclaveThemeAccessor.elevations.hardShadowColo
  * Haze 2.2.0 (ENC-622): styles created with `HazeBlurStyle { }` compare by
  * identity, so the resolver output is hoisted with `remember(style)` —
  * one leaf per spec value, rebuilt only when the spec role changes.
+ *
+ * The spec tint is also drawn as an underlay beneath the blur node: on
+ * the RenderScript path Haze 2.2 presents its blurred/tinted output only
+ * after the asynchronous capture completes (pending captures draw
+ * nothing), so without the underlay a not-yet-presented bar would show
+ * the raw source behind it. When blur presentation lands it is opaque
+ * over the captured source and covers the underlay, so completed frames
+ * keep the single tint from the resolved style.
  */
 @Composable
 fun Modifier.enclaveGlassEffect(style: EnclaveGlassStyle): Modifier {
     val hazeState = rememberGlassHazeState() ?: return this
     val blurStyle = remember(style) { GlassStyleResolver.resolve(style) }
-    return hazeBlur(
+    return background(style.tint).hazeBlur(
         input = HazeInput.Sources(hazeState),
         style = blurStyle,
     )
