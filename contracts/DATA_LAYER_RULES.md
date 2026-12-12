@@ -2,7 +2,8 @@
 
 Scope: `:core:infrastructure:data` — Room, entities/DAOs, repositories,
 mapping, Firebase/network persistence, WorkManager. Enforce with
-`ARCHITECTURE_RULES.md`; port ownership canon is the architecture gospel §4.
+`ARCHITECTURE_RULES.md`; port ownership canon is
+`contracts/gospel/android/architecture.md`.
 
 ## Schema truth
 

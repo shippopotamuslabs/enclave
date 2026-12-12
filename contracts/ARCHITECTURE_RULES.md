@@ -2,9 +2,11 @@
 
 Scope: Android module graph, layer responsibilities, presentation state,
 navigation/Scaffold, IME, platform anchors.
-Canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` (boundaries §0–§4, presentation
-§12, navigation/Scaffold §13, accessibility/previews §14). This file keeps only
-Enclave's graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
+Canon: `contracts/gospel/engineering/principles.md` (boundaries, ownership)
+and `contracts/gospel/android/architecture.md` (layers, ports, entrypoints);
+presentation, navigation/Scaffold, and accessibility/previews in
+`contracts/gospel/android/presentation.md`. This file keeps only Enclave's
+graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 
 ## Module graph (main edges, exact; `settings.gradle.kts` + module build files are the source; test-only edges omitted)
 

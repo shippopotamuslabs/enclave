@@ -1,8 +1,9 @@
 # DESKTOP_RULES.md
 
 Scope: the `desktop/` Rust workspace. Canon: gospel
-`RUST-ARCHITECTURE-GOSPEL.md`. This file keeps Enclave's crates, data layer,
-inference transports, and visual tokens. Copy rules: gospel `WUMBO-GOSPEL.md`.
+`rust.md` and `engineering/principles.md`. This file keeps Enclave's crates,
+data layer, inference transports, and visual tokens. Copy rules: gospel
+`design/voice.md`.
 
 ## Crates and dependency direction
 
@@ -58,7 +59,7 @@ the Iced UI loop.
 
 Errors are `Result` + `thiserror` enums in library crates; no
 `unwrap()`/`expect()`/`panic!` for runtime errors in production code. Standard
-Rust naming. The strict-boundary table in the gospel applies; format with
+Rust naming. The boundary rules in gospel `rust.md` apply; format with
 `cargo fmt` and keep Clippy warning-free.
 
 ## Visual system (Neobrutalism)

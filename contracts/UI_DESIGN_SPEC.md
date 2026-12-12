@@ -5,8 +5,11 @@ chat/input/history specs, previews. Desktop tokens live in `DESKTOP_RULES.md`.
 Enforce with `ARCHITECTURE_RULES.md` (Scaffold/IME).
 
 **Authority.** The Shippopotamus gospels are canonical for **new** UI work:
-`contracts/gospel/PALETTE.md`, `PALETTE-LIGHT.md`, `COMPOSE-GOSPEL.md`,
-`BUTTON-SHAPE-GOSPEL.md`, `GLASS-BARS-GOSPEL.md` (submodule; values live in
+`contracts/gospel/design/colors.md` (semantic palette, both modes),
+`contracts/gospel/design/identity.md` (identity and shape language),
+`contracts/gospel/android/compose.md` (components and buttons), and
+`contracts/gospel/android/glass.md` (glass bars, sheets, and overlays),
+routed via `contracts/gospel/AGENTS.md` (submodule; values live in
 `:core:presentation:ui` `ShippopotamusTokens.kt`, guarded by
 `ShippopotamusTokensTest`). Where gospel and §§ below conflict, gospel wins
 for new work and the register (§3) governs existing surfaces in preserve-mode
@@ -85,6 +88,10 @@ shipped dual-family themes; gospel adoption does not rewrite their values
 until a ratified migration re-points the specs at gospel tokens.
 
 ## 3. Reconciliation register (Enclave legacy vs gospel)
+
+These entries are Enclave's local exceptions to gospel canon in the v2 sense:
+Area is the scope, Status carries the reason, and the owner is Sean —
+ratification happens only through the named migration sub-issues.
 
 Already aligned: semantic-token architecture with Detekt hex/Material bans;
 dark-first intent; 48dp targets; tonal no-hard-shadow direction.
