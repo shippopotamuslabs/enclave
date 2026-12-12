@@ -1,6 +1,17 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
+import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
+import com.browntowndev.enclave.domain.model.inference.EditFileParams
+import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
+import com.browntowndev.enclave.domain.model.inference.ReadFileParams
+import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
+import com.browntowndev.enclave.domain.model.inference.RunCommandParams
+import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
+import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
+import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
+import com.browntowndev.enclave.domain.model.inference.WriteFileParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.GenerateArtifactParams
 import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams
@@ -109,6 +120,21 @@ object ToolArgumentsCodec {
             ToolDefinition.SEARCH_TOOLS.name -> json.decodeFromString<SearchToolsParamsDto>(normalized).toDomain()
             ToolDefinition.READ_CONTEXT_REFERENCE.name ->
                 json.decodeFromString<ReadContextReferenceParamsDto>(normalized).toDomain()
+            ToolDefinition.START_CODING_SESSION.name ->
+                json.decodeFromString<StartCodingSessionParamsDto>(normalized).toDomain()
+            ToolDefinition.RUN_COMMAND.name -> json.decodeFromString<RunCommandParamsDto>(normalized).toDomain()
+            ToolDefinition.READ_FILE.name -> json.decodeFromString<ReadFileParamsDto>(normalized).toDomain()
+            ToolDefinition.WRITE_FILE.name -> json.decodeFromString<WriteFileParamsDto>(normalized).toDomain()
+            ToolDefinition.EDIT_FILE.name -> json.decodeFromString<EditFileParamsDto>(normalized).toDomain()
+            ToolDefinition.LIST_PROCESSES.name -> json.decodeFromString<ListProcessesParamsDto>(normalized).toDomain()
+            ToolDefinition.READ_PROCESS_LOG.name ->
+                json.decodeFromString<ReadProcessLogParamsDto>(normalized).toDomain()
+            ToolDefinition.KILL_PROCESS.name -> json.decodeFromString<KillProcessParamsDto>(normalized).toDomain()
+            ToolDefinition.CODING_SESSION_STATUS.name ->
+                json.decodeFromString<CodingSessionStatusParamsDto>(normalized).toDomain()
+            ToolDefinition.SET_CODING_TODOS.name -> json.decodeFromString<SetCodingTodosParamsDto>(normalized).toDomain()
+            ToolDefinition.STOP_CODING_SESSION.name ->
+                json.decodeFromString<StopCodingSessionParamsDto>(normalized).toDomain()
             ProfileAnalysisTools.LIST_CONVERSATIONS.name ->
                 json.decodeFromString<ListConversationsParamsDto>(normalized).toDomain()
             ProfileAnalysisTools.READ_CONVERSATION.name ->
@@ -183,6 +209,18 @@ object ToolArgumentsCodec {
                 json.encodeToString(RecordFindingParamsDto.fromDomain(params))
             is ReadFindingsParams ->
                 json.encodeToString(ReadFindingsParamsDto.fromDomain(params))
+            is StartCodingSessionParams ->
+                json.encodeToString(StartCodingSessionParamsDto.fromDomain(params))
+            is RunCommandParams -> json.encodeToString(RunCommandParamsDto.fromDomain(params))
+            is ReadFileParams -> json.encodeToString(ReadFileParamsDto.fromDomain(params))
+            is WriteFileParams -> json.encodeToString(WriteFileParamsDto.fromDomain(params))
+            is EditFileParams -> json.encodeToString(EditFileParamsDto.fromDomain(params))
+            is ListProcessesParams -> json.encodeToString(ListProcessesParamsDto.fromDomain())
+            is ReadProcessLogParams -> json.encodeToString(ReadProcessLogParamsDto.fromDomain(params))
+            is KillProcessParams -> json.encodeToString(KillProcessParamsDto.fromDomain(params))
+            is CodingSessionStatusParams -> json.encodeToString(CodingSessionStatusParamsDto.fromDomain())
+            is SetCodingTodosParams -> json.encodeToString(SetCodingTodosParamsDto.fromDomain(params))
+            is StopCodingSessionParams -> json.encodeToString(StopCodingSessionParamsDto.fromDomain())
             is GenerateArtifactParams -> encodeGenerateArtifactArguments(params)
             else -> throw IllegalArgumentException("Unsupported tool parameters: ${params::class.java.name}")
         }

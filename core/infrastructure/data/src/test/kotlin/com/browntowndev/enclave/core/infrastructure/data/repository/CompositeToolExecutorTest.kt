@@ -57,6 +57,7 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -337,6 +338,21 @@ class CompositeToolExecutorTest {
                 it.nextResult = ToolExecutionResult("any", "{}")
             }
 
+            val codingToolNames =
+                setOf(
+                    ToolDefinition.START_CODING_SESSION.name,
+                    ToolDefinition.RUN_COMMAND.name,
+                    ToolDefinition.READ_FILE.name,
+                    ToolDefinition.WRITE_FILE.name,
+                    ToolDefinition.EDIT_FILE.name,
+                    ToolDefinition.LIST_PROCESSES.name,
+                    ToolDefinition.READ_PROCESS_LOG.name,
+                    ToolDefinition.KILL_PROCESS.name,
+                    ToolDefinition.CODING_SESSION_STATUS.name,
+                    ToolDefinition.SET_CODING_TODOS.name,
+                    ToolDefinition.STOP_CODING_SESSION.name,
+                )
+
             ToolDefinition.ALL_TOOLS.forEach { tool ->
                 val request =
                     ToolCallRequest(
@@ -356,6 +372,14 @@ class CompositeToolExecutorTest {
                     assertEquals(
                         "tool_discovery_tool must be handled by the inference host, not CompositeToolExecutor",
                         thrown.message,
+                    )
+                } else if (tool.name in codingToolNames) {
+                    // Coding family is host-gated (ENC-392): until then the composite
+                    // executor soft-fails with no_active_coding_session (ENC-391).
+                    val result = compositeToolExecutor.execute(request)
+                    assertTrue(
+                        result.resultJson.contains("no_active_coding_session"),
+                        "Tool ${tool.name} should soft-fail with no_active_coding_session: ${result.resultJson}",
                     )
                 } else {
                     // Every fake returns "{}" (scripted above or by default), so a

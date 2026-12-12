@@ -367,6 +367,122 @@ data class ToolDefinition(
                 disclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND,
             )
 
+        val START_CODING_SESSION =
+            ToolDefinition(
+                name = "start_coding_session",
+                description =
+                    "Start a remote coding session in a sandbox environment on the user's configured coding daemon. " +
+                        "Use this first when the task needs to run commands or edit files in a remote workspace. " +
+                        "The session is managed by the host for this chat; never supply a session id. " +
+                        "Optional environment and project select the sandbox; omit them to use the user's configured defaults.",
+                parametersClass = StartCodingSessionParams::class,
+                displayName = "Starting coding session...",
+            )
+
+        val RUN_COMMAND =
+            ToolDefinition(
+                name = "run_command",
+                description =
+                    "Run a shell command in the coding session workspace and return stdout, stderr, and the exit code. " +
+                        "Requires an active coding session: call start_coding_session first. " +
+                        "Set background=true for long-running commands to detach them and receive a process_id " +
+                        "for list_processes, read_process_log, and kill_process.",
+                parametersClass = RunCommandParams::class,
+                displayName = "Running command...",
+            )
+
+        val READ_FILE =
+            ToolDefinition(
+                name = "read_file",
+                description =
+                    "Read a text file from the remote coding session workspace by relative path. " +
+                        "Requires an active coding session (start_coding_session first).",
+                parametersClass = ReadFileParams::class,
+                displayName = "Reading file...",
+            )
+
+        val WRITE_FILE =
+            ToolDefinition(
+                name = "write_file",
+                description =
+                    "Write a text file in the remote coding session workspace, creating it or replacing its contents. " +
+                        "The path is relative to the workspace. Requires an active coding session.",
+                parametersClass = WriteFileParams::class,
+                displayName = "Writing file...",
+            )
+
+        val EDIT_FILE =
+            ToolDefinition(
+                name = "edit_file",
+                description =
+                    "Replace old_text with new_text in a file in the remote coding session workspace. " +
+                        "old_text must match the file contents exactly. Requires an active coding session.",
+                parametersClass = EditFileParams::class,
+                displayName = "Editing file...",
+            )
+
+        val LIST_PROCESSES =
+            ToolDefinition(
+                name = "list_processes",
+                description =
+                    "List the background processes running in the coding session, with process ids and status. " +
+                        "Requires an active coding session.",
+                parametersClass = ListProcessesParams::class,
+                displayName = "Listing processes...",
+            )
+
+        val READ_PROCESS_LOG =
+            ToolDefinition(
+                name = "read_process_log",
+                description =
+                    "Read the captured output log of a background process in the coding session by process_id. " +
+                        "Requires an active coding session.",
+                parametersClass = ReadProcessLogParams::class,
+                displayName = "Reading process log...",
+            )
+
+        val KILL_PROCESS =
+            ToolDefinition(
+                name = "kill_process",
+                description =
+                    "Terminate a background process in the coding session by process_id. " +
+                        "Requires an active coding session.",
+                parametersClass = KillProcessParams::class,
+                displayName = "Stopping process...",
+            )
+
+        val CODING_SESSION_STATUS =
+            ToolDefinition(
+                name = "coding_session_status",
+                description =
+                    "Get the current remote coding session status for this chat: provisioning, running, waiting, " +
+                        "done, failed, or stopped, plus environment, project, todos, and background processes. " +
+                        "Use to check session state or recover it after context loss. Returns no active session " +
+                        "when none has been started for this chat.",
+                parametersClass = CodingSessionStatusParams::class,
+                displayName = "Checking coding session...",
+            )
+
+        val SET_CODING_TODOS =
+            ToolDefinition(
+                name = "set_coding_todos",
+                description =
+                    "Set the todo list for the coding session. Provide the full replacement list of task strings " +
+                        "in order. Requires an active coding session.",
+                parametersClass = SetCodingTodosParams::class,
+                displayName = "Updating todos...",
+            )
+
+        val STOP_CODING_SESSION =
+            ToolDefinition(
+                name = "stop_coding_session",
+                description =
+                    "Stop the remote coding session for this chat and tear down its sandbox. " +
+                        "Use when the coding task is finished. The chat can start a fresh session afterwards.",
+                parametersClass = StopCodingSessionParams::class,
+                displayName = "Stopping coding session...",
+            )
+
         val ALL_TOOLS =
             listOf(
                 SEARCH_TOOLS,
@@ -389,6 +505,17 @@ data class ToolDefinition(
                 X_TRENDING,
                 X_USER_TWEETS,
                 X_MENTION_SEARCH,
+                START_CODING_SESSION,
+                RUN_COMMAND,
+                READ_FILE,
+                WRITE_FILE,
+                EDIT_FILE,
+                LIST_PROCESSES,
+                READ_PROCESS_LOG,
+                KILL_PROCESS,
+                CODING_SESSION_STATUS,
+                SET_CODING_TODOS,
+                STOP_CODING_SESSION,
             )
 
         fun fromName(name: String): ToolDefinition? = ALL_TOOLS.find { it.name == name }

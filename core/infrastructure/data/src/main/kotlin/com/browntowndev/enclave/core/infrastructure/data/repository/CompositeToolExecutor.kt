@@ -32,6 +32,7 @@ import javax.inject.Singleton
  * - [ToolDefinition.SEARCH_CURRENT_ARTIFACT] → [SearchArtifactToolExecutor]
  * - [ToolDefinition.X_SEARCH] → [XSearchToolExecutorImpl]
  * - [ToolDefinition.SEARCH_TOOLS] → no-op (handled by inference host)
+ * - Coding family (start_coding_session etc.) → no_active_coding_session soft failure until ENC-392/393
  */
 @Singleton
 class CompositeToolExecutor
@@ -168,6 +169,20 @@ class CompositeToolExecutor
                 ToolDefinition.GENERATE_IMAGE.name -> mediaToolExecutor.execute(request)
                 ToolDefinition.GENERATE_VIDEO.name -> mediaToolExecutor.execute(request)
                 ToolDefinition.GENERATE_MUSIC.name -> mediaToolExecutor.execute(request)
+                // Coding family: host-managed sessions land in ENC-392 (gate) and ENC-393+ (executors);
+                // until then every coding tool soft-fails so registration in ALL_TOOLS stays supported.
+                ToolDefinition.START_CODING_SESSION.name,
+                ToolDefinition.RUN_COMMAND.name,
+                ToolDefinition.READ_FILE.name,
+                ToolDefinition.WRITE_FILE.name,
+                ToolDefinition.EDIT_FILE.name,
+                ToolDefinition.LIST_PROCESSES.name,
+                ToolDefinition.READ_PROCESS_LOG.name,
+                ToolDefinition.KILL_PROCESS.name,
+                ToolDefinition.CODING_SESSION_STATUS.name,
+                ToolDefinition.SET_CODING_TODOS.name,
+                ToolDefinition.STOP_CODING_SESSION.name,
+                -> ToolExecutionResult(request.toolName, NO_ACTIVE_CODING_SESSION_JSON)
                 // Intercepted by RustLoopInferenceService / LiteRtToolCallLoop before reaching this executor.
                 ToolDefinition.SEARCH_TOOLS.name ->
                     throw IllegalStateException(
@@ -179,4 +194,9 @@ class CompositeToolExecutor
             }
 
         private fun shouldEmitCompositeToolTelemetry(toolName: String): Boolean = toolName != ToolDefinition.WEB_SEARCH.name
+
+        private companion object {
+            const val NO_ACTIVE_CODING_SESSION_JSON =
+                """{"error":"no_active_coding_session","message":"No active coding session for this chat."}"""
+        }
     }

@@ -47,6 +47,44 @@
       "special_values": [
         { "type": "strip_leading_bracket_from_array_strings", "field": "urls" }
       ]
+    },
+    {
+      "tool_name": "start_coding_session",
+      "aliases": [
+        { "alias": "env", "canonical": "environment" },
+        { "alias": "repo", "canonical": "project" }
+      ],
+      "special_values": []
+    },
+    {
+      "tool_name": "run_command",
+      "aliases": [{ "alias": "timeout", "canonical": "timeout_ms" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "read_file",
+      "aliases": [{ "alias": "file_path", "canonical": "path" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "write_file",
+      "aliases": [{ "alias": "file_path", "canonical": "path" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "edit_file",
+      "aliases": [{ "alias": "file_path", "canonical": "path" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "read_process_log",
+      "aliases": [{ "alias": "processId", "canonical": "process_id" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "kill_process",
+      "aliases": [{ "alias": "processId", "canonical": "process_id" }],
+      "special_values": []
     }
   ],
   "canonical_shapes": [
@@ -59,7 +97,18 @@
     {
       "tool_name": "append_blocks",
       "ordered_fields": ["artifactId", "blocks", "isComplete"]
-    }
+    },
+    { "tool_name": "start_coding_session", "ordered_fields": ["environment", "project"] },
+    { "tool_name": "run_command", "ordered_fields": ["command", "timeout_ms", "background"] },
+    { "tool_name": "read_file", "ordered_fields": ["path"] },
+    { "tool_name": "write_file", "ordered_fields": ["path", "content"] },
+    { "tool_name": "edit_file", "ordered_fields": ["path", "old_text", "new_text"] },
+    { "tool_name": "list_processes", "ordered_fields": [] },
+    { "tool_name": "read_process_log", "ordered_fields": ["process_id", "lines"] },
+    { "tool_name": "kill_process", "ordered_fields": ["process_id"] },
+    { "tool_name": "coding_session_status", "ordered_fields": [] },
+    { "tool_name": "set_coding_todos", "ordered_fields": ["todos"] },
+    { "tool_name": "stop_coding_session", "ordered_fields": [] }
   ],
   "result_policies": [
     {
@@ -72,6 +121,24 @@
       "tool_name": "read_context_reference",
       "spill_stored_copy_only": true,
       "skip_result_truncation": true,
+      "preserve_in_micro_compaction": false
+    },
+    {
+      "tool_name": "run_command",
+      "spill_stored_copy_only": true,
+      "skip_result_truncation": false,
+      "preserve_in_micro_compaction": false
+    },
+    {
+      "tool_name": "read_process_log",
+      "spill_stored_copy_only": true,
+      "skip_result_truncation": false,
+      "preserve_in_micro_compaction": false
+    },
+    {
+      "tool_name": "read_file",
+      "spill_stored_copy_only": true,
+      "skip_result_truncation": false,
       "preserve_in_micro_compaction": false
     }
   ],

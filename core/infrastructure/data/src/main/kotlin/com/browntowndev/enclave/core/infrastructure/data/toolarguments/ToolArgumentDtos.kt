@@ -2,6 +2,10 @@ package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
+import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
+import com.browntowndev.enclave.domain.model.inference.EditFileParams
+import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
@@ -13,6 +17,13 @@ import com.browntowndev.enclave.domain.model.inference.GenerateVideoToolParams
 import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
 import com.browntowndev.enclave.domain.model.inference.ListConversationsParams
 import com.browntowndev.enclave.domain.model.inference.ManageMemoriesParams
+import com.browntowndev.enclave.domain.model.inference.ReadFileParams
+import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
+import com.browntowndev.enclave.domain.model.inference.RunCommandParams
+import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
+import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
+import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
+import com.browntowndev.enclave.domain.model.inference.WriteFileParams
 import com.browntowndev.enclave.domain.model.inference.MemoryAction
 import com.browntowndev.enclave.domain.model.inference.ReadContextReferenceParams
 import com.browntowndev.enclave.domain.model.inference.ReadConversationParams
@@ -479,5 +490,131 @@ internal data class GenerateArtifactParamsDto(
     companion object {
         fun fromDomain(params: GenerateArtifactParams): GenerateArtifactParamsDto =
             GenerateArtifactParamsDto(targetFormat = params.targetFormat.name, title = params.title, content = params.content)
+    }
+}
+
+@Serializable
+internal data class StartCodingSessionParamsDto(
+    val environment: String? = null,
+    val project: String? = null,
+) {
+    fun toDomain(): StartCodingSessionParams = StartCodingSessionParams(environment = environment, project = project)
+
+    companion object {
+        fun fromDomain(params: StartCodingSessionParams): StartCodingSessionParamsDto =
+            StartCodingSessionParamsDto(environment = params.environment, project = params.project)
+    }
+}
+
+@Serializable
+internal data class RunCommandParamsDto(
+    val command: String,
+    val timeout_ms: Long? = null,
+    val background: Boolean = false,
+) {
+    fun toDomain(): RunCommandParams = RunCommandParams(command = command, timeout_ms = timeout_ms, background = background)
+
+    companion object {
+        fun fromDomain(params: RunCommandParams): RunCommandParamsDto =
+            RunCommandParamsDto(command = params.command, timeout_ms = params.timeout_ms, background = params.background)
+    }
+}
+
+@Serializable
+internal data class ReadFileParamsDto(
+    val path: String,
+) {
+    fun toDomain(): ReadFileParams = ReadFileParams(path = path)
+
+    companion object {
+        fun fromDomain(params: ReadFileParams): ReadFileParamsDto = ReadFileParamsDto(path = params.path)
+    }
+}
+
+@Serializable
+internal data class WriteFileParamsDto(
+    val path: String,
+    val content: String,
+) {
+    fun toDomain(): WriteFileParams = WriteFileParams(path = path, content = content)
+
+    companion object {
+        fun fromDomain(params: WriteFileParams): WriteFileParamsDto = WriteFileParamsDto(path = params.path, content = params.content)
+    }
+}
+
+@Serializable
+internal data class EditFileParamsDto(
+    val path: String,
+    val old_text: String,
+    val new_text: String,
+) {
+    fun toDomain(): EditFileParams = EditFileParams(path = path, old_text = old_text, new_text = new_text)
+
+    companion object {
+        fun fromDomain(params: EditFileParams): EditFileParamsDto =
+            EditFileParamsDto(path = params.path, old_text = params.old_text, new_text = params.new_text)
+    }
+}
+
+@Serializable
+internal class ListProcessesParamsDto {
+    fun toDomain(): ListProcessesParams = ListProcessesParams()
+
+    companion object {
+        fun fromDomain(): ListProcessesParamsDto = ListProcessesParamsDto()
+    }
+}
+
+@Serializable
+internal data class ReadProcessLogParamsDto(
+    val process_id: String,
+    val lines: Int? = null,
+) {
+    fun toDomain(): ReadProcessLogParams = ReadProcessLogParams(process_id = process_id, lines = lines)
+
+    companion object {
+        fun fromDomain(params: ReadProcessLogParams): ReadProcessLogParamsDto =
+            ReadProcessLogParamsDto(process_id = params.process_id, lines = params.lines)
+    }
+}
+
+@Serializable
+internal data class KillProcessParamsDto(
+    val process_id: String,
+) {
+    fun toDomain(): KillProcessParams = KillProcessParams(process_id = process_id)
+
+    companion object {
+        fun fromDomain(params: KillProcessParams): KillProcessParamsDto = KillProcessParamsDto(process_id = params.process_id)
+    }
+}
+
+@Serializable
+internal class CodingSessionStatusParamsDto {
+    fun toDomain(): CodingSessionStatusParams = CodingSessionStatusParams()
+
+    companion object {
+        fun fromDomain(): CodingSessionStatusParamsDto = CodingSessionStatusParamsDto()
+    }
+}
+
+@Serializable
+internal data class SetCodingTodosParamsDto(
+    val todos: List<String>,
+) {
+    fun toDomain(): SetCodingTodosParams = SetCodingTodosParams(todos = todos)
+
+    companion object {
+        fun fromDomain(params: SetCodingTodosParams): SetCodingTodosParamsDto = SetCodingTodosParamsDto(todos = params.todos)
+    }
+}
+
+@Serializable
+internal class StopCodingSessionParamsDto {
+    fun toDomain(): StopCodingSessionParams = StopCodingSessionParams()
+
+    companion object {
+        fun fromDomain(): StopCodingSessionParamsDto = StopCodingSessionParamsDto()
     }
 }
