@@ -523,11 +523,14 @@ internal data class RunCommandParamsDto(
 @Serializable
 internal data class ReadFileParamsDto(
     val path: String,
+    val start_line: Int = 1,
+    val max_lines: Int? = null,
 ) {
-    fun toDomain(): ReadFileParams = ReadFileParams(path = path)
+    fun toDomain(): ReadFileParams = ReadFileParams(path = path, start_line = start_line, max_lines = max_lines)
 
     companion object {
-        fun fromDomain(params: ReadFileParams): ReadFileParamsDto = ReadFileParamsDto(path = params.path)
+        fun fromDomain(params: ReadFileParams): ReadFileParamsDto =
+            ReadFileParamsDto(path = params.path, start_line = params.start_line, max_lines = params.max_lines)
     }
 }
 

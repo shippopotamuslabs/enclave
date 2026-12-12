@@ -100,7 +100,7 @@
     },
     { "tool_name": "start_coding_session", "ordered_fields": ["environment", "project"] },
     { "tool_name": "run_command", "ordered_fields": ["command", "timeout_ms", "background"] },
-    { "tool_name": "read_file", "ordered_fields": ["path"] },
+    { "tool_name": "read_file", "ordered_fields": ["path", "start_line", "max_lines"] },
     { "tool_name": "write_file", "ordered_fields": ["path", "content"] },
     { "tool_name": "edit_file", "ordered_fields": ["path", "old_text", "new_text"] },
     { "tool_name": "list_processes", "ordered_fields": [] },

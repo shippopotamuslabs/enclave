@@ -1,11 +1,27 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
+import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
+import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
+import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
+import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
+import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -26,26 +42,19 @@ import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
+import com.browntowndev.enclave.domain.model.cac.CacSessionState
+import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
-import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
-import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
-import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
-import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
-import com.browntowndev.enclave.application.usecase.media.GenerateMusicUseCase
-import com.browntowndev.enclave.application.usecase.media.GenerateVideoUseCase
-import com.browntowndev.enclave.application.usecase.media.LocalStableDiffusionTargetResolver
-import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGenerationTargetUseCase
-import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
-import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
-import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +90,9 @@ class CompositeToolExecutorTest {
     private lateinit var xUserTweetsToolExecutor: FakeXUserTweetsToolExecutor
     private lateinit var xMentionSearchToolExecutor: FakeXMentionSearchToolExecutor
     private lateinit var mediaToolExecutor: FakeMediaToolExecutor
+    private lateinit var cacSessionPort: FakeCacSessionPort
+    private lateinit var cacBindingStore: FakeCacChatBindingStorePort
+    private lateinit var cacSettingsPort: FakeSettingsPort
     private lateinit var eventBus: ToolExecutionEventBus
     private lateinit var compositeToolExecutor: CompositeToolExecutor
 
@@ -103,6 +115,9 @@ class CompositeToolExecutorTest {
         xUserTweetsToolExecutor = FakeXUserTweetsToolExecutor(deps)
         xMentionSearchToolExecutor = FakeXMentionSearchToolExecutor(deps)
         mediaToolExecutor = FakeMediaToolExecutor(deps)
+        cacSessionPort = FakeCacSessionPort()
+        cacBindingStore = FakeCacChatBindingStorePort()
+        cacSettingsPort = FakeSettingsPort()
         eventBus = ToolExecutionEventBus()
         compositeToolExecutor =
             CompositeToolExecutor(
@@ -121,6 +136,12 @@ class CompositeToolExecutorTest {
                 xUserTweetsToolExecutor = xUserTweetsToolExecutor,
                 xMentionSearchToolExecutor = xMentionSearchToolExecutor,
                 mediaToolExecutor = mediaToolExecutor,
+                cacCodingToolExecutor =
+                    CacCodingToolExecutor(
+                        cacSessionPort = cacSessionPort,
+                        bindingStore = cacBindingStore,
+                        settingsPort = cacSettingsPort,
+                    ),
                 eventBus = eventBus,
                 telemetryEventPort = FakeTelemetryEventPort(),
             )
@@ -341,10 +362,6 @@ class CompositeToolExecutorTest {
             val codingToolNames =
                 setOf(
                     ToolDefinition.START_CODING_SESSION.name,
-                    ToolDefinition.RUN_COMMAND.name,
-                    ToolDefinition.READ_FILE.name,
-                    ToolDefinition.WRITE_FILE.name,
-                    ToolDefinition.EDIT_FILE.name,
                     ToolDefinition.LIST_PROCESSES.name,
                     ToolDefinition.READ_PROCESS_LOG.name,
                     ToolDefinition.KILL_PROCESS.name,
@@ -353,13 +370,22 @@ class CompositeToolExecutorTest {
                     ToolDefinition.STOP_CODING_SESSION.name,
                 )
 
+            val routedCodingArgs =
+                mapOf(
+                    ToolDefinition.RUN_COMMAND.name to "{\"command\": \"ls\"}",
+                    ToolDefinition.READ_FILE.name to "{\"path\": \"f.txt\"}",
+                    ToolDefinition.WRITE_FILE.name to "{\"path\": \"f.txt\", \"content\": \"x\"}",
+                    ToolDefinition.EDIT_FILE.name to "{\"path\": \"f.txt\", \"old_text\": \"a\", \"new_text\": \"b\"}",
+                )
+
             ToolDefinition.ALL_TOOLS.forEach { tool ->
                 val request =
                     ToolCallRequest(
                         toolName = tool.name,
-                        argumentsJson = "{}",
+                        argumentsJson = routedCodingArgs[tool.name] ?: "{}",
                         provider = "test",
                         modelType = ModelType.FAST,
+                        chatId = ChatId("chat-1"),
                     )
 
                 if (tool == ToolDefinition.SEARCH_TOOLS) {
@@ -373,9 +399,22 @@ class CompositeToolExecutorTest {
                         "tool_discovery_tool must be handled by the inference host, not CompositeToolExecutor",
                         thrown.message,
                     )
+                } else if (tool.name in routedCodingArgs) {
+                    // Command/file tools decode at the composite boundary and delegate
+                    // to the CAC use case (ENC-393); here CAC is unconfigured, so the
+                    // use case fails loud instead of reaching the daemon session port.
+                    val thrown =
+                        org.junit.jupiter.api.assertThrows<IllegalStateException> {
+                            compositeToolExecutor.execute(request)
+                        }
+                    assertTrue(
+                        thrown.message?.contains("not configured") == true,
+                        "Tool ${tool.name} should reach the CAC use case: ${thrown.message}",
+                    )
                 } else if (tool.name in codingToolNames) {
-                    // Coding family is host-gated (ENC-392): until then the composite
-                    // executor soft-fails with no_active_coding_session (ENC-391).
+                    // Remaining coding family soft-fails with no_active_coding_session
+                    // until ENC-394/395; command/file tools route to the CAC use
+                    // case (ENC-393) and are covered by dedicated tests below.
                     val result = compositeToolExecutor.execute(request)
                     assertTrue(
                         result.resultJson.contains("no_active_coding_session"),
@@ -390,6 +429,63 @@ class CompositeToolExecutorTest {
                     assertEquals("{}", result.resultJson, "Tool ${tool.name} should route to a scripted executor")
                 }
             }
+        }
+
+    @Test
+    fun `run_command routes through codec to cac use case`() =
+        runTest {
+            cacSettingsPort.seed(
+                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+            )
+            cacSessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    environment = "default",
+                    project = "default",
+                    provider = "local",
+                ),
+            )
+            cacBindingStore.upsert(
+                CacChatBinding(
+                    chatId = "chat-1",
+                    sessionId = "session-1",
+                    daemonUrl = "https://daemon.example.com",
+                    environment = "default",
+                    project = "default",
+                    status = CacSessionStatus.RUNNING,
+                ),
+            )
+            cacSessionPort.execOutcomes.addLast(CacExecOutcome.Completed(stdout = "hi", stderr = "", exitCode = 0))
+            val request =
+                ToolCallRequest(
+                    toolName = ToolDefinition.RUN_COMMAND.name,
+                    argumentsJson = "{\"command\": \"ls\"}",
+                    provider = "test",
+                    modelType = ModelType.FAST,
+                    chatId = ChatId("chat-1"),
+                )
+            val result = compositeToolExecutor.execute(request)
+            assertTrue(result.resultJson.contains("\"exit_code\":0"), result.resultJson)
+            assertTrue(result.resultJson.contains("hi"), result.resultJson)
+            assertTrue(!result.resultJson.contains("session-1"), result.resultJson)
+            assertEquals(listOf("execute"), cacSessionPort.toolCalls)
+        }
+
+    @Test
+    fun `list_processes still soft-fails without reaching cac session port`() =
+        runTest {
+            val request =
+                ToolCallRequest(
+                    toolName = ToolDefinition.LIST_PROCESSES.name,
+                    argumentsJson = "{}",
+                    provider = "test",
+                    modelType = ModelType.FAST,
+                    chatId = ChatId("chat-1"),
+                )
+            val result = compositeToolExecutor.execute(request)
+            assertTrue(result.resultJson.contains("no_active_coding_session"), result.resultJson)
+            assertEquals(emptyList<String>(), cacSessionPort.toolCalls)
         }
 
     @Test

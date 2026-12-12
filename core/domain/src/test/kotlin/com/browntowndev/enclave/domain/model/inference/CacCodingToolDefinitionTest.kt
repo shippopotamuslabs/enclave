@@ -60,7 +60,7 @@ class CacCodingToolDefinitionTest {
 
         val readProperties =
             Json.parseToJsonElement(ToolDefinition.READ_FILE.parametersJson).jsonObject["properties"]!!.jsonObject
-        assertEquals(setOf("path"), readProperties.keys)
+        assertEquals(setOf("path", "start_line", "max_lines"), readProperties.keys)
 
         val todosProperties =
             Json.parseToJsonElement(ToolDefinition.SET_CODING_TODOS.parametersJson).jsonObject["properties"]!!.jsonObject

@@ -25,6 +25,12 @@ class FakeCacSessionPort : CacSessionPort {
     /** Ordered record of lifecycle-relevant calls, e.g. complete:<sessionId>. */
     val calls = mutableListOf<String>()
 
+    /** Ordered record of coding tool calls, e.g. execute or readFile:<path>. */
+    val toolCalls = mutableListOf<String>()
+
+    /** Queued foreground outcomes returned by successive [execute] calls before the empty default. */
+    val execOutcomes = ArrayDeque<CacExecOutcome.Completed>()
+
     /** Status reported by [createSession] for new sessions. */
     var createStatus: CacSessionStatus = CacSessionStatus.RUNNING
 
@@ -41,6 +47,18 @@ class FakeCacSessionPort : CacSessionPort {
     var completeFailure: CacRemoteException? = null
     var failFailure: CacRemoteException? = null
     var stopFailure: CacRemoteException? = null
+    var executeFailure: CacRemoteException? = null
+    var readFileFailure: CacRemoteException? = null
+    var writeFileFailure: CacRemoteException? = null
+    var editFileFailure: CacRemoteException? = null
+
+    fun seedFile(
+        sessionId: String,
+        path: String,
+        content: String,
+    ) {
+        files[fileKey(sessionId, path)] = content
+    }
 
     fun seedState(state: CacSessionState) {
         sessions[state.sessionId] = state
@@ -85,6 +103,8 @@ class FakeCacSessionPort : CacSessionPort {
         timeoutMs: Long?,
         background: Boolean,
     ): CacExecOutcome {
+        toolCalls += "execute"
+        executeFailure?.let { throw it }
         val state = requireSession(sessionId)
         return if (background) {
             val processId = "fake-process-${nextProcessNumber++}"
@@ -100,7 +120,7 @@ class FakeCacSessionPort : CacSessionPort {
                 )
             CacExecOutcome.Background(processId)
         } else {
-            CacExecOutcome.Completed(stdout = "", stderr = "", exitCode = 0)
+            execOutcomes.removeFirstOrNull() ?: CacExecOutcome.Completed(stdout = "", stderr = "", exitCode = 0)
         }
     }
 
@@ -108,6 +128,8 @@ class FakeCacSessionPort : CacSessionPort {
         sessionId: String,
         path: String,
     ): String {
+        toolCalls += "readFile:$path"
+        readFileFailure?.let { throw it }
         requireSession(sessionId)
         return files[fileKey(sessionId, path)] ?: throw CacRemoteException.DaemonError("No such file: $path")
     }
@@ -117,6 +139,8 @@ class FakeCacSessionPort : CacSessionPort {
         path: String,
         content: String,
     ) {
+        toolCalls += "writeFile:$path"
+        writeFileFailure?.let { throw it }
         requireSession(sessionId)
         files[fileKey(sessionId, path)] = content
     }
@@ -127,6 +151,8 @@ class FakeCacSessionPort : CacSessionPort {
         oldText: String,
         newText: String,
     ) {
+        toolCalls += "editFile:$path"
+        editFileFailure?.let { throw it }
         requireSession(sessionId)
         val key = fileKey(sessionId, path)
         val current = files[key] ?: throw CacRemoteException.DaemonError("No such file: $path")

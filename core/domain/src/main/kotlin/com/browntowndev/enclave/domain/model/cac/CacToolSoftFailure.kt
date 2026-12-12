@@ -25,6 +25,14 @@ enum class CacToolErrorCode(
         "coding_session_confirmation_declined",
         "The user declined to start a coding session.",
     ),
+    INVALID_PATH(
+        "invalid_path",
+        "Invalid path. Paths must be relative to the coding session workspace.",
+    ),
+    CODING_DAEMON_ERROR(
+        "coding_daemon_error",
+        "The coding daemon reported an error.",
+    ),
 }
 
 /** A model-facing soft failure for a coding tool call: [code] plus [message]. */

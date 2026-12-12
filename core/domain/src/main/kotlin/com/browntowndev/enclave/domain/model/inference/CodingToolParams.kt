@@ -48,6 +48,16 @@ data class RunCommandParams(
 data class ReadFileParams(
     @ToolParam(description = "Path of the file to read, relative to the coding session workspace.")
     val path: String,
+    @ToolParam(
+        description = "1-based line number to start reading from. Defaults to 1.",
+        required = false,
+    )
+    val start_line: Int = 1,
+    @ToolParam(
+        description = "Maximum number of lines to return from start_line. Omit for the default window.",
+        required = false,
+    )
+    val max_lines: Int? = null,
 ) : ToolParameters
 
 @Serializable

@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.buildJsonObject
@@ -36,7 +37,8 @@ import javax.inject.Singleton
  * - [ToolDefinition.SEARCH_CURRENT_ARTIFACT] → [SearchArtifactToolExecutor]
  * - [ToolDefinition.X_SEARCH] → [XSearchToolExecutorImpl]
  * - [ToolDefinition.SEARCH_TOOLS] → no-op (handled by inference host)
- * - Coding family (start_coding_session etc.) → no_active_coding_session soft failure until ENC-392/393
+ * - Coding command/file tools (run_command, read/write/edit_file) → CacCodingToolExecutor use case (ENC-393)
+ * - Remaining coding family (start/process/status/todos/stop) → no_active_coding_session soft failure until ENC-394/395
  */
 @Singleton
 class CompositeToolExecutor
@@ -57,6 +59,7 @@ class CompositeToolExecutor
         private val xUserTweetsToolExecutor: XUserTweetsToolExecutor,
         private val xMentionSearchToolExecutor: XMentionSearchToolExecutor,
         private val mediaToolExecutor: MediaToolExecutor,
+        private val cacCodingToolExecutor: CacCodingToolExecutor,
         private val eventBus: ToolExecutionEventBus,
         private val telemetryEventPort: TelemetryEventPort,
         // ENC-315: used to surface tool-outcome emit failures exactly once.
@@ -173,13 +176,16 @@ class CompositeToolExecutor
                 ToolDefinition.GENERATE_IMAGE.name -> mediaToolExecutor.execute(request)
                 ToolDefinition.GENERATE_VIDEO.name -> mediaToolExecutor.execute(request)
                 ToolDefinition.GENERATE_MUSIC.name -> mediaToolExecutor.execute(request)
-                // Coding family: host-managed sessions land in ENC-392 (gate) and ENC-393+ (executors);
-                // until then every coding tool soft-fails so registration in ALL_TOOLS stays supported.
-                ToolDefinition.START_CODING_SESSION.name,
+                // Coding command/file tools: arguments decode at this infrastructure boundary;
+                // orchestration lives in the application use case (ENC-393).
                 ToolDefinition.RUN_COMMAND.name,
                 ToolDefinition.READ_FILE.name,
                 ToolDefinition.WRITE_FILE.name,
                 ToolDefinition.EDIT_FILE.name,
+                -> cacCodingToolExecutor.execute(request.copy(parameters = ToolArgumentsCodec.decode(request)))
+                // Remaining coding family: host-managed sessions land in ENC-394/395;
+                // until then they soft-fail so registration in ALL_TOOLS stays supported.
+                ToolDefinition.START_CODING_SESSION.name,
                 ToolDefinition.LIST_PROCESSES.name,
                 ToolDefinition.READ_PROCESS_LOG.name,
                 ToolDefinition.KILL_PROCESS.name,
