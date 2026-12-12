@@ -58,40 +58,23 @@ ASSEMBLE_GATE = "assemble-release-gate"
 STATIC_ANALYSIS = "static-analysis"
 UNIT_TESTS = "unit-tests"
 # ci.yml job `name:` values produce check-run names verbatim: the
-# unit-test-legs matrix job is `unit-tests (${{ matrix.leg }})`
-# (lowercase; "Unit tests (${{ matrix.leg }})" is only a step name
-# inside that job and never a check run). Both casings are
-# accepted, as no non-unit-test job uses either pattern.
-UNIT_TEST_LEG_PREFIXES = ("unit-tests (", "Unit tests (")
+# unit-test-legs matrix job is `unit-tests (${{ matrix.leg }})`.
+# ("Unit tests (${{ matrix.leg }})" is only a step name inside that
+# job and never a check run, so it is not accepted here.)
+UNIT_TEST_LEG_PREFIX = "unit-tests ("
 
 
 def select_conclusion(check_runs, name, check_suite_id=None):
     """Latest completed conclusion for one check name.
 
-    Filter: name match, app slug github-actions, status completed,
-    and (when given) belonging to the triggering run's check
-    suite. Latest by (completed_at, id) wins \u2014 the monotonically
-    increasing id deterministically breaks same-second ties toward
-    the most recently created run. Returns "missing" when no
-    completed run matches.
+    Thin lookup over _latest_completed_by_name, the single
+    latest-run selection implementation. Returns "missing" when
+    no completed run matches.
     """
-    def matches(c):
-        if c.get("name") != name:
-            return False
-        if (c.get("app") or {}).get("slug") != APP_SLUG:
-            return False
-        if c.get("status") != "completed":
-            return False
-        if check_suite_id is not None:
-            if (c.get("check_suite") or {}).get("id") != check_suite_id:
-                return False
-        return True
-
-    completed = [c for c in check_runs if matches(c)]
-    if not completed:
+    run = _latest_completed_by_name(check_runs, check_suite_id).get(name)
+    if run is None:
         return "missing"
-    completed.sort(key=lambda c: (c.get("completed_at") or "", c.get("id") or 0))
-    return completed[-1].get("conclusion") or "missing"
+    return run.get("conclusion") or "missing"
 
 
 def _latest_completed_by_name(check_runs, check_suite_id=None):
@@ -152,14 +135,11 @@ def failed_jobs_for_suite(check_runs, check_suite_id=None):
 
 
 def _is_unit_test_leg(name):
-    """ci.yml matrix-leg check names: `unit-tests (<leg>)` (see prefixes)."""
+    """ci.yml matrix-leg check names: `unit-tests (<leg>)`."""
     if not isinstance(name, str):
         return False
-    for prefix in UNIT_TEST_LEG_PREFIXES:
-        if name.startswith(prefix) and name.endswith(")") \
-                and name[len(prefix):-1].strip():
-            return True
-    return False
+    return name.startswith(UNIT_TEST_LEG_PREFIX) and name.endswith(")") \
+        and bool(name[len(UNIT_TEST_LEG_PREFIX):-1].strip())
 
 
 def _is_allowed_carveout_failure(name):
@@ -200,30 +180,28 @@ def fetch_check_runs(repo, sha):
 
 
 def decide_advance(land_gate, assemble_gate, ci_conclusion,
-                   all_quarantined=None, failed_jobs=None, conclusions=None):
+                   all_quarantined=None, conclusions=None):
     """Pure precedence: both CI gates green, else \u00a77 carve-out.
 
     Carve-out (all required, fail closed -- ENC-645):
       * assemble_gate == "success";
       * ci_conclusion == "failure" and all_quarantined is True
         (log attribution remains a necessary condition);
-      * failed_jobs (structured check-run failures for the same
-        suite, see failed_jobs_for_suite) is a non-empty set whose
-        every entry is an allowed carve-out failure (unit-test
-        matrix leg, `unit-tests`, or `land-gate`), and at least
-        one entry is a matrix leg -- so an aggregator-only or
+      * conclusions (check name -> latest conclusion for the
+        suite, see latest_conclusions) is required: the failed
+        set is derived from it as the names whose conclusion is
+        not success/skipped. That set must be non-empty, every
+        entry an allowed carve-out failure (unit-test matrix
+        leg, `unit-tests`, or `land-gate`), and at least one
+        entry a matrix leg -- so an aggregator-only or
         land-gate-only failure never advances, and any unknown
         or non-unit-test failure (detekt, static-analysis,
         functions-tests, rust-agent-core, screenshot-tests,
         assemble-release-gate, ...) blocks;
-      * when conclusions (check name -> latest conclusion for
-        the suite) is supplied: `static-analysis` must be
-        "success" (it aggregates detekt+lint on push), and every
-        job outside the allowed set must be success, skipped, or
-        missing -- never failure or any other non-green state.
-        Callers that omit conclusions get no such check, so
-        main() always supplies it; failed_jobs alone still
-        implements the subset rule above.
+      * `static-analysis` must be "success" (it aggregates
+        detekt+lint on push), and every job outside the allowed
+        set must be success, skipped, or missing -- never
+        failure or any other non-green state.
     """
     if land_gate == "success" and assemble_gate == "success":
         return "yes"
@@ -231,34 +209,26 @@ def decide_advance(land_gate, assemble_gate, ci_conclusion,
         return "no"
     if assemble_gate != "success":
         return "no"
-    if failed_jobs is None:
+    if not isinstance(conclusions, dict):
         return "no"
-    if isinstance(failed_jobs, str):
-        failed = {failed_jobs}
-    else:
-        try:
-            failed = set(failed_jobs)
-        except TypeError:
-            return "no"
-    if not failed or any(not isinstance(n, str) for n in failed):
+    failed = {name for name, conclusion in conclusions.items()
+              if conclusion not in ("success", "skipped")}
+    if not failed:
         return "no"
     if not any(_is_unit_test_leg(n) for n in failed):
         return "no"
     if any(not _is_allowed_carveout_failure(n) for n in failed):
         return "no"
-    if conclusions is not None:
-        if not isinstance(conclusions, dict):
+    if conclusions.get(STATIC_ANALYSIS) != "success":
+        return "no"
+    if ASSEMBLE_GATE in conclusions \
+            and conclusions[ASSEMBLE_GATE] != "success":
+        return "no"
+    for name, conclusion in conclusions.items():
+        if _is_allowed_carveout_failure(name):
+            continue
+        if conclusion not in ("success", "skipped", "missing"):
             return "no"
-        if conclusions.get(STATIC_ANALYSIS) != "success":
-            return "no"
-        if ASSEMBLE_GATE in conclusions \
-                and conclusions[ASSEMBLE_GATE] != "success":
-            return "no"
-        for name, conclusion in conclusions.items():
-            if _is_allowed_carveout_failure(name):
-                continue
-            if conclusion not in ("success", "skipped", "missing"):
-                return "no"
     return "yes"
 
 
@@ -300,14 +270,16 @@ def main(argv=None):
                     help="check suite of the triggering CI run")
     args = ap.parse_args(argv)
     runs = fetch_check_runs(args.repo, args.sha)
-    land = select_conclusion(runs, LAND_GATE, args.check_suite_id)
-    assemble = select_conclusion(runs, ASSEMBLE_GATE, args.check_suite_id)
     # Structured carve-out evidence from the same suite (ENC-645):
-    # latest conclusion per check name + the not-green subset.
+    # latest conclusion per check name; the gate scalars and the
+    # not-green subset are both derived from that one map.
     # Log attribution (all_quarantined) stays necessary but is
     # no longer sufficient on its own.
     conclusions = latest_conclusions(runs, args.check_suite_id)
-    failed = failed_jobs_for_suite(runs, args.check_suite_id)
+    land = conclusions.get(LAND_GATE, "missing")
+    assemble = conclusions.get(ASSEMBLE_GATE, "missing")
+    failed = {name for name, conclusion in conclusions.items()
+              if conclusion not in ("success", "skipped")}
     all_quarantined = None
     if not (land == "success" and assemble == "success") \
             and args.ci_conclusion == "failure":
@@ -318,7 +290,7 @@ def main(argv=None):
           f"failed_jobs={sorted(failed)}",
           file=sys.stderr)
     print(decide_advance(land, assemble, args.ci_conclusion, all_quarantined,
-                         failed_jobs=failed, conclusions=conclusions))
+                         conclusions=conclusions))
     return 0
 
 
