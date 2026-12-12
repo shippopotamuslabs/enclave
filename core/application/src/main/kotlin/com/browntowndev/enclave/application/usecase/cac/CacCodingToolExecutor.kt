@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
+import com.browntowndev.enclave.domain.model.cac.cacWorkspacePathRejectionReason
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
@@ -16,6 +17,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WriteFileParams
+import com.browntowndev.enclave.domain.util.capHeadTail
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -33,7 +35,7 @@ import javax.inject.Singleton
  *
  * The daemon session id never appears in results. Daemon and transport
  * failures become typed soft failures ([CacToolSoftFailure]) the model can
- * react to; a missing configuration fails loud like the search tools.
+ * react to, including a configuration cleared after the tools were disclosed.
  */
 @Singleton
 class CacCodingToolExecutor
@@ -46,10 +48,12 @@ class CacCodingToolExecutor
         suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
             val (params, chatId) = decodedParamsAndChatId(request)
             val settings = settingsPort.settingsFlow.first()
-            if (!settings.isCacConfigured) {
-                throw IllegalStateException("CAC remote coding is not configured in settings")
-            }
-            val resultJson = codingResultJson(params, chatId)
+            val resultJson =
+                if (!settings.isCacConfigured) {
+                    softFailureJson(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
+                } else {
+                    codingResultJson(params, chatId)
+                }
             return ToolExecutionResult(request.toolName, resultJson)
         }
 
@@ -104,7 +108,24 @@ class CacCodingToolExecutor
             sessionId: String,
             params: RunCommandParams,
         ): String {
-            require(params.command.isNotBlank()) { "Tool argument 'command' is required" }
+            val resultJson =
+                if (params.command.isBlank()) {
+                    softFailureJson(
+                        CacToolSoftFailure(
+                            CacToolErrorCode.INVALID_ARGUMENT,
+                            "Tool argument 'command' is required and must not be blank",
+                        ),
+                    )
+                } else {
+                    runCommandValid(sessionId, params)
+                }
+            return resultJson
+        }
+
+        private suspend fun runCommandValid(
+            sessionId: String,
+            params: RunCommandParams,
+        ): String {
             val outcome = cacSessionPort.execute(sessionId, params.command, params.timeout_ms, params.background)
             val resultJson =
                 when (outcome) {
@@ -121,12 +142,12 @@ class CacCodingToolExecutor
         private fun completedJson(outcome: CacExecOutcome.Completed): String {
             val stdout = capHeadTail(outcome.stdout, MAX_STREAM_CHARS)
             val stderr = capHeadTail(outcome.stderr, MAX_STREAM_CHARS)
-            val omitted = stdout.second + stderr.second
+            val omitted = stdout.omittedChars + stderr.omittedChars
             val json =
                 buildJsonObject {
                     put("exit_code", outcome.exitCode)
-                    put("stdout", stdout.first)
-                    put("stderr", stderr.first)
+                    put("stdout", stdout.text)
+                    put("stderr", stderr.text)
                     put("truncated", omitted > 0)
                     put("omitted_chars", omitted)
                 }
@@ -158,11 +179,11 @@ class CacCodingToolExecutor
             val from = minOf(startLine - 1, lines.size)
             val to = minOf(from + maxLines, lines.size)
             val capped = capHeadTail(lines.subList(from, to).joinToString("\n"), MAX_READ_CHARS)
-            val truncated = capped.second > 0 || to < lines.size
+            val truncated = capped.omittedChars > 0 || to < lines.size
             val json =
                 buildJsonObject {
                     put("path", params.path)
-                    put("content", capped.first)
+                    put("content", capped.text)
                     put("start_line", startLine)
                     put("total_lines", lines.size)
                     put("truncated", truncated)
@@ -201,13 +222,7 @@ class CacCodingToolExecutor
         }
 
         private fun invalidPathResult(path: String): String? {
-            val reason =
-                when {
-                    path.isBlank() -> "path must not be blank"
-                    isAbsolutePath(path) -> "absolute paths are not allowed"
-                    path.split('/', '\\').any { it == ".." } -> "paths must not contain '..' segments"
-                    else -> null
-                }
+            val reason = cacWorkspacePathRejectionReason(path)
             val result =
                 reason?.let {
                     softFailureJson(
@@ -218,27 +233,6 @@ class CacCodingToolExecutor
                     )
                 }
             return result
-        }
-
-        private fun isAbsolutePath(path: String): Boolean =
-            path.startsWith("/") || path.startsWith("\\") || ABSOLUTE_WINDOWS_PATH.containsMatchIn(path)
-
-        /** Keeps head and tail of [text] within [cap] chars, marking the omitted middle. */
-        private fun capHeadTail(
-            text: String,
-            cap: Int,
-        ): Pair<String, Int> {
-            val capped =
-                if (text.length <= cap) {
-                    text to 0
-                } else {
-                    val headLength = cap * 2 / 3
-                    val tailLength = cap - headLength
-                    val omitted = text.length - headLength - tailLength
-                    val marker = "\n[... $omitted characters omitted ...]\n"
-                    (text.substring(0, headLength) + marker + text.substring(text.length - tailLength)) to omitted
-                }
-            return capped
         }
 
         private fun okJson(path: String): String =
@@ -274,6 +268,5 @@ class CacCodingToolExecutor
             const val MAX_READ_CHARS = 12_000
             const val DEFAULT_MAX_LINES = 200
             const val MAX_MAX_LINES = 2_000
-            val ABSOLUTE_WINDOWS_PATH = Regex("^[A-Za-z]:[\\\\/]")
         }
     }

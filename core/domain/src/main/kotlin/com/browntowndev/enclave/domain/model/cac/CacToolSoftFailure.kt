@@ -33,6 +33,15 @@ enum class CacToolErrorCode(
         "coding_daemon_error",
         "The coding daemon reported an error.",
     ),
+    CAC_NOT_CONFIGURED(
+        "cac_not_configured",
+        "Remote coding (CAC) is not configured. Tell the user to add their CAC daemon URL " +
+            "and MCP password in Settings > Remote Coding Tools.",
+    ),
+    INVALID_ARGUMENT(
+        "invalid_argument",
+        "Invalid tool argument.",
+    ),
 }
 
 /** A model-facing soft failure for a coding tool call: [code] plus [message]. */

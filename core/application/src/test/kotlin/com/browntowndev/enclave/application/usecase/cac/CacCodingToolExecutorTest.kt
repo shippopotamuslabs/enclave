@@ -327,16 +327,24 @@ class CacCodingToolExecutorTest {
         }
 
     @Test
-    fun `unconfigured settings fail loud`() =
+    fun `unconfigured settings soft-fail without calling the port`() =
         runTest {
             bindActive()
-            var thrown = false
-            try {
-                executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
-            } catch (error: IllegalStateException) {
-                thrown = true
-            }
-            assertTrue(thrown)
+            val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
+            val json = jsonOf(result.resultJson)
+            assertEquals("cac_not_configured", json.string("error"))
+            assertTrue(json.string("message")?.contains("not configured") == true, result.resultJson)
+            assertEquals(emptyList<String>(), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `blank command soft-fails as invalid argument`() =
+        runTest {
+            configure()
+            bindActive()
+            val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "  ")))
+            val json = jsonOf(result.resultJson)
+            assertEquals("invalid_argument", json.string("error"))
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
         }
 
