@@ -1,11 +1,8 @@
 package com.browntowndev.enclave.domain.model.artifact
 
-import kotlinx.serialization.Serializable
-
 /**
  * Represents the standard MIME types supported by the system.
  */
-@Serializable
 enum class MimeType(
     val value: String,
 ) {
@@ -20,7 +17,6 @@ enum class MimeType(
 /**
  * Represents the source/role of a file record.
  */
-@Serializable
 enum class FileSource {
     GENERATED,
     ATTACHMENT,
@@ -33,7 +29,6 @@ enum class FileSource {
  * [targetFormat] is the **user's saved preferred export format** (PDF or Word). `null` means they
  * have not chosen yet — the chat UI should prompt before navigating to the preview screen.
  */
-@Serializable
 data class ArtifactGenerationRequest(
     /**
      * Stable identifier for the artifact row in storage.
@@ -81,7 +76,6 @@ private fun shouldPreferArtifactContent(
 /**
  * The successful result of artifact generation.
  */
-@Serializable
 data class ArtifactGenerationResult(
     val request: ArtifactGenerationRequest,
     val generatedAt: Long = System.currentTimeMillis(),
