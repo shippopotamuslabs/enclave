@@ -60,11 +60,12 @@ jobs:
     timeout-minutes: 30
     outputs:
       ranges: ${{ steps.range.outputs.ranges }}
-      count: ${{ steps.range.outputs.count }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: compute-range unit tests
+        run: python3 .github/scripts/test_compute_range.py
       - id: range
         env:
           BEFORE: ${{ github.event.before }}
@@ -73,7 +74,7 @@ jobs:
   chomp-range-review:
     name: chomp-range-review
     needs: [compute-range]
-    if: needs.compute-range.outputs.count != '0'
+    if: fromJSON(needs.compute-range.outputs.ranges)[0] != null
     permissions:
       contents: read
     strategy:
