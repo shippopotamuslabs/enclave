@@ -364,6 +364,7 @@ class FakeStudioAlbumDao(
 ) : StudioAlbumDao {
     val entities = linkedMapOf<String, StudioAlbumEntity>()
     val insertCalls = mutableListOf<StudioAlbumEntity>()
+    val upsertCalls = mutableListOf<StudioAlbumEntity>()
     val softDeleteCalls = mutableListOf<Pair<String, Long>>()
 
     override fun observeAllAlbums(): Flow<List<StudioAlbumEntity>> = flowOf(entities.values.toList())
@@ -382,8 +383,10 @@ class FakeStudioAlbumDao(
         deleted: Boolean,
     ) {
         callLog += "upsertAlbum"
-        entities[id] =
+        val entity =
             StudioAlbumEntity(id = id, name = name, pendingSync = pendingSync, updatedAt = updatedAt, deleted = deleted)
+        upsertCalls += entity
+        entities[id] = entity
     }
 
     override suspend fun updateAlbumName(

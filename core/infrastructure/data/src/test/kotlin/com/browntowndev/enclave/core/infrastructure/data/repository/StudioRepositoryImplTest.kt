@@ -395,7 +395,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 StudioAlbumEntity(id = "42", name = "PCENC:v1:aes-gcm:Old", pendingSync = 0)
             repository.renameAlbum("42", "  Sunrise  ")
 
-            val inserted = studioAlbumDao.insertCalls.single()
+            val inserted = studioAlbumDao.upsertCalls.single()
             assertEquals("42", inserted.id)
             assertEquals("PCENC:v1:aes-gcm:Sunrise", inserted.name)
         }
