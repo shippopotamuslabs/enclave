@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
@@ -96,6 +97,7 @@ abstract class EngineModule {
             modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
             outboundToolConfirmationPort: OutboundToolConfirmationPort,
             cryptoManager: CryptoManagerPort,
+            toolArgumentsCodecPort: ToolArgumentsCodecPort,
         ): ConversationManagerPort =
             ConversationManagerImpl(
                 externalFilesDir = { context.getExternalFilesDir(null) },
@@ -104,6 +106,7 @@ abstract class EngineModule {
                 loggingPort = loggingPort,
                 toolExecutor = toolExecutor,
                 embeddingEnginePort = embeddingEnginePort,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
                 monotonicToolActivation = monotonicToolActivation,
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                 outboundToolConfirmationPort = outboundToolConfirmationPort,

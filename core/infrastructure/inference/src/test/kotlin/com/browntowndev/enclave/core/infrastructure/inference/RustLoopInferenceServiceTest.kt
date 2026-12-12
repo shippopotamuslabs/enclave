@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -229,6 +230,7 @@ class RustLoopInferenceServiceTest {
                 ).toList()
             val liteRtTurnContext =
                 com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolContext(
+                    toolArgumentsCodecPort = com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort(),
                     modelType = ModelType.FAST,
                     chatId = null,
                     userMessageId = null,

@@ -1,6 +1,11 @@
 package com.browntowndev.enclave.application.util
 
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
+import com.browntowndev.enclave.domain.model.inference.ExtractDepth
+import com.browntowndev.enclave.domain.model.inference.ExtractFormat
+import com.browntowndev.enclave.domain.model.inference.WebExtractParams
+import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailure
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailureReason
@@ -14,16 +19,20 @@ import kotlin.test.assertNotNull
 
 class ToolEnvelopeParserTest {
     private lateinit var fakePort: FakeToolEnvelopeParserPort
+    private lateinit var fakeCodecPort: FakeToolArgumentsCodecPort
 
     @BeforeEach
     fun installFakeToolEnvelopeParserPort() {
         fakePort = FakeToolEnvelopeParserPort()
+        fakeCodecPort = FakeToolArgumentsCodecPort()
         ToolEnvelopeParser.portProvider = { fakePort }
+        ToolEnvelopeParser.codecPortProvider = { fakeCodecPort }
     }
 
     @AfterEach
     fun resetToolEnvelopeParserPort() {
         ToolEnvelopeParser.portProvider = null
+        ToolEnvelopeParser.codecPortProvider = null
     }
 
     @Test
@@ -218,10 +227,21 @@ class ToolEnvelopeParserTest {
 
     @Test
     fun directHelpers_preserveSourceCompatibility() {
-        assertEquals("""{"query":"hello"}""", ToolEnvelopeParser.buildArgumentsJson("hello"))
+        // Wire JSON is owned by the infrastructure codec (ENC-686); the facade
+        // delegates params encoding to the installed codec port.
+        assertEquals(fakeCodecPort.encodeResult, ToolEnvelopeParser.buildArgumentsJson("hello"))
+        assertEquals<List<com.browntowndev.enclave.domain.model.inference.ToolParameters>>(listOf(WebSearchParams(query = "hello")), fakeCodecPort.encodedParams)
         assertEquals(
-            """{"urls":["https://example.com"],"extract_depth":"basic","format":"markdown"}""",
+            fakeCodecPort.encodeResult,
             ToolEnvelopeParser.buildExtractArgumentsJson(listOf("https://example.com")),
+        )
+        assertEquals(
+            fakeCodecPort.encodedParams[1],
+            WebExtractParams(
+                urls = listOf("https://example.com"),
+                extract_depth = ExtractDepth.basic,
+                format = ExtractFormat.markdown,
+            ),
         )
         assertEquals(listOf("url1", "url2"), ToolEnvelopeParser.extractRequiredUrls("""{"urls":["url1","url2"]}"""))
     }

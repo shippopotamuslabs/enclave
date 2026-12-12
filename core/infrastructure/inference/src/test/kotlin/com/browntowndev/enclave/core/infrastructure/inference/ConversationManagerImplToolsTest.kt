@@ -3,10 +3,14 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.inference.ExtractDepth
+import com.browntowndev.enclave.domain.model.inference.ExtractFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
@@ -22,6 +26,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteR
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolContext
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.SystemPromptTemplates
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
+import com.browntowndev.enclave.domain.model.inference.WebExtractParams
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -33,6 +38,7 @@ class ConversationManagerImplToolsTest {
     private val activeModelProvider = FakeActiveModelProvider()
     private val loggingPort = FakeLoggingPort()
     private val toolExecutor = FakeToolExecutor()
+    private val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
 
     private lateinit var manager: ConversationManagerImpl
     private lateinit var toolLoop: LiteRtToolCallLoop
@@ -43,6 +49,7 @@ class ConversationManagerImplToolsTest {
     fun setUp() {
         manager =
             ConversationManagerImpl(
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
                 externalFilesDir = { null },
                 imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
@@ -160,9 +167,13 @@ class ConversationManagerImplToolsTest {
             searchMethod.invoke(toolset, "query1, query2 ,  query3")
 
             val request = toolExecutor.executedRequests.single()
-            assertTrue(request.argumentsJson.contains("query1"))
-            assertTrue(request.argumentsJson.contains("query2"))
-            assertTrue(request.argumentsJson.contains("query3"))
+            // Wire JSON is owned by the infrastructure codec (ENC-686); the
+            // toolset must encode through the port with split queries.
+            assertEquals(
+                listOf(SearchChatHistoryParams(queries = listOf("query1", "query2", "query3"))),
+                toolArgumentsCodecPort.encodedParams,
+            )
+            assertEquals(toolArgumentsCodecPort.encodeResult, request.argumentsJson)
         }
 
     @Test
@@ -183,10 +194,17 @@ class ConversationManagerImplToolsTest {
             extractMethod.invoke(toolset, "[\"https://example.com\", \"https://google.com\"]", "advanced", "markdown")
 
             val request = toolExecutor.executedRequests.single()
-            assertTrue(request.argumentsJson.contains("https://example.com"))
-            assertTrue(request.argumentsJson.contains("https://google.com"))
-            assertTrue(request.argumentsJson.contains("advanced"))
-            assertTrue(request.argumentsJson.contains("markdown"))
+            assertEquals(
+                listOf(
+                    WebExtractParams(
+                        urls = listOf("https://example.com", "https://google.com"),
+                        extract_depth = ExtractDepth.advanced,
+                        format = ExtractFormat.markdown,
+                    ),
+                ),
+                toolArgumentsCodecPort.encodedParams,
+            )
+            assertEquals(toolArgumentsCodecPort.encodeResult, request.argumentsJson)
         }
 
     @Test
@@ -253,6 +271,7 @@ class ConversationManagerImplToolsTest {
             chatId = ChatId("chat-1"),
             userMessageId = MessageId("msg-1"),
             toolLoop = toolLoop,
+            toolArgumentsCodecPort = toolArgumentsCodecPort,
             turn =
                 LiteRtTurnSnapshot(
                     requestId = requestId,

@@ -32,6 +32,7 @@ import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
@@ -149,6 +150,7 @@ class ChatInferenceServiceTest {
                 monotonicToolActivation = monotonicToolActivation,
                 committedInferencePrompts = committedInferencePrompts,
                 onDeviceInferenceCancellation = NoopOnDeviceInferenceCancellationPort,
+                toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             )
         service.chatGenerationProgressPersister = chatGenerationProgressPersister
         service.publishActiveChatTurnSnapshotUseCase = PublishActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort)

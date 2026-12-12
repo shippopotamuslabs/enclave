@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -19,6 +20,8 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
+import com.browntowndev.enclave.domain.model.inference.XSearchParams
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -35,6 +38,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
     private val promptComposer = SearchToolPromptComposer()
     private lateinit var searchIntentClassifier: FakeSearchIntentClassifier
     private lateinit var toolExecutor: FakeToolExecutor
+    private lateinit var toolArgumentsCodecPort: FakeToolArgumentsCodecPort
 
     private val fastConfig =
         ActiveModelConfiguration(
@@ -88,6 +92,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                 probability = if (requiresSearch) 0.9f else 0.1f
             }
         toolExecutor = FakeToolExecutor()
+        toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
     }
 
     private fun buildPreparer(): ChatInferenceRequestPreparer =
@@ -104,6 +109,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = searchIntentClassifier,
             toolExecutor = toolExecutor,
+            toolArgumentsCodecPort = toolArgumentsCodecPort,
         )
 
     @Test
@@ -132,7 +138,10 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
 
             val executed = toolExecutor.executedRequests.single()
             assertEquals("x_get_thread", executed.toolName)
-            assertTrue(executed.argumentsJson.contains("https://x.com/HarshithLucky3/status/2058763478853456162?s=20"))
+            assertEquals(
+                XGetThreadParams(tweet_url = "https://x.com/HarshithLucky3/status/2058763478853456162?s=20"),
+                toolArgumentsCodecPort.encodedParams.single(),
+            )
             assertEquals(mockThreadResponse, result.preRetrievalXResultJson)
         }
 
@@ -160,7 +169,10 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
 
             val executed = toolExecutor.executedRequests.single()
             assertEquals("x_get_thread", executed.toolName)
-            assertTrue(executed.argumentsJson.contains("https://twitter.com/user/status/987654321"))
+            assertEquals(
+                XGetThreadParams(tweet_url = "https://twitter.com/user/status/987654321"),
+                toolArgumentsCodecPort.encodedParams.single(),
+            )
         }
 
     @Test
@@ -191,7 +203,18 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             assertEquals("search_x_recent", executed.toolName)
             // We shape keywords from: "Find latest breaking news on #AI and OpenAI @sama"
             // Check if query is shaped correctly
-            assertTrue(executed.argumentsJson.contains("news") || executed.argumentsJson.contains("breaking"))
+            // Wire JSON is owned by the infrastructure codec (ENC-686); assert on
+            // the params the preparer asked the codec port to encode.
+            val encoded = toolArgumentsCodecPort.encodedParams.single() as XSearchParams
+            val shapedText =
+                listOfNotNull(
+                    encoded.query,
+                    encoded.keywords?.joinToString(" "),
+                    encoded.any_keywords?.joinToString(" "),
+                    encoded.phrases?.joinToString(" "),
+                    encoded.hashtags?.joinToString(" "),
+                ).joinToString(" ")
+            assertTrue(shapedText.contains("news") || shapedText.contains("breaking"))
             assertEquals(mockSearchResponse, result.preRetrievalXResultJson)
         }
 

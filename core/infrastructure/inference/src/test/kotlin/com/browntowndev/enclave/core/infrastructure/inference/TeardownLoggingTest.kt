@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -48,6 +49,7 @@ class TeardownLoggingTest {
     fun setUp() {
         manager =
             ConversationManagerImpl(
+                toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                 externalFilesDir = { null },
                 imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,

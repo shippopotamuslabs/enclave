@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
@@ -88,6 +89,7 @@ class FakeChatInferenceServiceStarter : ChatInferenceServiceStarter(ContextWrapp
 /** Recording [DirectChatInferenceExecutor] fake (ENC-28), wired with :core:support:testing fakes. */
 class FakeDirectChatInferenceExecutor :
     DirectChatInferenceExecutor(
+        toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
         inferenceFactory = FakeInferenceFactory(),
         activeModelProvider = FakeActiveModelProvider(),
         messageRepository = FakeMessagePort(),

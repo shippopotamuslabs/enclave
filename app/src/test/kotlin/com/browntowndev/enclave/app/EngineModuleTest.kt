@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
@@ -36,6 +37,7 @@ class EngineModuleTest {
                     loggingPort = FakeLoggingPort(),
                     toolExecutor = FakeToolExecutor(),
                     embeddingEnginePort = FakeEmbeddingEngine(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     imageToPngBytes = { error("No image expected") },
                 )
 

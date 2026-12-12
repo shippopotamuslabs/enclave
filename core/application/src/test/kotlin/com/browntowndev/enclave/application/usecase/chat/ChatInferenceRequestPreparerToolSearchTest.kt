@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -306,6 +307,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 thinkingEnabled = false,
             )
         return ChatInferenceRequestPreparer(
+            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             activeModelProvider =
                 FakeActiveModelProvider(configuration = fastConfig).apply {
                     configurationsByType[ModelType.VISION] = visionConfig

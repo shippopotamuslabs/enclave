@@ -3,6 +3,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -202,6 +203,7 @@ class ToolSearchLiteRtDiscoveryTest {
 
     private fun createToolContext(): LiteRtToolContext =
         LiteRtToolContext(
+            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             modelType = ModelType.FAST,
             chatId = null,
             userMessageId = null,

@@ -1,12 +1,18 @@
 package com.browntowndev.enclave.application.util
 
+import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
+import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
+import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
+import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailure
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailureReason
-import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.domain.model.inference.WebExtractParams
+import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -18,7 +24,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
 
 /**
  * Thin domain facade for the canonical Rust-backed tool envelope parser.
@@ -27,6 +32,9 @@ import kotlinx.serialization.json.putJsonArray
 object ToolEnvelopeParser {
     @Suppress("MemberVisibilityCanBePrivate")
     var portProvider: (() -> ToolEnvelopeParserPort)? = null
+
+    @Suppress("MemberVisibilityCanBePrivate")
+    var codecPortProvider: (() -> ToolArgumentsCodecPort)? = null
 
     data class LocalToolEnvelope(
         val toolName: String,
@@ -39,18 +47,19 @@ object ToolEnvelopeParser {
         portProvider = { port }
     }
 
+    fun installCodecPort(port: ToolArgumentsCodecPort) {
+        codecPortProvider = { port }
+    }
+
     fun requireSupportedTool(toolName: String) {
         require(ToolDefinition.fromName(toolName) != null) {
             "Unsupported tool: $toolName"
         }
     }
 
-    // Application synthesizes argument JSON with JsonObject builders only:
-    // domain params are plain Kotlin and are never serializer-encoded here
-    // (ENC-686). Field order/defaults mirror the former domain argument encoding
-    // shape (encodeDefaults=true, explicitNulls=false) exactly.
-    fun buildArgumentsJson(query: String): String =
-        buildJsonObject { put("query", query) }.toString()
+    // Argument JSON is encoded by the installed infrastructure codec port
+    // (ENC-686): this facade only constructs plain domain params.
+    fun buildArgumentsJson(query: String): String = requireCodecPort().encode(WebSearchParams(query))
 
     fun buildArgumentsJson(
         toolName: String,
@@ -96,19 +105,20 @@ object ToolEnvelopeParser {
         return buildJsonObjectFromMap(arguments).toString()
     }
 
-    fun buildImageInspectArgumentsJson(question: String): String =
-        buildJsonObject { put("question", question) }.toString()
+    fun buildImageInspectArgumentsJson(question: String): String = requireCodecPort().encode(AttachedImageInspectParams(question))
 
     fun buildExtractArgumentsJson(
         urls: List<String>,
         extractDepth: String? = null,
         format: String? = null,
     ): String =
-        buildJsonObject {
-            putJsonArray("urls") { urls.forEach { add(JsonPrimitive(it)) } }
-            put("extract_depth", extractDepth?.let { ExtractDepth.valueOf(it).name } ?: ExtractDepth.basic.name)
-            put("format", format?.let { ExtractFormat.valueOf(it).name } ?: ExtractFormat.markdown.name)
-        }.toString()
+        requireCodecPort().encode(
+            WebExtractParams(
+                urls = urls,
+                extract_depth = extractDepth?.let { ExtractDepth.valueOf(it) } ?: ExtractDepth.basic,
+                format = format?.let { ExtractFormat.valueOf(it) } ?: ExtractFormat.markdown,
+            ),
+        )
 
     fun extractRequiredQuery(argumentsJson: String): String = extractRequiredString(argumentsJson, "query")
 
@@ -119,22 +129,20 @@ object ToolEnvelopeParser {
     fun buildSearchChatArgumentsJson(
         chatId: String,
         query: String,
-    ): String =
-        buildJsonObject {
-            put("chat_id", chatId)
-            put("query", query)
-        }.toString()
+    ): String = requireCodecPort().encode(SearchChatParams(chat_id = chatId, query = query))
 
     fun buildGetMessageContextArgumentsJson(
         messageId: String,
         before: Int? = null,
         after: Int? = null,
     ): String =
-        buildJsonObject {
-            put("message_id", messageId)
-            put("before", before ?: 5)
-            put("after", after ?: 5)
-        }.toString()
+        requireCodecPort().encode(
+            GetMessageContextParams(
+                message_id = messageId,
+                before = before ?: 5,
+                after = after ?: 5,
+            ),
+        )
 
     fun extractRequiredMessageId(argumentsJson: String): String = extractRequiredString(argumentsJson, "message_id")
 
@@ -301,6 +309,10 @@ object ToolEnvelopeParser {
     private fun jsonStringFieldRegex(fieldName: String): Regex = Regex(""""$fieldName"\s*:\s*"((?:\\.|[^"\\])*)"?""")
 
     private fun normalizeTypographyQuotesInExtractedField(value: String): String = value.replace('“', '"').replace('”', '"')
+
+    private fun requireCodecPort(): ToolArgumentsCodecPort =
+        codecPortProvider?.invoke()
+            ?: throw IllegalStateException("ToolArgumentsCodecPort is not installed")
 
     private fun requirePort(): ToolEnvelopeParserPort =
         portProvider?.invoke()
