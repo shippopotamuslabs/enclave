@@ -11,6 +11,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.device.SnapdragonTierPort
@@ -74,6 +75,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuthManager
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.device.AndroidDeviceMemoryProbePort
 import com.browntowndev.enclave.core.infrastructure.data.device.SnapdragonTierPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.download.AndroidExternalFilesDirectory
@@ -819,6 +821,10 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacCredentialPort(impl: CacCredentialPortImpl): CacCredentialPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacSessionPort(impl: CacSessionPortImpl): CacSessionPort
 
     @Binds
     @Singleton
