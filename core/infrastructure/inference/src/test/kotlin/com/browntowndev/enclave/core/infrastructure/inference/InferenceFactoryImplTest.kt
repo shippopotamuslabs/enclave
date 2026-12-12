@@ -21,6 +21,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
@@ -99,6 +100,7 @@ class InferenceFactoryImplTest {
                 telemetrySupport = testInferenceTelemetrySupport(),
                 telemetryEventPort = FakeTelemetryEventPort(),
                 embeddingEnginePort = embeddingEnginePort,
+                toolSearchResolverPort = FakeToolSearchResolverPort(),
                 monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
                 toolSearchEmbeddingCache = NoopToolSearchEmbeddingCachePort,
                 compactionSummarizer = CompactionSummarizerPort.Dummy,
@@ -439,7 +441,7 @@ class InferenceFactoryImplTest {
         }
 
     @Test
-    fun `withInferenceService injects EmbeddingEnginePort into RustLoopInferenceService`() =
+    fun `withInferenceService injects EmbeddingEnginePort into RustLoop search coordinator`() =
         runTest {
             val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("9"))
             val config =
@@ -458,9 +460,13 @@ class InferenceFactoryImplTest {
             val service = factory.withInferenceService(ModelType.THINKING) { it }
 
             assertTrue(service is RustLoopInferenceService)
-            val field = RustLoopInferenceService::class.java.getDeclaredField("embeddingEnginePort")
-            field.isAccessible = true
-            assertSame(embeddingEnginePort, field.get(service))
+            val coordinatorField =
+                RustLoopInferenceService::class.java.getDeclaredField("searchToolsHostCoordinator")
+            coordinatorField.isAccessible = true
+            val coordinator = coordinatorField.get(service)
+            val engineField = coordinator.javaClass.getDeclaredField("embeddingEngine")
+            engineField.isAccessible = true
+            assertSame(embeddingEnginePort, engineField.get(coordinator))
         }
 
     @Test

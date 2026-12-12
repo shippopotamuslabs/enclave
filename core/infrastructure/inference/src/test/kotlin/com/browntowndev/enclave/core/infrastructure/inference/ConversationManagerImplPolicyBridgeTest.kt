@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
@@ -64,6 +65,7 @@ class ConversationManagerImplPolicyBridgeTest {
             loggingPort = loggingPort,
             toolExecutor = toolExecutor,
             embeddingEnginePort = FakeEmbeddingEngine(),
+            toolSearchResolverPort = FakeToolSearchResolverPort(),
             agentPolicyPort = policy,
         )
 
