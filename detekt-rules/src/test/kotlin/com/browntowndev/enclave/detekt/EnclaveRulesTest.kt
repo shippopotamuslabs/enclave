@@ -9,9 +9,9 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllTenRules() {
+    fun provider_registersAllElevenRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(10, ruleSet.rules.size)
+        assertEquals(11, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
     }
 
@@ -164,6 +164,100 @@ class EnclaveRulesTest {
         )
         val ktFile = KtCompiler().compile(file.parent, file)
         val rule = ForbiddenDomainLogging(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isEmpty())
+    }
+
+    @Test
+    fun jsonEncoding_flagsBuildJsonObjectInApplicationMain() {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file = dir.resolve("core/application/src/main/kotlin/Encoder.kt")
+        Files.createDirectories(file.parent)
+        Files.writeString(
+            file,
+            """
+            import kotlinx.serialization.json.buildJsonObject
+            import kotlinx.serialization.json.put
+            fun encode(): Any = buildJsonObject { put("key", "value") }
+            """.trimIndent(),
+        )
+        val ktFile = KtCompiler().compile(file.parent, file)
+        val rule = ForbiddenJsonEncodingInApplication(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isNotEmpty())
+    }
+
+    @Test
+    fun jsonEncoding_flagsBuildJsonArrayInApplicationMain() {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file = dir.resolve("core/application/src/main/kotlin/Encoder.kt")
+        Files.createDirectories(file.parent)
+        Files.writeString(
+            file,
+            """
+            import kotlinx.serialization.json.buildJsonArray
+            fun encode(): Any = buildJsonArray { }
+            """.trimIndent(),
+        )
+        val ktFile = KtCompiler().compile(file.parent, file)
+        val rule = ForbiddenJsonEncodingInApplication(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isNotEmpty())
+    }
+
+    @Test
+    fun jsonEncoding_allowsBuildJsonObjectInInfrastructureMain() {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file = dir.resolve("core/infrastructure/data/src/main/kotlin/Mapper.kt")
+        Files.createDirectories(file.parent)
+        Files.writeString(
+            file,
+            """
+            import kotlinx.serialization.json.buildJsonObject
+            import kotlinx.serialization.json.put
+            fun encode(): Any = buildJsonObject { put("key", "value") }
+            """.trimIndent(),
+        )
+        val ktFile = KtCompiler().compile(file.parent, file)
+        val rule = ForbiddenJsonEncodingInApplication(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isEmpty())
+    }
+
+    @Test
+    fun jsonEncoding_allowsBuildJsonObjectInDomainMain() {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file = dir.resolve("core/domain/src/main/kotlin/ToolParameters.kt")
+        Files.createDirectories(file.parent)
+        Files.writeString(
+            file,
+            """
+            import kotlinx.serialization.json.buildJsonObject
+            import kotlinx.serialization.json.put
+            fun encode(): Any = buildJsonObject { put("key", "value") }
+            """.trimIndent(),
+        )
+        val ktFile = KtCompiler().compile(file.parent, file)
+        val rule = ForbiddenJsonEncodingInApplication(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isEmpty())
+    }
+
+    @Test
+    fun jsonEncoding_allowsBuildJsonObjectInApplicationTests() {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file = dir.resolve("core/application/src/test/kotlin/EncoderTest.kt")
+        Files.createDirectories(file.parent)
+        Files.writeString(
+            file,
+            """
+            import kotlinx.serialization.json.buildJsonObject
+            import kotlinx.serialization.json.put
+            fun encode(): Any = buildJsonObject { put("key", "value") }
+            """.trimIndent(),
+        )
+        val ktFile = KtCompiler().compile(file.parent, file)
+        val rule = ForbiddenJsonEncodingInApplication(Config.empty)
         rule.visitFile(ktFile)
         assertTrue(rule.findings.isEmpty())
     }
