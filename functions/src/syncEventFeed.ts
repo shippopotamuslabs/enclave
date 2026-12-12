@@ -127,11 +127,59 @@ export const SYNC_FEED_ALLOWLIST: ReadonlyArray<string> = Object.freeze([
     'studio_gallery',
 ]);
 
+export interface DeferredSyncTrigger {
+    uid: string;
+    collectionPath: string;
+    entityId: string;
+    triggerEventId: string;
+    before: Record<string, unknown> | null;
+    after: Record<string, unknown> | null;
+    deferredAtMillis: number;
+}
+
 export class InMemorySyncFeedFirestore {
     syncEvents: SyncEventDocument[] = [];
     syncMeta: SyncFeedState = normalizeSyncFeedState(undefined);
     processedEvents = new Map<string, number>();
     documents = new Map<string, Record<string, unknown>>();
+    deferredTriggers = new Map<string, DeferredSyncTrigger>();
+}
+
+/**
+ * Parks a trigger write that arrived while a backfill lease was active
+ * (ENC-638). Throwing instead would lose the event under default delivery:
+ * the write is absent from the baseline and no sequence gap appears.
+ * Idempotent by trigger event hash.
+ */
+export function deferSyncEntityWrite(
+    store: InMemorySyncFeedFirestore,
+    deferred: DeferredSyncTrigger,
+): boolean {
+    if (!SYNC_FEED_ALLOWLIST.includes(deferred.collectionPath)) return false;
+    const hash = hashEventId(deferred.triggerEventId);
+    if (store.processedEvents.has(hash) || store.deferredTriggers.has(hash)) return false;
+    store.deferredTriggers.set(hash, deferred);
+    return true;
+}
+
+/** Replays deferred trigger writes in arrival order; each dedupes by hash. */
+export async function drainDeferredSyncTriggers(
+    store: InMemorySyncFeedFirestore,
+): Promise<number> {
+    const pending = Array.from(store.deferredTriggers.entries()).sort((a, b) => {
+        if (a[1].deferredAtMillis !== b[1].deferredAtMillis) {
+            return a[1].deferredAtMillis - b[1].deferredAtMillis;
+        }
+        return a[0].localeCompare(b[0]);
+    });
+    let drained = 0;
+    for (const [hash, deferred] of pending) {
+        const eventsBefore = store.syncEvents.length;
+        await handleSyncEntityWrite(store, deferred);
+        store.deferredTriggers.delete(hash);
+        if (store.syncEvents.length > eventsBefore) drained += 1;
+    }
+    return drained;
 }
 
 export function normalizeSyncFeedState(raw: Partial<SyncFeedState> | undefined): SyncFeedState {
@@ -324,8 +372,120 @@ export function evaluateSyncEventRule(request: RuleRequest): 'allow' | 'deny' {
  * Cloud Functions wiring. The pure handlers above are exported for unit tests; the
  * trigger below adapts Firestore event payloads to those handlers using the Admin SDK.
  */
+function isBackfillLeaseActive(meta: SyncFeedState, nowMillis: number): boolean {
+    return (
+        meta.backfillInProgress === true &&
+        typeof meta.backfillLeaseExpiresAtMillis === "number" &&
+        meta.backfillLeaseExpiresAtMillis > nowMillis
+    );
+}
+
+type ApplySyncEntityTriggerResult = "applied" | "deferred" | "duplicate" | "skipped";
+
+async function applySyncEntityTrigger(
+    firestore: admin.firestore.Firestore,
+    input: DeferredSyncTrigger & { deferredDocId?: string },
+): Promise<ApplySyncEntityTriggerResult> {
+    const { uid, collectionPath, entityId, triggerEventId, before, after } = input;
+    const sourcePath = `users/${uid}/${collectionPath}/${entityId}`;
+    const eventHash = hashEventId(triggerEventId);
+    return firestore.runTransaction(async (transaction) => {
+        const processedRef = firestore.doc(`users/${uid}/sync_processed_events/${eventHash}`);
+        const metaRef = firestore.doc(`users/${uid}/sync_meta/state`);
+        const sourceRef = firestore.doc(sourcePath);
+        const deferredRef = input.deferredDocId
+            ? firestore.doc(`users/${uid}/sync_deferred_triggers/${input.deferredDocId}`)
+            : null;
+
+        const processedSnap = await transaction.get(processedRef);
+        if (processedSnap.exists) {
+            if (deferredRef) transaction.delete(deferredRef);
+            return "duplicate" as const;
+        }
+
+        const metaSnap = await transaction.get(metaRef);
+        const meta: SyncFeedState = normalizeSyncFeedState(
+            metaSnap.data() as Partial<SyncFeedState> | undefined,
+        );
+        if (isBackfillLeaseActive(meta, Date.now())) {
+            // Durably defer instead of throwing (ENC-638): Firestore trigger
+            // delivery is not retried by default, so a throw loses the event.
+            transaction.set(firestore.doc(`users/${uid}/sync_deferred_triggers/${eventHash}`), {
+                uid,
+                collectionPath,
+                entityId,
+                triggerEventId,
+                before,
+                after,
+                deferredAtMillis: Date.now(),
+            });
+            return "deferred" as const;
+        }
+
+        const store = new InMemorySyncFeedFirestore();
+        store.syncMeta = { ...meta };
+        const sourceSnap = await transaction.get(sourceRef);
+        if (sourceSnap.exists) {
+            store.documents.set(sourcePath, sourceSnap.data() as Record<string, unknown>);
+        }
+
+        const eventsBefore = store.syncEvents.length;
+        await handleSyncEntityWrite(store, { uid, collectionPath, entityId, triggerEventId, before, after });
+        if (store.syncEvents.length === eventsBefore) {
+            if (deferredRef) transaction.delete(deferredRef);
+            return "skipped" as const;
+        }
+
+        const event = store.syncEvents[store.syncEvents.length - 1];
+        const eventDocId = paddedSequence(event.sequence);
+        transaction.set(firestore.doc(`users/${uid}/sync_events/${eventDocId}`), event);
+        transaction.set(processedRef, {
+            triggerEventId,
+            sequence: event.sequence,
+            processedAtMillis: Date.now(),
+        });
+        transaction.set(metaRef, store.syncMeta, { merge: true });
+        if (deferredRef) transaction.delete(deferredRef);
+        return "applied" as const;
+    });
+}
+
+async function drainDeferredSyncTriggersFromFirestore(
+    firestore: admin.firestore.Firestore,
+    uid: string,
+    limitCount: number = 500,
+): Promise<number> {
+    const metaSnap = await firestore.doc(`users/${uid}/sync_meta/state`).get();
+    const meta: SyncFeedState = normalizeSyncFeedState(
+        metaSnap.data() as Partial<SyncFeedState> | undefined,
+    );
+    if (!meta.feedInitialized || isBackfillLeaseActive(meta, Date.now())) return 0;
+    const snapshot = await firestore
+        .collection(`users/${uid}/sync_deferred_triggers`)
+        .orderBy("deferredAtMillis")
+        .limit(limitCount)
+        .get();
+    let drained = 0;
+    for (const doc of snapshot.docs) {
+        const data = doc.data() as Partial<DeferredSyncTrigger>;
+        if (!data.collectionPath || !data.entityId || !data.triggerEventId) continue;
+        const result = await applySyncEntityTrigger(firestore, {
+            uid,
+            collectionPath: data.collectionPath,
+            entityId: data.entityId,
+            triggerEventId: data.triggerEventId,
+            before: data.before ?? null,
+            after: data.after ?? null,
+            deferredAtMillis: typeof data.deferredAtMillis === "number" ? data.deferredAtMillis : 0,
+            deferredDocId: doc.id,
+        });
+        if (result === "applied" || result === "duplicate" || result === "skipped") drained += 1;
+    }
+    return drained;
+}
+
 export const handleSyncEntityWriteTrigger = functions.firestore
-    .document('users/{uid}/{collectionPath}/{entityId}')
+    .document("users/{uid}/{collectionPath}/{entityId}")
     .onWrite(async (change, context) => {
         const uid = context.params.uid as string;
         const collectionPath = context.params.collectionPath as string;
@@ -333,64 +493,18 @@ export const handleSyncEntityWriteTrigger = functions.firestore
         if (!SYNC_FEED_ALLOWLIST.includes(collectionPath)) {
             return;
         }
-        const triggerEventId = context.eventId;
-        const before = change.before.exists ? (change.before.data() as Record<string, unknown>) : null;
-        const after = change.after.exists ? (change.after.data() as Record<string, unknown>) : null;
-        const sourcePath = `users/${uid}/${collectionPath}/${entityId}`;
-        const eventHash = hashEventId(triggerEventId);
         const firestore = admin.firestore();
-
-        await firestore.runTransaction(async (transaction) => {
-            const processedRef = firestore.doc(`users/${uid}/sync_processed_events/${eventHash}`);
-            const metaRef = firestore.doc(`users/${uid}/sync_meta/state`);
-            const sourceRef = firestore.doc(sourcePath);
-
-            const processedSnap = await transaction.get(processedRef);
-            if (processedSnap.exists) {
-                return;
-            }
-
-            const metaSnap = await transaction.get(metaRef);
-            const meta: SyncFeedState = normalizeSyncFeedState(
-                metaSnap.data() as Partial<SyncFeedState> | undefined,
-            );
-            if (
-                meta.backfillInProgress === true &&
-                typeof meta.backfillLeaseExpiresAtMillis === 'number' &&
-                meta.backfillLeaseExpiresAtMillis > Date.now()
-            ) {
-                throw new Error('Sync feed backfill in progress; deferring trigger write.');
-            }
-
-            const store = new InMemorySyncFeedFirestore();
-            store.syncMeta = { ...meta };
-            const sourceSnap = await transaction.get(sourceRef);
-            if (sourceSnap.exists) {
-                store.documents.set(sourcePath, sourceSnap.data() as Record<string, unknown>);
-            }
-
-            const eventsBefore = store.syncEvents.length;
-            await handleSyncEntityWrite(store, {
-                uid,
-                collectionPath,
-                entityId,
-                triggerEventId,
-                before,
-                after,
-            });
-            if (store.syncEvents.length === eventsBefore) {
-                return;
-            }
-
-            const event = store.syncEvents[store.syncEvents.length - 1];
-            const eventDocId = paddedSequence(event.sequence);
-            transaction.set(firestore.doc(`users/${uid}/sync_events/${eventDocId}`), event);
-            transaction.set(processedRef, {
-                triggerEventId,
-                sequence: event.sequence,
-                processedAtMillis: Date.now(),
-            });
-            transaction.set(metaRef, store.syncMeta, { merge: true });
+        // Replay anything deferred by an earlier backfill lease (ENC-638)
+        // before handling this write, keeping sequences contiguous.
+        await drainDeferredSyncTriggersFromFirestore(firestore, uid);
+        await applySyncEntityTrigger(firestore, {
+            uid,
+            collectionPath,
+            entityId,
+            triggerEventId: context.eventId,
+            before: change.before.exists ? (change.before.data() as Record<string, unknown>) : null,
+            after: change.after.exists ? (change.after.data() as Record<string, unknown>) : null,
+            deferredAtMillis: Date.now(),
         });
     });
 
@@ -531,10 +645,11 @@ export async function handleBackfillSyncFeed(
             backfilledAtMillis: nowMillis,
             updatedAtMillis: nowMillis,
         };
+        const drained = await drainDeferredSyncTriggers(store);
         return {
             status: 'initialized',
-            eventsWritten: 0,
-            nextSequence: meta.nextSequence,
+            eventsWritten: drained,
+            nextSequence: store.syncMeta.nextSequence,
         };
     }
 
@@ -562,6 +677,10 @@ export async function handleBackfillSyncFeed(
         backfilledAtMillis: nowMillis,
         updatedAtMillis: nowMillis,
     };
+
+    // Writes that raced the scan were deferred by their triggers; replay them
+    // after the baseline so sequences stay contiguous (ENC-638).
+    eventsWritten += await drainDeferredSyncTriggers(store);
 
     return {
         status: 'initialized',
@@ -727,7 +846,21 @@ export async function runProductionBackfillSyncFeed(
     );
 
     if (acquisition.kind === 'short_circuit') {
-        return acquisition.result;
+        // Replay writes deferred during an earlier lease (ENC-638) even when
+        // this invocation finds the feed already initialized.
+        const drained = await drainDeferredSyncTriggersFromFirestore(firestore, uid);
+        if (drained === 0) {
+            return acquisition.result;
+        }
+        const metaSnap = await metaRef.get();
+        const meta: SyncFeedState = normalizeSyncFeedState(
+            metaSnap.data() as Partial<SyncFeedState> | undefined,
+        );
+        return {
+            ...acquisition.result,
+            eventsWritten: acquisition.result.eventsWritten + drained,
+            nextSequence: meta.nextSequence,
+        };
     }
 
     const reader: SyncFeedDocumentReader = new FirestoreSyncFeedDocumentReader(firestore);
@@ -803,10 +936,22 @@ export async function runProductionBackfillSyncFeed(
             );
         });
 
+        // Replay writes deferred during the lease (ENC-638) now that the
+        // baseline is finalized; their sequences continue from nextSequence.
+        const drained = await drainDeferredSyncTriggersFromFirestore(firestore, uid, pageSize);
+        let finalNextSequence = nextSequence;
+        if (drained > 0) {
+            const metaSnap = await metaRef.get();
+            const meta: SyncFeedState = normalizeSyncFeedState(
+                metaSnap.data() as Partial<SyncFeedState> | undefined,
+            );
+            finalNextSequence = meta.nextSequence;
+        }
+
         return {
             status: 'initialized',
-            eventsWritten,
-            nextSequence,
+            eventsWritten: eventsWritten + drained,
+            nextSequence: finalNextSequence,
         };
     } catch (error) {
         try {
