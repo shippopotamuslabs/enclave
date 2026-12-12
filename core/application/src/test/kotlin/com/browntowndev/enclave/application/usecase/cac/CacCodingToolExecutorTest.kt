@@ -9,10 +9,15 @@ import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
+import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
+import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -24,6 +29,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -346,6 +352,172 @@ class CacCodingToolExecutorTest {
             val json = jsonOf(result.resultJson)
             assertEquals("invalid_argument", json.string("error"))
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `list_processes returns empty array when nothing is running`() =
+        runTest {
+            configure()
+            bindActive()
+            val result = executor.execute(request(ToolDefinition.LIST_PROCESSES.name, ListProcessesParams()))
+            val json = jsonOf(result.resultJson)
+            assertEquals(0, json["processes"]?.jsonArray?.size)
+            assertFalse(result.resultJson.contains(SESSION_ID), result.resultJson)
+        }
+
+    @Test
+    fun `list_processes projects the background process started by run_command`() =
+        runTest {
+            configure()
+            bindActive()
+            val started =
+                executor.execute(
+                    request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "sleep 5", background = true)),
+                )
+            val processId = jsonOf(started.resultJson).string("process_id").orEmpty()
+            val result = executor.execute(request(ToolDefinition.LIST_PROCESSES.name, ListProcessesParams()))
+            val processes = jsonOf(result.resultJson)["processes"]?.jsonArray
+            assertEquals(1, processes?.size)
+            val process = processes?.first()?.jsonObject
+            assertEquals(processId, process?.string("process_id"))
+            assertEquals("sleep 5", process?.string("command"))
+            assertEquals(true, process?.bool("running"))
+            assertFalse(result.resultJson.contains(SESSION_ID), result.resultJson)
+        }
+
+    @Test
+    fun `read_process_log tails the seeded log with the requested line count`() =
+        runTest {
+            configure()
+            bindActive()
+            val started =
+                executor.execute(
+                    request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "build", background = true)),
+                )
+            val processId = jsonOf(started.resultJson).string("process_id").orEmpty()
+            sessionPort.seedProcessLog(processId, "line1\nline2\nline3")
+            val result =
+                executor.execute(
+                    request(
+                        ToolDefinition.READ_PROCESS_LOG.name,
+                        ReadProcessLogParams(process_id = processId, lines = 2),
+                    ),
+                )
+            val json = jsonOf(result.resultJson)
+            assertEquals("line2\nline3", json.string("log"))
+            assertEquals(processId, json.string("process_id"))
+            assertEquals(false, json.bool("truncated"))
+            assertTrue(sessionPort.toolCalls.contains("readProcessLog:$processId:2"), sessionPort.toolCalls.toString())
+            assertFalse(result.resultJson.contains(SESSION_ID), result.resultJson)
+        }
+
+    @Test
+    fun `read_process_log caps long logs with omitted marker`() =
+        runTest {
+            configure()
+            bindActive()
+            val started =
+                executor.execute(
+                    request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "build", background = true)),
+                )
+            val processId = jsonOf(started.resultJson).string("process_id").orEmpty()
+            sessionPort.seedProcessLog(processId, "a".repeat(4_000) + "b".repeat(4_000))
+            val result =
+                executor.execute(
+                    request(ToolDefinition.READ_PROCESS_LOG.name, ReadProcessLogParams(process_id = processId)),
+                )
+            val json = jsonOf(result.resultJson)
+            assertEquals(true, json.bool("truncated"))
+            assertEquals(2_000, json.int("omitted_chars"))
+            assertTrue(json.string("log")?.contains("[... 2000 characters omitted ...]") == true, result.resultJson.take(120))
+        }
+
+    @Test
+    fun `read_process_log unknown process maps daemon error`() =
+        runTest {
+            configure()
+            bindActive()
+            val result =
+                executor.execute(
+                    request(ToolDefinition.READ_PROCESS_LOG.name, ReadProcessLogParams(process_id = "nope")),
+                )
+            val json = jsonOf(result.resultJson)
+            assertEquals("coding_daemon_error", json.string("error"))
+            assertTrue(json.string("message")?.contains("No such process") == true, result.resultJson)
+        }
+
+    @Test
+    fun `kill_process terminates the background process`() =
+        runTest {
+            configure()
+            bindActive()
+            val started =
+                executor.execute(
+                    request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "sleep 30", background = true)),
+                )
+            val processId = jsonOf(started.resultJson).string("process_id").orEmpty()
+            val result =
+                executor.execute(request(ToolDefinition.KILL_PROCESS.name, KillProcessParams(process_id = processId)))
+            val json = jsonOf(result.resultJson)
+            assertEquals(true, json.bool("ok"))
+            assertEquals(true, json.bool("killed"))
+            assertEquals(processId, json.string("process_id"))
+            val listed = executor.execute(request(ToolDefinition.LIST_PROCESSES.name, ListProcessesParams()))
+            val process = jsonOf(listed.resultJson)["processes"]?.jsonArray?.first()?.jsonObject
+            assertEquals(false, process?.bool("running"))
+            assertEquals(-1, process?.int("exit_code"))
+            assertFalse(result.resultJson.contains(SESSION_ID), result.resultJson)
+        }
+
+    @Test
+    fun `blank process id soft-fails as invalid argument without port calls`() =
+        runTest {
+            configure()
+            bindActive()
+            val logResult =
+                executor.execute(
+                    request(ToolDefinition.READ_PROCESS_LOG.name, ReadProcessLogParams(process_id = "  ")),
+                )
+            assertEquals("invalid_argument", jsonOf(logResult.resultJson).string("error"))
+            val killResult =
+                executor.execute(request(ToolDefinition.KILL_PROCESS.name, KillProcessParams(process_id = "")))
+            assertEquals("invalid_argument", jsonOf(killResult.resultJson).string("error"))
+            assertEquals(emptyList<String>(), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `coding_session_status projects folded state with binding workdir`() =
+        runTest {
+            configure()
+            bindActive()
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = SESSION_ID,
+                    status = CacSessionStatus.RUNNING,
+                    environment = "stratum",
+                    project = "enclave",
+                    provider = "local",
+                    createdAt = "2026-01-01T00:00:00Z",
+                    lastActivityAt = "2026-01-02T00:00:00Z",
+                    todos = listOf(CacTodoItem(text = "ship it", status = "done"), CacTodoItem(text = "test")),
+                ),
+            )
+            bindingStore.upsert(bindingStore.get(CHAT_ID)!!.copy(workdir = "/workspace/proj"))
+            val result =
+                executor.execute(request(ToolDefinition.CODING_SESSION_STATUS.name, CodingSessionStatusParams()))
+            val json = jsonOf(result.resultJson)
+            assertEquals("running", json.string("status"))
+            assertEquals("stratum", json.string("environment"))
+            assertEquals("enclave", json.string("project"))
+            assertEquals("/workspace/proj", json.string("workdir"))
+            assertEquals("2026-01-01T00:00:00Z", json.string("created_at"))
+            assertEquals("2026-01-02T00:00:00Z", json.string("last_activity_at"))
+            val todos = json["todos"]?.jsonArray
+            assertEquals(2, todos?.size)
+            assertEquals("ship it", todos?.first()?.jsonObject?.string("text"))
+            assertEquals("done", todos?.first()?.jsonObject?.string("status"))
+            assertEquals(null, json["processes"])
+            assertFalse(result.resultJson.contains(SESSION_ID), result.resultJson)
         }
 
     @Test

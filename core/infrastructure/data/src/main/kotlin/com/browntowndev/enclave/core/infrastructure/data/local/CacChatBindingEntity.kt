@@ -40,4 +40,11 @@ data class CacChatBindingEntity(
     val pendingStop: Boolean = false,
     @ColumnInfo(name = "stop_requested_at")
     val stopRequestedAt: Long? = null,
+    /**
+     * Workspace path from session.create (ENC-394): folded daemon state
+     * carries no workdir, so the binding persists it. Existing rows
+     * migrate with an empty default.
+     */
+    @ColumnInfo(name = "workdir", defaultValue = "''")
+    val workdir: String = "",
 )

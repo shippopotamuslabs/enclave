@@ -37,8 +37,8 @@ import javax.inject.Singleton
  * - [ToolDefinition.SEARCH_CURRENT_ARTIFACT] → [SearchArtifactToolExecutor]
  * - [ToolDefinition.X_SEARCH] → [XSearchToolExecutorImpl]
  * - [ToolDefinition.SEARCH_TOOLS] → no-op (handled by inference host)
- * - Coding command/file tools (run_command, read/write/edit_file) → CacCodingToolExecutor use case (ENC-393)
- * - Remaining coding family (start/process/status/todos/stop) → no_active_coding_session soft failure until ENC-394/395
+ * - Coding command/file/process/status tools → CacCodingToolExecutor use case (ENC-393/394)
+ * - Remaining coding family (start/todos/stop) → no_active_coding_session soft failure until ENC-395
  */
 @Singleton
 class CompositeToolExecutor
@@ -176,20 +176,20 @@ class CompositeToolExecutor
                 ToolDefinition.GENERATE_IMAGE.name -> mediaToolExecutor.execute(request)
                 ToolDefinition.GENERATE_VIDEO.name -> mediaToolExecutor.execute(request)
                 ToolDefinition.GENERATE_MUSIC.name -> mediaToolExecutor.execute(request)
-                // Coding command/file tools: arguments decode at this infrastructure boundary;
-                // orchestration lives in the application use case (ENC-393).
+                // Coding command/file/process/status tools: arguments decode at this
+                // infrastructure boundary; orchestration lives in the application use case (ENC-393/394).
                 ToolDefinition.RUN_COMMAND.name,
                 ToolDefinition.READ_FILE.name,
                 ToolDefinition.WRITE_FILE.name,
                 ToolDefinition.EDIT_FILE.name,
-                -> cacCodingToolExecutor.execute(request.copy(parameters = ToolArgumentsCodec.decode(request)))
-                // Remaining coding family: host-managed sessions land in ENC-394/395;
-                // until then they soft-fail so registration in ALL_TOOLS stays supported.
-                ToolDefinition.START_CODING_SESSION.name,
                 ToolDefinition.LIST_PROCESSES.name,
                 ToolDefinition.READ_PROCESS_LOG.name,
                 ToolDefinition.KILL_PROCESS.name,
                 ToolDefinition.CODING_SESSION_STATUS.name,
+                -> cacCodingToolExecutor.execute(request.copy(parameters = ToolArgumentsCodec.decode(request)))
+                // Remaining coding family: host-managed sessions land in ENC-395;
+                // until then they soft-fail so registration in ALL_TOOLS stays supported.
+                ToolDefinition.START_CODING_SESSION.name,
                 ToolDefinition.SET_CODING_TODOS.name,
                 ToolDefinition.STOP_CODING_SESSION.name,
                 -> ToolExecutionResult(request.toolName, noActiveCodingSessionJson())

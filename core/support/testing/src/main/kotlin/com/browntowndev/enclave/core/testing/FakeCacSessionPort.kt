@@ -51,6 +51,18 @@ class FakeCacSessionPort : CacSessionPort {
     var readFileFailure: CacRemoteException? = null
     var writeFileFailure: CacRemoteException? = null
     var editFileFailure: CacRemoteException? = null
+    var listProcessesFailure: CacRemoteException? = null
+    var readProcessLogFailure: CacRemoteException? = null
+    var killProcessFailure: CacRemoteException? = null
+
+    private val processLogs = mutableMapOf<String, String>()
+
+    fun seedProcessLog(
+        processId: String,
+        log: String,
+    ) {
+        processLogs[processId] = log
+    }
 
     fun seedFile(
         sessionId: String,
@@ -161,21 +173,37 @@ class FakeCacSessionPort : CacSessionPort {
         files[key] = current.replaceRange(index, index + oldText.length, newText)
     }
 
-    override suspend fun listProcesses(sessionId: String): List<CacProcessInfo> = requireSession(sessionId).processes
+    override suspend fun listProcesses(sessionId: String): List<CacProcessInfo> {
+        toolCalls += "listProcesses"
+        listProcessesFailure?.let { throw it }
+        return requireSession(sessionId).processes
+    }
 
     override suspend fun readProcessLog(
         sessionId: String,
         processId: String,
         lines: Int?,
     ): String {
-        requireSession(sessionId)
-        return ""
+        toolCalls += "readProcessLog:$processId:$lines"
+        readProcessLogFailure?.let { throw it }
+        val state = requireSession(sessionId)
+        if (state.processes.none { it.processId == processId }) {
+            throw CacRemoteException.DaemonError("No such process: $processId")
+        }
+        val log = processLogs[processId] ?: ""
+        return if (lines == null) {
+            log
+        } else {
+            log.lines().takeLast(lines.coerceAtLeast(0)).joinToString("\n")
+        }
     }
 
     override suspend fun killProcess(
         sessionId: String,
         processId: String,
     ) {
+        toolCalls += "killProcess:$processId"
+        killProcessFailure?.let { throw it }
         val state = requireSession(sessionId)
         sessions[sessionId] =
             state.copy(

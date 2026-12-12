@@ -24,9 +24,10 @@ data class CacChatBinding(
      */
     val pendingStop: Boolean = false,
     /**
-     * Workspace path returned by session.create. Transient until ENC-394
-     * persists it: folded daemon state has no workdir, so after process
-     * death (store reload) this is empty.
+     * Workspace path returned by session.create, persisted with the
+     * binding (ENC-394): folded daemon state has no workdir, so this
+     * host-side record is the durable source. Empty for bindings created
+     * before schema v7 until their next session create.
      */
     val workdir: String = "",
 ) {

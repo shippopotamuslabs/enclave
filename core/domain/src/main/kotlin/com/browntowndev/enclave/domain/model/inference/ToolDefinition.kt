@@ -572,7 +572,8 @@ data class ToolDefinition(
                 name = "coding_session_status",
                 description =
                     "Get the current remote coding session status for this chat: provisioning, running, waiting, " +
-                        "done, failed, or stopped, plus environment, project, todos, and background processes. " +
+                        "done, failed, or stopped, plus environment, project, workdir, and todos. " +
+                        "Use list_processes to inspect background processes. " +
                         "Use to check session state or recover it after context loss. Returns no active session " +
                         "when none has been started for this chat.",
                 parametersClass = CodingSessionStatusParams::class,

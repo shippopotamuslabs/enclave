@@ -3,15 +3,21 @@ package com.browntowndev.enclave.application.usecase.cac
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
+import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
 import com.browntowndev.enclave.domain.model.cac.cacWorkspacePathRejectionReason
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
+import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
+import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
@@ -19,15 +25,18 @@ import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WriteFileParams
 import com.browntowndev.enclave.domain.util.capHeadTail
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Use case executing CAC coding tools (ENC-393): one specific unit of
- * orchestrated work — run a model-issued command/file tool against the
- * chat's bound daemon session. It consumes outbound ports only
+ * Use case executing CAC coding tools (ENC-393/394): one specific unit of
+ * orchestrated work — run a model-issued command/file/process/status tool
+ * against the chat's bound daemon session. It consumes outbound ports only
  * ([CacSessionPort], [CacChatBindingStorePort], [SettingsPort]) and domain
  * types; it implements no port. The infrastructure adapter
  * (CompositeToolExecutor in :core:infrastructure:data) decodes wire
@@ -80,15 +89,16 @@ class CacCodingToolExecutor
                         softFailureJson(CacToolSoftFailure(CacToolErrorCode.NO_ACTIVE_CODING_SESSION))
                     binding.status == CacSessionStatus.PROVISIONING ->
                         softFailureJson(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_PROVISIONING))
-                    else -> executeValid(params, binding.sessionId)
+                    else -> executeValid(params, binding)
                 }
             return resultJson
         }
 
         private suspend fun executeValid(
             params: ToolParameters,
-            sessionId: String,
+            binding: CacChatBinding,
         ): String {
+            val sessionId = binding.sessionId
             val resultJson =
                 try {
                     when (params) {
@@ -96,6 +106,10 @@ class CacCodingToolExecutor
                         is ReadFileParams -> readFile(sessionId, params)
                         is WriteFileParams -> writeFile(sessionId, params)
                         is EditFileParams -> editFile(sessionId, params)
+                        is ListProcessesParams -> listProcesses(sessionId)
+                        is ReadProcessLogParams -> readProcessLog(sessionId, params)
+                        is KillProcessParams -> killProcess(sessionId, params)
+                        is CodingSessionStatusParams -> codingSessionStatus(binding)
                         else -> throw IllegalStateException("Unsupported coding tool parameters: ${params::class.simpleName}")
                     }
                 } catch (error: CacRemoteException) {
@@ -220,6 +234,100 @@ class CacCodingToolExecutor
                 }
             return resultJson
         }
+
+        private suspend fun listProcesses(sessionId: String): String {
+            val processes = cacSessionPort.listProcesses(sessionId)
+            val json =
+                buildJsonObject {
+                    put(
+                        "processes",
+                        buildJsonArray { processes.forEach { add(processJson(it)) } },
+                    )
+                }
+            return json.toString()
+        }
+
+        private suspend fun readProcessLog(
+            sessionId: String,
+            params: ReadProcessLogParams,
+        ): String {
+            val resultJson =
+                if (params.process_id.isBlank()) {
+                    invalidArgumentJson("Tool argument 'process_id' is required and must not be blank")
+                } else {
+                    val capped =
+                        capHeadTail(
+                            cacSessionPort.readProcessLog(sessionId, params.process_id, params.lines),
+                            MAX_STREAM_CHARS,
+                        )
+                    buildJsonObject {
+                        put("process_id", params.process_id)
+                        put("log", capped.text)
+                        put("truncated", capped.omittedChars > 0)
+                        put("omitted_chars", capped.omittedChars)
+                    }.toString()
+                }
+            return resultJson
+        }
+
+        private suspend fun killProcess(
+            sessionId: String,
+            params: KillProcessParams,
+        ): String {
+            val resultJson =
+                if (params.process_id.isBlank()) {
+                    invalidArgumentJson("Tool argument 'process_id' is required and must not be blank")
+                } else {
+                    cacSessionPort.killProcess(sessionId, params.process_id)
+                    buildJsonObject {
+                        put("ok", true)
+                        put("process_id", params.process_id)
+                        put("killed", true)
+                    }.toString()
+                }
+            return resultJson
+        }
+
+        private suspend fun codingSessionStatus(binding: CacChatBinding): String {
+            val state = cacSessionPort.getState(binding.sessionId)
+            val json =
+                buildJsonObject {
+                    put("status", state.status.name.lowercase())
+                    put("environment", state.environment ?: binding.environment)
+                    put("project", state.project ?: binding.project)
+                    put("workdir", binding.workdir)
+                    put(
+                        "todos",
+                        buildJsonArray {
+                            state.todos.forEach { todo ->
+                                add(
+                                    buildJsonObject {
+                                        put("text", todo.text)
+                                        put("status", todo.status)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                    state.createdAt?.let { put("created_at", it) }
+                    state.lastActivityAt?.let { put("last_activity_at", it) }
+                }
+            return json.toString()
+        }
+
+        private fun processJson(process: CacProcessInfo): JsonObject =
+            buildJsonObject {
+                put("process_id", process.processId)
+                put("command", process.command)
+                put("running", process.isRunning)
+                put("started_at", process.startedAt)
+                process.pid?.let { put("pid", it) }
+                process.exitedAt?.let { put("exited_at", it) }
+                process.exitCode?.let { put("exit_code", it) }
+            }
+
+        private fun invalidArgumentJson(message: String): String =
+            softFailureJson(CacToolSoftFailure(CacToolErrorCode.INVALID_ARGUMENT, message))
 
         private fun invalidPathResult(path: String): String? {
             val reason = cacWorkspacePathRejectionReason(path)

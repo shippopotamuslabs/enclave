@@ -48,6 +48,7 @@ class CacChatBindingStoreTest {
         chatId: String = "chat-1",
         status: CacSessionStatus = CacSessionStatus.RUNNING,
         pendingStop: Boolean = false,
+        workdir: String = "",
     ): CacChatBinding =
         CacChatBinding(
             chatId = chatId,
@@ -59,6 +60,7 @@ class CacChatBindingStoreTest {
             createdAtEpochMs = 100L,
             updatedAtEpochMs = 100L,
             pendingStop = pendingStop,
+            workdir = workdir,
         )
 
     @Test
@@ -70,6 +72,14 @@ class CacChatBindingStoreTest {
 
             assertEquals(binding(pendingStop = true), loaded)
             assertEquals(true, loaded!!.pendingStop)
+        }
+
+    @Test
+    fun `upsert then get round-trips workdir`() =
+        runTest {
+            store.upsert(binding(workdir = "/workspace/proj"))
+
+            assertEquals(binding(workdir = "/workspace/proj"), store.get("chat-1"))
         }
 
     @Test
