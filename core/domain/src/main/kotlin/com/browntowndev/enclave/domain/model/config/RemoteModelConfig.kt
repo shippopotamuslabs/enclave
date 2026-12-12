@@ -3,7 +3,6 @@ package com.browntowndev.enclave.domain.model.config
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import kotlinx.serialization.Serializable
 
 /**
  * Represents a physical model asset fetched from remote server (model_config.json).
@@ -25,9 +24,7 @@ import kotlinx.serialization.Serializable
  * @property mmprojSizeInBytes Size of the multimodal projector file
  * @property configurations List of tuning presets for this asset
  */
-@Serializable
 data class RemoteModelAsset(
-    @kotlinx.serialization.json.JsonNames("displayName", "display_name")
     val displayName: String = "",
     val huggingFaceModelName: String = "",
     val huggingFacePath: String? = null,
@@ -91,7 +88,6 @@ fun RemoteModelAsset.effectiveDisplayName(): String {
  * @property thinkingEnabled Whether to enable thinking/reasoning mode
  * @property defaultAssignments Which ModelType slots this config should be assigned to by default
  */
-@Serializable
 data class RemoteModelConfiguration(
     val configId: LocalModelConfigurationId,
     val displayName: String,

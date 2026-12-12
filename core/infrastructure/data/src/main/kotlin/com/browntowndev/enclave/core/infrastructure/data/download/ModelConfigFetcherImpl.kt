@@ -33,8 +33,8 @@ import javax.inject.Singleton
 
 @Serializable
 private data class RemoteConfigResponse(
-    val assets: List<RemoteModelAsset>,
-    val modelPacks: List<RemoteModelPack> = emptyList(),
+    val assets: List<RemoteModelAssetDto>,
+    val modelPacks: List<RemoteModelPackDto> = emptyList(),
 )
 
 @Singleton
@@ -164,9 +164,11 @@ class ModelConfigFetcherImpl
 
         private fun parseCatalogFromJson(bodyString: String): ParsedModelCatalog {
             val configResponse = json.decodeFromString<RemoteConfigResponse>(bodyString)
-            val assets = toLocalModelAssets(configResponse.assets)
-            val packs = buildModelPacks(configResponse.modelPacks, assets)
-            Log.i(TAG, "Parsed ${configResponse.assets.size} model assets, ${packs.size} packs")
+            val remoteAssets = configResponse.assets.map(RemoteModelCatalogMapper::mapAsset)
+            val remotePacks = configResponse.modelPacks.map(RemoteModelCatalogMapper::mapPack)
+            val assets = toLocalModelAssets(remoteAssets)
+            val packs = buildModelPacks(remotePacks, assets)
+            Log.i(TAG, "Parsed ${remoteAssets.size} model assets, ${packs.size} packs")
             return ParsedModelCatalog(assets = assets, packs = packs)
         }
 
