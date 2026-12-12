@@ -127,7 +127,7 @@ jobs:
         env:
           VERSION_NAME: ${{ inputs.versionName }}
           VERSION_CODE: ${{ inputs.versionCode }}
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME" -Penclave.diffusion.requireMnn=true
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
       - name: Verify Studio CPU backend (MNN) linked into release APK (ENC-639)
         run: |
           set -euo pipefail

@@ -18,12 +18,6 @@ android {
             cmake {
                 cppFlags += listOf("-std=c++17", "-fexceptions", "-frtti")
                 val cmakeArgs = mutableListOf<String>()
-                // Release passes -Penclave.diffusion.requireMnn=true so a clean
-                // checkout without the MNN sources fails instead of shipping the
-                // stub CLIP runner (ENC-639).
-                if (providers.gradleProperty("enclave.diffusion.requireMnn").orNull == "true") {
-                    cmakeArgs += "-DENCLAVE_DIFFUSION_REQUIRE_MNN=ON"
-                }
                 val localProps = rootProject.file("local.properties")
                 if (localProps.exists()) {
                     val qnnSdkDir =
@@ -48,6 +42,18 @@ android {
 
     buildTypes {
         release {
+            // MNN is required by default for release builds so a clean
+            // checkout without the MNN sources fails instead of shipping
+            // the stub CLIP runner (ENC-639). The ephemeral CI gates,
+            // which do not provision MNN, opt out explicitly with
+            // -Penclave.diffusion.requireMnn=false (ENC-679).
+            externalNativeBuild {
+                cmake {
+                    if (providers.gradleProperty("enclave.diffusion.requireMnn").orNull != "false") {
+                        arguments("-DENCLAVE_DIFFUSION_REQUIRE_MNN=ON")
+                    }
+                }
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
