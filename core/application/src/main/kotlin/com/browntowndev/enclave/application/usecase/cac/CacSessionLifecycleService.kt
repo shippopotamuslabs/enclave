@@ -77,6 +77,7 @@ class CacSessionLifecycleService
                     status = created.status,
                     createdAtEpochMs = now,
                     updatedAtEpochMs = now,
+                    workdir = created.workdir,
                 )
             bindingStore.upsert(binding)
             return pollProvisioning(binding)

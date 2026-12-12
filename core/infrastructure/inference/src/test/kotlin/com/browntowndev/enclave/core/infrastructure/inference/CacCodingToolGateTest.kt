@@ -1,0 +1,225 @@
+package com.browntowndev.enclave.core.infrastructure.inference
+
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+
+@DisplayName("CacCodingToolGate")
+class CacCodingToolGateTest {
+    private lateinit var lifecycle: FakeCacSessionLifecyclePort
+    private lateinit var confirmation: ScriptedConfirmationPort
+    private lateinit var gate: CacCodingToolGate
+
+    private class ScriptedConfirmationPort(
+        var approved: Boolean,
+    ) : OutboundToolConfirmationPort {
+        override val pendingRequest: StateFlow<OutboundToolConfirmationRequest?> =
+            MutableStateFlow(null)
+
+        var requestCount: Int = 0
+            private set
+
+        override suspend fun requestConfirmation(
+            chatId: ChatId?,
+            toolName: String,
+        ): Boolean {
+            requestCount++
+            return approved
+        }
+
+        override fun resolve(
+            requestId: String,
+            approved: Boolean,
+        ) = Unit
+    }
+
+    @BeforeEach
+    fun setup() {
+        lifecycle = FakeCacSessionLifecyclePort()
+        confirmation = ScriptedConfirmationPort(approved = true)
+        gate = CacCodingToolGate(lifecycle, confirmation, FakeLoggingPort())
+    }
+
+    private fun call(
+        name: String,
+        argumentsJson: String = "{}",
+    ): AgentToolCall = AgentToolCall(callId = "call-1", name = name, argumentsJson = argumentsJson)
+
+    private fun seedBinding(
+        status: CacSessionStatus = CacSessionStatus.RUNNING,
+        pendingStop: Boolean = false,
+    ) {
+        lifecycle.seed(
+            CacChatBinding(
+                chatId = "chat-1",
+                sessionId = "session-1",
+                daemonUrl = "https://daemon.example.com/mcp",
+                environment = "stratum",
+                project = "enclave",
+                status = status,
+                createdAtEpochMs = 100L,
+                updatedAtEpochMs = 100L,
+                pendingStop = pendingStop,
+            ),
+        )
+    }
+
+    private fun errorCodeOf(decision: CacCodingToolGate.Decision): String? {
+        val softFail = decision as? CacCodingToolGate.Decision.SoftFail ?: return null
+        return Json
+            .parseToJsonElement(softFail.resultJson)
+            .jsonObject["error"]
+            ?.jsonPrimitive
+            ?.contentOrNull
+    }
+
+    @Test
+    fun `non-coding tools pass through untouched`() =
+        runTest {
+            val decision = gate.intercept(call("web_search"), ChatId("chat-1"))
+
+            assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
+            assertTrue(lifecycle.calls.isEmpty())
+        }
+
+    @Test
+    fun `first start denied soft-fails and creates nothing`() =
+        runTest {
+            confirmation.approved = false
+
+            val decision =
+                gate.intercept(
+                    call("start_coding_session", """{"environment":"stratum"}"""),
+                    ChatId("chat-1"),
+                )
+
+            assertEquals("coding_session_confirmation_declined", errorCodeOf(decision))
+            assertEquals(1, confirmation.requestCount)
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
+        }
+
+    @Test
+    fun `first start approved creates the session and reports placement without session id`() =
+        runTest {
+            val decision =
+                gate.intercept(
+                    call("start_coding_session", """{"environment":"stratum","project":"enclave"}"""),
+                    ChatId("chat-1"),
+                )
+
+            val handled = decision as CacCodingToolGate.Decision.Handled
+            val result = Json.parseToJsonElement(handled.resultJson).jsonObject
+            assertEquals("running", result["status"]?.jsonPrimitive?.contentOrNull)
+            assertEquals("stratum", result["environment"]?.jsonPrimitive?.contentOrNull)
+            assertEquals("enclave", result["project"]?.jsonPrimitive?.contentOrNull)
+            assertEquals("/workspace", result["workdir"]?.jsonPrimitive?.contentOrNull)
+            assertFalse(handled.resultJson.contains("session_id"))
+            assertEquals(1, confirmation.requestCount)
+            assertTrue(lifecycle.calls.contains("createAndBind:chat-1"))
+        }
+
+    @Test
+    fun `later start with an existing binding skips confirmation`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.STOPPED)
+
+            val decision = gate.intercept(call("start_coding_session"), ChatId("chat-1"))
+
+            assertTrue(decision is CacCodingToolGate.Decision.Handled)
+            assertEquals(0, confirmation.requestCount)
+        }
+
+    @Test
+    fun `other coding tools without a binding soft-fail no_active_coding_session`() =
+        runTest {
+            val decision = gate.intercept(call("run_command", """{"command":"ls"}"""), ChatId("chat-1"))
+
+            assertEquals("no_active_coding_session", errorCodeOf(decision))
+        }
+
+    @Test
+    fun `other coding tools with a terminal binding soft-fail no_active_coding_session`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.DONE)
+
+            val decision = gate.intercept(call("read_file", """{"path":"a.kt"}"""), ChatId("chat-1"))
+
+            assertEquals("no_active_coding_session", errorCodeOf(decision))
+        }
+
+    @Test
+    fun `other coding tools with a tombstoned binding soft-fail no_active_coding_session`() =
+        runTest {
+            seedBinding(pendingStop = true)
+
+            val decision = gate.intercept(call("list_processes"), ChatId("chat-1"))
+
+            assertEquals("no_active_coding_session", errorCodeOf(decision))
+        }
+
+    @Test
+    fun `other coding tools while provisioning soft-fail retryably`() =
+        runTest {
+            seedBinding(status = CacSessionStatus.PROVISIONING)
+
+            val decision = gate.intercept(call("run_command", """{"command":"ls"}"""), ChatId("chat-1"))
+
+            assertEquals("coding_session_provisioning", errorCodeOf(decision))
+        }
+
+    @Test
+    fun `other coding tools with an active binding pass through`() =
+        runTest {
+            seedBinding()
+
+            val decision = gate.intercept(call("run_command", """{"command":"ls"}"""), ChatId("chat-1"))
+
+            assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
+        }
+
+    @Test
+    fun `stop is never gated`() =
+        runTest {
+            val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
+
+            assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
+        }
+
+    @Test
+    fun `chat end completes and stops the session`() =
+        runTest {
+            seedBinding()
+
+            gate.onChatEnd(ChatId("chat-1"))
+
+            assertTrue(lifecycle.calls.contains("completeAndStop:chat-1"))
+        }
+
+    @Test
+    fun `terminal error fails and stops the session`() =
+        runTest {
+            seedBinding()
+
+            gate.onTerminalError(ChatId("chat-1"))
+
+            assertTrue(lifecycle.calls.contains("failAndStop:chat-1"))
+        }
+}

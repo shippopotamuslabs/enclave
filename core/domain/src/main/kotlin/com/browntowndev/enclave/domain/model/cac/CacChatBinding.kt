@@ -23,6 +23,12 @@ data class CacChatBinding(
      * deferred stop retry is outstanding (ENC-388).
      */
     val pendingStop: Boolean = false,
+    /**
+     * Workspace path returned by session.create. Transient until ENC-394
+     * persists it: folded daemon state has no workdir, so after process
+     * death (store reload) this is empty.
+     */
+    val workdir: String = "",
 ) {
     companion object {
         fun fromState(

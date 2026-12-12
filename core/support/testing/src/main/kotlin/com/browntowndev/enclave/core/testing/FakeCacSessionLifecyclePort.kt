@@ -51,6 +51,7 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
                 status = CacSessionStatus.RUNNING,
                 createdAtEpochMs = 1L,
                 updatedAtEpochMs = 1L,
+                workdir = "/workspace",
             )
         seed(binding)
         return binding
