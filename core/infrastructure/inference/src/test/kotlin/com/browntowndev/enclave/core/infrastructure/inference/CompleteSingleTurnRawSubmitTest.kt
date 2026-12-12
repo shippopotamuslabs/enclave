@@ -176,6 +176,13 @@ class CompleteSingleTurnRawSubmitTest {
             toolCatalogJson: String,
         ) = ToolEnvelopeField(toolName, argsJson, false, emptyList())
 
+        override fun coerceProviderArguments(
+            toolName: String,
+            arguments: Map<String, *>,
+            toolSemanticsJson: String,
+            toolCatalogJson: String,
+        ) = ToolEnvelopeField(toolName, "{}", false, emptyList())
+
         override fun hasLocalToolContract(
             systemPrompt: String?,
             toolCatalogJson: String,

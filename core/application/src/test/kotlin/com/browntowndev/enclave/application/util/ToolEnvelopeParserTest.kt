@@ -171,8 +171,11 @@ class ToolEnvelopeParserTest {
 
     @Test
     fun buildArgumentsJson_delegatesToPortCoercion() {
-        fakePort.coerceProviderArgumentsResponses[
-            "web_search" to """{"query":"weather in London"}""",
+        // The facade hands the plain map to the installed port (ENC-695);
+        // map-to-wire-JSON conversion and coercion are owned by the
+        // infrastructure implementation and pinned in its module tests.
+        fakePort.coerceProviderArgumentsMapResponses[
+            "web_search" to mapOf("query" to "weather in London"),
         ] = ToolEnvelopeField("web_search", """{"query":"weather in London"}""", false, emptyList())
 
         val json =
@@ -183,9 +186,10 @@ class ToolEnvelopeParserTest {
 
         assertEquals("""{"query":"weather in London"}""", json)
         assertEquals(
-            listOf("web_search" to """{"query":"weather in London"}"""),
-            fakePort.coerceProviderArgumentsCalls,
+            listOf<Pair<String, Map<String, *>>>("web_search" to mapOf("query" to "weather in London")),
+            fakePort.coerceProviderArgumentsMapCalls,
         )
+        assertEquals(emptyList<Pair<String, String>>(), fakePort.coerceProviderArgumentsCalls)
     }
 
     @Test

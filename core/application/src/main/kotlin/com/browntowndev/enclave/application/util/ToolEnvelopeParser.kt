@@ -16,14 +16,9 @@ import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 
 /**
  * Thin domain facade for the canonical Rust-backed tool envelope parser.
@@ -61,49 +56,13 @@ object ToolEnvelopeParser {
     // (ENC-686): this facade only constructs plain domain params.
     fun buildArgumentsJson(query: String): String = requireCodecPort().encode(WebSearchParams(query))
 
+    // Provider-argument coercion, including Map-to-wire-JSON conversion, is
+    // owned by the installed infrastructure port (ENC-695); this facade only
+    // hands the plain map across.
     fun buildArgumentsJson(
         toolName: String,
         arguments: Map<String, *>,
-    ): String {
-        val jsonObject = buildJsonObjectFromMap(arguments)
-        return requirePort()
-            .coerceProviderArguments(toolName, jsonObject.toString())
-            .argumentsJson
-    }
-
-    @Deprecated(
-        "Use buildArgumentsJson(toolName, arguments) for robust parsing",
-        ReplaceWith("buildArgumentsJson(toolName, arguments)"),
-    )
-    fun buildArgumentsJson(arguments: Map<String, *>): String {
-        val query =
-            (arguments["query"] as? String)
-                ?.trim()
-                ?.takeIf(String::isNotEmpty)
-        if (query != null) {
-            return buildArgumentsJson(query)
-        }
-
-        val question =
-            (arguments["question"] as? String)
-                ?.trim()
-                ?.takeIf(String::isNotEmpty)
-        if (question != null) {
-            return buildImageInspectArgumentsJson(question)
-        }
-
-        val urls =
-            (arguments["urls"] as? List<*>)
-                ?.filterIsInstance<String>()
-                ?.takeIf(List<String>::isNotEmpty)
-        if (urls != null) {
-            val extractDepth = arguments["extract_depth"] as? String
-            val format = arguments["format"] as? String
-            return buildExtractArgumentsJson(urls, extractDepth, format)
-        }
-
-        return buildJsonObjectFromMap(arguments).toString()
-    }
+    ): String = requirePort().coerceProviderArguments(toolName, arguments).argumentsJson
 
     fun buildImageInspectArgumentsJson(question: String): String = requireCodecPort().encode(AttachedImageInspectParams(question))
 
@@ -225,29 +184,6 @@ object ToolEnvelopeParser {
             "Tool argument 'urls' is required and must be a non-empty array"
         } else {
             "Tool argument '$param' is required"
-        }
-
-    private fun buildJsonObjectFromMap(map: Map<String, *>): JsonObject =
-        buildJsonObject {
-            map.forEach { (key, value) ->
-                put(key, toJsonElement(value))
-            }
-        }
-
-    private fun toJsonElement(value: Any?): JsonElement =
-        when (value) {
-            null -> JsonNull
-            is Boolean -> JsonPrimitive(value)
-            is Number -> JsonPrimitive(value)
-            is String -> JsonPrimitive(value)
-            is Map<*, *> ->
-                @Suppress("UNCHECKED_CAST")
-                (buildJsonObjectFromMap(value as Map<String, *>))
-            is List<*> ->
-                buildJsonArray {
-                    value.forEach { add(toJsonElement(it)) }
-                }
-            else -> JsonPrimitive(value.toString())
         }
 
     private fun parseUrls(argumentsJson: String): List<String>? =
