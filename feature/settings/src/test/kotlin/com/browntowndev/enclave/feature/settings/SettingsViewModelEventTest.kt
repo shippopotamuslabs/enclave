@@ -132,6 +132,13 @@ class SettingsViewModelEventTest {
                     .FakeCloudSyncPort(),
                 errorHandler,
             )
+        val cacDelegate =
+            SettingsCacDelegate(
+                settingsUseCases.preferences,
+                com.browntowndev.enclave.core.testing
+                    .FakeCloudSyncPort(),
+                errorHandler,
+            )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
 
         val dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler)
@@ -157,6 +164,7 @@ class SettingsViewModelEventTest {
                 localModelsDelegate = localModelsDelegate,
                 apiProvidersDelegate = apiProvidersDelegate,
                 searchDelegate = searchDelegate,
+                cacDelegate = cacDelegate,
                 assignmentsDelegate = assignmentsDelegate,
                 deletionHelper = deletionHelper,
                 errorHandler = errorHandler,

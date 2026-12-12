@@ -86,6 +86,20 @@ internal data class XSearchTransientState(
     val enabled: Boolean? = null,
 )
 
+/**
+ * Transient CAC editor overrides (ENC-381). Null fields fall back to the
+ * persisted config; connection-test fields mirror the BYOK fingerprint
+ * pattern in `ApiProvidersTransientState`.
+ */
+internal data class CacTransientState(
+    val url: String? = null,
+    val defaultEnvironment: String? = null,
+    val defaultProject: String? = null,
+    val environments: List<String> = emptyList(),
+    val connectionTestStatus: CacConnectionTestStatus = CacConnectionTestStatus.IDLE,
+    val connectionTestFingerprint: String? = null,
+)
+
 internal data class LiveVoiceProvidersTransientState(
     val isSheetOpen: Boolean = false,
     val selectedAsset: LiveVoiceProviderAssetUi? = null,
