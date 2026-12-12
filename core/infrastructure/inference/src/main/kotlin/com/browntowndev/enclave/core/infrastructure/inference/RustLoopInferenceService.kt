@@ -48,10 +48,7 @@ import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import com.browntowndev.enclave.application.usecase.chat.InferencePromptContentBuilder
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
 import com.browntowndev.enclave.application.usecase.chat.RetrievalHintActivation
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
@@ -151,9 +148,8 @@ class RustLoopInferenceService(
     private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
     private val telemetryEventPort: TelemetryEventPort? = null,
     private val deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
-    private val embeddingEnginePort: EmbeddingEnginePort,
+    private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
     private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,
-    private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
@@ -161,11 +157,6 @@ class RustLoopInferenceService(
 
     private val conversationHistory = mutableListOf<ChatMessage>()
     private val toolActivationRegistry = ToolSessionActivationRegistry(monotonicToolActivation)
-    private val searchToolsHostCoordinator =
-        SearchToolsHostCoordinator(
-            embeddingEngine = embeddingEnginePort,
-            embeddingCache = toolSearchEmbeddingCache,
-        )
     private var lastSeenRevision = 0L
     private var latestProviderTranscript: List<ChatMessage> = emptyList()
     private var hasBeenOfflineInSession = false

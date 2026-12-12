@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -192,6 +193,7 @@ class ModelLoadIntegrityVerificationTest {
                 loggingPort = FakeLoggingPort(),
                 toolExecutor = FakeToolExecutor(),
                 embeddingEnginePort = FakeEmbeddingEngine(),
+                toolSearchResolverPort = FakeToolSearchResolverPort(),
                 modelIntegrityVerifier = Sha256ModelFileIntegrityVerifier,
             )
 

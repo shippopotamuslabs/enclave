@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 
 data class SearchToolsHostInput(
     val query: String,
@@ -28,6 +29,7 @@ data class SearchToolsHostInput(
  */
 class SearchToolsHostCoordinator(
     private val embeddingEngine: EmbeddingEnginePort,
+    private val toolSearchResolver: ToolSearchResolverPort,
     private val embeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
 ) {
     suspend fun executeFromArguments(
@@ -53,7 +55,7 @@ class SearchToolsHostCoordinator(
                 .orderedActiveNames()
                 .mapNotNull(ToolDefinition::fromName)
         val resolution =
-            ToolSearchResolver.resolve(
+            toolSearchResolver.resolve(
                 query = input.query,
                 limit = effectiveLimit,
                 toolCatalog = input.toolCatalog,

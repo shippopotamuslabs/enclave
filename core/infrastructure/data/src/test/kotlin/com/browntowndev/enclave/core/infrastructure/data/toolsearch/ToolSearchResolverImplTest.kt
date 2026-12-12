@@ -1,5 +1,6 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.core.infrastructure.data.toolsearch
 
+import com.browntowndev.enclave.application.usecase.chat.ToolSearchTestFixtures
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -17,8 +18,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-class ToolSearchResolverTest {
-    private val resolver = ToolSearchResolver
+class ToolSearchResolverImplTest {
+    private val resolver = ToolSearchResolverImpl()
 
     @Test
     fun `TSD-04 resolver BM25 ranks append_blocks for name-like query without embedding`() =
@@ -506,4 +507,134 @@ class ToolSearchResolverTest {
             )
         }
 
+
+    @Test
+    fun `exact payload - BM25 match with envelope call example`() =
+        runTest {
+            val embeddingEngine = FakeEmbeddingEngine()
+            val result =
+                resolver.resolve(
+                    query = "append_blocks",
+                    limit = 5,
+                    toolCatalog = ToolSearchTestFixtures.bm25Catalog,
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                    searchIndex = ToolSearchTestFixtures.searchIndex(),
+                    embeddingEngine = embeddingEngine,
+                    strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+                )
+
+            assertEquals(
+                """{"status":"ok","query":"append_blocks","matches":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","score":2.025394702970063,"match_method":"bm25"}],"activated_tools":["append_blocks"],"already_active_tools":[],"tools":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","parameters":{"type":"object","properties":{"artifactId":{"description":"The ID of the artifact to append blocks to.","type":"string"},"blocks":{"description":"A list of document blocks to append. Each block must follow the Document JSON Schema.","type":"array","items":{"type":"object"}},"isComplete":{"description":"Set to true if this is the final set of blocks for the document.","type":"boolean"}},"required":["artifactId","blocks","isComplete"]},"call_example":"<tool_call>{\"name\":\"append_blocks\",\"arguments\":{\"artifactId\":\"...\",\"blocks\":[{\"type\":\"paragraph\",\"text\":\"...\"}],\"isComplete\":false}}</tool_call>"}]}""",
+                result.resultJson,
+            )
+        }
+
+    @Test
+    fun `exact payload - embedding fallback match`() =
+        runTest {
+            val embeddingEngine = FakeEmbeddingEngine()
+            embeddingEngine.embeddingsByText["document writing"] =
+                ToolSearchTestFixtures.queryEmbeddingDocumentWriting()
+            val result =
+                resolver.resolve(
+                    query = "document writing",
+                    limit = 5,
+                    toolCatalog = ToolSearchTestFixtures.bm25Catalog,
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                    searchIndex = ToolSearchTestFixtures.searchIndex(),
+                    embeddingEngine = embeddingEngine,
+                    strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+                )
+
+            assertEquals(
+                """{"status":"ok","query":"document writing","matches":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","score":1.0,"match_method":"embedding"}],"activated_tools":["append_blocks"],"already_active_tools":[],"tools":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","parameters":{"type":"object","properties":{"artifactId":{"description":"The ID of the artifact to append blocks to.","type":"string"},"blocks":{"description":"A list of document blocks to append. Each block must follow the Document JSON Schema.","type":"array","items":{"type":"object"}},"isComplete":{"description":"Set to true if this is the final set of blocks for the document.","type":"boolean"}},"required":["artifactId","blocks","isComplete"]},"call_example":"<tool_call>{\"name\":\"append_blocks\",\"arguments\":{\"artifactId\":\"...\",\"blocks\":[{\"type\":\"paragraph\",\"text\":\"...\"}],\"isComplete\":false}}</tool_call>"}]}""",
+                result.resultJson,
+            )
+        }
+
+    @Test
+    fun `exact payload - already active tool is not re-activated`() =
+        runTest {
+            val embeddingEngine = FakeEmbeddingEngine()
+            val result =
+                resolver.resolve(
+                    query = "append_blocks",
+                    limit = 5,
+                    toolCatalog = ToolSearchTestFixtures.bm25Catalog,
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.APPEND_BLOCKS),
+                    searchIndex = ToolSearchTestFixtures.searchIndex(),
+                    embeddingEngine = embeddingEngine,
+                    strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+                )
+
+            assertEquals(
+                """{"status":"ok","query":"append_blocks","matches":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","score":2.025394702970063,"match_method":"bm25"}],"activated_tools":[],"already_active_tools":["append_blocks"],"tools":[]}""",
+                result.resultJson,
+            )
+        }
+
+    @Test
+    fun `exact payload - empty query error`() =
+        runTest {
+            val embeddingEngine = FakeEmbeddingEngine()
+            val result =
+                resolver.resolve(
+                    query = "   ",
+                    limit = 5,
+                    toolCatalog = ToolSearchTestFixtures.bm25Catalog,
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                    searchIndex = ToolSearchTestFixtures.searchIndex(),
+                    embeddingEngine = embeddingEngine,
+                    strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+                )
+
+            assertEquals(
+                """{"status":"error","message":"tool_discovery_tool requires a non-empty capability description.","query":"","matches":[],"activated_tools":[],"already_active_tools":[],"tools":[]}""",
+                result.resultJson,
+            )
+        }
+
+    @Test
+    fun `exact payload - LiteRT strategy filters non-callable tool`() =
+        runTest {
+            val embeddingEngine = FakeEmbeddingEngine()
+            embeddingEngine.uniformEmbedding =
+                ToolSearchTestFixtures.controlledEmbeddingMap()["read_context_reference"]!!
+            val result =
+                resolver.resolve(
+                    query = "read_context_reference",
+                    limit = 5,
+                    toolCatalog = ToolSearchTestFixtures.bm25Catalog,
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                    searchIndex = ToolSearchTestFixtures.searchIndex(),
+                    embeddingEngine = embeddingEngine,
+                    strategy = ToolCallStrategy.LITE_RT_NATIVE,
+                )
+
+            assertEquals(
+                """{"status":"ok","query":"read_context_reference","matches":[],"activated_tools":[],"already_active_tools":[],"tools":[]}""",
+                result.resultJson,
+            )
+        }
+
+    @Test
+    fun `exact payload - LiteRT strategy emits native call example for callable tool`() =
+        runTest {
+            val embeddingEngine = FakeEmbeddingEngine()
+            val result =
+                resolver.resolve(
+                    query = "append_blocks",
+                    limit = 5,
+                    toolCatalog = ToolSearchTestFixtures.bm25Catalog,
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                    searchIndex = ToolSearchTestFixtures.searchIndex(),
+                    embeddingEngine = embeddingEngine,
+                    strategy = ToolCallStrategy.LITE_RT_NATIVE,
+                )
+
+            assertEquals(
+                """{"status":"ok","query":"append_blocks","matches":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","score":2.025394702970063,"match_method":"bm25"}],"activated_tools":["append_blocks"],"already_active_tools":[],"tools":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","parameters":{"type":"object","properties":{"artifactId":{"description":"The ID of the artifact to append blocks to.","type":"string"},"blocks":{"description":"A list of document blocks to append. Each block must follow the Document JSON Schema.","type":"array","items":{"type":"object"}},"isComplete":{"description":"Set to true if this is the final set of blocks for the document.","type":"boolean"}},"required":["artifactId","blocks","isComplete"]},"call_example":"call:append_blocks{artifactId: <|\"|>...<|\"|>, blocks: <|\"|>[{\"type\":\"paragraph\",\"text\":\"...\"}]<|\"|>, isComplete: false}"}]}""",
+                result.resultJson,
+            )
+        }
 }

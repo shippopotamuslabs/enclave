@@ -1,9 +1,11 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.ToolSearchResult
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -17,7 +19,7 @@ class SearchToolsHostCoordinatorTest {
     fun executeFromArguments_resolves_search_and_updates_registry() =
         runTest {
             val embeddingEngine = FakeEmbeddingEngine()
-            val coordinator = SearchToolsHostCoordinator(embeddingEngine)
+            val coordinator = SearchToolsHostCoordinator(embeddingEngine, FakeToolSearchResolverPort())
             val registry = ToolSessionActivationRegistry()
             registry.seedTurn(listOf(ToolDefinition.SEARCH_TOOLS.name))
 
@@ -44,13 +46,22 @@ class SearchToolsHostCoordinatorTest {
     fun execute_persists_activations_to_monotonic_when_chat_id_set() =
         runTest {
             val embeddingEngine = FakeEmbeddingEngine()
-            embeddingEngine.embeddingsByText["document writing"] =
-                ToolSearchTestFixtures.queryEmbeddingDocumentWriting()
             val monotonic = InMemoryMonotonicToolActivationStore()
             val registry =
                 ToolSessionActivationRegistry(monotonicToolActivation = monotonic)
             registry.seedTurn(listOf(ToolDefinition.SEARCH_TOOLS.name))
-            val coordinator = SearchToolsHostCoordinator(embeddingEngine)
+            // Scripted resolver result: search behavior itself is pinned by
+            // ToolSearchResolverImplTest in :core:infrastructure:data (ENC-694).
+            val toolSearchResolver =
+                FakeToolSearchResolverPort().apply {
+                    resultOverride =
+                        ToolSearchResult(
+                            resultJson =
+                                """{"status":"ok","query":"document writing","matches":[],"activated_tools":["append_blocks"],"already_active_tools":[],"tools":[]}""",
+                            activatedToolNames = listOf("append_blocks"),
+                        )
+                }
+            val coordinator = SearchToolsHostCoordinator(embeddingEngine, toolSearchResolver)
 
             coordinator.execute(
                 SearchToolsHostInput(

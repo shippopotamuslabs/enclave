@@ -49,6 +49,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteR
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
@@ -196,6 +197,7 @@ class RustLoopInferenceServiceTest {
                     searchToolsHostCoordinator =
                         com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
                             embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
+                            toolSearchResolver = FakeToolSearchResolverPort(),
                         ),
                 )
 
@@ -2053,7 +2055,11 @@ class RustLoopInferenceServiceTest {
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
             committedInferenceTranscripts = committedInferenceTranscripts,
             deviceEnvironmentRepository = deviceEnvironmentRepository,
-            embeddingEnginePort = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
+            searchToolsHostCoordinator =
+                com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
+                    embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
+                    toolSearchResolver = FakeToolSearchResolverPort(),
+                ),
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
         )

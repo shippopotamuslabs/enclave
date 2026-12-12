@@ -15,6 +15,7 @@ import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmat
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
@@ -67,6 +68,7 @@ class ConversationManagerImpl
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
+        private val toolSearchResolverPort: ToolSearchResolverPort,
     ) : ConversationManagerPort {
         private val cache = ConversationSignatureCache()
         private val memoryDiagnostics = MemoryDiagnostics(nativeHeapAllocatedBytes)
@@ -104,6 +106,7 @@ class ConversationManagerImpl
         private val searchToolsHostCoordinator =
             SearchToolsHostCoordinator(
                 embeddingEngine = embeddingEnginePort,
+                toolSearchResolver = toolSearchResolverPort,
                 embeddingCache = toolSearchEmbeddingCache,
             )
         private val toolLoop =

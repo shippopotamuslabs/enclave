@@ -37,6 +37,7 @@ import com.browntowndev.enclave.application.port.inference.PipelineStateSerializ
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.media.AudioCapturePort
 import com.browntowndev.enclave.application.port.media.AudioPlayerPort
 import com.browntowndev.enclave.application.port.media.ImageAttachmentStoragePort
@@ -209,6 +210,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.MessageFileCloudSy
 import com.browntowndev.enclave.core.infrastructure.data.sync.StudioMediaCloudSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncOrchestratorImpl
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodecPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.toolsearch.ToolSearchResolverImpl
 import com.browntowndev.enclave.core.infrastructure.data.update.DataStoreUpdateCheckPreferences
 import com.browntowndev.enclave.core.infrastructure.data.update.GitHubLatestReleaseClient
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
@@ -761,6 +763,10 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindMediaToolDefinitionFactoryPort(impl: MediaToolDefinitionFactoryImpl): MediaToolDefinitionFactoryPort
+
+    @Binds
+    @Singleton
+    abstract fun bindToolSearchResolverPort(impl: ToolSearchResolverImpl): ToolSearchResolverPort
 
     @Binds
     @Singleton

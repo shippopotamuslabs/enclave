@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -38,6 +39,7 @@ class EngineModuleTest {
                     toolExecutor = FakeToolExecutor(),
                     embeddingEnginePort = FakeEmbeddingEngine(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
+                    toolSearchResolverPort = FakeToolSearchResolverPort(),
                     imageToPngBytes = { error("No image expected") },
                 )
 
