@@ -17,7 +17,6 @@ import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolAc
 import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -27,6 +26,7 @@ import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
@@ -103,7 +103,7 @@ class ChatInferenceServiceTest {
     private val activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort()
     private val defaultModelRepository = FakeDefaultModelPort()
     private val mediaProviderRepository = FakeMediaProviderPort()
-    private val mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase())
+    private val mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort()
     private val getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
     private val extractedUrlTracker = FakeExtractedUrlTracker()
     private val chatRepository = FakeChatPort()
@@ -142,7 +142,7 @@ class ChatInferenceServiceTest {
                 promptComposer,
                 defaultModelRepository,
                 mediaProviderRepository,
-                mediaToolDefinitionFactory,
+                mediaToolDefinitionFactoryPort,
                 getProviderCapabilitiesUseCase,
                 searchIntentClassifier = searchIntentClassifier,
                 toolExecutor = toolExecutor,

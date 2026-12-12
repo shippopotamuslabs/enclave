@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.inference.SearchIntentClassifie
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
@@ -17,7 +18,6 @@ import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.application.util.isWebSearchSkillConfigured
 import com.browntowndev.enclave.application.util.isXSearchSkillConfigured
@@ -61,7 +61,7 @@ class ChatInferenceRequestPreparer(
     private val promptComposer: PromptComposerPort,
     private val defaultModelRepository: DefaultModelPort,
     private val mediaProviderRepository: MediaProviderPort,
-    private val mediaToolDefinitionFactory: MediaToolDefinitionFactory,
+    private val mediaToolDefinitionFactoryPort: MediaToolDefinitionFactoryPort,
     private val getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase,
     private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
@@ -293,12 +293,12 @@ class ChatInferenceRequestPreparer(
             when {
                 imageAssignment?.mediaProviderId != null -> {
                     val provider = mediaProviderRepository.getMediaProvider(checkNotNull(imageAssignment.mediaProviderId))
-                    mediaToolDefinitionFactory.buildImageToolDefinition(provider?.provider?.name)
+                    mediaToolDefinitionFactoryPort.buildImageToolDefinition(provider?.provider?.name)
                 }
                 // Local on-device image generation (e.g. Bonsai) has no media provider; the
                 // generate_image tool stays available so chat can still trigger generation.
                 imageAssignment?.localConfigId != null ->
-                    mediaToolDefinitionFactory.buildImageToolDefinition(null)
+                    mediaToolDefinitionFactoryPort.buildImageToolDefinition(null)
                 else -> null
             }
 
@@ -307,7 +307,7 @@ class ChatInferenceRequestPreparer(
             if (videoAssignment?.mediaProviderId != null) {
                 val provider = mediaProviderRepository.getMediaProvider(checkNotNull(videoAssignment.mediaProviderId))
                 if (getProviderCapabilitiesUseCase(provider?.provider?.name).supportsVideo) {
-                    mediaToolDefinitionFactory.buildVideoToolDefinition(provider?.provider?.name)
+                    mediaToolDefinitionFactoryPort.buildVideoToolDefinition(provider?.provider?.name)
                 } else {
                     null
                 }
@@ -318,7 +318,7 @@ class ChatInferenceRequestPreparer(
         val musicAssignment = defaultModelRepository.getDefault(ModelType.MUSIC_GENERATION)
         val musicTool =
             if (musicAssignment?.mediaProviderId != null) {
-                mediaToolDefinitionFactory.buildMusicToolDefinition()
+                mediaToolDefinitionFactoryPort.buildMusicToolDefinition()
             } else {
                 null
             }
