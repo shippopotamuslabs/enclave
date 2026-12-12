@@ -13,15 +13,12 @@ dependency bumps**, or **multi-module symbol search**:
 2. If Studio is not running, say so once and continue with Gradle/grep; retry `studio check`
    after the user may have opened Studio.
 
-## Tool split (complements AndroJack)
+## Tool split
 
 | Tool | Use for |
 |------|---------|
-| **AndroJack (MCP)** | Pre/post codegen validation, API levels, Material 3, dependency checks — still **mandatory** per `AGENTS.md` §3.2 |
 | **`android studio …`** | IDE index: find declaration/usages, file analysis (lint/inspections), resolved library versions, Compose preview PNGs |
 | **`android` CLI (non-studio)** | `describe`, `run`, `layout`, `docs search/fetch`, emulator lifecycle |
-
-Do not replace AndroJack with Studio commands. Use both.
 
 ## Studio project identifier
 

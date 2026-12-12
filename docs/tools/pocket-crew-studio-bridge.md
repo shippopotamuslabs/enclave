@@ -87,4 +87,3 @@ android docs fetch kb://...
 
 - Rule: `docs/tools/android-studio-cli.md`
 - Contract: `AGENTS.md` §7 (Android CLI + Studio bridge)
-- AndroJack: configured per machine via Cursor MCP settings — still required for generated Kotlin validation (the tracked `.cursor/mcp.json` was removed in ENC-252)
