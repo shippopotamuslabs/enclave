@@ -16,8 +16,8 @@ fun PreviewMessageBubbleUserDark() {
         MessageBubble(
             message =
                 ChatMessage(
-                    id = MessageId("1"),
-                    chatId = ChatId("1"),
+                    id = "1",
+                    chatId = "1",
                     role = MessageRole.User,
                     content = ContentUi(text = "Hello!"),
                     formattedTimestamp = "10:30 AM",
@@ -33,8 +33,8 @@ fun PreviewMessageBubbleCodeDark() {
         MessageBubble(
             message =
                 ChatMessage(
-                    id = MessageId("3"),
-                    chatId = ChatId("1"),
+                    id = "3",
+                    chatId = "1",
                     role = MessageRole.User,
                     content =
                         ContentUi(
@@ -60,8 +60,8 @@ fun PreviewMessageBubbleLongDark() {
         MessageBubble(
             message =
                 ChatMessage(
-                    id = MessageId("4"),
-                    chatId = ChatId("1"),
+                    id = "4",
+                    chatId = "1",
                     role = MessageRole.User,
                     content =
                         ContentUi(

@@ -173,7 +173,7 @@ class EnclaveRulesTest {
         val dir = Files.createTempDirectory("enclave-detekt")
         val file =
             dir.resolve(
-                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/presentation/ui/component/assignment/AssignmentSelectionModels.kt",
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/assignment/AssignmentSelectionModels.kt",
             )
         Files.createDirectories(file.parent)
         Files.writeString(
@@ -194,7 +194,7 @@ class EnclaveRulesTest {
         val dir = Files.createTempDirectory("enclave-detekt")
         val file =
             dir.resolve(
-                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/presentation/ui/component/assignment/AssignmentSelectionModels.kt",
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/assignment/AssignmentSelectionModels.kt",
             )
         Files.createDirectories(file.parent)
         Files.writeString(
@@ -208,5 +208,180 @@ class EnclaveRulesTest {
         val rule = ForbiddenDomainTypeInUiState(Config.empty)
         rule.visitFile(ktFile)
         assertTrue(rule.findings.isEmpty())
+    }
+
+    // ---- ENC-651 blind-spot fixes ----
+
+    private fun compileSnippet(
+        relativePath: String,
+        code: String,
+    ): org.jetbrains.kotlin.psi.KtFile {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file = dir.resolve(relativePath)
+        Files.createDirectories(file.parent)
+        Files.writeString(file, code)
+        return KtCompiler().compile(file.parent, file)
+    }
+
+    @Test
+    fun pathFilters_exemptRealCoreUiThemeAndComponentPaths() {
+        assertTrue(EnclavePathFilters.isExempt("/repo/core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/theme/Theme.kt"))
+        assertTrue(EnclavePathFilters.isExempt("/repo/core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/component/Foo.kt"))
+        assertTrue(!EnclavePathFilters.isExempt("/repo/core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/model/Album.kt"))
+    }
+
+    @Test
+    fun domainTypeInUiState_flagsDomainParamInCoreUiModelPath() {
+        val ktFile =
+            compileSnippet(
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/model/AlbumSelectionItem.kt",
+                """
+                import com.browntowndev.enclave.domain.model.MemoryCategory
+                data class AlbumSelectionItem(val category: MemoryCategory)
+                """.trimIndent(),
+            )
+        val rule = ForbiddenDomainTypeInUiState(Config.empty)
+        rule.visitFile(ktFile)
+        assertEquals(1, rule.findings.size)
+    }
+
+    @Test
+    fun domainTypeInUiState_flagsFeatureModelsFile() {
+        val ktFile =
+            compileSnippet(
+                "feature/settings/src/main/kotlin/SettingsModels.kt",
+                """
+                import com.browntowndev.enclave.domain.model.MemoryCategory
+                data class StoredMemory(val category: MemoryCategory)
+                """.trimIndent(),
+            )
+        val rule = ForbiddenDomainTypeInUiState(Config.empty)
+        rule.visitFile(ktFile)
+        assertEquals(1, rule.findings.size)
+    }
+
+    @Test
+    fun domainTypeInUiState_flagsUiStateClassInNonMatchingFile() {
+        val ktFile =
+            compileSnippet(
+                "feature/chat/src/main/kotlin/SomeScreen.kt",
+                """
+                import com.browntowndev.enclave.domain.model.MemoryCategory
+                data class ChatUiState(val category: MemoryCategory)
+                """.trimIndent(),
+            )
+        val rule = ForbiddenDomainTypeInUiState(Config.empty)
+        rule.visitFile(ktFile)
+        assertEquals(1, rule.findings.size)
+    }
+
+    @Test
+    fun domainTypeInComposable_flagsPrivateComposableWithDomainParam() {
+        val ktFile =
+            compileSnippet(
+                "feature/download/src/main/kotlin/ModelDownloadScreen.kt",
+                """
+                import androidx.compose.runtime.Composable
+                import com.browntowndev.enclave.domain.model.DownloadState
+                @Composable
+                private fun Progress(state: DownloadState) {}
+                """.trimIndent(),
+            )
+        val rule = ForbiddenDomainTypeInComposable(Config.empty)
+        rule.visitFile(ktFile)
+        assertEquals(1, rule.findings.size)
+    }
+
+    @Test
+    fun domainTypeInComposable_flagsInternalComposableWithDomainParam() {
+        val ktFile =
+            compileSnippet(
+                "feature/download/src/main/kotlin/ModelDownloadScreen.kt",
+                """
+                import androidx.compose.runtime.Composable
+                import com.browntowndev.enclave.domain.model.DownloadState
+                @Composable
+                internal fun Progress(state: DownloadState) {}
+                """.trimIndent(),
+            )
+        val rule = ForbiddenDomainTypeInComposable(Config.empty)
+        rule.visitFile(ktFile)
+        assertEquals(1, rule.findings.size)
+    }
+
+    @Test
+    fun domainTypeInComposable_flagsLambdaParamWithDomainType() {
+        val ktFile =
+            compileSnippet(
+                "feature/download/src/main/kotlin/ModelDownloadScreen.kt",
+                """
+                import androidx.compose.runtime.Composable
+                import com.browntowndev.enclave.domain.model.DownloadState
+                @Composable
+                fun Progress(onSelect: (DownloadState) -> Unit) {}
+                """.trimIndent(),
+            )
+        val rule = ForbiddenDomainTypeInComposable(Config.empty)
+        rule.visitFile(ktFile)
+        assertEquals(1, rule.findings.size)
+    }
+
+    @Test
+    fun domainTypeInComposable_allowsLambdaParamWithString() {
+        val ktFile =
+            compileSnippet(
+                "feature/download/src/main/kotlin/ModelDownloadScreen.kt",
+                """
+                import androidx.compose.runtime.Composable
+                import com.browntowndev.enclave.domain.model.DownloadState
+                @Composable
+                fun Progress(onSelect: (String) -> Unit) {}
+                """.trimIndent(),
+            )
+        val rule = ForbiddenDomainTypeInComposable(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isEmpty())
+    }
+
+    @Test
+    fun portInDelegate_flagsNonViewModelCoordinatorWithPortParam() {
+        val ktFile =
+            compileSnippet(
+                "feature/chat/src/main/kotlin/FooCoordinator.kt",
+                """
+                class FooCoordinator(private val chatPort: ChatPort)
+                """.trimIndent(),
+            )
+        val rule = ForbiddenPortInViewModel(Config.empty)
+        rule.visitFile(ktFile)
+        assertEquals(1, rule.findings.size)
+    }
+
+    @Test
+    fun portInViewModel_allowsExemptLoggingPort() {
+        val ktFile =
+            compileSnippet(
+                "feature/chat/src/main/kotlin/ChatViewModel.kt",
+                """
+                class ChatViewModel(private val loggingPort: LoggingPort)
+                """.trimIndent(),
+            )
+        val rule = ForbiddenPortInViewModel(Config.empty)
+        rule.visitFile(ktFile)
+        assertTrue(rule.findings.isEmpty())
+    }
+
+    @Test
+    fun repositoryInDelegate_flagsNonViewModelClassWithRepositoryParam() {
+        val ktFile =
+            compileSnippet(
+                "feature/chat/src/main/kotlin/FooDelegate.kt",
+                """
+                class FooDelegate(private val repo: ChatRepository)
+                """.trimIndent(),
+            )
+        val rule = ForbiddenRepositoryInViewModel(Config.empty)
+        rule.visitFile(ktFile)
+        assertEquals(1, rule.findings.size)
     }
 }

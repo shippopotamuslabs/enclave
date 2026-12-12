@@ -258,10 +258,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Quarantine generator tests + real-file check
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
-          python3 .github/scripts/test_agentflow_quarantine.py
-          python3 .github/scripts/agentflow_quarantine.py \
-            --quarantine .github/agentflow-quarantine.json --check --repo .
+          set -euo pipefail
+          # ENC-642: extract the quarantine generator, its tests, and
+          # the quarantine list from the trusted base sha (git show
+          # into $RUNNER_TEMP) — never execute/read the PR-head copies,
+          # which could quarantine arbitrary tests out of their own
+          # gate run. Extraction failure fails closed. On
+          # schedule/workflow_dispatch there is no base event sha, and
+          # a push's before can be the all-zeros sha (first push):
+          # both fall back to extracting from github.sha, whose tree
+          # is main's tip (already PR-gated) — never to head copies.
+          ZERO_SHA=0000000000000000000000000000000000000000
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
+            BASE_SHA="$HEAD_SHA"
+          fi
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || { echo "::error::failed to fetch trusted base $BASE_SHA" >&2; exit 1; }
+          fi
+          mkdir -p "$RUNNER_TEMP/trusted-quarantine"
+          git show "$BASE_SHA:.github/scripts/test_agentflow_quarantine.py" > "$RUNNER_TEMP/trusted-quarantine/test_agentflow_quarantine.py" || { echo "::error::failed to extract trusted test_agentflow_quarantine.py from base $BASE_SHA" >&2; exit 1; }
+          git show "$BASE_SHA:.github/scripts/agentflow_quarantine.py" > "$RUNNER_TEMP/trusted-quarantine/agentflow_quarantine.py" || { echo "::error::failed to extract trusted agentflow_quarantine.py from base $BASE_SHA" >&2; exit 1; }
+          git show "$BASE_SHA:.github/scripts/run_quarantined.py" > "$RUNNER_TEMP/trusted-quarantine/run_quarantined.py" || { echo "::error::failed to extract trusted run_quarantined.py from base $BASE_SHA" >&2; exit 1; }
+          git show "$BASE_SHA:.github/agentflow-quarantine.json" > "$RUNNER_TEMP/trusted-quarantine/agentflow-quarantine.json" || { echo "::error::failed to extract trusted agentflow-quarantine.json from base $BASE_SHA" >&2; exit 1; }
+          # The extracted test imports its sibling modules
+          # (agentflow_quarantine, run_quarantined) by its own
+          # directory, so running the temp copies tests the temp code.
+          python3 "$RUNNER_TEMP/trusted-quarantine/test_agentflow_quarantine.py"
+          # --repo . reads the checked-out tree as data only (module /
+          # test-class existence for the base entries); no head code runs.
+          python3 "$RUNNER_TEMP/trusted-quarantine/agentflow_quarantine.py" \
+            --quarantine "$RUNNER_TEMP/trusted-quarantine/agentflow-quarantine.json" --check --repo .
   # quarantine-sidecar (ENC-554, ENC-546 item 7): schedule-only
   # Gradle sidecar split out of quarantine-tests so the nightly
   # gate is job-level, not six per-step conditions. Listed classes
@@ -316,9 +346,32 @@ jobs:
         id: extract
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          trusted=$(.github/scripts/extract-trusted-classifier.sh "$BASE_SHA" "$RUNNER_TEMP/trusted")
+          # ENC-642: inline git-show extraction from the trusted base
+          # sha — never execute the PR-head copy of
+          # extract-trusted-classifier.sh (a head edit to that script
+          # could stub the classifier to tier 0 and waive the gate).
+          # Same files and trusted=yes/no contract as that script
+          # (classify.py + agentflow.yml are required; test_classify.py
+          # is best-effort), plus land_gate_check.py and its test (the
+          # test below must run the base copy too — it imports the
+          # sibling land_gate_check.py by its own directory).
+          # Callers fail safe to tier 2 when trusted=no; nothing falls
+          # back to a head copy. An empty/all-zeros base (first push,
+          # dispatch) extracts from github.sha instead.
+          ZERO_SHA=0000000000000000000000000000000000000000
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
+            BASE_SHA="$HEAD_SHA"
+          fi
+          mkdir -p "$RUNNER_TEMP/trusted"
+          trusted=yes
+          git show "$BASE_SHA:.github/actions/blast-radius/classify.py" > "$RUNNER_TEMP/trusted/classify.py" 2>/dev/null || { trusted=no; rm -f "$RUNNER_TEMP/trusted/classify.py"; }
+          git show "$BASE_SHA:.github/agentflow.yml" > "$RUNNER_TEMP/trusted/agentflow.yml" 2>/dev/null || { trusted=no; rm -f "$RUNNER_TEMP/trusted/agentflow.yml"; }
+          git show "$BASE_SHA:.github/actions/blast-radius/test_classify.py" > "$RUNNER_TEMP/trusted/test_classify.py" 2>/dev/null || rm -f "$RUNNER_TEMP/trusted/test_classify.py"
+          git show "$BASE_SHA:.github/scripts/land_gate_check.py" > "$RUNNER_TEMP/trusted/land_gate_check.py" 2>/dev/null || { trusted=no; rm -f "$RUNNER_TEMP/trusted/land_gate_check.py"; }
+          git show "$BASE_SHA:.github/scripts/test_land_gate_check.py" > "$RUNNER_TEMP/trusted/test_land_gate_check.py" 2>/dev/null || rm -f "$RUNNER_TEMP/trusted/test_land_gate_check.py"
           echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
           echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
           if [ "$trusted" = "no" ]; then echo "::warning::trusted classifier/config unavailable at base $BASE_SHA; emitting tier 2 fail-safe"; fi
@@ -326,13 +379,36 @@ jobs:
         env:
           TRUSTED: ${{ steps.extract.outputs.trusted }}
         run: |
+          # ENC-642: never run the head copy of test_classify.py (that
+          # is head execution in a pull-requests: write job). When the
+          # trusted copy is unavailable the tier already fails safe
+          # to 2 below, so skip with a warning instead of falling back.
           if [ "$TRUSTED" = "yes" ]; then
+            if [ ! -f "$RUNNER_TEMP/trusted/test_classify.py" ]; then
+              echo "::error::trusted test_classify.py missing from extraction but classifier is trusted" >&2
+              exit 1
+            fi
             AGENTFLOW_CONFIG="$RUNNER_TEMP/trusted/agentflow.yml" python3 "$RUNNER_TEMP/trusted/test_classify.py"
           else
-            python3 .github/actions/blast-radius/test_classify.py
+            echo "::warning::trusted classifier tests unavailable; skipping (tier fails safe to 2)"
           fi
       - name: land_gate_check unit tests
-        run: python3 .github/scripts/test_land_gate_check.py
+        env:
+          TRUSTED: ${{ steps.extract.outputs.trusted }}
+        run: |
+          # The extracted test imports its sibling land_gate_check.py
+          # by its own directory, so this runs base code against base
+          # code — never the head copies. Same fail-safe as above:
+          # trusted=no already tiers 2, so skip instead of falling back.
+          if [ "$TRUSTED" = "yes" ]; then
+            if [ ! -f "$RUNNER_TEMP/trusted/test_land_gate_check.py" ]; then
+              echo "::error::trusted test_land_gate_check.py missing from extraction but classifier is trusted" >&2
+              exit 1
+            fi
+            python3 "$RUNNER_TEMP/trusted/test_land_gate_check.py"
+          else
+            echo "::warning::trusted land_gate_check tests unavailable; skipping (tier fails safe to 2)"
+          fi
       - id: classify
         env:
           TRUSTED: ${{ steps.extract.outputs.trusted }}
@@ -346,6 +422,38 @@ jobs:
             echo "reason=fail-safe tier 2: trusted classifier/config unavailable at base"
             echo "tier=2" >> "$GITHUB_OUTPUT"
           fi
+      # Native-lib freshness gate (ENC-647): a submodule pin change
+      # without the corresponding rebuilt .so in the same diff ships
+      # stale (possibly vulnerable) native code — this is exactly how
+      # the ENC-359 docgen_core fixes sat unshipped in libdocgen_core.so.
+      # Inline shell over the trusted base/head SHAs (never a script
+      # file from the PR head tree). A submodule touch shows up in
+      # --name-only as the gitlink path itself, hence the exact-match
+      # check alongside the directory-prefix check.
+      - name: Native lib freshness gate (ENC-647)
+        env:
+          BASE_SHA: ${{ steps.extract.outputs.base }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "::warning::no base SHA available; skipping native-lib freshness gate"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          fail=0
+          check_fresh() {
+            # $1 = submodule path, $2 = checked-in .so rebuilt from it
+            if printf '%s\n' "$changed" | grep -qFx "$1" || printf '%s\n' "$changed" | grep -q "^$1/"; then
+              if ! printf '%s\n' "$changed" | grep -qFx "$2"; then
+                echo "::error::$1 changed but $2 did not change in this diff. Rebuild and commit the regenerated .so (docgen_core: scripts/build-docgen-bindings.sh; agent_core: scripts/build-agent-bindings.sh)."
+                fail=1
+              fi
+            fi
+          }
+          check_fresh "third_party/docgen_core" "core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so"
+          check_fresh "third_party/agent_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libagent_core.so"
+          exit "$fail"
       - name: Label PR with tier
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -442,13 +550,29 @@ jobs:
         env:
           TIER: ${{ needs.blast-radius.outputs.tier }}
           EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
-          source .github/scripts/ci_gate_helpers.sh
+          set -euo pipefail
           echo "detekt: ${{ needs.detekt.result }} / lint: ${{ needs.lint.result }} tier=$TIER event=$EVENT_NAME"
           if [ "$EVENT_NAME" = "pull_request" ] && { [ "$TIER" = "0" ] || [ "$TIER" = "1" ]; }; then
             echo "Tier $TIER PR: static-analysis waived (direct-landing gate semantics)"
             exit 0
           fi
+          # ENC-642: source ci_gate_helpers.sh from the trusted base
+          # sha (git show into $RUNNER_TEMP), never the head copy — a
+          # head edit no-oping gate_required would force this gate
+          # green. Extraction failure fails closed. An empty/
+          # all-zeros base (first push) extracts from github.sha.
+          ZERO_SHA=0000000000000000000000000000000000000000
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
+            BASE_SHA="$HEAD_SHA"
+          fi
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || { echo "::error::failed to fetch trusted base $BASE_SHA" >&2; exit 1; }
+          fi
+          git show "$BASE_SHA:.github/scripts/ci_gate_helpers.sh" > "$RUNNER_TEMP/ci_gate_helpers.sh" || { echo "::error::failed to extract trusted ci_gate_helpers.sh from base $BASE_SHA" >&2; exit 1; }
+          source "$RUNNER_TEMP/ci_gate_helpers.sh"
           gate_required detekt "${{ needs.detekt.result }}"
           if [ "$EVENT_NAME" = "push" ]; then
             gate_required lint "${{ needs.lint.result }}"
@@ -546,10 +670,36 @@ jobs:
       #   excludes) and run instead in the non-blocking
       #   quarantine-sidecar job nightly, which attributes their failures.
       - name: Write CI test init script
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
+          set -euo pipefail
+          # ENC-642 trust split: ci-test-init-base.gradle stays a head
+          # copy — it is build configuration for the test run itself,
+          # and running the PR's tests inherently executes head code
+          # through Gradle. But the quarantine EXCLUDES are a gate
+          # decision (they remove tests from the land-gate legs), so
+          # agentflow_quarantine.py and agentflow-quarantine.json are
+          # extracted from the trusted base sha (git show into
+          # $RUNNER_TEMP) and the base copies run — a PR cannot
+          # quarantine arbitrary tests out of its own run by editing
+          # either file on its branch. Extraction failure fails
+          # closed; an empty/all-zeros base (first push) extracts
+          # from github.sha.
+          ZERO_SHA=0000000000000000000000000000000000000000
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
+            BASE_SHA="$HEAD_SHA"
+          fi
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || { echo "::error::failed to fetch trusted base $BASE_SHA" >&2; exit 1; }
+          fi
+          mkdir -p "$RUNNER_TEMP/trusted-quarantine"
+          git show "$BASE_SHA:.github/scripts/agentflow_quarantine.py" > "$RUNNER_TEMP/trusted-quarantine/agentflow_quarantine.py" || { echo "::error::failed to extract trusted agentflow_quarantine.py from base $BASE_SHA" >&2; exit 1; }
+          git show "$BASE_SHA:.github/agentflow-quarantine.json" > "$RUNNER_TEMP/trusted-quarantine/agentflow-quarantine.json" || { echo "::error::failed to extract trusted agentflow-quarantine.json from base $BASE_SHA" >&2; exit 1; }
           cp .github/scripts/ci-test-init-base.gradle "$RUNNER_TEMP/ci-test-init.gradle"
-          python3 .github/scripts/agentflow_quarantine.py \
-            --quarantine .github/agentflow-quarantine.json \
+          python3 "$RUNNER_TEMP/trusted-quarantine/agentflow_quarantine.py" \
+            --quarantine "$RUNNER_TEMP/trusted-quarantine/agentflow-quarantine.json" \
             --event "${{ github.event_name }}" \
             --out "$RUNNER_TEMP/ci-test-init.gradle" --append
           cat "$RUNNER_TEMP/ci-test-init.gradle"
@@ -860,13 +1010,29 @@ jobs:
           R_RUST: ${{ needs.rust-agent-core.result }}
           R_AGENT_ASSEMBLE: ${{ needs.core-agent-assemble.result }}
           TIER: ${{ needs.blast-radius.outputs.tier }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
+          set -euo pipefail
           echo "tier=$TIER blast=$R_BLAST static=$R_STATIC unit=$R_UNIT screenshot=$R_SCREENSHOT functions=$R_FUNCTIONS rust=$R_RUST agent_assemble=$R_AGENT_ASSEMBLE"
           if [ "$EVENT_NAME" = "pull_request" ] && { [ "$TIER" = "0" ] || [ "$TIER" = "1" ]; }; then
             echo "Tier $TIER PR: land-gate waived (Tier 0/1 route; push-to-main still full-gates)"
             exit 0
           fi
-          source .github/scripts/ci_gate_helpers.sh
+          # ENC-642: source ci_gate_helpers.sh from the trusted base
+          # sha (git show into $RUNNER_TEMP), never the head copy — a
+          # head edit no-oping gate_required would force land-gate
+          # green. Extraction failure fails closed. An empty/
+          # all-zeros base (first push) extracts from github.sha.
+          ZERO_SHA=0000000000000000000000000000000000000000
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
+            BASE_SHA="$HEAD_SHA"
+          fi
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || { echo "::error::failed to fetch trusted base $BASE_SHA" >&2; exit 1; }
+          fi
+          git show "$BASE_SHA:.github/scripts/ci_gate_helpers.sh" > "$RUNNER_TEMP/ci_gate_helpers.sh" || { echo "::error::failed to extract trusted ci_gate_helpers.sh from base $BASE_SHA" >&2; exit 1; }
+          source "$RUNNER_TEMP/ci_gate_helpers.sh"
           gate_required blast-radius "$R_BLAST"
           gate_required static-analysis "$R_STATIC"
           gate_required unit-tests "$R_UNIT"

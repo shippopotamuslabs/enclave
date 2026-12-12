@@ -16,7 +16,7 @@ internal fun PreviewArtifactExportWizardFormat() {
         ArtifactExportWizardContent(
             state =
                 ArtifactExportSheetState.Visible(
-                    messageId = MessageId("m1"),
+                    messageId = "m1",
                     artifactId = "a1",
                     title = "Quarterly summary",
                     step = ArtifactExportWizardStep.CHOOSE_FORMAT,
@@ -42,7 +42,7 @@ internal fun PreviewArtifactExportWizardDestination() {
         ArtifactExportWizardContent(
             state =
                 ArtifactExportSheetState.Visible(
-                    messageId = MessageId("m1"),
+                    messageId = "m1",
                     artifactId = "a1",
                     title = "Quarterly summary",
                     step = ArtifactExportWizardStep.CHOOSE_DESTINATION,

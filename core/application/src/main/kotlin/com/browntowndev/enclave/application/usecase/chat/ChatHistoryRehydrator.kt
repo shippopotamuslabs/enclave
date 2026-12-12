@@ -74,15 +74,21 @@ class ChatHistoryRehydrator(
                 .filter { it.id != assistantMessageId }
 
         val analysesByMessage = messageRepository.getVisionAnalysesForMessages(filteredMessages.map { it.id })
-        val chatMessages = buildChatMessages(summary, filteredMessages, analysesByMessage)
+        // One batch read for the whole reconstruction. The previous per-message
+        // lookups ran once per user message in buildHistoryContent and again per
+        // user message in the metadata pass below (N + N^2 storage hits on cache
+        // miss); misses must not be re-queried within one reconstruction.
+        val committedByMessageId =
+            committedInferencePrompts
+                .getAll(filteredMessages.filter { it.role == Role.USER }.map { it.id })
+                .filterValues { it.isNotBlank() }
+        val committedContents = committedByMessageId.values.toSet()
+        val chatMessages = buildChatMessages(summary, filteredMessages, analysesByMessage, committedByMessageId)
 
         val messagesWithMetadata =
             chatMessages.map { message ->
                 if (message.role == Role.USER) {
-                    val isCommittedPrompt =
-                        filteredMessages.any { filteredMessage ->
-                            committedInferencePrompt(filteredMessage) == message.content
-                        }
+                    val isCommittedPrompt = message.content in committedContents
                     val original =
                         if (isCommittedPrompt) {
                             null
@@ -110,6 +116,7 @@ class ChatHistoryRehydrator(
         summary: ChatSummary?,
         filteredMessages: List<Message>,
         analysesByMessage: Map<MessageId, List<MessageVisionAnalysis>>,
+        committedByMessageId: Map<MessageId, String>,
     ): List<ChatMessage> {
         val chatMessages = mutableListOf<ChatMessage>()
         if (summary != null) {
@@ -119,7 +126,7 @@ class ChatHistoryRehydrator(
             filteredMessages.map { message ->
                 ChatMessage(
                     role = message.role,
-                    content = buildHistoryContent(message, analysesByMessage[message.id].orEmpty()),
+                    content = buildHistoryContent(message, analysesByMessage[message.id].orEmpty(), committedByMessageId[message.id]),
                 )
             },
         )
@@ -129,8 +136,9 @@ class ChatHistoryRehydrator(
     private fun buildHistoryContent(
         message: Message,
         visionAnalyses: List<MessageVisionAnalysis>,
+        committedPrompt: String?,
     ): String {
-        committedInferencePrompt(message)?.let { return it }
+        committedPrompt?.let { return it }
 
         val fileContent =
             if (message.content.fileAttachments.isNotEmpty()) {
@@ -160,10 +168,4 @@ class ChatHistoryRehydrator(
             }
     }
 
-    private fun committedInferencePrompt(message: Message): String? =
-        if (message.role == Role.USER) {
-            committedInferencePrompts.get(message.id)?.takeIf { it.isNotBlank() }
-        } else {
-            null
-        }
 }

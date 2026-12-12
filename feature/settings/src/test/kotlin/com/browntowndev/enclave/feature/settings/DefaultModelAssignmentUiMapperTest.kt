@@ -55,8 +55,8 @@ class DefaultModelAssignmentUiMapperTest {
     fun `API assignment row shows preset provider and model id`() {
         val display =
             DefaultModelAssignmentUi(
-                modelType = ModelType.FAST,
-                source = ModelSource.API,
+                modelType = ModelTypeUi.FAST,
+                source = ModelSourceUi.API,
                 currentModelName = "OpenRouter",
                 displayLabel = "Fast",
                 providerName = "OpenRouter",
@@ -73,8 +73,8 @@ class DefaultModelAssignmentUiMapperTest {
     fun `local assignment row shows preset provider and base model name`() {
         val display =
             DefaultModelAssignmentUi(
-                modelType = ModelType.DRAFT_ONE,
-                source = ModelSource.ON_DEVICE,
+                modelType = ModelTypeUi.DRAFT_ONE,
+                source = ModelSourceUi.ON_DEVICE,
                 currentModelName = "Gemma 4 E4B",
                 displayLabel = "Draft 1",
                 providerName = "Local",
@@ -90,8 +90,8 @@ class DefaultModelAssignmentUiMapperTest {
     fun `media assignment row shows provider display name provider and model id`() {
         val display =
             DefaultModelAssignmentUi(
-                modelType = ModelType.IMAGE_GENERATION,
-                source = ModelSource.API,
+                modelType = ModelTypeUi.IMAGE_GENERATION,
+                source = ModelSourceUi.API,
                 currentModelName = "OpenAI Images 2",
                 displayLabel = "Image Generation",
                 providerName = "OpenAI",
@@ -107,8 +107,8 @@ class DefaultModelAssignmentUiMapperTest {
     fun `TTS assignment row shows provider display name provider and voice`() {
         val display =
             DefaultModelAssignmentUi(
-                modelType = ModelType.TTS,
-                source = ModelSource.API,
+                modelType = ModelTypeUi.TTS,
+                source = ModelSourceUi.API,
                 currentModelName = "Grok TTS",
                 displayLabel = "Text-to-Speech",
                 providerName = "xAI",

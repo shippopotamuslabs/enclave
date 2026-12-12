@@ -96,7 +96,7 @@ class ChatViewModelSessionNavigationTest {
         runTest {
             viewModel.uiState.test {
                 val loaded = awaitItem()
-                assertEquals(navigationChatId, loaded.chatId)
+                assertEquals(navigationChatId.value, loaded.chatId)
                 assertEquals(1, loaded.messages.size)
                 assertEquals(
                     "Hello from history",
@@ -120,7 +120,7 @@ class ChatViewModelSessionNavigationTest {
 
             viewModel.uiState.test {
                 val loaded = awaitItem()
-                assertEquals(navigationChatId, loaded.chatId)
+                assertEquals(navigationChatId.value, loaded.chatId)
                 assertEquals(1, loaded.messages.size)
                 cancelAndIgnoreRemainingEvents()
             }

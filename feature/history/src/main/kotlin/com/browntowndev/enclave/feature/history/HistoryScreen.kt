@@ -70,7 +70,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.chat.ChatId
 
 private sealed interface HistoryOptionsState {
     data object Hidden : HistoryOptionsState
@@ -91,14 +90,14 @@ fun HistoryScreen(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onBackClick: () -> Unit,
-    onChatClick: (ChatId) -> Unit,
+    onChatClick: (String) -> Unit,
     onNewChatClick: () -> Unit,
     onStudioClick: () -> Unit,
     onGalleryClick: () -> Unit,
-    onDeleteChat: (ChatId) -> Unit,
-    onRenameChat: (ChatId, String) -> Unit,
-    onPinChat: (ChatId) -> Unit,
-    onUnpinChat: (ChatId) -> Unit,
+    onDeleteChat: (String) -> Unit,
+    onRenameChat: (String, String) -> Unit,
+    onPinChat: (String) -> Unit,
+    onUnpinChat: (String) -> Unit,
     onSettingsClick: () -> Unit,
 ) {
     var optionsState by remember { mutableStateOf<HistoryOptionsState>(HistoryOptionsState.Hidden) }
@@ -196,7 +195,7 @@ fun HistoryScreen(
                     }
                     items(
                         items = uiState.pinnedChats,
-                        key = { it.id.value },
+                        key = { it.id },
                     ) { chat ->
                         if (chat.isSyncing) {
                             HistoryChatSkeletonItem(
@@ -227,7 +226,7 @@ fun HistoryScreen(
                     }
                     items(
                         items = uiState.otherChats,
-                        key = { it.id.value },
+                        key = { it.id },
                     ) { chat ->
                         if (chat.isSyncing) {
                             HistoryChatSkeletonItem(

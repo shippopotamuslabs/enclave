@@ -17,7 +17,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.domain.model.chat.ChatId
 
 /**
  * Both-family goldens for migrated history list surfaces (ENC-420): chat row
@@ -72,7 +71,7 @@ private fun HistoryItemsSample() {
             HistoryChatItem(
                 chat =
                     HistoryChat(
-                        id = ChatId("screenshot-1"),
+                        id = "screenshot-1",
                         name = "Agent planning session",
                         lastMessageDateTime = "Today, 2:30 PM",
                         isPinned = false,

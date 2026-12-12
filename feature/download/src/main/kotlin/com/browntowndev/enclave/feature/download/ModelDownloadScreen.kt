@@ -80,9 +80,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.util.FeatureFlags
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
-import com.browntowndev.enclave.domain.model.download.DownloadState
-import com.browntowndev.enclave.domain.model.download.DownloadStatus
-import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.feature.download.DownloadViewModel.FileProgressUiModel
@@ -199,7 +196,7 @@ fun ModelDownloadScreen(
 
     // Navigate to main UI when ready
     LaunchedEffect(uiState.status) {
-        if (uiState.status == DownloadStatus.READY) {
+        if (uiState.status == DownloadStatusUi.READY) {
             onReady()
         }
     }
@@ -220,8 +217,8 @@ fun ModelDownloadScreen(
     }
 
     DownloadScreenContent(
-        downloadState =
-            DownloadState(
+        uiState =
+            DownloadUiState(
                 status = uiState.status,
                 overallProgress = uiState.overallProgress,
                 modelsTotal = uiState.modelsTotal,
@@ -257,7 +254,7 @@ fun ModelDownloadScreen(
  */
 @Composable
 internal fun DownloadScreenContent(
-    downloadState: DownloadState,
+    uiState: DownloadUiState,
     wifiOnly: Boolean,
     files: List<FileProgressUiModel>,
     hasPermission: Boolean,
@@ -273,7 +270,7 @@ internal fun DownloadScreenContent(
         overlayBottomBar = true,
         bottomBar = {
             DownloadControls(
-                status = downloadState.status,
+                status = uiState.status,
                 wifiOnly = wifiOnly,
                 onPause = onPause,
                 onResume = onResume,
@@ -293,13 +290,13 @@ internal fun DownloadScreenContent(
         ) {
             // Header
             DownloadHeader(
-                status = downloadState.status,
-                progress = { downloadState.overallProgress },
-                postProcessProgress = downloadState.postProcessProgress,
-                modelsComplete = downloadState.modelsComplete,
-                modelsTotal = downloadState.modelsTotal,
-                speedMBs = downloadState.currentSpeedMBs,
-                eta = downloadState.estimatedTimeRemaining,
+                status = uiState.status,
+                progress = { uiState.overallProgress },
+                postProcessProgress = uiState.postProcessProgress,
+                modelsComplete = uiState.modelsComplete,
+                modelsTotal = uiState.modelsTotal,
+                speedMBs = uiState.currentSpeedMBs,
+                eta = uiState.estimatedTimeRemaining,
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -307,15 +304,15 @@ internal fun DownloadScreenContent(
             // File list
             FileProgressList(
                 files = files,
-                downloadStatus = downloadState.status,
-                postProcessProgress = downloadState.postProcessProgress,
+                downloadStatus = uiState.status,
+                postProcessProgress = uiState.postProcessProgress,
                 modifier = Modifier.weight(1f),
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
             // Error message
-            downloadState.errorMessage?.let { error ->
+            uiState.errorMessage?.let { error ->
                 ErrorBanner(
                     message = error,
                     onRetry = onRetry,
@@ -345,7 +342,7 @@ private fun Context.findActivity(): Activity? {
 
 @Composable
 internal fun DownloadHeader(
-    status: DownloadStatus,
+    status: DownloadStatusUi,
     progress: () -> Float,
     postProcessProgress: Float?,
     modelsComplete: Int,
@@ -371,12 +368,12 @@ internal fun DownloadHeader(
         Text(
             text =
                 when (status) {
-                    DownloadStatus.CHECKING -> "Checking on the crew..."
-                    DownloadStatus.WIFI_BLOCKED -> "Waiting for Wi-Fi..."
-                    DownloadStatus.DOWNLOADING -> "Downloading Models"
-                    DownloadStatus.FINALIZING -> "Installing Models"
-                    DownloadStatus.PAUSED -> "Downloads Paused"
-                    DownloadStatus.ERROR -> "Download Error"
+                    DownloadStatusUi.CHECKING -> "Checking on the crew..."
+                    DownloadStatusUi.WIFI_BLOCKED -> "Waiting for Wi-Fi..."
+                    DownloadStatusUi.DOWNLOADING -> "Downloading Models"
+                    DownloadStatusUi.FINALIZING -> "Installing Models"
+                    DownloadStatusUi.PAUSED -> "Downloads Paused"
+                    DownloadStatusUi.ERROR -> "Download Error"
                     else -> "Crew"
                 },
             style = EnclaveThemeAccessor.spec.typography.headlineSmall,
@@ -386,14 +383,14 @@ internal fun DownloadHeader(
         Spacer(modifier = Modifier.height(8.dp))
 
         val headerProgress =
-            if (status == DownloadStatus.FINALIZING) {
+            if (status == DownloadStatusUi.FINALIZING) {
                 postProcessProgress ?: progress()
             } else {
                 progress()
             }
 
         // Progress
-        if (status == DownloadStatus.CHECKING || status == DownloadStatus.WIFI_BLOCKED) {
+        if (status == DownloadStatusUi.CHECKING || status == DownloadStatusUi.WIFI_BLOCKED) {
             LinearProgressIndicator(
                 modifier =
                     Modifier
@@ -446,7 +443,7 @@ internal fun DownloadHeader(
         }
 
         // Speed and ETA
-        if (status == DownloadStatus.DOWNLOADING && (speedMBs != null || eta != null)) {
+        if (status == DownloadStatusUi.DOWNLOADING && (speedMBs != null || eta != null)) {
             Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -482,7 +479,7 @@ internal fun DownloadHeader(
 @Composable
 private fun FileProgressList(
     files: List<FileProgressUiModel>,
-    downloadStatus: DownloadStatus,
+    downloadStatus: DownloadStatusUi,
     postProcessProgress: Float?,
     modifier: Modifier = Modifier,
 ) {
@@ -522,11 +519,11 @@ private fun FileProgressList(
 internal fun FileProgressItem(
     file: FileProgressUiModel,
     progress: () -> Float,
-    downloadStatus: DownloadStatus,
+    downloadStatus: DownloadStatusUi,
     postProcessProgress: Float?,
 ) {
     val isPostProcessing =
-        downloadStatus == DownloadStatus.FINALIZING &&
+        downloadStatus == DownloadStatusUi.FINALIZING &&
             file.filename.endsWith(".zip", ignoreCase = true)
     val statusColor by animateColorAsState(
         targetValue = fileProgressStatusColor(file.status),
@@ -655,14 +652,14 @@ private fun FileProgressDownloadSection(
     file: FileProgressUiModel,
     progress: () -> Float,
 ) {
-    if (file.status != FileStatus.DOWNLOADING &&
-        file.status != FileStatus.PAUSED &&
-        file.status != FileStatus.FAILED
+    if (file.status != FileStatusUi.DOWNLOADING &&
+        file.status != FileStatusUi.PAUSED &&
+        file.status != FileStatusUi.FAILED
     ) {
         return
     }
 
-    if (file.status == FileStatus.FAILED) {
+    if (file.status == FileStatusUi.FAILED) {
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "Download failed. Use Retry below or check your connection.",
@@ -671,7 +668,7 @@ private fun FileProgressDownloadSection(
         )
     }
 
-    if (file.status != FileStatus.FAILED) {
+    if (file.status != FileStatusUi.FAILED) {
         Spacer(modifier = Modifier.height(8.dp))
 
         val animatedProgress by animateFloatAsState(
@@ -701,54 +698,54 @@ private fun FileProgressDownloadSection(
 }
 
 @Composable
-private fun fileProgressStatusColor(status: FileStatus): Color =
+private fun fileProgressStatusColor(status: FileStatusUi): Color =
     when (status) {
-        FileStatus.COMPLETE -> EnclaveThemeAccessor.colors.accent
-        FileStatus.FAILED -> EnclaveThemeAccessor.colors.error
-        FileStatus.DOWNLOADING -> EnclaveThemeAccessor.colors.accent
-        FileStatus.PAUSED -> EnclaveThemeAccessor.colors.surfaceSunken
-        FileStatus.QUEUED -> EnclaveThemeAccessor.colors.borderSubtle
+        FileStatusUi.COMPLETE -> EnclaveThemeAccessor.colors.accent
+        FileStatusUi.FAILED -> EnclaveThemeAccessor.colors.error
+        FileStatusUi.DOWNLOADING -> EnclaveThemeAccessor.colors.accent
+        FileStatusUi.PAUSED -> EnclaveThemeAccessor.colors.surfaceSunken
+        FileStatusUi.QUEUED -> EnclaveThemeAccessor.colors.borderSubtle
     }
 
 private fun fileProgressIcon(
-    status: FileStatus,
+    status: FileStatusUi,
     isPostProcessing: Boolean,
 ): ImageVector =
     when {
         isPostProcessing -> Icons.Default.CloudDownload
-        status == FileStatus.COMPLETE -> Icons.Default.CheckCircle
-        status == FileStatus.FAILED -> Icons.Default.Error
-        status == FileStatus.DOWNLOADING -> Icons.Default.CloudDownload
-        status == FileStatus.PAUSED -> Icons.Default.Pause
+        status == FileStatusUi.COMPLETE -> Icons.Default.CheckCircle
+        status == FileStatusUi.FAILED -> Icons.Default.Error
+        status == FileStatusUi.DOWNLOADING -> Icons.Default.CloudDownload
+        status == FileStatusUi.PAUSED -> Icons.Default.Pause
         else -> Icons.Default.CloudDownload
     }
 
 private fun fileProgressContentDescription(
-    status: FileStatus,
+    status: FileStatusUi,
     isPostProcessing: Boolean,
 ): String =
     when {
         isPostProcessing -> "Unzipping model pack"
-        status == FileStatus.COMPLETE -> "Download complete"
-        status == FileStatus.FAILED -> "Download failed"
-        status == FileStatus.DOWNLOADING -> "Currently downloading"
-        status == FileStatus.PAUSED -> "Download paused"
+        status == FileStatusUi.COMPLETE -> "Download complete"
+        status == FileStatusUi.FAILED -> "Download failed"
+        status == FileStatusUi.DOWNLOADING -> "Currently downloading"
+        status == FileStatusUi.PAUSED -> "Download paused"
         else -> "Queued for download"
     }
 
 private fun fileProgressHeaderLabel(file: FileProgressUiModel): String =
     when (file.status) {
-        FileStatus.COMPLETE -> "Complete"
-        FileStatus.FAILED -> "Failed"
-        FileStatus.DOWNLOADING ->
+        FileStatusUi.COMPLETE -> "Complete"
+        FileStatusUi.FAILED -> "Failed"
+        FileStatusUi.DOWNLOADING ->
             file.speedMBs?.let { String.format(Locale.US, "%.1f MB/s", it) } ?: "Downloading..."
-        FileStatus.PAUSED -> "Paused"
-        FileStatus.QUEUED -> "Waiting..."
+        FileStatusUi.PAUSED -> "Paused"
+        FileStatusUi.QUEUED -> "Waiting..."
     }
 
 @Composable
 internal fun DownloadControls(
-    status: DownloadStatus,
+    status: DownloadStatusUi,
     wifiOnly: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -804,8 +801,8 @@ internal fun DownloadControls(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when (status) {
-                DownloadStatus.DOWNLOADING,
-                DownloadStatus.FINALIZING,
+                DownloadStatusUi.DOWNLOADING,
+                DownloadStatusUi.FINALIZING,
                 -> {
                     if (allowCancel) {
                         EnclaveSecondaryButton(
@@ -821,7 +818,7 @@ internal fun DownloadControls(
                         icon = Icons.Default.Pause,
                     )
                 }
-                DownloadStatus.PAUSED -> {
+                DownloadStatusUi.PAUSED -> {
                     if (allowCancel) {
                         EnclaveSecondaryButton(
                             text = "Cancel",
@@ -836,7 +833,7 @@ internal fun DownloadControls(
                         icon = Icons.Default.PlayArrow,
                     )
                 }
-                DownloadStatus.WIFI_BLOCKED -> {
+                DownloadStatusUi.WIFI_BLOCKED -> {
                     if (allowCancel) {
                         EnclaveSecondaryButton(
                             text = "Cancel",
@@ -851,7 +848,7 @@ internal fun DownloadControls(
                         icon = Icons.Default.SignalWifiOff,
                     )
                 }
-                DownloadStatus.ERROR -> {
+                DownloadStatusUi.ERROR -> {
                     EnclavePrimaryButton(
                         text = "Retry All",
                         onClick = onRetry,
@@ -860,8 +857,8 @@ internal fun DownloadControls(
                     )
                 }
                 else -> {
-                    if (status != DownloadStatus.READY &&
-                        status != DownloadStatus.FINALIZING &&
+                    if (status != DownloadStatusUi.READY &&
+                        status != DownloadStatusUi.FINALIZING &&
                         allowCancel
                     ) {
                         EnclaveSecondaryButton(
@@ -995,7 +992,7 @@ private val fakeFilesAllDownloading =
             displayName = "Qwen 3 8B",
             bytesDownloaded = 2_500_000_000L,
             totalBytes = 5_000_000_000L,
-            status = FileStatus.DOWNLOADING,
+            status = FileStatusUi.DOWNLOADING,
             speedMBs = 12.4,
         ),
         FileProgressUiModel(
@@ -1004,7 +1001,7 @@ private val fakeFilesAllDownloading =
             displayName = "Embeddings",
             bytesDownloaded = 800_000_000L,
             totalBytes = 2_000_000_000L,
-            status = FileStatus.DOWNLOADING,
+            status = FileStatusUi.DOWNLOADING,
             speedMBs = 8.2,
         ),
         FileProgressUiModel(
@@ -1013,7 +1010,7 @@ private val fakeFilesAllDownloading =
             displayName = "Tokenizer",
             bytesDownloaded = 0L,
             totalBytes = 500_000_000L,
-            status = FileStatus.QUEUED,
+            status = FileStatusUi.QUEUED,
             speedMBs = null,
         ),
     )
@@ -1026,7 +1023,7 @@ private val fakeFilesMixedStates =
             displayName = "Qwen 3 8B",
             bytesDownloaded = 5_000_000_000L,
             totalBytes = 5_000_000_000L,
-            status = FileStatus.COMPLETE,
+            status = FileStatusUi.COMPLETE,
             speedMBs = null,
         ),
         FileProgressUiModel(
@@ -1035,7 +1032,7 @@ private val fakeFilesMixedStates =
             displayName = "Embeddings",
             bytesDownloaded = 1_500_000_000L,
             totalBytes = 2_000_000_000L,
-            status = FileStatus.DOWNLOADING,
+            status = FileStatusUi.DOWNLOADING,
             speedMBs = 15.7,
         ),
         FileProgressUiModel(
@@ -1044,7 +1041,7 @@ private val fakeFilesMixedStates =
             displayName = "Tokenizer",
             bytesDownloaded = 0L,
             totalBytes = 500_000_000L,
-            status = FileStatus.FAILED,
+            status = FileStatusUi.FAILED,
             speedMBs = null,
         ),
         FileProgressUiModel(
@@ -1053,7 +1050,7 @@ private val fakeFilesMixedStates =
             displayName = "Vision Encoder",
             bytesDownloaded = 400_000_000L,
             totalBytes = 1_200_000_000L,
-            status = FileStatus.PAUSED,
+            status = FileStatusUi.PAUSED,
             speedMBs = null,
         ),
     )
@@ -1066,7 +1063,7 @@ private val fakeFilesAllComplete =
             displayName = "Qwen 3 8B",
             bytesDownloaded = 5_000_000_000L,
             totalBytes = 5_000_000_000L,
-            status = FileStatus.COMPLETE,
+            status = FileStatusUi.COMPLETE,
             speedMBs = null,
         ),
         FileProgressUiModel(
@@ -1075,7 +1072,7 @@ private val fakeFilesAllComplete =
             displayName = "Embeddings",
             bytesDownloaded = 2_000_000_000L,
             totalBytes = 2_000_000_000L,
-            status = FileStatus.COMPLETE,
+            status = FileStatusUi.COMPLETE,
             speedMBs = null,
         ),
         FileProgressUiModel(
@@ -1084,7 +1081,7 @@ private val fakeFilesAllComplete =
             displayName = "Tokenizer",
             bytesDownloaded = 500_000_000L,
             totalBytes = 500_000_000L,
-            status = FileStatus.COMPLETE,
+            status = FileStatusUi.COMPLETE,
             speedMBs = null,
         ),
     )
@@ -1103,7 +1100,7 @@ private fun PreviewDownloadHeaderDownloading() {
                         .padding(16.dp),
             ) {
                 DownloadHeader(
-                    status = DownloadStatus.DOWNLOADING,
+                    status = DownloadStatusUi.DOWNLOADING,
                     progress = { 0.65f },
                     postProcessProgress = null,
                     modelsComplete = 1,
@@ -1114,7 +1111,7 @@ private fun PreviewDownloadHeaderDownloading() {
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
                     files = fakeFilesAllDownloading,
-                    downloadStatus = DownloadStatus.DOWNLOADING,
+                    downloadStatus = DownloadStatusUi.DOWNLOADING,
                     postProcessProgress = null,
                     modifier = Modifier.weight(1f),
                 )
@@ -1137,7 +1134,7 @@ private fun PreviewDownloadMixedStates() {
                         .padding(16.dp),
             ) {
                 DownloadHeader(
-                    status = DownloadStatus.DOWNLOADING,
+                    status = DownloadStatusUi.DOWNLOADING,
                     progress = { 0.72f },
                     postProcessProgress = null,
                     modelsComplete = 1,
@@ -1148,7 +1145,7 @@ private fun PreviewDownloadMixedStates() {
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
                     files = fakeFilesMixedStates,
-                    downloadStatus = DownloadStatus.DOWNLOADING,
+                    downloadStatus = DownloadStatusUi.DOWNLOADING,
                     postProcessProgress = null,
                     modifier = Modifier.weight(1f),
                 )
@@ -1175,7 +1172,7 @@ private fun PreviewDownloadChecking() {
                         .padding(16.dp),
             ) {
                 DownloadHeader(
-                    status = DownloadStatus.CHECKING,
+                    status = DownloadStatusUi.CHECKING,
                     progress = { 0f },
                     postProcessProgress = null,
                     modelsComplete = 0,
@@ -1202,7 +1199,7 @@ private fun PreviewDownloadPaused() {
                         .padding(16.dp),
             ) {
                 DownloadHeader(
-                    status = DownloadStatus.PAUSED,
+                    status = DownloadStatusUi.PAUSED,
                     progress = { 0.42f },
                     postProcessProgress = null,
                     modelsComplete = 1,
@@ -1213,7 +1210,7 @@ private fun PreviewDownloadPaused() {
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
                     files = fakeFilesMixedStates,
-                    downloadStatus = DownloadStatus.DOWNLOADING,
+                    downloadStatus = DownloadStatusUi.DOWNLOADING,
                     postProcessProgress = null,
                     modifier = Modifier.weight(1f),
                 )
@@ -1236,7 +1233,7 @@ private fun PreviewDownloadError() {
                         .padding(16.dp),
             ) {
                 DownloadHeader(
-                    status = DownloadStatus.ERROR,
+                    status = DownloadStatusUi.ERROR,
                     progress = { 0.35f },
                     postProcessProgress = null,
                     modelsComplete = 0,
@@ -1247,7 +1244,7 @@ private fun PreviewDownloadError() {
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
                     files = fakeFilesMixedStates,
-                    downloadStatus = DownloadStatus.DOWNLOADING,
+                    downloadStatus = DownloadStatusUi.DOWNLOADING,
                     postProcessProgress = null,
                     modifier = Modifier.weight(1f),
                 )
@@ -1274,7 +1271,7 @@ private fun PreviewDownloadComplete() {
                         .padding(16.dp),
             ) {
                 DownloadHeader(
-                    status = DownloadStatus.READY,
+                    status = DownloadStatusUi.READY,
                     progress = { 1f },
                     postProcessProgress = 1f,
                     modelsComplete = 3,
@@ -1285,7 +1282,7 @@ private fun PreviewDownloadComplete() {
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
                     files = fakeFilesAllComplete,
-                    downloadStatus = DownloadStatus.READY,
+                    downloadStatus = DownloadStatusUi.READY,
                     postProcessProgress = 1f,
                     modifier = Modifier.weight(1f),
                 )
@@ -1315,11 +1312,11 @@ private fun PreviewFileProgressItems() {
                         displayName = "Qwen 3 8B",
                         bytesDownloaded = 2_500_000_000L,
                         totalBytes = 5_000_000_000L,
-                        status = FileStatus.DOWNLOADING,
+                        status = FileStatusUi.DOWNLOADING,
                         speedMBs = 12.4,
                     ),
                 progress = { 0.5f },
-                downloadStatus = DownloadStatus.DOWNLOADING,
+                downloadStatus = DownloadStatusUi.DOWNLOADING,
                 postProcessProgress = null,
             )
 
@@ -1332,17 +1329,17 @@ private fun PreviewFileProgressItems() {
                         displayName = "Embeddings",
                         bytesDownloaded = 2_000_000_000L,
                         totalBytes = 2_000_000_000L,
-                        status = FileStatus.COMPLETE,
+                        status = FileStatusUi.COMPLETE,
                         speedMBs = null,
                     ),
                 progress = { 1f },
-                downloadStatus = DownloadStatus.READY,
+                downloadStatus = DownloadStatusUi.READY,
                 postProcessProgress = null,
             )
             FileProgressItem(
-                file = FileProgressUiModel("model.gguf", "sha256-3", "Tokenizer", 150_000_000L, 500_000_000L, FileStatus.FAILED, null),
+                file = FileProgressUiModel("model.gguf", "sha256-3", "Tokenizer", 150_000_000L, 500_000_000L, FileStatusUi.FAILED, null),
                 progress = { 0.3f },
-                downloadStatus = DownloadStatus.DOWNLOADING,
+                downloadStatus = DownloadStatusUi.DOWNLOADING,
                 postProcessProgress = null,
             )
             FileProgressItem(
@@ -1353,17 +1350,17 @@ private fun PreviewFileProgressItems() {
                         displayName = "Vision Encoder",
                         bytesDownloaded = 400_000_000L,
                         totalBytes = 1_200_000_000L,
-                        status = FileStatus.PAUSED,
+                        status = FileStatusUi.PAUSED,
                         speedMBs = null,
                     ),
                 progress = { 0.33f },
-                downloadStatus = DownloadStatus.DOWNLOADING,
+                downloadStatus = DownloadStatusUi.DOWNLOADING,
                 postProcessProgress = null,
             )
             FileProgressItem(
-                file = FileProgressUiModel("model.gguf", "sha256-5", "Large Model", 0L, 8_000_000_000L, FileStatus.QUEUED, null),
+                file = FileProgressUiModel("model.gguf", "sha256-5", "Large Model", 0L, 8_000_000_000L, FileStatusUi.QUEUED, null),
                 progress = { 0f },
-                downloadStatus = DownloadStatus.DOWNLOADING,
+                downloadStatus = DownloadStatusUi.DOWNLOADING,
                 postProcessProgress = null,
             )
         }
@@ -1384,7 +1381,7 @@ private fun PreviewDownloadLongETA() {
                         .padding(16.dp),
             ) {
                 DownloadHeader(
-                    status = DownloadStatus.DOWNLOADING,
+                    status = DownloadStatusUi.DOWNLOADING,
                     progress = { 0.15f },
                     postProcessProgress = null,
                     modelsComplete = 0,

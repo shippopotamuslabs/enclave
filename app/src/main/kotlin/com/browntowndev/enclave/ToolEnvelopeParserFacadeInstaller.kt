@@ -1,7 +1,6 @@
 package com.browntowndev.enclave
 
-import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
-import com.browntowndev.enclave.application.util.ToolEnvelopeParser
+import com.browntowndev.enclave.application.usecase.inference.InstallToolEnvelopeParserUseCase
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -9,9 +8,9 @@ import javax.inject.Singleton
 class ToolEnvelopeParserFacadeInstaller
     @Inject
     constructor(
-        private val toolEnvelopeParserPort: ToolEnvelopeParserPort,
+        private val installToolEnvelopeParserUseCase: InstallToolEnvelopeParserUseCase,
     ) {
         fun install() {
-            ToolEnvelopeParser.installPort(toolEnvelopeParserPort)
+            installToolEnvelopeParserUseCase.install()
         }
     }

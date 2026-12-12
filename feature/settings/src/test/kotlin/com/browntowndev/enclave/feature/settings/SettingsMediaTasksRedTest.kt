@@ -47,10 +47,10 @@ class SettingsMediaTasksRedTest {
         composeModelConfiguration(
             assignments =
                 listOf(
-                    assignment(ModelType.IMAGE_GENERATION, "Image Generation"),
-                    assignment(ModelType.IMAGE_EDIT, "Image Edit"),
-                    assignment(ModelType.VIDEO_GENERATION, "Video Generation"),
-                    assignment(ModelType.IMAGE_TO_VIDEO, "Image to Video"),
+                    assignment(ModelTypeUi.IMAGE_GENERATION, "Image Generation"),
+                    assignment(ModelTypeUi.IMAGE_EDIT, "Image Edit"),
+                    assignment(ModelTypeUi.VIDEO_GENERATION, "Video Generation"),
+                    assignment(ModelTypeUi.IMAGE_TO_VIDEO, "Image to Video"),
                 ),
         )
 
@@ -63,8 +63,8 @@ class SettingsMediaTasksRedTest {
     @Test
     fun `SETTINGS-02 edit-slot picker filters to EDIT_IMAGE providers`() {
         composeModelConfiguration(
-            assignments = listOf(assignment(ModelType.IMAGE_EDIT, "Image Edit")),
-            editingSlot = ModelType.IMAGE_EDIT,
+            assignments = listOf(assignment(ModelTypeUi.IMAGE_EDIT, "Image Edit")),
+            editingSlot = ModelTypeUi.IMAGE_EDIT,
             mediaAssets =
                 listOf(
                     mediaAsset("t2i", "Fal Text Image", MediaCapability.IMAGE, setOf(MediaTask.TEXT_TO_IMAGE)),
@@ -81,8 +81,8 @@ class SettingsMediaTasksRedTest {
     @Test
     fun `SETTINGS-03 image-to-video slot picker filters to IMAGE_TO_VIDEO providers`() {
         composeModelConfiguration(
-            assignments = listOf(assignment(ModelType.IMAGE_TO_VIDEO, "Image to Video")),
-            editingSlot = ModelType.IMAGE_TO_VIDEO,
+            assignments = listOf(assignment(ModelTypeUi.IMAGE_TO_VIDEO, "Image to Video")),
+            editingSlot = ModelTypeUi.IMAGE_TO_VIDEO,
             mediaAssets =
                 listOf(
                     mediaAsset("t2v", "Fal Text Video", MediaCapability.VIDEO, setOf(MediaTask.TEXT_TO_VIDEO)),
@@ -260,7 +260,7 @@ class SettingsMediaTasksRedTest {
 
         composeModelConfiguration(
             assignments = assembled.assignments.assignments,
-            editingSlot = ModelType.IMAGE_GENERATION,
+            editingSlot = ModelTypeUi.IMAGE_GENERATION,
             localModels = assembled.localModelsSheet.models,
             modelPacks = assembled.localModelsSheet.modelPacks,
         )
@@ -273,7 +273,7 @@ class SettingsMediaTasksRedTest {
         )
         val selectable =
             selectableLocalAssetsForSlot(
-                modelType = ModelType.IMAGE_GENERATION,
+                modelType = ModelTypeUi.IMAGE_GENERATION,
                 assets = assembled.localModelsSheet.models,
                 modelPacks = assembled.localModelsSheet.modelPacks,
             )
@@ -356,7 +356,7 @@ class SettingsMediaTasksRedTest {
 
         val selectable =
             selectableLocalAssetsForSlot(
-                modelType = ModelType.IMAGE_EDIT,
+                modelType = ModelTypeUi.IMAGE_EDIT,
                 assets = assembled.localModelsSheet.models,
                 modelPacks = assembled.localModelsSheet.modelPacks,
             )
@@ -366,7 +366,7 @@ class SettingsMediaTasksRedTest {
         )
         val generationSelectable =
             selectableLocalAssetsForSlot(
-                modelType = ModelType.IMAGE_GENERATION,
+                modelType = ModelTypeUi.IMAGE_GENERATION,
                 assets = assembled.localModelsSheet.models,
                 modelPacks = assembled.localModelsSheet.modelPacks,
             )
@@ -450,7 +450,7 @@ class SettingsMediaTasksRedTest {
 
         val selectable =
             selectableLocalAssetsForSlot(
-                modelType = ModelType.IMAGE_EDIT,
+                modelType = ModelTypeUi.IMAGE_EDIT,
                 assets = assembled.localModelsSheet.models,
                 modelPacks = assembled.localModelsSheet.modelPacks,
             )
@@ -470,8 +470,8 @@ class SettingsMediaTasksRedTest {
     @Test
     fun `MUT-03 edit-slot picker excludes text-to-image-only providers`() {
         composeModelConfiguration(
-            assignments = listOf(assignment(ModelType.IMAGE_EDIT, "Image Edit")),
-            editingSlot = ModelType.IMAGE_EDIT,
+            assignments = listOf(assignment(ModelTypeUi.IMAGE_EDIT, "Image Edit")),
+            editingSlot = ModelTypeUi.IMAGE_EDIT,
             mediaAssets =
                 listOf(
                     mediaAsset("t2i", "Fal Text Image", MediaCapability.IMAGE, setOf(MediaTask.TEXT_TO_IMAGE)),
@@ -486,7 +486,7 @@ class SettingsMediaTasksRedTest {
 
     private fun composeModelConfiguration(
         assignments: List<DefaultModelAssignmentUi>,
-        editingSlot: ModelType? = null,
+        editingSlot: ModelTypeUi? = null,
         mediaAssets: List<MediaProviderAssetUi> = emptyList(),
         localModels: List<LocalModelAssetUi> = emptyList(),
         modelPacks: List<ModelPackUi> = emptyList(),
@@ -526,12 +526,12 @@ class SettingsMediaTasksRedTest {
     }
 
     private fun assignment(
-        modelType: ModelType,
+        modelType: ModelTypeUi,
         label: String,
     ): DefaultModelAssignmentUi =
         DefaultModelAssignmentUi(
             modelType = modelType,
-            source = ModelSource.API,
+            source = ModelSourceUi.API,
             currentModelName = "None Assigned",
             displayLabel = label,
         )

@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.chat.mapping
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.usecase.modelconfig.GetActiveModelConfigurationUseCase
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import javax.inject.Inject
 
@@ -16,7 +16,7 @@ data class PhotoAttachmentPolicy(
 class PhotoAttachmentPolicyResolver
     @Inject
     constructor(
-        private val activeModelProvider: ActiveModelProviderPort,
+        private val getActiveModelConfigurationUseCase: GetActiveModelConfigurationUseCase,
     ) {
         suspend fun resolve(
             selectedMode: ChatModeUi,
@@ -24,13 +24,13 @@ class PhotoAttachmentPolicyResolver
         ): PhotoAttachmentPolicy {
             val activeConfig =
                 when (selectedMode) {
-                    ChatModeUi.FAST -> activeModelProvider.getActiveConfiguration(ModelType.FAST)
-                    ChatModeUi.THINKING -> activeModelProvider.getActiveConfiguration(ModelType.THINKING)
+                    ChatModeUi.FAST -> getActiveModelConfigurationUseCase.getActiveConfiguration(ModelType.FAST)
+                    ChatModeUi.THINKING -> getActiveModelConfigurationUseCase.getActiveConfiguration(ModelType.THINKING)
                     ChatModeUi.COUNCIL -> null
                     ChatModeUi.OTHER ->
-                        modelOverride?.let { activeModelProvider.getActiveConfigurationByOverride(it) }
+                        modelOverride?.let { getActiveModelConfigurationUseCase.getActiveConfigurationByOverride(it) }
                 }
-            val visionConfig = activeModelProvider.getActiveConfiguration(ModelType.VISION)
+            val visionConfig = getActiveModelConfigurationUseCase.getActiveConfiguration(ModelType.VISION)
             val apiVisionConfigured = visionConfig?.let { it.isLocal == false && it.isMultimodal } ?: false
             val activeVisionCapable = activeConfig?.isMultimodal == true
 

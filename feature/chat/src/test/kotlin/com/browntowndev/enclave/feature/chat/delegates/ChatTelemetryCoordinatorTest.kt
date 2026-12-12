@@ -47,7 +47,7 @@ class ChatTelemetryCoordinatorTest {
 
             val sheet = coordinator.responseStatsSheet.value
             assertTrue(sheet.isVisible)
-            assertEquals(TelemetryTestFixtures.mOpenAi1, sheet.messageId)
+            assertEquals(TelemetryTestFixtures.mOpenAi1.value, sheet.messageId)
             assertEquals("1000", sheet.metricRows.first { it.label == "Input tokens" }.value)
         }
 

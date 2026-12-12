@@ -78,7 +78,7 @@ internal data class DataControlsTransientState(
 internal data class SearchSkillTransientState(
     val isEditing: Boolean = false,
     val enabled: Boolean? = null,
-    val selectedProvider: SearchProvider? = null,
+    val selectedProvider: SearchProviderUi? = null,
     val showSwitchAlert: Boolean? = null,
 )
 

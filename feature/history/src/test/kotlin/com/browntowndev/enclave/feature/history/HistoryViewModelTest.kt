@@ -196,7 +196,7 @@ class HistoryViewModelTest {
             val state = viewModel.uiState.value
             assertEquals(1, state.otherChats.size)
             val historyChat = state.otherChats.first()
-            assertEquals(ChatId("42"), historyChat.id)
+            assertEquals("42", historyChat.id)
             assertEquals("Test Chat", historyChat.name)
             assertEquals("Today, 10:30 AM", historyChat.lastMessageDateTime)
             assertFalse(historyChat.isPinned)
@@ -215,7 +215,7 @@ class HistoryViewModelTest {
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertTrue(state.pinnedChats.any { it.id == ChatId("1") })
+            assertTrue(state.pinnedChats.any { it.id == "1" })
             assertEquals(1, state.pinnedChats.size)
         }
 
@@ -232,7 +232,7 @@ class HistoryViewModelTest {
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertTrue(state.otherChats.any { it.id == ChatId("1") })
+            assertTrue(state.otherChats.any { it.id == "1" })
             assertEquals(1, state.otherChats.size)
         }
 
@@ -268,9 +268,9 @@ class HistoryViewModelTest {
 
             val state = viewModel.uiState.value
             assertEquals(3, state.otherChats.size)
-            assertEquals(ChatId("1"), state.otherChats[0].id)
-            assertEquals(ChatId("2"), state.otherChats[1].id)
-            assertEquals(ChatId("3"), state.otherChats[2].id)
+            assertEquals("1", state.otherChats[0].id)
+            assertEquals("2", state.otherChats[1].id)
+            assertEquals("3", state.otherChats[2].id)
         }
 
     @Test
@@ -314,8 +314,8 @@ class HistoryViewModelTest {
 
             val state = viewModel.uiState.value
             assertEquals(2, state.pinnedChats.size)
-            assertEquals(ChatId("2"), state.pinnedChats[0].id)
-            assertEquals(ChatId("1"), state.pinnedChats[1].id)
+            assertEquals("2", state.pinnedChats[0].id)
+            assertEquals("1", state.pinnedChats[1].id)
         }
 
     @Test
@@ -367,8 +367,8 @@ class HistoryViewModelTest {
             advanceUntilIdle()
 
             state = viewModel.uiState.value
-            assertTrue(state.pinnedChats.any { it.id == chatId })
-            assertFalse(state.otherChats.any { it.id == chatId })
+            assertTrue(state.pinnedChats.any { it.id == chatId.value })
+            assertFalse(state.otherChats.any { it.id == chatId.value })
             assertEquals(listOf(chatId), fakeChatRepository.togglePinCalls)
         }
 
@@ -391,8 +391,8 @@ class HistoryViewModelTest {
 
             val state = viewModel.uiState.value
             assertEquals(1, state.otherChats.size)
-            assertEquals(ChatId("keep"), state.otherChats.first().id)
-            assertFalse(state.otherChats.any { it.id == chatId })
+            assertEquals("keep", state.otherChats.first().id)
+            assertFalse(state.otherChats.any { it.id == chatId.value })
             assertEquals(listOf(chatId), fakeChatRepository.deleteCalls)
         }
 
@@ -722,7 +722,7 @@ class HistoryViewModelTest {
             val allVisibleChats = state.otherChats + state.pinnedChats
             assertEquals(1, allVisibleChats.size)
             assertEquals("Project Plan", allVisibleChats.first().name)
-            assertEquals(ChatId("1"), allVisibleChats.first().id)
+            assertEquals("1", allVisibleChats.first().id)
         }
 
     @Test
@@ -748,7 +748,7 @@ class HistoryViewModelTest {
             val state = viewModel.uiState.value
             val allVisibleChats = state.otherChats + state.pinnedChats
             assertEquals(1, allVisibleChats.size)
-            assertEquals(ChatId("10"), allVisibleChats.first().id)
+            assertEquals("10", allVisibleChats.first().id)
         }
 
     @Test
@@ -827,7 +827,7 @@ class HistoryViewModelTest {
             state = viewModel.uiState.value
             assertEquals(5, state.otherChats.size + state.pinnedChats.size)
             val chatIds = (state.otherChats + state.pinnedChats).map { it.id }.toSet()
-            assertEquals(setOf(ChatId("1"), ChatId("2"), ChatId("3"), ChatId("4"), ChatId("5")), chatIds)
+            assertEquals(setOf("1", "2", "3", "4", "5"), chatIds)
         }
 
     @Test

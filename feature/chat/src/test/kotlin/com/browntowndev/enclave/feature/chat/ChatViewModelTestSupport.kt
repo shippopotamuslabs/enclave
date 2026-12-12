@@ -18,6 +18,16 @@ import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
+import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
+import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecutionEventsUseCase
+import com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase
+import com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase
+import com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase
+import com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase
+import com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase
+import com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase
+import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
+import com.browntowndev.enclave.application.usecase.modelconfig.GetActiveModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
@@ -150,15 +160,15 @@ object ChatViewModelTestSupport {
             )
         val ttsController =
             TtsController(
-                playbackController = playbackController,
+                controlTtsPlaybackUseCase = ControlTtsPlaybackUseCase(playbackController),
                 loggingPort = loggingPort,
                 errorHandler = errorHandler,
             )
         val toolExecutionBannerCoordinator =
             ToolExecutionBannerCoordinator(
-                toolExecutionEventPort = toolExecutionEventPort,
+                observeToolExecutionEventsUseCase = ObserveToolExecutionEventsUseCase(toolExecutionEventPort),
                 loggingPort = loggingPort,
-                activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
+                activeChatTurnSnapshotUseCase = ActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
                 clock = SystemClock(),
             )
         val artifactExportCoordinator =
@@ -181,17 +191,17 @@ object ChatViewModelTestSupport {
             )
         val chatUiStateReducer = ChatUiStateReducer(chatMessageUiMapper = chatMessageUiMapper)
         val photoAttachmentPolicyResolver =
-            PhotoAttachmentPolicyResolver(activeModelProvider = activeModelProvider)
+            PhotoAttachmentPolicyResolver(getActiveModelConfigurationUseCase = GetActiveModelConfigurationUseCase(activeModelProvider))
         val liveVoiceCoordinator =
             LiveVoiceCoordinator(
                 liveVoiceSessionUseCase = FakeLiveVoiceSessionUseCase(),
                 persistVoiceTurnUseCase = FakePersistVoiceTurnUseCase(),
-                realtimeAudioCapture = FakeRealtimeAudioCapturePort(),
-                streamingAudioPlayer = FakeStreamingAudioPlayerPort(),
+                captureRealtimeAudioUseCase = CaptureRealtimeAudioUseCase(FakeRealtimeAudioCapturePort()),
+                streamingAudioPlaybackUseCase = StreamingAudioPlaybackUseCase(FakeStreamingAudioPlayerPort()),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
-                toolExecutorPort = FakeToolExecutor(),
-                voiceChatAudioRoute = FakeVoiceChatAudioRoutePort(),
+                executeToolCallUseCase = ExecuteToolCallUseCase(FakeToolExecutor()),
+                voiceChatAudioRouteUseCase = VoiceChatAudioRouteUseCase(FakeVoiceChatAudioRoutePort()),
             )
 
         return Harness(

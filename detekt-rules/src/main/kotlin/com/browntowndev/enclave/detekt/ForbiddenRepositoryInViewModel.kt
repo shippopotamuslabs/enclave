@@ -10,7 +10,11 @@ import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtClass
 
 /**
- * Enforces [contracts/ARCHITECTURE_RULES.md] — ViewModels depend on use cases, not repositories.
+ * Enforces [contracts/ARCHITECTURE_RULES.md] — feature/app classes depend on use cases, not repositories.
+ *
+ * Scope broadened in ENC-651 identically to ForbiddenPortInViewModel: from
+ * *ViewModel classes to EVERY class in enforced paths (/feature/, /app/).
+ * Id and class name kept (config references them).
  */
 class ForbiddenRepositoryInViewModel(config: Config) : Rule(config) {
     override val issue =
@@ -18,7 +22,7 @@ class ForbiddenRepositoryInViewModel(config: Config) : Rule(config) {
             id = "ForbiddenRepositoryInViewModel",
             severity = Severity.CodeSmell,
             description =
-                "ViewModels must not take *Repository constructor parameters. " +
+                "Feature/app classes must not take *Repository constructor parameters. " +
                     "Inject use cases from :core:application instead.",
             debt = Debt.FIVE_MINS,
         )
@@ -32,9 +36,6 @@ class ForbiddenRepositoryInViewModel(config: Config) : Rule(config) {
         }
 
         val className = klass.name ?: return
-        if (!className.endsWith(VIEW_MODEL_SUFFIX)) {
-            return
-        }
 
         val constructor = klass.primaryConstructor ?: return
         constructor.valueParameters.forEach { parameter ->
@@ -48,7 +49,7 @@ class ForbiddenRepositoryInViewModel(config: Config) : Rule(config) {
                     issue = issue,
                     entity = Entity.from(parameter),
                     message =
-                        "ViewModel `$className` must not depend on `$typeText`. " +
+                        "Class `$className` must not depend on `$typeText`. " +
                             "Inject a use case from :core:application. See contracts/ARCHITECTURE_RULES.md.",
                 ),
             )
@@ -56,7 +57,6 @@ class ForbiddenRepositoryInViewModel(config: Config) : Rule(config) {
     }
 
     companion object {
-        private const val VIEW_MODEL_SUFFIX = "ViewModel"
         private const val REPOSITORY_SUFFIX = "Repository"
     }
 }

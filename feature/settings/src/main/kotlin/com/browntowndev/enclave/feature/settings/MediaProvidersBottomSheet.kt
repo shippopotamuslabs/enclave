@@ -40,7 +40,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,7 +50,7 @@ fun MediaProvidersBottomSheet(
     onNavigateToMediaConfigure: () -> Unit,
     onStartCreateMediaProviderAsset: () -> Unit,
     onSelectMediaProviderAsset: (MediaProviderAssetUi?) -> Unit,
-    onDeleteMediaProviderAsset: (MediaProviderId) -> Unit,
+    onDeleteMediaProviderAsset: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingDeleteTarget by remember { mutableStateOf<MediaProviderAssetUi?>(null) }
@@ -89,7 +88,7 @@ fun MediaProvidersBottomSheet(
                 message = "Delete ${asset.displayName}? This media provider will be removed.",
                 confirmLabel = "Delete",
                 onConfirm = {
-                    onDeleteMediaProviderAsset(MediaProviderId(asset.id))
+                    onDeleteMediaProviderAsset(asset.id)
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },

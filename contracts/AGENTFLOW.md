@@ -1,392 +1,149 @@
 # AGENTFLOW.md
-**Enclave — Agent-native landing contract (ENC-497)**
 
-This is the governing contract for how changes land in this repository.
-Where a ticket and this contract disagree, this contract wins and the
-ticket is updated. If this contract is wrong, amend it in the open:
-amendments Sean commissions land like any other change, under the
-same tier rules (§§2–3) — the classifier decides, and a small
-wording/process amendment is small.
+Governing contract for how changes land. Where a ticket and this contract
+disagree, this contract wins and the ticket is updated. Amendments commissioned
+by the user land like any other change under §§1–2 — including this file,
+which is exempt from harness Tier 2 (§1). Enclave is personal/sideloaded
+(`AGENTS.md` §3: no Play lane, ever); AgentFlow is the full workflow for that
+scope. Machine-readable tier data lives in `.github/agentflow.yml`: the
+contract explains, the data file decides.
 
-Enclave is a personal, non-production app (AGENTS.md §3.6: sideloaded,
-no Play lane, ever). AgentFlow is the full workflow for that scope, not
-a pilot. Its pre-AgentFlow rollback path is the ruleset snapshot
-recorded on ENC-501; see §11.
+## 1. Tiers and classification
 
----
-
-## 1. The four planes
-
-A pull request conflates four jobs. AgentFlow splits them:
-
-1. **Contract governance (upstream).** Spec alignment happens before
-   code: `contracts/` plus the machine-readable tier data in
-   `.github/agentflow.yml` (ENC-500). The contract explains; the data
-   file decides. Reviewers and agents read the contract, machines read
-   the data file, and only the data file is consumed by the classifier.
-2. **Optimistic landing on tip (Tier 0/1).** Small, contained changes
-   push directly to `main`. There is no PR and no merge click. Land
-   first, verify on the merged tree, fix forward if verification
-   disagrees.
-3. **Asynchronous verification on `main`.** Every push to `main` runs
-   the full suite (ENC-493 foundation: PR lane is the fast
-   path-filtered gate; push to `main` runs everything plus assembles;
-   branch up-to-date requirement is off; cross-change collisions are
-   caught post-merge and fixed forward). The `verified` ref (§5) is
-   the output of this plane.
-4. **Tier 2 synchronous gate.** High-blast-radius changes keep the
-   pre-land gate: PR, `pr-title` + `land-gate` required checks, and
-   human review. Only this plane is synchronous, because only this
-   plane's mistakes are expensive to undo. Chomp is not part of this
-   gate: it reviews once on `main` after landing (§8).
-
-## 2. Tiers
-
-Classification is deterministic only: changed paths (from
-`.github/agentflow.yml`), exported-symbol diffs, and submodule pins.
-No model judgment decides a tier. The classifier
-(`.github/actions/blast-radius`, ENC-499) runs pre-push in the landing
-wrapper (ENC-503), on PRs, and on push to `main`. Mixed changes take
-the highest tier any part of the change reaches. There is no
-CODEOWNERS file: Sean is the only human, and the path list is data for
-the classifier, not an ownership construct.
+Classification is deterministic only: changed paths (`.github/agentflow.yml`),
+exported-symbol diffs, submodule pins. No model judgment tiers a change; the
+classifier (`.github/actions/blast-radius`) runs pre-push in the landing
+wrapper, on PRs, and on push to `main`. Mixed changes take the highest tier
+any part reaches. There is no CODEOWNERS file — the path lists are classifier
+input, not ownership routing.
 
 | Tier | Shape | Landing |
 |---|---|---|
-| **0** | Internal single-module logic with no exported-symbol change; test-only outside `core/testing`; docs | Direct push to `main` via the landing wrapper. No PR. |
-| **1** | Exported-symbol changes in `core:domain`/`core:ui`; new composables; feature-module behavior changes; submodule or included-build touches (minimum tier) | Direct push to `main` via the landing wrapper. No PR. |
-| **2** | Room migrations/schema; `firestore.rules`/`storage.rules`; `functions/` auth and key handling; BYOK/credential code; UniFFI generated bindings, agent_core public API, or submodule pin bumps; anything in the harness set; `release.yml` | PR only. The landing wrapper refuses a direct push and routes the change to a PR. |
+| 0 | Internal single-module logic, no exported-symbol change; test-only outside `core/support/testing`; docs | Direct push to `main` via `scripts/gland`. No PR. |
+| 1 | Exported-symbol changes in core:domain/UI; new composables; feature behavior; submodule/included-build touches (minimum) | Direct push via `scripts/gland`. No PR. |
+| 2 | Room schema/migrations; firestore/storage rules; functions auth/entitlement/billing keys; BYOK/credential code; UniFFI bindings, agent_core/docgen_core API or pin bumps; harness set; `release.yml` | PR only. Wrapper refuses direct push and routes to PR. |
 
-The **harness set** is every path where an agent would be editing its
-own grading machinery, with two exceptions: purely additive changes
-under `core/support/testing/` (new fake files, nothing modified or
-deleted) are not harness Tier 2 and classify by the normal rules
-below (typically Tier 1), while modifying or deleting existing
-`core/support/testing/` fixtures stays Tier 2 (ENC-531); and this contract
-file itself (`contracts/AGENTFLOW.md`) is not harness Tier 2
-(ENC-587) — an amendment to it classifies like any other change
-(§3), typically Tier 0 for a wording/process amendment, while
-every other path under `contracts/` stays harness Tier 2. The
-exact set lives in the data file
-(`.github/agentflow.yml`, ENC-500), which is the single source of
-truth for the exact path sets per tier and is itself Tier 2 by
-construction, including the exact-path harness exemption for this
-file just stated; this contract states the criterion only and does
-not duplicate the list.
+The **harness set** is every path where an agent edits its own grading
+machinery (`AGENTS.md`, `CLAUDE.md`, `contracts/**`, `.github/**`,
+`detekt-rules/**`, `config/**`, version catalog, `core/support/testing/**`,
+landing/binding scripts — exact list in the data file, which is itself
+Tier 2). Two exceptions: purely additive `core/support/testing/` changes
+(new fake files only) classify by normal rules (typically Tier 1; modifying/
+deleting fixtures stays Tier 2), and `contracts/AGENTFLOW.md` itself
+classifies like any other change (typically Tier 0). Screenshot goldens
+arriving with the UI source they depict inherit that change's tier; only a
+standalone golden re-record is Tier 2.
 
-**Goldens refinement.** Screenshot goldens arriving with the UI source
-change they depict inherit that change's tier. Only a standalone
-golden re-record (no accompanying source change) is Tier 2.
+## 2. Land-gate composition
 
-## 3. Land-gate composition
+`land-gate` (ci.yml) aggregates its own workflow's jobs (`always()` + needs
+verification via the trusted-base gate script — head edits to the gate cannot
+no-op it). Composition by path:
 
-`land-gate` is an aggregator job in ci.yml (ENC-501), following the
-existing `static-analysis`/`unit-tests` aggregator pattern
-(`always()` plus verification of its needs).
+- **Tier 2 PR:** required checks on `main` are `pr-title` (separate workflow)
+  and `land-gate`. `land-gate` requires blast-radius, static-analysis, and
+  unit-tests; screenshot/functions/Rust/agent-assemble legs are required on
+  push to `main` and optional (path-gated) on PRs. On PRs static-analysis
+  requires detekt and accepts lint skipped; on push it requires both.
+  ktlint is **not** a gate (advisory formatting only). Classification failure
+  verdicts Tier 2, never a waiver. A Tier 2 PR merges on green required
+  checks — Chomp never gates a PR (§5).
+- **Tier 0/1 PR (opened anyway):** classifier runs from the trusted base sha;
+  on a Tier 0/1 verdict the gate legs skip and `land-gate` passes by exemption.
+- **Tier 0/1 direct push:** no PR, so no required check evaluates; the wrapper
+  is the pre-push gate and the full post-merge suite the backstop. This
+  residual risk is accepted explicitly: the wrapper is cooperative (a plain
+  `git push` by a named writer can bypass it), path-restricting push rulesets
+  are unavailable on this public repo (and would block Tier 2 PR-branch pushes
+  anyway), so detection is server-side by design — classifier labels every
+  push, main-red alerts (§4), `verified`/release contain red (not green
+  mis-tiered) landings.
+- **Push to `main`** always runs the full suite (all legs plus assembles),
+  regardless of tier; there is no up-to-date requirement, so collisions
+  between landings surface post-merge and fix forward. Quarantined tests
+  (§4) are excluded from gate legs.
 
-**Contract amendments are not a special path (ENC-587).** An
-amendment Sean commissions to this contract classifies like any
-other change (§2): a small wording/process amendment is Tier 0 and
-lands directly (§4), and an amendment that touches anything the
-classifier tiers higher takes that higher path. There is no
-separate Tier 2 gate for amending this contract, and the rule
-above stands unchanged: where a ticket and this contract
-disagree, this contract wins.
+**Activation prerequisite.** Direct landing (§3) is inactive until the flip is
+recorded on ENC-501 naming the server-side enforcement in effect — either
+(a) a path-restricting push ruleset (requires private visibility: a decision
+for the user, not this contract) or (b) the detection backstop above,
+explicitly accepted. Until recorded, every change lands by PR regardless of
+tier. The flip is ordered: snapshot protection first, prove `land-gate` green
+under old rules, then remove the PR requirement.
 
-- **Tier 2 PR path:** the gate is two required checks that bind
-  only when a PR is opened. `land-gate` (ci.yml) aggregates ci.yml
-  jobs only — a job can only `need` jobs in its own workflow — namely
-  detekt (`static-analysis`) on the PR path, with `lintDebug`
-  (`lint`) as a push-only leg (ENC-553): on PRs `static-analysis`
-  requires detekt and accepts lint skipped; on push it requires
-  both. ktlint is not part of the gate (ENC-564: cut 2026-12-10 —
-  it ran with `ignoreFailures=true`, so it could never fail a job
-  and bought no protection for its per-run cost; formatting stays
-  an agent/code-review concern, not a CI gate). All affected
-  unit-test legs (`unit-tests`), screenshot tests when UI paths
-  changed, and functions/Rust legs when their paths changed.
-  `pr-title` (pr-title.yml) is a separate workflow job and a separate
-  required check, not a need of `land-gate`. Required checks on
-  `main` for the PR path are `pr-title` and `land-gate`. There is no
-  Chomp check on PRs (§8): a Tier 2 PR merges on green CI, and Chomp
-  reviews the landed range on `main` once, afterwards.
-- **Tier 0/1 PR path (opened anyway):** the trusted blast-radius
-  classifier runs first (ci.yml `blast-radius`, extracting
-  classifier+config from the base sha). On a Tier 0/1
-  verdict the remaining PR checks are skipped — the land-gate legs —
-  and `land-gate` passes by exemption:
-  the same gate semantics as landing directly. Any classification
-  failure verdicts Tier 2 (full gate), never a waiver. Push-to-`main`
-  always runs the full suite regardless of tier.
-- **Tier 0/1 direct-push path:** there is no PR, so no required check
-  evaluates. Direct pushes are governed by the landing wrapper (§4)
-  before the push and by the full post-merge suite (§5) after it.
-  This softness is a documented design choice, stated here so it is
-  never mistaken for an oversight: GitHub required checks only ever
-  evaluate on PRs. Residual risk, stated plainly: the wrapper is a
-  cooperative local gate and a plain `git push` by a repo writer can
-  bypass it. The writers are the named operators (Sean and the CI
-  app), and the classifier also runs on push to `main`, labeling
-  every landing; a mis-tiered direct landing is detected post-hoc
-  and alerted by main-red (§6; human revert/fix-forward). If that
-  tree is green, `verified` can advance past it and it can become
-  a release: verified/release gating contains red (broken)
-  landings, not green mis-tiered ones. That residual risk is
-  accepted explicitly here (see the activation prerequisite
-  below); it is not claimed away. A true
-  server-side pre-push refusal for Tier 2 paths is not expressible
-  on this repository: GitHub push rulesets (`Restrict file paths`)
-  apply only to private/internal repositories (this repo is public),
-  and they govern every push to the repository — restricting Tier 2
-  paths there would also block pushing the Tier 2 PR branch itself,
-  breaking the PR path they are meant to protect. Branch rulesets'
-  path-based required checks bind merges, not direct pushes.
-  Detection-plus-alert (with human revert) is therefore the
-  server-side backstop by
-  design, not an oversight, and the wrapper refusal is the
-  cooperative pre-push gate for the named operators.
+## 3. Direct landing (Tier 0/1, once activated)
 
-  **Activation prerequisite (server-side enforcement).** Direct
-  landing does not activate until the flip above is recorded on
-  ENC-501, and that record must name the server-side Tier 2
-  enforcement in effect: either (a) a push ruleset restricting
-  Tier 2 paths — which requires private repository visibility plus
-  a bypass actor for PR-branch pushes, a visibility decision for
-  Sean that this programme does not make unilaterally — or (b) the
-  detection-based backstop above (push-time classifier labeling +
-  main-red alerting + human revert; verified/release gating
-  contains red landings only, with green mis-tiered landings an
-  explicitly accepted residual risk), explicitly accepted on
-  ENC-501. Until the flip record names (a) or (b), the
-  pre-flip pull-request requirement remains the server-side
-  enforcement and no Tier 0/1 direct landing is permitted.
-- **Quarantined tests** are defined in §7 (single definition:
-  excluded from land-gate legs, run as a non-blocking sidecar).
+`scripts/gland` is the only pre-land gate: (1) classify pending commits —
+Tier 2 refuses and routes to PR; (2) run CI-aligned affected checks locally;
+(3) commit via the operator's local step (`type(scope): subject (ENC-X)`) and
+push to `main`; (4) move the ticket to Merged with a comment carrying the
+landed sha (PR automations don't fire on pushes; the landing agent owns it).
+No drain window or hour-of-day rule.
 
-The ruleset flip (ENC-501) is a deliberate, ordered step: snapshot
-first, prove `land-gate` green under the old rules, then remove the
-PR requirement from `main`. Nothing in the earlier steps flips it by
-accident.
+## 4. `verified`, main-red, quarantine
 
-**Activation sequencing.** This contract describes the target state.
-Direct landing (§4) and the flip are not active until the machinery
-they rely on has merged: tier data and classifier (ENC-500/ENC-499),
-land-gate (ENC-501), and the landing wrapper (ENC-503). Until the
-flip is executed and recorded on ENC-501, every change lands by PR
-under the pre-AgentFlow rules, regardless of tier.
+**`verified`** is a CI-moved ref (humans don't push it; ruleset: CI app only,
+no force-push/deletion). On push to `main`, `advance-verified` moves it to a
+commit only when that run's `land-gate` **and** `assemble-release-gate`
+succeeded (or the quarantine carve-out applies). CodeQL (weekly) is not in
+this gate. Semantics: "`verified` at C = last completed push run for a tree
+at/before C passed" — queued/superseded intermediate trees may never be
+validated individually; a pass validates the combined tree. `verified` never
+advances on red (carve-out aside) and is the only release input (§6).
 
-## 4. Direct landing (Tier 0/1)
+**Main-red:** a completed-and-failed push-to-`main` CI run fails the Main Red
+workflow visibly, naming commit + failed jobs. Nothing automated beyond the
+signal: no bisect, ticket, auto-revert, or reopen. Recovery is same-day
+human/agent decision — fix forward or revert by hand. Cancelled runs
+(superseded by newer push) are not failures.
 
-The landing wrapper (`scripts/gland`, ENC-503) is the only pre-land
-gate for Tier 0/1 direct pushes, and it exists only after ENC-503
-merges; before the ENC-501 flip (§3) no direct landing is permitted
-at all:
+**Flake quarantine:** `.github/agentflow-quarantine.json` names each
+quarantined test with its fix ticket. Listed tests are excluded from gate
+legs on every event; the nightly `quarantine-sidecar` job runs them
+non-blocking and attributes failures to their entries/tickets in the log.
+Any non-quarantined failure is real (§§ above). Listing/unlisting is Tier 2.
 
-1. Classify the pending commits with the blast-radius classifier.
-   A Tier 2 verdict refuses the push and routes the change to a PR.
-2. Run the CI-aligned affected-module checks locally
-   (AGENTS.md §4).
-3. Commit through the operator's local commit step and push to
-   `main`. The wrapper is agnostic about how the local commit step
-   works; it describes landing mechanics only.
-4. Move the Linear ticket to Merged with a comment carrying the
-   landed sha (§9). Linear's PR automations do not fire on pushes,
-   so the landing agent owns this move.
+## 5. Chomp review
 
-There is no drain window and no hour-of-day rule for Tier 0/1:
-a direct push has no merge click to schedule around, so Tier 0/1
-land at any hour.
+On `main` only, once per landing — never on PRs at any tier. On push, the
+range-review workflow reviews the pushed first-parent non-merge range
+(squash landings are single-parent and reviewed in the same pass; a
+merge-only push has zero findings); a weekly sweep re-runs
+`verified`..HEAD so failed-push landings are still reviewed. Async and
+non-blocking: no verify loop, no finding gates the landed commit. Each
+finding files one Enclave ticket at severity-mapped priority (Critical→Urgent,
+High→High, Medium→Medium, Low→Low), verbatim finding + landing sha/range,
+related to the ticket named by the landing commit when present; the filer
+dedups by fingerprint (landing sha + file + rule, any state).
 
-## 5. The `verified` ref
+## 6. Linear lifecycle and release
 
-`verified` is a branch ref that CI moves and humans do not
-(ENC-502).
+Landing ≠ validation; tickets move twice.
 
-- On push to `main`, after the full suite and screenshot tests pass
-  for a commit, the `advance-verified` automation moves `verified`
-  to that commit. It triggers on completion of the CI workflow for
-  the push and gates on that run's CI check-runs for the same sha:
-  only `land-gate` **and** `assemble-release-gate` conclusions of
-  success advance the ref (or the §7 quarantine carve-out applies
-  — a failed CI run wholly attributed to quarantined tests).
-  Gating on both preserves the semantics below (a tree whose tests
-  pass but whose release variant does not assemble must not
-  advance). CodeQL is **not** part of this
-  gate (ENC-555, ENC-546 item 2): it runs weekly on its Friday
-  schedule as a standalone signal, so its wall time no longer sets
-  the verified tail. A CodeQL failure on that schedule surfaces as
-  a failed scheduled run for triage; it does not move `verified`
-  backwards and does not block releases from the already-verified
-  ref.
-- Ruleset on `verified`: CI-app pushes only, no force-push, no
-  deletion.
-- Semantics: `verified` at commit C means "the last completed
-  push-to-`main` run for a tree at or before C passed". `main` is the
-  optimistic tip; `verified` is the last known-good point on it. The
-  gap between them may contain several landings: a queued push run
-  replaced by a newer push (or cancelled under the ci.yml main-push
-  concurrency rule, ENC-502) never validates its intermediate tree
-  individually, and a pass validates the combined tree at its commit,
-  not each intermediate commit alone.
-- `verified` is the release input (§10).
-  It does not advance on a red run, subject to the §7 quarantine
-  carve-out.
-
-## 6. Main-red
-
-On failure of the push-to-`main` suite (ENC-504), a plain signal
-and nothing automated (ENC-583; replaces the bisect-and-ticket
-cycle, and the automated revert demoted earlier in ENC-566). Only
-completed-and-failed push runs trigger this; runs cancelled
-because a newer push superseded them are not failures (§5).
-
-The Main Red workflow run fails visibly, naming the failing
-commit and the failed CI jobs. There is no bisect, no automatic
-Linear ticket, no reopened ticket, and no automatic revert or
-re-land: recovery is a human/agent decision on the day — fix
-forward on `main`, or revert by hand. `verified` does not advance
-past the red range until the suite is green again (§5), and
-releases ship only from `verified` (§10), so the blast radius is
-contained in the meantime. (The former automated machinery was
-deleted because it was out of proportion to the job for a
-one-person app: its only automated-revert firing failed
-mid-incident while a human fix-forward landed in ~31m, and a red
-`main` needs a signal naming the commit and job, not an automated
-investigation.)
-
-Main-red is drilled with a deliberately breaking commit before it
-is called done (ENC-507).
-
-## 7. Flake quarantine
-
-Known flakes must not block optimistic landing, and must not become
-invisible either (ENC-498).
-
-- A quarantine list file in the repo
-  (`.github/agentflow-quarantine.json`, parsed as JSON) names each
-  quarantined test; every entry names its fix ticket.
-- Listed tests are excluded from land-gate legs on every event
-  (ENC-528). The schedule-only `quarantine-sidecar` CI job runs
-  them nightly as a non-blocking sidecar (`run_quarantined.py`,
-  ENC-554) and attributes any failures to their entries and fix
-  tickets in the job log, so they
-  stay visible post-merge without reddening main, blocking
-  `verified` advancement (§5), or triggering main-red (§6). If
-  exclusion-pattern drift ever reds a leg anyway, main-red (§6)
-  signals plainly like any other failure — no automatic ticket.
-  Any non-quarantined failure in the same run is a real failure
-  under §§5–6.
-- Each listed test has a named fix ticket. Listing or unlisting a
-  test is a harness change and therefore Tier 2 (§2).
-- The pre-AgentFlow baseline (median time-to-land, CI wall time per
-  PR, red-main incidents over the prior two weeks) is recorded on
-  ENC-498 for the closing report. It gates nothing.
-
-## 8. Chomp review
-
-- **On `main` only, once (ENC-586; supersedes ENC-505/CHOMP-82
-  Position A and the Tier 0/1-only scope of ENC-532).** There is
-  no Chomp review on PRs at any tier: a Tier 2 PR merges on green
-  required checks (§3), and Tier 0/1 changes land directly (§4).
-  On push to `main`, the caller in
-  `.github/workflows/chomp-range-review.yml`
-  (chomp-reviewer v2.5.0) runs the normal Chomp review — producers
-  plus synthesis — over the pushed range, and a weekly schedule
-  re-runs the caller over `verified`..HEAD as a catch-up sweep so
-  a landing whose push run failed is reviewed instead of being
-  excluded by the next push's base, with fingerprint dedup
-  covering overlaps. It is async and non-blocking: the landing is
-  already on `main`, there is no verify loop, and no finding can
-  gate the landed commit. The range is filtered inside the
-  reusable workflow to non-merge commits on the first-parent
-  chain, so squash-merged PR landings — single-parent commits,
-  like direct landings — are reviewed in that same pass; a
-  merge-only push (a true merge commit carrying no first-parent
-  change of its own) succeeds with zero findings. Each finding
-  files one ticket
-  in the Enclave team at severity-mapped priority (Critical →
-  Urgent, High → High, Medium → Medium, Low → Low), carrying the
-  verbatim finding, landing SHA/subject, range, and per-commit
-  surface context, linked as related to a ticket named by the
-  landing commit (§9); the landed ticket's own status is
-  unaffected. The filer lives in the reusable workflow (CHOMP-86)
-  and dedups by fingerprint (landing SHA + file + check/rule,
-  searched in any state), so re-running the filer over the same
-  findings — including overlapping ranges that re-file the same
-  finding — never double-files.
-
-## 9. Linear status lifecycle
-
-Landing and validation are two different events, so tickets move
-twice. `Merged` now means *landed on tip, unvalidated*.
-
-| Event | Status move | Moved by |
+| Event | Move | By |
 |---|---|---|
-| Agent starts work | Backlog/Todo → **In Progress** | agent |
-| PR opened with `Fixes ENC-X` (Tier 2 path only) | → **In Review** | Linear GitHub automation |
-| Tier 0/1 direct push lands on `main` | In Progress → **Merged**, comment carries the landed sha | landing agent (owning this move explicitly, because the automations do not fire on pushes) |
-| Tier 2 PR lands on `main` | → **Merged** (= landed, not yet validated) | Linear automation on merge |
-| `verified` advances past the landing commit | Merged → **Verified** | `advance-verified` automation (ENC-502). **Interim:** until the `Verified` workflow state exists in Linear (see below), the automation posts a "verified at <sha>" comment and leaves the ticket at Merged. |
-| Main-red signals a failed landing (workflow run fails naming the commit and failed jobs; no bisect, ticket, or revert, ENC-583) | no status change by automation; human/agent fix-forward or manual revert decides the next step | main-red workflow (ENC-504) |
-| Chomp range-review finding on a landing | new ticket in the Enclave team at severity-mapped priority (Critical → Urgent, High → High, Medium → Medium, Low → Low), linked as related to the landed ticket when the landing commit names one; landed ticket unaffected; fixed forward like other post-merge findings | Chomp range-review filer (ENC-532, CHOMP-86) |
-| Release cut from `verified` and sideloaded | parent only → Partially Deployed / Deployed / Released | manual, Sean |
+| Work starts | → In Progress | agent |
+| PR opened with `Fixes ENC-X` (Tier 2 path) | → In Review | Linear automation |
+| Tier 0/1 direct push lands | In Progress → Merged + sha comment | landing agent (§3) |
+| Tier 2 PR merges | → Merged (landed, unvalidated) | Linear automation |
+| `verified` advances past landing | Merged → Verified | advance-verified; until a `Verified` Linear state exists, automation comments "verified at <sha>" and stays at Merged |
+| Main-red on landing | no automated move; fix-forward/manual revert decides | — |
+| Chomp finding | new ticket (§5); landed ticket unaffected | Chomp filer |
+| Release cut from `verified` + sideloaded | parent only → Partially Deployed/Deployed/Released | manual (user) |
 
-- Sub-issues stop at Verified. Released stays a parent-only, manual
-  milestone (AGENTS.md §3.6/§3.7).
-- Traceability without a PR: direct-landing commit subjects keep the
-  house format `type(scope): subject (ENC-X)`. This supersedes the
-  older "commit messages do not link issues" rule for direct
-  landings; PRs keep the closing-magic-word rule in their
-  descriptions.
-- **Verified-state dependency (recorded 2026-12-09 on ENC-508).**
-  The ENC Linear team has no `Verified` state yet (Backlog, Todo,
-  In Progress, In Review, Merged, Partially Deployed, Deployed,
-  Released). Creating it (type: started, after Merged, before
-  Partially Deployed) and auditing the GitHub→Linear automations
-  against this table is browser work assigned on ENC-508. Until it
-  exists, the interim comment behavior in the table above applies
-  and is a known state, not a silent gap.
+Sub-issues stop at Verified; deploy/release states are parent-only and manual.
+Traceability without a PR: direct-landing commit subjects keep
+`type(scope): subject (ENC-X)`; PRs keep the closing-magic-word rule.
 
-## 10. Release certification
+**Release:** `release.yml` builds from the `verified` ref itself, whichever
+ref dispatched it — dispatch always ships the newest verified commit and
+never refuses (unverified commits simply aren't checked out). No certification
+jobs in the release run: the green push run that advanced `verified` is the
+proof; device soak is the nightly job on `main`. Promotion is manual sideload
+only; emergency fixes land through normal tiers and ship once verified. There
+is no fast track around `verified`.
 
-Releases ship only validated code, by construction (ENC-585):
-`release.yml` builds from the `verified` ref itself, whichever ref
-it was dispatched from.
-
-- Dispatching Release always ships the newest verified commit and
-  never refuses: commits not yet verified are simply not in the
-  build, because the workflow never checks them out. There is no
-  certify-ref refusal job.
-- No certification jobs run in the release workflow (ENC-584): it
-  goes straight to keystore materialization, the signed assemble,
-  packaging, and signature verification. The proof for the released
-  commit is the green push-to-`main` CI run that advanced
-  `verified` past it (§5) — building and testing the same commit
-  again inside the release run proved nothing new. The emulator
-  soak pass runs in the scheduled nightly workflow on `main`
-  (emulator tests are nightly-only, AGENTS.md §4), not in the
-  release workflow.
-- Promotion stays manual and Sean's (AGENTS.md §3.6 sideload model;
-  no Play lane). Emergency fixes land on `main` through the normal
-  tier rules, `verified` advances past them once the suite is green,
-  and the release then ships it like any other — there is no
-  release-branch cherry-pick path, because a commit that is not on
-  `verified` is never checked out by the release workflow, so it
-  cannot be in a release. There is no fast track around `verified`.
-
-## 11. Rollback
-
-The pre-AgentFlow ruleset snapshot is recorded verbatim on ENC-501
-(that snapshot, not this contract, is the rollback path). To revert
-the programme: re-apply the snapshotted protection, delete the
-`verified` ruleset, disable the land-gate requirement, and revert
-the AgentFlow machinery commits. Record the decision on ENC-497.
-
----
-
-*Governing tickets: ENC-497 (programme), ENC-508 (this contract).
-Machinery: ENC-498 (quarantine), ENC-499/ENC-500 (classifier and
-path data), ENC-501 (land-gate and ruleset), ENC-502 (`verified`),
-ENC-503 (direct landing), ENC-504 (main-red), ENC-505 + CHOMP-82
-(Chomp repositioning), ENC-506 (release certification), ENC-507
-(rollout verification).*
+**Rollback:** the pre-AgentFlow ruleset snapshot is recorded on ENC-501.
+Reverting means re-applying that protection, deleting the `verified`
+ruleset, disabling the land-gate requirement, and reverting the machinery;
+record the decision on ENC-497.

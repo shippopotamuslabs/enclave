@@ -453,16 +453,72 @@ class EnclaveDatabaseMigrationTest {
         assertEquals("0", defaultValue)
     }
 
-    // ENC-506 certification: every prior release schema with a
-    // non-destructive path (2, 3, 4) upgrades cleanly to current (5).
-    // Version 1 has no explicit migration in production
-    // (DataModule registers 2->3, 3->4, 4->5 plus destructive fallback),
-    // so it is deliberately not exercised as a preserved-data path here.
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-1-2-001")
+    fun scnMigration1To2001_databaseMigration1To2AddsLiveVoiceProviderAndPreservesRow() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-1-2",
+                1,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_1_2),
+                targetVersion = EnclaveDatabaseMigrations.MIGRATION_1_2.endVersion,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO default_models (model_type, updated_at, pending_sync, deleted) " +
+                            "VALUES ('chat', 42, 0, 0)",
+                    )
+                },
+            )
+
+        assertEquals(EnclaveDatabaseMigrations.MIGRATION_1_2.endVersion, migratedDb.version)
+
+        val tableCursor =
+            migratedDb.query(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                arrayOf("live_voice_providers"),
+            )
+        assertTrue(tableCursor.use { it.count == 1 })
+
+        val columnNames =
+            buildList {
+                val cursor = migratedDb.query("PRAGMA table_info('default_models')")
+                cursor.use {
+                    while (it.moveToNext()) {
+                        add(it.getString(it.getColumnIndexOrThrow("name")))
+                    }
+                }
+            }
+        assertTrue(columnNames.contains("live_voice_provider_id"))
+
+        var rowFound = false
+        var liveVoiceProviderIsNull = false
+        var storedUpdatedAt = -1
+        val rowCursor =
+            migratedDb.query(
+                "SELECT live_voice_provider_id, updated_at FROM default_models WHERE model_type='chat'",
+            )
+        rowCursor.use {
+            rowFound = it.moveToFirst()
+            if (rowFound) {
+                liveVoiceProviderIsNull = it.isNull(0)
+                storedUpdatedAt = it.getInt(1)
+            }
+        }
+        assertTrue(rowFound)
+        assertTrue(liveVoiceProviderIsNull)
+        assertEquals(42, storedUpdatedAt)
+    }
+
+    // ENC-506 certification: every prior release schema (1, 2, 3, 4)
+    // upgrades cleanly to current (5). Version 1 is exercised since
+    // ENC-649 added MIGRATION_1_2 and removed the production destructive
+    // fallback, so v1 now has a preserved-data path like the rest.
     private fun runMigrationPath(
         dbName: String,
         startVersion: Int,
         migrations: List<androidx.room.migration.Migration>,
         targetVersion: Int = 5,
+        seed: (androidx.sqlite.db.SupportSQLiteDatabase) -> Unit = {},
     ): androidx.sqlite.db.SupportSQLiteDatabase {
         val helper =
             MigrationTestHelper(
@@ -471,7 +527,10 @@ class EnclaveDatabaseMigrationTest {
                 emptyList(),
                 FrameworkSQLiteOpenHelperFactory(),
             )
-        helper.createDatabase(dbName, startVersion).close()
+        helper.createDatabase(dbName, startVersion).apply {
+            seed(this)
+            close()
+        }
         return helper.runMigrationsAndValidate(
             dbName,
             targetVersion,

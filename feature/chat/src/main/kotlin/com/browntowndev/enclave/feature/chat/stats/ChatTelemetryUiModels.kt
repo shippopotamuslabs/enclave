@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.feature.chat.stats
 
-import com.browntowndev.enclave.domain.model.chat.MessageId
-
 data class ResponseMetricRowUi(
     val label: String,
     val value: String,
@@ -9,7 +7,7 @@ data class ResponseMetricRowUi(
 
 data class ResponseStatsSheetUiState(
     val isVisible: Boolean = false,
-    val messageId: MessageId? = null,
+    val messageId: String? = null,
     val title: String = "",
     val providerLabel: String = "",
     val modelLabel: String = "",

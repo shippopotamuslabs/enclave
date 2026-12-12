@@ -4,9 +4,76 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Explicit migrations that preserve user-created data for schema changes introduced after version 2.
+ * Explicit migrations that preserve user-created data. ENC-649 added the
+ * missing 1->2 step so every prior schema version has a non-destructive
+ * path to current and production can fail fast instead of wiping the
+ * database when a migration is missing.
  */
 object EnclaveDatabaseMigrations {
+    // SQL below is verbatim from the exported v2 schema (2.json): the new
+    // live_voice_providers table and default_models recreated with its
+    // live_voice_provider_id column, foreign key, and indices. ALTER TABLE
+    // ADD COLUMN cannot add the foreign key, so default_models is rebuilt.
+    val MIGRATION_1_2 =
+        object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `live_voice_providers` (`id` TEXT NOT NULL, " +
+                        "`displayName` TEXT NOT NULL, `provider` TEXT NOT NULL, `voiceName` TEXT NOT NULL, " +
+                        "`modelName` TEXT, `baseUrl` TEXT, `credentialAlias` TEXT NOT NULL, " +
+                        "`pending_sync` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                        "`deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `default_models_new` (`model_type` TEXT NOT NULL, " +
+                        "`local_config_id` TEXT, `api_config_id` TEXT, `tts_provider_id` TEXT, " +
+                        "`media_provider_id` TEXT, `live_voice_provider_id` TEXT, " +
+                        "`updated_at` INTEGER NOT NULL, `pending_sync` INTEGER NOT NULL, " +
+                        "`deleted` INTEGER NOT NULL, PRIMARY KEY(`model_type`), " +
+                        "FOREIGN KEY(`local_config_id`) REFERENCES `local_model_configurations`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                        "FOREIGN KEY(`api_config_id`) REFERENCES `api_model_configurations`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                        "FOREIGN KEY(`tts_provider_id`) REFERENCES `tts_providers`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                        "FOREIGN KEY(`media_provider_id`) REFERENCES `media_providers`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                        "FOREIGN KEY(`live_voice_provider_id`) REFERENCES `live_voice_providers`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE RESTRICT )",
+                )
+                db.execSQL(
+                    "INSERT INTO `default_models_new` (`model_type`, `local_config_id`, `api_config_id`, " +
+                        "`tts_provider_id`, `media_provider_id`, `live_voice_provider_id`, `updated_at`, " +
+                        "`pending_sync`, `deleted`) " +
+                        "SELECT `model_type`, `local_config_id`, `api_config_id`, `tts_provider_id`, " +
+                        "`media_provider_id`, NULL, `updated_at`, `pending_sync`, `deleted` " +
+                        "FROM `default_models`",
+                )
+                db.execSQL("DROP TABLE `default_models`")
+                db.execSQL("ALTER TABLE `default_models_new` RENAME TO `default_models`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_default_models_local_config_id` " +
+                        "ON `default_models` (`local_config_id`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_default_models_api_config_id` " +
+                        "ON `default_models` (`api_config_id`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_default_models_tts_provider_id` " +
+                        "ON `default_models` (`tts_provider_id`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_default_models_media_provider_id` " +
+                        "ON `default_models` (`media_provider_id`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_default_models_live_voice_provider_id` " +
+                        "ON `default_models` (`live_voice_provider_id`)",
+                )
+            }
+        }
+
     val MIGRATION_2_3 =
         object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -41,7 +108,7 @@ object EnclaveDatabaseMigrations {
         }
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
-        listOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */
     val CURRENT_VERSION: Int = ALL_MIGRATIONS.last().endVersion

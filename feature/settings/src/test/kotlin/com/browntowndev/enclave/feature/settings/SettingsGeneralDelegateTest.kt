@@ -45,9 +45,9 @@ class SettingsGeneralDelegateTest {
                 createVaultUseCase = createVaultUseCase,
                 unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
                 startCloudSyncListeningUseCase = startCloudSyncListeningUseCase,
-                cryptoManager = cryptoManager,
-                vaultMetadataPort = vaultMetadataPort,
-                cloudSyncPort = cloudSyncPort,
+                vaultCryptoUseCase = com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
+                vaultMetadataUseCase = com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
+                cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
             )
     }
 
@@ -246,9 +246,9 @@ class SettingsGeneralDelegateTest {
                     createVaultUseCase = createVaultUseCase,
                     unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
                     startCloudSyncListeningUseCase = realStartUseCase,
-                    cryptoManager = cryptoManager,
-                    vaultMetadataPort = vaultMetadataPort,
-                    cloudSyncPort = cloudSyncPort,
+                    vaultCryptoUseCase = com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
+                    vaultMetadataUseCase = com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
+                    cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
                 )
 
             detectVaultReconciliationStateUseCase.result =

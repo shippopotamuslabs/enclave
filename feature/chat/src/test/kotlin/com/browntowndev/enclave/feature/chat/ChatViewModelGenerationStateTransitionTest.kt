@@ -192,10 +192,10 @@ class ChatViewModelGenerationStateTransitionTest {
             advanceUntilIdle()
             assertTrue(
                 viewModel.uiState.value.messages
-                    .any { message -> message.id == sentAssistantId },
+                    .any { message -> message.id == sentAssistantId.value },
                 "Expected orphan assistant row before Room catch-up; messages=" +
                     viewModel.uiState.value.messages.map { message ->
-                        message.id.value to message.indicatorState
+                        message.id to message.indicatorState
                     },
             )
             assertEquals(
@@ -396,7 +396,7 @@ class ChatViewModelGenerationStateTransitionTest {
             advanceUntilIdle()
             assertFalse(
                 viewModel.uiState.value.isGenerating,
-                "messages=${viewModel.uiState.value.messages.map { it.id.value to it.indicatorState }}",
+                "messages=${viewModel.uiState.value.messages.map { it.id to it.indicatorState }}",
             )
             assertFalse(viewModel.uiState.value.indicatorFor(assistantMessageId) is IndicatorState.Processing)
             indicators.cancel()
@@ -470,7 +470,7 @@ class ChatViewModelGenerationStateTransitionTest {
     }
 
     private fun ChatUiState.indicatorFor(messageId: MessageId): IndicatorState? =
-        messages.firstOrNull { message -> message.id == messageId }?.indicatorState
+        messages.firstOrNull { message -> message.id == messageId.value }?.indicatorState
 
     private fun ChatUiState.latestAssistantIndicator(): IndicatorState? =
         messages.lastOrNull { message -> message.role == MessageRole.Assistant }?.indicatorState

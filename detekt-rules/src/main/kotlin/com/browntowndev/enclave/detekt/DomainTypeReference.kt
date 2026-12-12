@@ -33,9 +33,8 @@ internal object DomainTypeReference {
     }
 
     fun isAllowedType(typeText: String): Boolean {
-        if (typeText.contains("->")) {
-            return true
-        }
+        // No blanket lambda exemption (ENC-651): "(DownloadState) -> Unit" must be
+        // token-checked, while "(String) -> Unit" passes via typeReferencesDomain.
         val root = typeText.substringBefore('<').trim()
         return root in ALLOWED_SIMPLE_TYPES
     }

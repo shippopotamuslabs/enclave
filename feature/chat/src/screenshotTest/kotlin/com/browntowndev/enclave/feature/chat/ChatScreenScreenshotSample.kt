@@ -24,8 +24,8 @@ internal fun chatScreenSampleState(
         messages =
             listOf(
                 ChatMessage(
-                    id = MessageId("1"),
-                    chatId = ChatId("1"),
+                    id = "1",
+                    chatId = "1",
                     role = MessageRole.User,
                     content = ContentUi(text = "Hello!"),
                     formattedTimestamp = "10:30 AM",
@@ -33,8 +33,8 @@ internal fun chatScreenSampleState(
                 // User rows only: the full assistant markdown path renders
                 // blank in the preview harness (verified on first record).
                 ChatMessage(
-                    id = MessageId("2"),
-                    chatId = ChatId("1"),
+                    id = "2",
+                    chatId = "1",
                     role = MessageRole.User,
                     content = ContentUi(text = secondMessageText),
                     formattedTimestamp = "10:31 AM",

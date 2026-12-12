@@ -17,12 +17,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.model.inference.ModelType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,12 +24,12 @@ fun VisionSettingsBottomSheet(
     uiState: SettingsUiState,
     onDismiss: () -> Unit,
     onSetDefaultModel: (
-        ModelType,
-        LocalModelConfigurationId?,
-        ApiModelConfigurationId?,
-        TtsProviderId?,
-        com.browntowndev.enclave.domain.model.config.MediaProviderId?,
-        com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId?,
+        ModelTypeUi,
+        String?,
+        String?,
+        String?,
+        String?,
+        String?,
     ) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -62,26 +56,18 @@ fun VisionSettingsBottomSheet(
                     onBack = { isDrilledDown = false },
                     onSelect = { localId, apiId, ttsId, mediaId, liveVoiceId ->
                         onSetDefaultModel(
-                            ModelType.VISION,
-                            localId?.let {
-                                LocalModelConfigurationId(it)
-                            },
-                            apiId?.let {
-                                ApiModelConfigurationId(it)
-                            },
-                            ttsId?.let {
-                                TtsProviderId(
-                                    it,
-                                )
-                            },
-                            mediaId?.let { MediaProviderId(it) },
-                            liveVoiceId?.let { LiveVoiceProviderId(it) },
+                            ModelTypeUi.VISION,
+                            localId,
+                            apiId,
+                            ttsId,
+                            mediaId,
+                            liveVoiceId,
                         )
                         isDrilledDown = false
                     },
                 )
             } else {
-                val currentVisionModel = uiState.assignments.assignments.find { it.modelType == ModelType.VISION }
+                val currentVisionModel = uiState.assignments.assignments.find { it.modelType == ModelTypeUi.VISION }
                 VisionSettingsSheetContent(
                     subtitle = formatVisionAssignmentSubtitle(currentVisionModel),
                     onDismiss = onDismiss,

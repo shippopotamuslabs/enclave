@@ -76,7 +76,7 @@ class DownloadViewModel
             val displayName: String,
             val bytesDownloaded: Long,
             val totalBytes: Long,
-            val status: FileStatus,
+            val status: FileStatusUi,
             val speedMBs: Double? = null,
         ) {
             val progress: Float
@@ -102,7 +102,7 @@ class DownloadViewModel
                 displayName = displayName,
                 bytesDownloaded = bytesDownloaded,
                 totalBytes = totalBytes,
-                status = status,
+                status = status.toUi(),
                 speedMBs = speedMBs,
             )
         }
@@ -136,7 +136,7 @@ class DownloadViewModel
                 _wifiOnly,
             ) { state, wifiOnly ->
                 DownloadUiState(
-                    status = state.status,
+                    status = state.status.toUi(),
                     overallProgress = state.overallProgress,
                     modelsTotal = state.modelsTotal,
                     modelsComplete = state.modelsComplete,
@@ -419,7 +419,7 @@ class DownloadViewModel
 
 /** Single presentation state for the download screen (ENC-232). */
 data class DownloadUiState(
-    val status: DownloadStatus = DownloadStatus.IDLE,
+    val status: DownloadStatusUi = DownloadStatusUi.IDLE,
     val overallProgress: Float = 0f,
     val modelsTotal: Int = 0,
     val modelsComplete: Int = 0,

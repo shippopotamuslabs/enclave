@@ -104,15 +104,15 @@ fun PreviewMessageListThinking() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Explain quantum computing"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = ""),
                         formattedTimestamp = "10:29 AM",
@@ -151,15 +151,15 @@ fun PreviewMessageListProcessing() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Hello?"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = ""),
                         formattedTimestamp = "10:29 AM",
@@ -183,15 +183,15 @@ fun PreviewMessageListGenerating() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "What is Docker?"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = ""),
                         formattedTimestamp = "10:29 AM",
@@ -227,15 +227,15 @@ fun PreviewPipelineDraftOneGeneratingWithThinking() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Write me a function to sort a list"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.DRAFT_ONE),
                         formattedTimestamp = "10:29 AM",
@@ -269,15 +269,15 @@ fun PreviewPipelineDraftOneThinking() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Write me a function to sort a list"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.DRAFT_ONE),
                         formattedTimestamp = "10:29 AM",
@@ -312,15 +312,15 @@ fun PreviewPipelineDraftOneProcessing() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Write me a function to sort a list"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.DRAFT_ONE),
                         formattedTimestamp = "10:29 AM",
@@ -344,16 +344,16 @@ fun PreviewPipelineFullChainWithFinalThinking() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Write me a function to sort a list"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     // DRAFT_ONE - Complete with thinking
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content =
                             ContentUi(
@@ -373,8 +373,8 @@ fun PreviewPipelineFullChainWithFinalThinking() {
                     ),
                     // DRAFT_TWO - Complete with thinking
                     ChatMessage(
-                        id = MessageId("3"),
-                        chatId = ChatId("1"),
+                        id = "3",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content =
                             ContentUi(
@@ -397,8 +397,8 @@ fun PreviewPipelineFullChainWithFinalThinking() {
                     ),
                     // SYNTHESIS - Complete without thinking
                     ChatMessage(
-                        id = MessageId("4"),
-                        chatId = ChatId("1"),
+                        id = "4",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content =
                             ContentUi(
@@ -411,8 +411,8 @@ fun PreviewPipelineFullChainWithFinalThinking() {
                     ),
                     // FINAL - Complete WITH thinking data
                     ChatMessage(
-                        id = MessageId("5"),
-                        chatId = ChatId("1"),
+                        id = "5",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content =
                             ContentUi(
@@ -459,16 +459,16 @@ fun PreviewPipelineFullChainNoFinalThinking() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Write me a function to sort a list"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     // DRAFT_ONE - Complete WITHOUT thinking
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content =
                             ContentUi(
@@ -481,8 +481,8 @@ fun PreviewPipelineFullChainNoFinalThinking() {
                     ),
                     // DRAFT_TWO - Complete with thinking
                     ChatMessage(
-                        id = MessageId("3"),
-                        chatId = ChatId("1"),
+                        id = "3",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content =
                             ContentUi(
@@ -504,8 +504,8 @@ fun PreviewPipelineFullChainNoFinalThinking() {
                     ),
                     // SYNTHESIS - Complete with thinking
                     ChatMessage(
-                        id = MessageId("4"),
-                        chatId = ChatId("1"),
+                        id = "4",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content =
                             ContentUi(
@@ -525,8 +525,8 @@ fun PreviewPipelineFullChainNoFinalThinking() {
                     ),
                     // FINAL - Complete WITHOUT thinking data
                     ChatMessage(
-                        id = MessageId("5"),
-                        chatId = ChatId("1"),
+                        id = "5",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content =
                             ContentUi(
@@ -560,16 +560,16 @@ fun PreviewPipelineVariousStepsInProgress() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Explain photosynthesis"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     // DRAFT_ONE - Thinking
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.DRAFT_ONE),
                         formattedTimestamp = "10:29 AM",
@@ -584,8 +584,8 @@ fun PreviewPipelineVariousStepsInProgress() {
                     ),
                     // DRAFT_TWO - Generating
                     ChatMessage(
-                        id = MessageId("3"),
-                        chatId = ChatId("1"),
+                        id = "3",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.DRAFT_TWO),
                         formattedTimestamp = "10:28 AM",
@@ -601,8 +601,8 @@ fun PreviewPipelineVariousStepsInProgress() {
                     ),
                     // SYNTHESIS - Complete
                     ChatMessage(
-                        id = MessageId("4"),
-                        chatId = ChatId("1"),
+                        id = "4",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content =
                             ContentUi(
@@ -615,8 +615,8 @@ fun PreviewPipelineVariousStepsInProgress() {
                     ),
                     // FINAL - Processing
                     ChatMessage(
-                        id = MessageId("5"),
-                        chatId = ChatId("1"),
+                        id = "5",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.FINAL),
                         formattedTimestamp = "10:26 AM",
@@ -640,15 +640,15 @@ fun PreviewPipelineDraftOneAllStates() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Task 1"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.DRAFT_ONE),
                         formattedTimestamp = "10:29 AM",
@@ -656,15 +656,15 @@ fun PreviewPipelineDraftOneAllStates() {
                         modelDisplayName = "Model",
                     ),
                     ChatMessage(
-                        id = MessageId("3"),
-                        chatId = ChatId("1"),
+                        id = "3",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Task 2"),
                         formattedTimestamp = "10:28 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("4"),
-                        chatId = ChatId("1"),
+                        id = "4",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.DRAFT_ONE),
                         formattedTimestamp = "10:27 AM",
@@ -672,15 +672,15 @@ fun PreviewPipelineDraftOneAllStates() {
                         modelDisplayName = "Model",
                     ),
                     ChatMessage(
-                        id = MessageId("5"),
-                        chatId = ChatId("1"),
+                        id = "5",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Task 3"),
                         formattedTimestamp = "10:26 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("6"),
-                        chatId = ChatId("1"),
+                        id = "6",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.DRAFT_ONE),
                         formattedTimestamp = "10:25 AM",
@@ -691,15 +691,15 @@ fun PreviewPipelineDraftOneAllStates() {
                         modelDisplayName = "Model",
                     ),
                     ChatMessage(
-                        id = MessageId("7"),
-                        chatId = ChatId("1"),
+                        id = "7",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Task 4"),
                         formattedTimestamp = "10:24 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("8"),
-                        chatId = ChatId("1"),
+                        id = "8",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "Draft with thinking.", pipelineStep = PipelineStep.DRAFT_ONE),
                         formattedTimestamp = "10:23 AM",
@@ -710,15 +710,15 @@ fun PreviewPipelineDraftOneAllStates() {
                         modelDisplayName = "Model",
                     ),
                     ChatMessage(
-                        id = MessageId("9"),
-                        chatId = ChatId("1"),
+                        id = "9",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Task 5"),
                         formattedTimestamp = "10:22 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("10"),
-                        chatId = ChatId("1"),
+                        id = "10",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "Draft no thinking.", pipelineStep = PipelineStep.DRAFT_ONE),
                         formattedTimestamp = "10:21 AM",
@@ -742,15 +742,15 @@ fun PreviewPipelineFinalAllStates() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Q1"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("2"),
-                        chatId = ChatId("1"),
+                        id = "2",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.FINAL),
                         formattedTimestamp = "10:29 AM",
@@ -758,15 +758,15 @@ fun PreviewPipelineFinalAllStates() {
                         modelDisplayName = "Model",
                     ),
                     ChatMessage(
-                        id = MessageId("3"),
-                        chatId = ChatId("1"),
+                        id = "3",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Q2"),
                         formattedTimestamp = "10:28 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("4"),
-                        chatId = ChatId("1"),
+                        id = "4",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.FINAL),
                         formattedTimestamp = "10:27 AM",
@@ -774,15 +774,15 @@ fun PreviewPipelineFinalAllStates() {
                         modelDisplayName = "Model",
                     ),
                     ChatMessage(
-                        id = MessageId("5"),
-                        chatId = ChatId("1"),
+                        id = "5",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Q3"),
                         formattedTimestamp = "10:26 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("6"),
-                        chatId = ChatId("1"),
+                        id = "6",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "", pipelineStep = PipelineStep.FINAL),
                         formattedTimestamp = "10:25 AM",
@@ -793,15 +793,15 @@ fun PreviewPipelineFinalAllStates() {
                         modelDisplayName = "Model",
                     ),
                     ChatMessage(
-                        id = MessageId("7"),
-                        chatId = ChatId("1"),
+                        id = "7",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Q4"),
                         formattedTimestamp = "10:24 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("8"),
-                        chatId = ChatId("1"),
+                        id = "8",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "Final WITH thinking.", pipelineStep = PipelineStep.FINAL),
                         formattedTimestamp = "10:23 AM",
@@ -812,15 +812,15 @@ fun PreviewPipelineFinalAllStates() {
                         modelDisplayName = "Model",
                     ),
                     ChatMessage(
-                        id = MessageId("9"),
-                        chatId = ChatId("1"),
+                        id = "9",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "Q5"),
                         formattedTimestamp = "10:22 AM",
                     ),
                     ChatMessage(
-                        id = MessageId("10"),
-                        chatId = ChatId("1"),
+                        id = "10",
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = "Final no thinking.", pipelineStep = PipelineStep.FINAL),
                         formattedTimestamp = "10:21 AM",
@@ -836,12 +836,12 @@ fun PreviewPipelineFinalAllStates() {
 @Composable
 fun PreviewMessageListWithToolCall() {
     MessageListPreviewHost { isPreview ->
-        val messageId = MessageId("active_msg")
+        val messageId = "active_msg"
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            activeIndicatorMessageId = messageId.value,
+            activeIndicatorMessageId = messageId,
             activeToolCallBanner =
                 ToolCallBannerUi(
                     kind = ToolCallBannerKind.SEARCH,
@@ -850,15 +850,15 @@ fun PreviewMessageListWithToolCall() {
             messages =
                 listOf(
                     ChatMessage(
-                        id = MessageId("1"),
-                        chatId = ChatId("1"),
+                        id = "1",
+                        chatId = "1",
                         role = MessageRole.User,
                         content = ContentUi(text = "What is quantum computing?"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
                         id = messageId,
-                        chatId = ChatId("1"),
+                        chatId = "1",
                         role = MessageRole.Assistant,
                         content = ContentUi(text = ""),
                         formattedTimestamp = "10:31 AM",

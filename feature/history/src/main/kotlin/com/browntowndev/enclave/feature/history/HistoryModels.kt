@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.feature.history
 
-import com.browntowndev.enclave.domain.model.chat.ChatId
-
 data class HistoryChat(
-    val id: ChatId,
+    val id: String,
     val name: String,
     val lastMessageDateTime: String,
     val isPinned: Boolean,

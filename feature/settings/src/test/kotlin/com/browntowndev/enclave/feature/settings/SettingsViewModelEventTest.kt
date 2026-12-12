@@ -108,9 +108,9 @@ class SettingsViewModelEventTest {
                 createVaultUseCase,
                 FakeUnlockVaultFromStoredMetadataUseCase(),
                 FakeStartCloudSyncListeningUseCase(),
-                cryptoManager,
-                vaultMetadataPort,
-                cloudSyncPort,
+                com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
+                com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
+                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
             )
         val memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler)
         val localModelsDelegate =
@@ -128,8 +128,7 @@ class SettingsViewModelEventTest {
         val searchDelegate =
             SettingsSearchDelegate(
                 settingsUseCases.preferences,
-                com.browntowndev.enclave.core.testing
-                    .FakeCloudSyncPort(),
+                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(com.browntowndev.enclave.core.testing.FakeCloudSyncPort()),
                 errorHandler,
             )
         val cacDelegate =
@@ -214,19 +213,19 @@ class SettingsViewModelEventTest {
 
             val state = viewModel.uiState.value.memories
             assertTrue(state.isEditing)
-            assertEquals(MemoryCategory.PREFERENCES, state.memoryDraft?.category)
+            assertEquals(MemoryCategoryUi.PREFERENCES, state.memoryDraft?.category)
         }
 
     @Test
     fun `onUpdateMemoryDraft updates draft in uiState`() =
         runTest {
             viewModel.onAddMemory()
-            viewModel.onUpdateMemoryDraft("Test memory", MemoryCategory.FACTS)
+            viewModel.onUpdateMemoryDraft("Test memory", MemoryCategoryUi.FACTS)
             runCurrent()
 
             val state = viewModel.uiState.value.memories
             assertEquals("Test memory", state.memoryDraft?.text)
-            assertEquals(MemoryCategory.FACTS, state.memoryDraft?.category)
+            assertEquals(MemoryCategoryUi.FACTS, state.memoryDraft?.category)
         }
 
     @Test
@@ -262,7 +261,7 @@ class SettingsViewModelEventTest {
     fun `onSaveMemory calls repository and updates state`() =
         runTest {
             viewModel.onAddMemory()
-            viewModel.onUpdateMemoryDraft("Test memory", MemoryCategory.FACTS)
+            viewModel.onUpdateMemoryDraft("Test memory", MemoryCategoryUi.FACTS)
 
             viewModel.onSaveMemory()
             runCurrent()
@@ -276,8 +275,8 @@ class SettingsViewModelEventTest {
     fun `onSearchProviderChange updates uiState`() =
         runTest {
             // Default provider is TAVILY; switching to EXA must be reflected.
-            viewModel.onSearchProviderChange(SearchProvider.EXA)
+            viewModel.onSearchProviderChange(SearchProviderUi.EXA)
             runCurrent()
-            assertEquals(SearchProvider.EXA, viewModel.uiState.value.searchSkillEditor.selectedProvider)
+            assertEquals(SearchProviderUi.EXA, viewModel.uiState.value.searchSkillEditor.selectedProvider)
         }
 }

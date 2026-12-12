@@ -16,14 +16,14 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
-import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.SubmitPromptRequest
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
+import com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase
+import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
+import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.ChatModeUi
@@ -46,18 +46,18 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; direct ChatPort/ActiveChatTurnSnapshotPort calls remain a tracked follow-up slice. */
+/** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; snapshot/chat/pipeline access now runs behind use cases (ENC-651). */
 open class InferenceOrchestrator
     @Inject
     constructor(
         private val chatUseCases: ChatUseCases,
         private val settingsUseCases: SettingsUseCases,
         private val cancelInferenceUseCase: CancelInferenceUseCase,
-        private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
-        private val chatRepository: ChatPort,
+        private val activeChatTurnSnapshotUseCase: ActiveChatTurnSnapshotUseCase,
+        private val updateChatMessageUseCase: UpdateChatMessageUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val savedStateHandle: SavedStateHandle,
-        private val pipelineExecutor: PipelineExecutorPort,
+        private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) {
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
@@ -211,7 +211,7 @@ open class InferenceOrchestrator
                             // after starting the service. The actual response is published via
                             // the snapshot port — observe it for the completed message.
                             if (!hasCompletedResponse && settings.backgroundInferenceEnabled) {
-                                activeChatTurnSnapshotPort.observe(turnKey)
+                                activeChatTurnSnapshotUseCase.observe(turnKey)
                                     .firstOrNull { snapshot ->
                                         snapshot?.messages?.values
                                             ?.any { it.isComplete } == true
@@ -239,10 +239,10 @@ open class InferenceOrchestrator
                     ),
                 ) {
                     if (!finalContent.isNullOrBlank()) {
-                        chatRepository.updateMessageContent(it.assistantMessageId, finalContent)
+                        updateChatMessageUseCase.updateMessageContent(it.assistantMessageId, finalContent)
                     }
-                    chatRepository.updateMessageState(it.assistantMessageId, MessageState.COMPLETE)
-                    activeChatTurnSnapshotPort.clear(it)
+                    updateChatMessageUseCase.updateMessageState(it.assistantMessageId, MessageState.COMPLETE)
+                    activeChatTurnSnapshotUseCase.clear(it)
                     _requestedTurnKey.update { current -> if (current == it) null else current }
                     _acknowledgedTurnKeys.updateAcknowledgedTurnKeys("stopInference") { keys -> keys + it }
                 }
@@ -302,7 +302,7 @@ open class InferenceOrchestrator
             cancelInferenceUseCase()
             _currentChatId.value?.let { chatId ->
                 scope.launch {
-                    pipelineExecutor.stopPipeline(chatId.value)
+                    stopPipelineUseCase.stopPipeline(chatId.value)
                 }
             }
         }

@@ -127,7 +127,7 @@ class ActiveTurnSnapshotThrottleTest {
             collectJob.cancel()
 
             val assistantMessage =
-                vm.uiState.value.messages.firstOrNull { it.id == assistantMsgId }
+                vm.uiState.value.messages.firstOrNull { it.id == assistantMsgId.value }
             assertTrue(assistantMessage != null, "Expected assistant message in uiState")
             assertEquals(
                 "Token 99",

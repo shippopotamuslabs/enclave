@@ -25,6 +25,13 @@ class EncryptingMessageCommittedInferencePromptDao(
         return decrypted
     }
 
+    override suspend fun getByMessageIds(messageIds: List<MessageId>): List<MessageCommittedInferencePromptEntity> {
+        val repairs = mutableListOf<SensitiveRoomReadRepair>()
+        val decrypted = delegate.getByMessageIds(messageIds).map { SensitiveEntityFieldEncryptors.decrypt(it, healer, repairs) }
+        readRepairApplier.apply(repairs)
+        return decrypted
+    }
+
     override suspend fun deleteByMessageId(messageId: MessageId) {
         delegate.deleteByMessageId(messageId)
     }

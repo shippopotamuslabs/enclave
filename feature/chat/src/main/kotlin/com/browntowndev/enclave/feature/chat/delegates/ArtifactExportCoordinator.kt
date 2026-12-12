@@ -52,7 +52,7 @@ class ArtifactExportCoordinator
         ) {
             _artifactExportSheet.value =
                 ArtifactExportSheetState.Visible(
-                    messageId = messageId,
+                    messageId = messageId.value,
                     artifactId = card.artifactId,
                     title = card.title,
                     step = ArtifactExportWizardStep.CHOOSE_FORMAT,
@@ -187,7 +187,7 @@ class ArtifactExportCoordinator
             return runCatching {
                 chatUseCases.getChat(chatId)
                     .first()
-                    .firstOrNull { message -> message.id == visible.messageId }
+                    .firstOrNull { message -> message.id.value == visible.messageId }
                     ?.content
                     ?.artifacts
                     ?.firstOrNull { artifact -> artifact.artifactId == visible.artifactId }

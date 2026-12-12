@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -68,8 +67,8 @@ internal fun messageListBottomSpacerHeightPx(
 internal fun resolveMessageListProgrammaticScrollAction(
     initialScrollDone: Boolean,
     messagesNotEmpty: Boolean,
-    latestUserMessageId: MessageId?,
-    lastScrolledUserMessageId: MessageId?,
+    latestUserMessageId: String?,
+    lastScrolledUserMessageId: String?,
     latestUserMessageIndex: Int,
     messageCount: Int,
 ): MessageListProgrammaticScrollAction {

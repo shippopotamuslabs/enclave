@@ -29,7 +29,7 @@ class ArtifactExportWizardContentTest {
                 ArtifactExportWizardContent(
                     state =
                         ArtifactExportSheetState.Visible(
-                            messageId = MessageId("m"),
+                            messageId = "m",
                             artifactId = "a",
                             title = "My doc",
                             step = ArtifactExportWizardStep.CHOOSE_FORMAT,
@@ -57,7 +57,7 @@ class ArtifactExportWizardContentTest {
                 ArtifactExportWizardContent(
                     state =
                         ArtifactExportSheetState.Visible(
-                            messageId = MessageId("m"),
+                            messageId = "m",
                             artifactId = "a",
                             title = "My doc",
                             step = ArtifactExportWizardStep.CHOOSE_FORMAT,
@@ -86,7 +86,7 @@ class ArtifactExportWizardContentTest {
                 ArtifactExportWizardContent(
                     state =
                         ArtifactExportSheetState.Visible(
-                            messageId = MessageId("m"),
+                            messageId = "m",
                             artifactId = "a",
                             title = "My doc",
                             step = ArtifactExportWizardStep.CHOOSE_DESTINATION,
@@ -115,7 +115,7 @@ class ArtifactExportWizardContentTest {
                 ArtifactExportWizardContent(
                     state =
                         ArtifactExportSheetState.Visible(
-                            messageId = MessageId("m"),
+                            messageId = "m",
                             artifactId = "a",
                             title = "My doc",
                             step = ArtifactExportWizardStep.CHOOSE_DESTINATION,
@@ -144,7 +144,7 @@ class ArtifactExportWizardContentTest {
                 ArtifactExportWizardContent(
                     state =
                         ArtifactExportSheetState.Visible(
-                            messageId = MessageId("m"),
+                            messageId = "m",
                             artifactId = "a",
                             title = "My doc",
                             step = ArtifactExportWizardStep.CHOOSE_DESTINATION,

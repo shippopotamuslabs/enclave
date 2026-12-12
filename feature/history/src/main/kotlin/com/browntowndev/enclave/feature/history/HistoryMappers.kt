@@ -11,7 +11,7 @@ import java.util.Locale
  */
 fun Chat.toHistoryChat(): HistoryChat =
     HistoryChat(
-        id = id,
+        id = id.value,
         name = name,
         lastMessageDateTime = formatLastModified(lastModified),
         isPinned = pinned,

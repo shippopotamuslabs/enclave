@@ -1,8 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.application.port.repository.CloudSyncPort
+import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +13,7 @@ internal class SettingsSearchDelegate
     @Inject
     constructor(
         private val preferencesUseCases: SettingsPreferencesUseCases,
-        private val cloudSyncPort: CloudSyncPort,
+        private val cloudSyncControlUseCase: CloudSyncControlUseCase,
         private val errorHandler: ViewModelErrorHandler,
     ) {
         fun onSearchEnabledChange(
@@ -72,7 +71,7 @@ internal class SettingsSearchDelegate
 
         fun onSearchProviderChange(
             searchSkillState: MutableStateFlow<SearchSkillTransientState>,
-            provider: SearchProvider,
+            provider: SearchProviderUi,
         ) {
             searchSkillState.update { it.copy(selectedProvider = provider) }
         }
@@ -117,12 +116,12 @@ internal class SettingsSearchDelegate
             ) {
                 if (enabled) {
                     when (selectedProvider) {
-                        SearchProvider.TAVILY -> {
+                        SearchProviderUi.TAVILY -> {
                             if (pendingTavilyKey.isBlank() && !searchSkillEditorState.tavilyKeyPresent) {
                                 throw IllegalStateException("A Tavily API key is required to enable web search with Tavily")
                             }
                         }
-                        SearchProvider.EXA -> {
+                        SearchProviderUi.EXA -> {
                             if (pendingExaKey.isBlank() && !searchSkillEditorState.exaKeyPresent) {
                                 throw IllegalStateException("An Exa API key is required to enable web search with Exa")
                             }
@@ -131,7 +130,7 @@ internal class SettingsSearchDelegate
                 }
 
                 preferencesUseCases.updateSearchEnabled(enabled)
-                preferencesUseCases.updateSearchProvider(selectedProvider)
+                preferencesUseCases.updateSearchProvider(selectedProvider.toDomain())
 
                 if (pendingTavilyKey.isNotBlank()) {
                     preferencesUseCases.saveTavilyApiKey(pendingTavilyKey)
@@ -140,7 +139,7 @@ internal class SettingsSearchDelegate
                     preferencesUseCases.saveExaApiKey(pendingExaKey)
                 }
 
-                cloudSyncPort.triggerSync()
+                cloudSyncControlUseCase.triggerSync()
 
                 currentTavilyApiKey.value = ""
                 currentExaApiKey.value = ""
@@ -201,7 +200,7 @@ internal class SettingsSearchDelegate
                     preferencesUseCases.saveXApiKey(pendingKey)
                 }
 
-                cloudSyncPort.triggerSync()
+                cloudSyncControlUseCase.triggerSync()
 
                 currentXApiKey.value = ""
                 transientXSearchState.value = XSearchTransientState()

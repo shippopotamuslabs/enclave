@@ -6,6 +6,8 @@ import {
     BACKFILL_COLLECTION_ORDER,
     BACKFILL_LEASE_TTL_MS,
     buildSyncFeedStatus,
+    deferSyncEntityWrite,
+    drainDeferredSyncTriggers,
     handleBackfillSyncFeed,
     handleSyncEntityWrite,
     InMemorySyncFeedDocumentReader,
@@ -384,8 +386,9 @@ function createFakePaginatedFirestore(
         runTransaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
             const pending: Array<{
                 path: string;
-                data: Record<string, unknown>;
+                data?: Record<string, unknown>;
                 merge?: boolean;
+                deleted?: boolean;
             }> = [];
             const tx = {
                 get: async (ref: { path: string }) => {
@@ -406,10 +409,17 @@ function createFakePaginatedFirestore(
                 ) => {
                     pending.push({ path: ref.path, data, merge: opts?.merge });
                 },
+                delete: (ref: { path: string }) => {
+                    pending.push({ path: ref.path, deleted: true });
+                },
             };
             const result = await fn(tx);
             for (const op of pending) {
-                applyWrite(op.path, op.data, op.merge);
+                if (op.deleted) {
+                    state.docs.delete(op.path);
+                } else if (op.data) {
+                    applyWrite(op.path, op.data, op.merge);
+                }
             }
             return result;
         },
@@ -666,3 +676,125 @@ function baseSyncEvent() {
         emittedAtMillis: 1700000001001,
     };
 }
+
+describe("sync feed deferred triggers during backfill (ENC-638)", () => {
+    it("defers idempotently and drains in arrival order exactly once", async () => {
+        const store = new InMemorySyncFeedFirestore();
+        store.documents.set("users/alice/chats/chat-1", { updated_at: 100 });
+        store.documents.set("users/alice/chats/chat-2", { updated_at: 200 });
+        const first = {
+            uid: "alice",
+            collectionPath: "chats",
+            entityId: "chat-1",
+            triggerEventId: "evt-1",
+            before: null,
+            after: { updated_at: 100 },
+            deferredAtMillis: 1000,
+        };
+        expect(deferSyncEntityWrite(store, first)).to.equal(true);
+        expect(deferSyncEntityWrite(store, first)).to.equal(false);
+        expect(deferSyncEntityWrite(store, {
+            uid: "alice",
+            collectionPath: "chats",
+            entityId: "chat-2",
+            triggerEventId: "evt-2",
+            before: null,
+            after: { updated_at: 200 },
+            deferredAtMillis: 2000,
+        })).to.equal(true);
+
+        const drained = await drainDeferredSyncTriggers(store);
+
+        expect(drained).to.equal(2);
+        expect(store.syncEvents.map((e) => e.entityId)).to.deep.equal(["chat-1", "chat-2"]);
+        expect(store.syncEvents.map((e) => e.sequence)).to.deep.equal([1, 2]);
+        expect(store.deferredTriggers.size).to.equal(0);
+        expect(await drainDeferredSyncTriggers(store)).to.equal(0);
+    });
+
+    it("pure backfill replays deferred writes after the baseline", async () => {
+        const store = new InMemorySyncFeedFirestore();
+        store.documents.set("users/alice/chats/chat-1", { updated_at: 100 });
+        // chat-2 was written after the chats scan reached chat-1; its trigger
+        // deferred instead of throwing so the event is not lost.
+        store.documents.set("users/alice/chats/chat-2", { updated_at: 200 });
+        deferSyncEntityWrite(store, {
+            uid: "alice",
+            collectionPath: "chats",
+            entityId: "chat-2",
+            triggerEventId: "evt-raced",
+            before: null,
+            after: { updated_at: 200 },
+            deferredAtMillis: 1500,
+        });
+        const reader = new InMemorySyncFeedDocumentReader(store);
+        // Reader without chat-2 simulates the scan having already passed it.
+        const scannedReader = {
+            listCollectionPage: async (
+                uid: string,
+                collectionPath: string,
+                pageSize?: number,
+                startAfterDocId?: string,
+            ) => {
+                const page = await reader.listCollectionPage(uid, collectionPath, pageSize, startAfterDocId);
+                return page.filter((d) => d.entityId !== "chat-2");
+            },
+            listCollectionDocuments: async (uid: string, collectionPath: string) => {
+                const docs = await reader.listCollectionDocuments(uid, collectionPath);
+                return docs.filter((d) => d.entityId !== "chat-2");
+            },
+        };
+
+        const result = await handleBackfillSyncFeed(store, scannedReader, "alice", 1_700_000_000_000);
+
+        expect(result.eventsWritten).to.equal(2);
+        expect(store.syncEvents.map((e) => e.entityId)).to.deep.equal(["chat-1", "chat-2"]);
+        expect(store.syncEvents.map((e) => e.sequence)).to.deep.equal([1, 2]);
+        expect(store.syncMeta.feedInitialized).to.equal(true);
+        expect(store.syncMeta.nextSequence).to.equal(2);
+    });
+
+    it("production backfill drains deferred triggers written during the lease", async () => {
+        const docs = new Map<string, Record<string, unknown>>();
+        docs.set("users/alice/sync_meta/state", {
+            nextSequence: 0,
+            schemaVersion: 1,
+            feedInitialized: false,
+            updatedAtMillis: 1_700_000_000_000,
+        });
+        docs.set("users/alice/chats/chat-1", { updated_at: 100 });
+        docs.set("users/alice/chats/chat-2", { updated_at: 200 });
+        // chat-3 was created after the chats scan passed it; its trigger found
+        // the lease active and parked this deferred document instead of throwing.
+        docs.set("users/alice/chats/chat-3", { updated_at: 300 });
+        docs.set("users/alice/sync_deferred_triggers/hash-evt-raced", {
+            uid: "alice",
+            collectionPath: "chats",
+            entityId: "chat-3",
+            triggerEventId: "evt-raced",
+            before: null,
+            after: { updated_at: 300 },
+            deferredAtMillis: 1_700_000_000_500,
+        });
+        const state: FakePaginatedFirestoreState = {
+            docs,
+            maxSingleQueryLimitSeen: 0,
+            queryCount: 0,
+            batchCommitCount: 0,
+        };
+        const firestore = createFakePaginatedFirestore(state);
+
+        const result = await runProductionBackfillSyncFeed(firestore, "alice", {
+            nowMs: () => 1_700_000_001_000,
+            generateLeaseId: () => "lease-drain",
+        });
+
+        expect(result.eventsWritten).to.equal(4);
+        expect(result.nextSequence).to.equal(4);
+        expect(docs.has("users/alice/sync_deferred_triggers/hash-evt-raced")).to.equal(false);
+        const drainedEvent = docs.get("users/alice/sync_events/00000000000000000004");
+        expect(drainedEvent?.entityId).to.equal("chat-3");
+        expect(docs.get("users/alice/sync_meta/state")?.nextSequence).to.equal(4);
+        expect(docs.get("users/alice/sync_meta/state")?.feedInitialized).to.equal(true);
+    });
+});

@@ -3,19 +3,9 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.MediaTask
-import com.browntowndev.enclave.domain.model.config.ModelConfigurationId
+import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 
 typealias TtsProviderAssetUi = com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 
@@ -39,7 +29,7 @@ typealias LocalModelConfigUi = com.browntowndev.enclave.core.ui.component.assign
 data class StoredMemory(
     val id: String = "",
     val text: String = "",
-    val category: MemoryCategory = MemoryCategory.PREFERENCES,
+    val category: MemoryCategoryUi = MemoryCategoryUi.PREFERENCES,
 )
 
 @Immutable
@@ -171,7 +161,7 @@ data class SettingsHomeUiState(
 data class CustomizationUiState(
     val isSheetOpen: Boolean = false,
     val enabled: Boolean = true,
-    val selectedPromptOption: SystemPromptOption = SystemPromptOption.CONCISE,
+    val selectedPromptOption: SystemPromptOptionUi = SystemPromptOptionUi.CONCISE,
     val customPromptText: String = "",
 )
 
@@ -352,7 +342,7 @@ data class ApiProviderEditorUiState(
 data class SearchSkillEditorUiState(
     val isEditing: Boolean = false,
     val enabled: Boolean = false,
-    val selectedProvider: SearchProvider = SearchProvider.TAVILY,
+    val selectedProvider: SearchProviderUi = SearchProviderUi.TAVILY,
     val tavilyKeyPresent: Boolean = false,
     val exaKeyPresent: Boolean = false,
     val currentTavilyApiKey: String = "",
@@ -395,7 +385,7 @@ data class CacEditorUiState(
 data class ModelAssignmentsUiState(
     val assignments: List<DefaultModelAssignmentUi> = emptyList(),
     val isDialogOpen: Boolean = false,
-    val editingSlot: ModelType? = null,
+    val editingSlot: ModelTypeUi? = null,
 )
 
 @Immutable
@@ -408,19 +398,19 @@ data class DeletionFlowUiState(
 
 sealed interface PendingDeletionTarget {
     data class LocalModelAsset(
-        val id: LocalModelId,
+        val id: String,
     ) : PendingDeletionTarget
 
     data class LocalModelPreset(
-        val id: LocalModelConfigurationId,
+        val id: String,
     ) : PendingDeletionTarget
 
     data class ApiProvider(
-        val id: ApiCredentialsId,
+        val id: String,
     ) : PendingDeletionTarget
 
     data class ApiPreset(
-        val id: ApiModelConfigurationId,
+        val id: String,
     ) : PendingDeletionTarget
 
     data class ModelPack(
@@ -430,22 +420,22 @@ sealed interface PendingDeletionTarget {
 
 internal fun ModelDeletionTarget.toUi(): PendingDeletionTarget =
     when (this) {
-        is ModelDeletionTarget.LocalModelAsset -> PendingDeletionTarget.LocalModelAsset(id)
-        is ModelDeletionTarget.LocalModelPreset -> PendingDeletionTarget.LocalModelPreset(id)
-        is ModelDeletionTarget.ApiProvider -> PendingDeletionTarget.ApiProvider(id)
-        is ModelDeletionTarget.ApiPreset -> PendingDeletionTarget.ApiPreset(id)
+        is ModelDeletionTarget.LocalModelAsset -> PendingDeletionTarget.LocalModelAsset(id.value)
+        is ModelDeletionTarget.LocalModelPreset -> PendingDeletionTarget.LocalModelPreset(id.value)
+        is ModelDeletionTarget.ApiProvider -> PendingDeletionTarget.ApiProvider(id.value)
+        is ModelDeletionTarget.ApiPreset -> PendingDeletionTarget.ApiPreset(id.value)
         is ModelDeletionTarget.ModelPack -> PendingDeletionTarget.ModelPack(packId)
     }
 
 @Immutable
 data class ReassignmentOptionUi(
-    val configId: ModelConfigurationId? = null,
-    val mediaProviderId: MediaProviderId? = null,
+    val configId: String? = null,
+    val mediaProviderId: String? = null,
     val displayName: String,
-    val source: ModelSource,
+    val source: ModelSourceUi,
     val providerName: String? = null,
-    val apiCredentialsId: ApiCredentialsId? = null,
-    val localModelId: LocalModelId? = null,
+    val apiCredentialsId: String? = null,
+    val localModelId: String? = null,
 )
 
 enum class ApiConnectionTestStatus {
@@ -482,13 +472,13 @@ data class DiscoveredApiModelUi(
     val isImageGenerationCapable: Boolean = false,
     val isVideoGenerationCapable: Boolean = false,
     val isAudioGenerationCapable: Boolean = false,
-    val tasks: Set<MediaTask> = emptySet(),
+    val tasks: Set<MediaTaskUi> = emptySet(),
 )
 
 @Immutable
 data class DefaultModelAssignmentUi(
-    val modelType: ModelType,
-    val source: ModelSource,
+    val modelType: ModelTypeUi,
+    val source: ModelSourceUi,
     val currentModelName: String,
     val displayLabel: String,
     val providerName: String? = null,
@@ -510,11 +500,11 @@ private fun String?.toReadableAssignmentLabel(): String? = this?.takeIf { it.isR
 
 private val MEDIA_ASSIGNMENT_TYPES =
     setOf(
-        ModelType.IMAGE_GENERATION,
-        ModelType.IMAGE_EDIT,
-        ModelType.VIDEO_GENERATION,
-        ModelType.IMAGE_TO_VIDEO,
-        ModelType.MUSIC_GENERATION,
+        ModelTypeUi.IMAGE_GENERATION,
+        ModelTypeUi.IMAGE_EDIT,
+        ModelTypeUi.VIDEO_GENERATION,
+        ModelTypeUi.IMAGE_TO_VIDEO,
+        ModelTypeUi.MUSIC_GENERATION,
     )
 
 /**
@@ -527,13 +517,13 @@ internal val DefaultModelAssignmentUi.assignmentRowDisplay: AssignmentRowDisplay
             return AssignmentRowDisplay(presetName = currentModelName)
         }
         return when (source) {
-            ModelSource.ON_DEVICE ->
+            ModelSourceUi.ON_DEVICE ->
                 AssignmentRowDisplay(
                     presetName = presetName.toReadableAssignmentLabel() ?: currentModelName,
                     providerName = providerName ?: "Local",
                     modelName = currentModelName.toReadableAssignmentLabel(),
                 )
-            ModelSource.API ->
+            ModelSourceUi.API ->
                 when (modelType) {
                     in MEDIA_ASSIGNMENT_TYPES ->
                         AssignmentRowDisplay(
@@ -541,8 +531,8 @@ internal val DefaultModelAssignmentUi.assignmentRowDisplay: AssignmentRowDisplay
                             providerName = providerName,
                             modelName = presetName.toReadableAssignmentLabel(),
                         )
-                    ModelType.TTS,
-                    ModelType.LIVE_VOICE,
+                    ModelTypeUi.TTS,
+                    ModelTypeUi.LIVE_VOICE,
                     ->
                         AssignmentRowDisplay(
                             presetName = currentModelName.toReadableAssignmentLabel() ?: currentModelName,
@@ -725,28 +715,28 @@ object MockSettingsData {
 
     val defaultAssignments =
         listOf(
-            DefaultModelAssignmentUi(ModelType.MAIN, ModelSource.API, "GPT-4o (Balanced)", "Synthesis", "OpenAI", isMultimodal = true),
-            DefaultModelAssignmentUi(ModelType.FAST, ModelSource.ON_DEVICE, "Llama 3 8B (Default)", "Fast", isMultimodal = true),
+            DefaultModelAssignmentUi(ModelTypeUi.MAIN, ModelSourceUi.API, "GPT-4o (Balanced)", "Synthesis", "OpenAI", isMultimodal = true),
+            DefaultModelAssignmentUi(ModelTypeUi.FAST, ModelSourceUi.ON_DEVICE, "Llama 3 8B (Default)", "Fast", isMultimodal = true),
             DefaultModelAssignmentUi(
-                ModelType.VISION,
-                ModelSource.API,
+                ModelTypeUi.VISION,
+                ModelSourceUi.API,
                 "Claude 3.5 Sonnet (Standard)",
                 "Vision (API)",
                 "Anthropic",
                 isMultimodal = true,
             ),
-            DefaultModelAssignmentUi(ModelType.THINKING, ModelSource.ON_DEVICE, "Llama 3 8B (Precise)", "Thinking"),
+            DefaultModelAssignmentUi(ModelTypeUi.THINKING, ModelSourceUi.ON_DEVICE, "Llama 3 8B (Precise)", "Thinking"),
             DefaultModelAssignmentUi(
-                ModelType.TTS,
-                ModelSource.API,
+                ModelTypeUi.TTS,
+                ModelSourceUi.API,
                 "Default OpenAI TTS",
                 "Text-to-Speech",
                 "OpenAI",
                 presetName = "alloy",
             ),
             DefaultModelAssignmentUi(
-                ModelType.LIVE_VOICE,
-                ModelSource.API,
+                ModelTypeUi.LIVE_VOICE,
+                ModelSourceUi.API,
                 "Gemini Live",
                 "Live Voice",
                 "Google",
@@ -795,7 +785,7 @@ object MockSettingsData {
                 SearchSkillEditorUiState(
                     isEditing = false,
                     enabled = false,
-                    selectedProvider = SearchProvider.TAVILY,
+                    selectedProvider = SearchProviderUi.TAVILY,
                     tavilyKeyPresent = false,
                     exaKeyPresent = false,
                     currentTavilyApiKey = "",

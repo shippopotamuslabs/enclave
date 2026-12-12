@@ -746,7 +746,7 @@ class ChatViewModel
             speechInputCoordinator.stopListening()
             liveVoiceCoordinator.start(
                 scope = viewModelScope,
-                chatId = uiState.value.chatId,
+                chatId = uiState.value.chatId?.let { ChatId(it) },
             )
         }
 
@@ -886,7 +886,7 @@ private fun ChatUiState.activeTurnKeyFromIndicator(): ActiveChatTurnKey? {
     return messageId
         .takeIf { id ->
             messages.any { message -> message.id == id && message.role == MessageRole.Assistant }
-        }?.let { id -> ActiveChatTurnKey(chatId, id) }
+        }?.let { id -> ActiveChatTurnKey(ChatId(chatId), MessageId(id)) }
 }
 
 internal fun List<Message>.dbMessagesFingerprintForTesting(): Any = dbMessagesFingerprint()

@@ -10,5 +10,5 @@ internal fun resolveActiveToolCallBanner(
     activeToolCallBanner: ToolCallBannerUi?,
 ): ToolCallBannerUi? {
     if (message.role == MessageRole.User) return null
-    return if (message.id.value == activeIndicatorMessageId) activeToolCallBanner else null
+    return if (message.id == activeIndicatorMessageId) activeToolCallBanner else null
 }

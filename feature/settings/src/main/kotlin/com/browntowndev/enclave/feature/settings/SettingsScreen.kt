@@ -66,15 +66,6 @@ import com.browntowndev.enclave.core.ui.component.vault.VaultUserUiState
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,7 +98,7 @@ fun SettingsScreen(
     onShowMemoriesSheet: (Boolean) -> Unit,
     onAddMemory: () -> Unit,
     onEditMemory: (StoredMemory) -> Unit,
-    onUpdateMemoryDraft: (String, MemoryCategory) -> Unit,
+    onUpdateMemoryDraft: (String, MemoryCategoryUi) -> Unit,
     onSaveMemory: () -> Unit,
     onCancelMemoryEdit: () -> Unit,
     onDeleteMemory: (String) -> Unit,
@@ -117,14 +108,14 @@ fun SettingsScreen(
     onUsageSpendPeriodChange: (UsagePeriodUi) -> Unit,
     onShowOssLicensesSheet: (Boolean) -> Unit,
     onShowVisionSettingsSheet: (Boolean) -> Unit,
-    onNavigateToModelConfigure: (ModelType) -> Unit,
+    onNavigateToModelConfigure: (ModelTypeUi) -> Unit,
     onSetDefaultModel: (
-        ModelType,
-        LocalModelConfigurationId?,
-        ApiModelConfigurationId?,
-        TtsProviderId?,
-        MediaProviderId?,
-        com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId?,
+        ModelTypeUi,
+        String?,
+        String?,
+        String?,
+        String?,
+        String?,
     ) -> Unit,
     onShowLocalModelsSheet: (Boolean) -> Unit,
     onShowByokSheet: (Boolean) -> Unit,
@@ -133,7 +124,7 @@ fun SettingsScreen(
     onShowSearchSkillSheet: (Boolean) -> Unit,
     onSearchSkillTabChange: (Int) -> Unit,
     onSearchEnabledChange: (Boolean) -> Unit,
-    onSearchProviderChange: (SearchProvider) -> Unit,
+    onSearchProviderChange: (SearchProviderUi) -> Unit,
     onTavilyApiKeyChange: (String) -> Unit,
     onClearTavilyApiKey: () -> Unit,
     onExaApiKeyChange: (String) -> Unit,
@@ -146,29 +137,29 @@ fun SettingsScreen(
     onSaveXSearchSettings: (onSuccess: () -> Unit) -> Unit,
     onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
     onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
-    onDeleteApiModelAsset: (ApiCredentialsId, () -> Unit) -> Unit,
-    onDeleteApiModelConfig: (ApiModelConfigurationId, () -> Unit) -> Unit,
+    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
+    onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
     onShowTtsProvidersSheet: (Boolean) -> Unit,
     onNavigateToTtsConfigure: () -> Unit,
     onStartCreateTtsProviderAsset: () -> Unit,
     onSelectTtsProviderAsset: (TtsProviderAssetUi?) -> Unit,
-    onDeleteTtsProviderAsset: (TtsProviderId) -> Unit,
+    onDeleteTtsProviderAsset: (String) -> Unit,
     onShowLiveVoiceProvidersSheet: (Boolean) -> Unit = {},
     onNavigateToLiveVoiceConfigure: () -> Unit = {},
     onStartCreateLiveVoiceProviderAsset: () -> Unit = {},
     onSelectLiveVoiceProviderAsset: (LiveVoiceProviderAssetUi?) -> Unit = {},
-    onDeleteLiveVoiceProviderAsset: (com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId) -> Unit = {},
+    onDeleteLiveVoiceProviderAsset: (String) -> Unit = {},
     onShowMediaProvidersSheet: (Boolean) -> Unit,
     onNavigateToMediaConfigure: () -> Unit,
     onStartCreateMediaProviderAsset: () -> Unit,
     onSelectMediaProviderAsset: (MediaProviderAssetUi?) -> Unit,
-    onDeleteMediaProviderAsset: (MediaProviderId) -> Unit,
+    onDeleteMediaProviderAsset: (String) -> Unit,
     onNavigateToLocalModelConfigure: () -> Unit,
     onSelectLocalModelAsset: (LocalModelAssetUi?) -> Unit,
     onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
-    onDeleteLocalModelAsset: (LocalModelId) -> Unit,
-    onDeleteLocalModelConfig: (LocalModelConfigurationId) -> Unit,
-    onConfirmDeletionWithReassignment: (LocalModelConfigurationId?, ApiModelConfigurationId?, MediaProviderId?) -> Unit,
+    onDeleteLocalModelAsset: (String) -> Unit,
+    onDeleteLocalModelConfig: (String) -> Unit,
+    onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onDeleteModelPack: (String) -> Unit = {},
     onSubmitVaultReauthPassword: (String) -> Unit = {},
@@ -262,7 +253,7 @@ fun SettingsScreen(
                         title = "Model Role Assignments",
                         subtitle = "Set models for chat, media, and tts",
                         icon = Icons.AutoMirrored.Filled.Rule,
-                        onClick = { onNavigateToModelConfigure(ModelType.MAIN) },
+                        onClick = { onNavigateToModelConfigure(ModelTypeUi.MAIN) },
                     )
                     EnclaveNavRow(
                         title = "Local Models",
@@ -318,7 +309,7 @@ fun SettingsScreen(
                     )
                     EnclaveNavRow(
                         title = "Vision",
-                        subtitle = ModelType.VISION.description,
+                        subtitle = ModelTypeUi.VISION.toDomain().description,
                         icon = Icons.Default.Visibility,
                         onClick = { onShowVisionSettingsSheet(true) },
                     )

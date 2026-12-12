@@ -39,7 +39,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,7 +49,7 @@ fun LiveVoiceProvidersBottomSheet(
     onNavigateToLiveVoiceConfigure: () -> Unit,
     onStartCreateLiveVoiceProviderAsset: () -> Unit,
     onSelectLiveVoiceProviderAsset: (LiveVoiceProviderAssetUi?) -> Unit,
-    onDeleteLiveVoiceProviderAsset: (LiveVoiceProviderId) -> Unit,
+    onDeleteLiveVoiceProviderAsset: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingDeleteTarget by remember { mutableStateOf<LiveVoiceProviderAssetUi?>(null) }
@@ -88,7 +87,7 @@ fun LiveVoiceProvidersBottomSheet(
                 message = "Delete ${asset.displayName}? This Live Voice provider will be removed.",
                 confirmLabel = "Delete",
                 onConfirm = {
-                    onDeleteLiveVoiceProviderAsset(LiveVoiceProviderId(asset.id))
+                    onDeleteLiveVoiceProviderAsset(asset.id)
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },

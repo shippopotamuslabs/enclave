@@ -34,7 +34,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongParameterList")
@@ -44,7 +43,7 @@ fun SearchSkillBottomSheet(
     onDismiss: () -> Unit,
     onTabChange: (Int) -> Unit,
     onSearchEnabledChange: (Boolean) -> Unit,
-    onSearchProviderChange: (SearchProvider) -> Unit,
+    onSearchProviderChange: (SearchProviderUi) -> Unit,
     onTavilyApiKeyChange: (String) -> Unit,
     onClearTavilyApiKey: () -> Unit,
     onExaApiKeyChange: (String) -> Unit,
@@ -59,7 +58,7 @@ fun SearchSkillBottomSheet(
     val searchState = uiState.searchSkillEditor
     val xSearchState = uiState.xSearchEditor
     val selectedTab = uiState.home.searchSkillTabIndex
-    var showSwitchConfirm by remember { mutableStateOf<SearchProvider?>(null) }
+    var showSwitchConfirm by remember { mutableStateOf<SearchProviderUi?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     EnclaveModalBottomSheet(
@@ -121,7 +120,7 @@ fun SearchSkillBottomSheet(
 
     if (showSwitchConfirm != null) {
         val targetProvider = showSwitchConfirm!!
-        val currentProvider = if (targetProvider == SearchProvider.TAVILY) SearchProvider.EXA else SearchProvider.TAVILY
+        val currentProvider = if (targetProvider == SearchProviderUi.TAVILY) SearchProviderUi.EXA else SearchProviderUi.TAVILY
         var dontShowAgain by remember { mutableStateOf(false) }
 
         AlertDialog(
@@ -166,8 +165,8 @@ fun SearchSkillBottomSheet(
 internal fun shouldShowProviderSwitchAlert(state: SearchSkillEditorUiState): Boolean {
     val currentHasKey =
         when (state.selectedProvider) {
-            SearchProvider.TAVILY -> state.tavilyKeyPresent
-            SearchProvider.EXA -> state.exaKeyPresent
+            SearchProviderUi.TAVILY -> state.tavilyKeyPresent
+            SearchProviderUi.EXA -> state.exaKeyPresent
         }
     return currentHasKey
 }
@@ -194,7 +193,7 @@ internal fun ApiKeyInput(
 private fun WebSearchTabContent(
     searchState: SearchSkillEditorUiState,
     onSearchEnabledChange: (Boolean) -> Unit,
-    onSearchProviderChange: (SearchProvider) -> Unit,
+    onSearchProviderChange: (SearchProviderUi) -> Unit,
     onTavilyApiKeyChange: (String) -> Unit,
     onClearTavilyApiKey: () -> Unit,
     onExaApiKeyChange: (String) -> Unit,
@@ -220,20 +219,20 @@ private fun WebSearchTabContent(
             ) {
                 ThemeOption(
                     text = "Tavily",
-                    selected = searchState.selectedProvider == SearchProvider.TAVILY,
+                    selected = searchState.selectedProvider == SearchProviderUi.TAVILY,
                     onClick = {
-                        if (searchState.selectedProvider != SearchProvider.TAVILY) {
-                            onSearchProviderChange(SearchProvider.TAVILY)
+                        if (searchState.selectedProvider != SearchProviderUi.TAVILY) {
+                            onSearchProviderChange(SearchProviderUi.TAVILY)
                         }
                     },
                     modifier = Modifier.weight(1f),
                 )
                 ThemeOption(
                     text = "Exa",
-                    selected = searchState.selectedProvider == SearchProvider.EXA,
+                    selected = searchState.selectedProvider == SearchProviderUi.EXA,
                     onClick = {
-                        if (searchState.selectedProvider != SearchProvider.EXA) {
-                            onSearchProviderChange(SearchProvider.EXA)
+                        if (searchState.selectedProvider != SearchProviderUi.EXA) {
+                            onSearchProviderChange(SearchProviderUi.EXA)
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -243,7 +242,7 @@ private fun WebSearchTabContent(
             Spacer(modifier = Modifier.height(8.dp))
 
             when (searchState.selectedProvider) {
-                SearchProvider.TAVILY -> {
+                SearchProviderUi.TAVILY -> {
                     ApiKeyInput(
                         label = "Tavily API Key",
                         value = searchState.currentTavilyApiKey,
@@ -252,7 +251,7 @@ private fun WebSearchTabContent(
                         onClearKey = onClearTavilyApiKey,
                     )
                 }
-                SearchProvider.EXA -> {
+                SearchProviderUi.EXA -> {
                     ApiKeyInput(
                         label = "Exa API Key",
                         value = searchState.currentExaApiKey,

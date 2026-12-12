@@ -209,7 +209,7 @@ class ChatShareCoordinator
                         importToken = null
                         loadGeneration++
                         _shareState.value = ShareState.Idle
-                        _shareUiEvents.trySend(ShareUiEvent.ImportedChat(chatId))
+                        _shareUiEvents.trySend(ShareUiEvent.ImportedChat(chatId.value))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

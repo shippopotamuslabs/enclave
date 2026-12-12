@@ -240,7 +240,10 @@ object DataModule {
                 EnclaveDatabase::class.java,
                 "enclave.db",
             ).also { builder -> EnclaveDatabaseMigrations.ALL_MIGRATIONS.forEach { builder.addMigrations(it) } }
-            .fallbackToDestructiveMigration(dropAllTables = true)
+            // ENC-649: no destructive fallback in production. Every prior
+            // schema version has an explicit migration, so a missing or
+            // downgrade path fails fast with Room's exception instead of
+            // silently wiping the user's database.
             .openHelperFactory(SQLiteVecInstaller.createOpenHelperFactory(context))
             .addCallback(
                 object : RoomDatabase.Callback() {
@@ -256,6 +259,7 @@ object DataModule {
                         SQLiteVecInstaller.createEmbeddingTable(db)
                         SQLiteVecInstaller.createMemoryEmbeddingTable(db)
                         SQLiteVecInstaller.createArtifactBlockEmbeddingTable(db)
+                        SQLiteVecInstaller.pruneOrphanedEmbeddings(db)
                     }
                 },
             ).build()

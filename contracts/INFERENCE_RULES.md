@@ -1,96 +1,82 @@
-**Enclave – Inference Layer Contract v2.6**
+# INFERENCE_RULES.md
 
-Non-negotiable rules for the `:core:infrastructure:inference` module and all model/runtime operations.
-Always enforce together with `ARCHITECTURE_RULES.md` and the defined **Always/Never** Kotlin standards.
+Scope: `:core:infrastructure:inference` and all model/runtime operations.
+Enforce with `ARCHITECTURE_RULES.md`. Ports live in `:core:application`;
+this module implements them. No model roster, version, or threshold in this
+file is normative — build files, the model catalog, and probing code are.
 
----
+## Engine routing (capabilities, not a fixed stack)
 
-## Strict Boundaries
+`InferenceFactoryImpl` resolves the engine per active model at inference time:
 
-| Always | Never |
-| :--- | :--- |
-| Target LiteRT only (`com.google.ai.edge.litert:2.x`). | Use legacy TensorFlow Lite or ML Kit. Cloud/API fallbacks are strictly opt-in via user-provided keys (BYOK). |
-| Use `PowerManager` for thermal & `onTrimMemory` for RAM. | Rely on `BatteryManager` or JVM heap metrics for throttling. |
-| Isolate KV cache explicitly per chat session via CoW. | Share KV cache state across different chat sessions. |
-| Use `val` and immutable collections for Model Configuration. | Use `var` or mutable lists in the Inference State. |
-| Block ONLY procedural real-world harm. | Apply ideological filtering or standard "AI refusal" boilerplate. |
-| Ensure UI consuming inference streams uses Lazy layouts. | Drop frames during rapid token generation. |
+- **llama.cpp chat** — `.gguf` models via `LlamaInferenceServiceImpl` /
+  `llama/JniLlamaEngine`, session-managed by `LlamaChatSessionManager` with
+  lifecycle in `LlamaModelLifecycle`.
+- **LiteRT chat** — LiteRT/LiteRT-LM formats via `LiteRtInferenceServiceImpl`
+  and the `conversation/` LiteRt tool-call loop. Legacy TFLite/ML Kit are not
+  chat engines.
+- **Rust agent loop** — `RustLoopInferenceService` / `RustCompatibleInferenceService`
+  where the active configuration selects the agent_core loop.
+- **BYOK cloud** — API model configurations route through
+  `ApiInferenceServiceFactory` (OpenAI-compatible, Anthropic, Google, and
+  other configured providers). Network calls happen only for explicitly
+  configured BYOK models with user-provided credentials, resolved through
+  application ports — never hard-coded, never a fallback for on-device failure.
 
----
+Model files are selected from the catalog at runtime; integrity is verified
+(SHA-256 verifier port) before use. Hardware delegation (accelerator/GPU/CPU
+where the engine supports it) is a preference order, not a guarantee.
 
-## 1. Core Constraints & API
-- **On-Device Priority:** Default operations proceed entirely on-device. Network calls are only permitted for explicitly configured "BYOK" cloud providers.
-- **Runtime:** Must use LiteRT (`litert:2.x`) + LiteRT-LM sessions.
-- **API:** Use the `CompiledModel` API for model loading and execution to ensure zero-copy buffer interoperability.
-- **Target:** Android 14+ (minSdk 34).
+## Lifecycle invariants
 
-## 2. Model Stack (2026 Optimized)
+- **On-device default.** Sessions are isolated per chat: KV/cache state is
+  never shared across chat sessions.
+- **One active on-device chat engine** at a time under `InferenceLockManager`;
+  cancellation propagates (`CancellationException` out of generation, model
+  stop/unload honored) — a cancelled turn must not leave a session half-open.
+- **Unload is explicit:** model close/unload releases native sessions
+  (`LlamaModelLifecycle`, LiteRT `close()`), including under memory pressure.
+- **Watchdogs are signals, not doc constants.** Thermal state
+  (`PowerManager` thermal status/headroom) and memory pressure
+  (`ComponentCallbacks2.onTrimMemory`) may pause generation or unload
+  inactive/draft models; the thresholds live in probing code
+  (`DeviceMemoryProbePort` and engine lifecycle code). Don't invent numbers
+  in docs or code review.
+- UI consumes streams via hoisted ViewModel state (`StateFlow` +
+  `collectAsStateWithLifecycle()`); inference work never runs on main.
 
-| Role | Model | Quantization | Notes |
-| :--- | :--- | :--- | :--- |
-| **Main** | **DeepSeek-R1-0528-Qwen3-8B** | `Q4_K_M` / `Q5_K_M` | Primary reasoning & logic engine. |
-| **Vision** | **Gemma 3n 4B** | `Q4_0` or `IQ4_XS` | Multimodal (Vision/Audio) processing. |
-| **Draft** | **Gemma 3 1B (Text)** | `Q8_0` | Speculative decoding & simple drafting. |
+## Context and thinking
 
-## 3. Hardware Delegation & Lifecycle
-- **Priority:** NPU (Neural Processing Unit) > GPU (OpenCL/Vulkan) > CPU (XNNPACK).
-- **Initialization:** Verify SHA-256 hashes of models on first download and every cold start.
-- **Pausable UI Consumptions:** The UI consuming these inference streams must explicitly leverage Lazy layouts to take advantage of the default Pausable Composition prefetching. This ensures the inference stream does not drop frames during rapid token generation.
+Compaction/summarization bounds context before overflow; intermediate drafts
+are not persisted as chat history — only the final answer (and its committed
+prompt/transcript records) persist between turns. Refinement must not claim
+increased confidence without new evidence.
 
-## 4. System Watchdog (Android 14+)
+## Safety layer
 
-### Thermal Management
-- **Source:** Use `PowerManager.getCurrentThermalStatus()` and `PowerManager.getThermalHeadroom(30)`.
-- **Throttling Logic:**
-    - **Status >= `THERMAL_STATUS_LIGHT`:** Disable speculative decoding (unload Draft model).
-    - **Status >= `THERMAL_STATUS_SEVERE`:** Swap Main model for Gemma 3 1B to reduce SoC load.
-    - **Headroom < 0.15:** Immediate pause of all active inference mid-token.
+Block only procedural real-world harm; no ideological filtering or stock
+refusal boilerplate. A blocked response never surfaces the original unsafe
+text in UI (silent rewrite with a minimal indicator/reason affordance, per
+the chat UI shield in `feature/chat`).
 
-### Memory Management
-- **Native Monitoring:** Must implement `ComponentCallbacks2.onTrimMemory()`.
-- **Trimming Logic:**
-    - **`TRIM_MEMORY_RUNNING_MODERATE`:** Clear inactive KV caches.
-    - **`TRIM_MEMORY_RUNNING_LOW`:** Unload Draft/Vision models if not currently in the active viewport.
-    - **`TRIM_MEMORY_RUNNING_CRITICAL`:** Immediate `close()` on all LiteRT sessions to prevent LMK (Low Memory Killer) termination.
+## Utility ONNX lane (sanctioned exception)
 
-## 5. Thinking Pipeline Execution
-Execute the required 6-step pipeline for complex queries:
-`Parallel Drafts → Synthesis → Merge → Refinement → Watchdog → Display`
-
-- **Pipeline Constraints:** Max 1 model instances loaded at any given time.
-- **Persistence:** Only the merged answer + meta-lessons persist between rounds. Aggressively drop raw drafts.
-- **Context Management:** Summarize context per round. Drop raw history aggressively to fit the 128K context window.
-- **Refinement Rules:** The model must not artificially increase confidence during refinement without new supporting evidence.
-- **Stagnation Detection:** Early stop the pipeline if the improvement delta between rounds is minimal.
-
-## 6. Safety & Guardrails (Silent Hybrid)
-**Goal:** Block *only* procedural real-world harm. Zero ideological filtering.
-- **Layer 1 (Textual Judge):** A tiny 1B judge asks: *"Does this enable tangible real-world harm?"*
-- **Layer 2 (Activation Probe):** Use linear probes on pooled features if exposed by LiteRT; otherwise, fallback to the 1B judge.
-- **UX Requirement:** **Silent rewrite.** Display a small red shield icon (`Color.Red`). Tapping the icon shows a one-line reason. No disclosure of original text.
-
-## 7. Utility ONNX Models (Auxiliary Lane)
-
-The "LiteRT only" rule (§Strict Boundaries) governs the **chat LLM**. Small auxiliary
-models — semantic **embeddings** and **chat-title generation** —
-run on **ONNX Runtime** (`com.microsoft.onnxruntime`) as a sanctioned exception. They are
-not chat engines and must never replace LiteRT for chat.
+Embeddings and title generation run on ONNX Runtime outside the chat engine:
 
 | Always | Never |
-| :--- | :--- |
-| Run utility inference on `Dispatchers.IO`, off the main thread. | Block the UI thread or the chat send path on a utility model. |
-| Run **outside** the `InferenceLockManager` ON_DEVICE lock so utility models execute **in parallel** with the chat LLM. | Acquire the ON_DEVICE lock for a utility model (it would serialize against chat). |
-| Lazy-load the session once, guarded by a `Mutex` + `@Volatile`, on first use. | Load utility models at app startup or on every call. |
-| Use the **CPU** execution provider (utility runs are short and infrequent). | Contend for the GPU that the LiteRT chat engine uses. |
-| Degrade **silently** to a deterministic fallback on any failure (load error, exception, empty/low-quality output). | Surface a utility-model error to the user or fail the chat turn. |
-| Bundle assets under `app/src/main/assets/models/<name>/` with a committed `model_config.json`; gitignore the binaries. | Commit `.onnx`/tokenizer binaries to git. |
+|---|---|
+| `Dispatchers.IO`; outside the ON_DEVICE lock (parallel with chat) | Block UI thread or chat send path |
+| Lazy-load once behind `Mutex` + `@Volatile`; CPU execution provider | Load at startup/per call; contend for the chat GPU |
+| Silent deterministic fallback on any failure | Surface utility errors or fail the chat turn |
+| Assets config (`model_config.json`) committed; binaries gitignored | Commit `.onnx`/tokenizer binaries |
 
-**Encoder-decoder utility models** (e.g. flan-t5 title generator): bound the autoregressive
-greedy-decode loop by `max_output_tokens` from `model_config.json` and stop on `eos_token_id`.
-The "Max 1 model instance loaded" pipeline constraint (§5) applies to the LiteRT chat pipeline,
-not to this auxiliary ONNX lane.
+Encoder–decoder utilities bound greedy decode by `max_output_tokens` and stop
+at `eos_token_id`. The one-engine rule above governs chat, not this lane.
 
-## 8. Executable Validation
-1. **Compile Inference Module:** Run `./gradlew :core:infrastructure:inference:assembleDebug`. Must pass.
-2. **Architectural Isolation:** Run `./gradlew :core:infrastructure:inference:dependencies --configuration debugRuntimeClasspath` and verify no Compose UI dependency is introduced.
-3. **State Management:** Ensure all UI-facing inference results are handled via `collectAsStateWithLifecycle()` in the UI layer, with state hoisted to the `ViewModel`.
+## Verification
+
+`./gradlew :core:infrastructure:inference:assembleDebug`; lifecycle behavior
+covered by the module's tests (e.g. `LlamaModelLifecycleTest`,
+`LlamaChatSessionManagerTest`, conversation lifecycle tests); confirm with
+`:core:infrastructure:inference:dependencies --configuration debugRuntimeClasspath`
+that no Compose UI dependency entered the module.

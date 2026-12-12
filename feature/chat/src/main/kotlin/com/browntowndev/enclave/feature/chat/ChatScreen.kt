@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.components.InputBar
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
@@ -56,7 +55,7 @@ fun ChatScreen(
     onShieldTap: () -> Unit,
     onMicClick: () -> Unit,
     onArtifactCardClick: (
-        com.browntowndev.enclave.domain.model.chat.MessageId,
+        String,
         com.browntowndev.enclave.feature.chat.ArtifactCardUiModel,
     ) -> Unit = { _, _ -> },
     onNavigateToStudio: (
@@ -65,11 +64,11 @@ fun ChatScreen(
         types: List<String>,
         prompts: List<String>,
     ) -> Unit = { _, _, _, _ -> },
-    onShareClick: (MessageId) -> Unit = {},
+    onShareClick: (String) -> Unit = {},
     onShareTurn: () -> Unit = {},
     onShareFullChat: () -> Unit = {},
     onDismissShareSheet: () -> Unit = {},
-    onStatsClick: (MessageId) -> Unit = {},
+    onStatsClick: (String) -> Unit = {},
     onViewChatStatsClick: () -> Unit = {},
 ) {
     StreamingResponseHapticEffect(
@@ -188,7 +187,7 @@ fun ChatScreen(
                         messages = uiState.messages,
                         hasActiveIndicator = uiState.hasActiveIndicator,
                         activeToolCallBanner = uiState.activeToolCallBanner,
-                        activeIndicatorMessageId = uiState.activeIndicatorMessageId?.value,
+                        activeIndicatorMessageId = uiState.activeIndicatorMessageId,
                         hasTtsProviderAssigned = uiState.hasTtsProviderAssigned,
                         isPlayingTts = uiState.isPlayingTts,
                         isLoadingTts = uiState.isLoadingTts,

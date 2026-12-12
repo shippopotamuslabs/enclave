@@ -93,7 +93,7 @@ class DownloadViewModelStartupTest {
             advanceUntilIdle()
 
             assertEquals(listOf(modelsResult to true), orchestrator.startCalls)
-            assertEquals(DownloadStatus.DOWNLOADING, viewModel.uiState.value.status)
+            assertEquals(DownloadStatusUi.DOWNLOADING, viewModel.uiState.value.status)
         }
 
     @Test
@@ -119,7 +119,7 @@ class DownloadViewModelStartupTest {
             // The VM must push its modelsResult back into the orchestrator so the cached
             // startupModelsResult and currentDownloads reflect API-onboarding suppression.
             assertEquals(listOf(modelsResult), orchestrator.initializeCalls)
-            assertEquals(DownloadStatus.IDLE, viewModel.uiState.value.status)
+            assertEquals(DownloadStatusUi.IDLE, viewModel.uiState.value.status)
         }
 
     @Test
@@ -133,7 +133,7 @@ class DownloadViewModelStartupTest {
 
             // Re-init must be skipped to avoid cancelling in-flight WorkManager jobs.
             assertTrue(orchestrator.initializeCalls.isEmpty())
-            assertEquals(DownloadStatus.DOWNLOADING, viewModel.uiState.value.status)
+            assertEquals(DownloadStatusUi.DOWNLOADING, viewModel.uiState.value.status)
         }
 
     @Test
@@ -199,7 +199,7 @@ class DownloadViewModelStartupTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            assertEquals(DownloadStatus.DOWNLOADING, viewModel.uiState.value.status)
+            assertEquals(DownloadStatusUi.DOWNLOADING, viewModel.uiState.value.status)
             assertEquals(listOf(downloadingUpdate), orchestrator.progressUpdates)
         }
 }
