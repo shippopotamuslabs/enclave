@@ -6,7 +6,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -69,7 +68,7 @@ data class ToolDefinition(
             buildJsonObject {
                 properties.forEach { (key, value) ->
                     val jsonObject = value as JsonObject
-                    val type = jsonObject.resolveSchemaType() ?: "string"
+                    val type = jsonObject.resolveSchemaPropertyType() ?: "string"
                     val enumValue = jsonObject.firstEnumValue()
 
                     if (enumValue != null) {
@@ -88,14 +87,14 @@ data class ToolDefinition(
                                         }
                                         itemsObj?.containsKey("oneOf") == true ||
                                             itemsObj?.containsKey("anyOf") == true ||
-                                            itemsObj?.resolveSchemaType() == "object" -> {
+                                            itemsObj?.resolveSchemaPropertyType() == "object" -> {
                                             buildJsonObject {
                                                 put("type", "paragraph")
                                                 put("text", "...")
                                             }
                                         }
                                         else -> {
-                                            val itemType = itemsObj?.resolveSchemaType() ?: "string"
+                                            val itemType = itemsObj?.resolveSchemaPropertyType() ?: "string"
                                             when (itemType) {
                                                 "string" -> JsonPrimitive("...")
                                                 "integer", "number" -> JsonPrimitive(0)
@@ -120,7 +119,7 @@ data class ToolDefinition(
         val properties = schema.properties
         return properties.entries.joinToString(", ") { (key, value) ->
             val jsonObject = value as JsonObject
-            val type = jsonObject.resolveSchemaType() ?: "string"
+            val type = jsonObject.resolveSchemaPropertyType() ?: "string"
             val enumValue = jsonObject.firstEnumValue()
 
             val exampleVal =
@@ -140,7 +139,7 @@ data class ToolDefinition(
                                     }
                                     itemsObj?.containsKey("oneOf") == true ||
                                         itemsObj?.containsKey("anyOf") == true ||
-                                        itemsObj?.resolveSchemaType() == "object" -> {
+                                        itemsObj?.resolveSchemaPropertyType() == "object" -> {
                                         """[{"type":"paragraph","text":"..."}]"""
                                     }
                                     else -> "..."
@@ -667,32 +666,6 @@ data class ToolDefinition(
                 ?: GENERATE_ARTIFACT.takeIf { it.name == name }
     }
 }
-
-private fun JsonObject.resolveSchemaType(): String? {
-    val typeElement = this["type"]
-    return when (typeElement) {
-        is JsonPrimitive -> typeElement.content
-        is JsonArray -> typeElement.resolveArraySchemaType()
-        else -> {
-            this["oneOf"]?.jsonArray?.resolveCompositeSchemaType()
-                ?: this["anyOf"]?.jsonArray?.resolveCompositeSchemaType()
-        }
-    }
-}
-
-private fun JsonArray.resolveArraySchemaType(): String? {
-    val primitiveTypes = mapNotNull { (it as? JsonPrimitive)?.content }
-    return primitiveTypes.firstOrNull { it != "null" }
-}
-
-private fun JsonArray.resolveCompositeSchemaType(): String? =
-    firstNotNullOfOrNull { candidate ->
-        when (candidate) {
-            is JsonObject -> candidate.resolveSchemaType()
-            is JsonPrimitive -> candidate.content.takeIf { it != "null" }
-            else -> null
-        }
-    }
 
 private fun JsonObject.firstEnumValue(): JsonElement? = (this["enum"] as? JsonArray)?.firstOrNull()
 

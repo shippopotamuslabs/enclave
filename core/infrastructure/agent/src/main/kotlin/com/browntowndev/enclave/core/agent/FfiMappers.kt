@@ -1,20 +1,45 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentManualCompactResult
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.inference.AgentArtifactStateAnchor
+import com.browntowndev.enclave.domain.model.inference.AgentContextReference
+import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
+import com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfig
+import com.browntowndev.enclave.domain.model.inference.AgentLoopArtifactToolSemantics
+import com.browntowndev.enclave.domain.model.inference.AgentLoopCompactionTrigger
+import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTier
+import com.browntowndev.enclave.domain.model.inference.AgentLoopLongLoopPolicy
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilities
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
+import com.browntowndev.enclave.domain.model.inference.AgentLoopStateLedger
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolDiscoverySemantics
 import com.browntowndev.enclave.domain.model.inference.AgentLoopToolSemanticsConfig
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
+import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
+import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
+import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.model.inference.ToolDefaultValue
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolSpecialValueRepair
-import kotlinx.serialization.json.JsonArray
+import com.browntowndev.enclave.domain.model.inference.resolveSchemaPropertyType
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Boundary mappers from domain [ToolDefinition] metadata to the Rust
- * `agent_core` typed FFI records (ENC-701). These are the only place tool
- * semantics/catalog wire shapes are built; generation validates fail-fast
- * and every error names the tool and field at fault.
+ * Canonical domain to `agent_core` FFI boundary.
+ *
+ * Tool catalog and semantics generation, session config, IO, session context,
+ * state ledger, messages, and tool-call format map here. Generation validates
+ * fail-fast and every error names the tool and field at fault. Parse-result
+ * mapping stays on [RustToolEnvelopeParser]; engine events stay on [AgentEventMapper].
  */
 object ToolCatalogFfiMapper {
     /** Full generation scope when the caller passes no names. */
@@ -90,7 +115,7 @@ object ToolCatalogFfiMapper {
                 val prop = schema.properties[fieldName] as? JsonObject
                 FfiFieldHint(
                     name = fieldName,
-                    ty = prop?.schemaType() ?: "string",
+                    ty = prop?.resolveSchemaPropertyType() ?: "string",
                     description = prop?.get("description")?.jsonPrimitive?.contentOrNull ?: fieldName,
                 )
             }
@@ -229,7 +254,7 @@ object ToolSemanticsFfiMapper {
     }
 
     private fun discoveryFor(
-        discovery: com.browntowndev.enclave.domain.model.inference.AgentLoopToolDiscoverySemantics,
+        discovery: AgentLoopToolDiscoverySemantics,
         byName: Map<String, ToolDefinition>,
     ): FfiToolDiscoverySemantics {
         val def = byName.getValue(discovery.toolName)
@@ -252,7 +277,7 @@ object ToolSemanticsFfiMapper {
     }
 
     private fun artifactFor(
-        artifact: com.browntowndev.enclave.domain.model.inference.AgentLoopArtifactToolSemantics,
+        artifact: AgentLoopArtifactToolSemantics,
         byName: Map<String, ToolDefinition>,
     ): FfiArtifactToolSemantics {
         val appendDef = byName.getValue(artifact.appendToolName)
@@ -352,25 +377,245 @@ internal fun encodeDefaultValue(value: ToolDefaultValue): String =
         ToolDefaultValue.EmptyList -> "[]"
     }
 
-private fun JsonObject.schemaType(): String {
-    val typeElement = this["type"]
-    return when (typeElement) {
-        is JsonPrimitive -> typeElement.contentOrNull ?: "string"
-        is JsonArray ->
-            typeElement.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                .firstOrNull { it != "null" } ?: "string"
-        else ->
-            (this["oneOf"] as? JsonArray)?.firstSchemaType()
-                ?: (this["anyOf"] as? JsonArray)?.firstSchemaType()
-                ?: "string"
+private fun Role.toFfi(): FfiAgentRole =
+    when (this) {
+        Role.USER -> FfiAgentRole.USER
+        Role.ASSISTANT -> FfiAgentRole.ASSISTANT
+        Role.SYSTEM -> FfiAgentRole.SYSTEM
     }
-}
 
-private fun JsonArray.firstSchemaType(): String? =
-    firstNotNullOfOrNull { candidate ->
-        when (candidate) {
-            is JsonObject -> candidate.schemaType()
-            is JsonPrimitive -> candidate.contentOrNull?.takeIf { it != "null" }
-            else -> null
-        }
+internal fun FfiAgentRole.toDomainRole(): Role =
+    when (this) {
+        FfiAgentRole.USER -> Role.USER
+        FfiAgentRole.ASSISTANT -> Role.ASSISTANT
+        FfiAgentRole.SYSTEM -> Role.SYSTEM
+        FfiAgentRole.TOOL -> Role.ASSISTANT
+        FfiAgentRole.COMPACT_SUMMARY -> Role.USER
+    }
+
+internal fun AgentLoopMessage.toFfi(): FfiAgentMessage =
+    FfiAgentMessage(
+        id = id,
+        role = role.toFfi(),
+        content = content,
+        metadataJson = metadataJson,
+    )
+
+internal fun FfiAgentMessage.toDomain(): AgentLoopMessage =
+    AgentLoopMessage(
+        id = id,
+        role = role.toDomainRole(),
+        content = content,
+        metadataJson = metadataJson,
+    )
+
+internal fun FfiContextReference.toDomain(): AgentContextReference =
+    AgentContextReference(
+        id = id,
+        kind = kind.name,
+        title = title,
+        byteLen = byteLen,
+        tokenEstimate = tokenEstimate,
+        preview = preview,
+        retrievalHint = retrievalHint,
+    )
+
+internal fun FfiManualCompactResult.toDomain(events: List<AgentLoopEvent> = emptyList()): AgentManualCompactResult =
+    AgentManualCompactResult(
+        summaryRef = summaryRef,
+        historyRef = historyRef,
+        tokensBefore = tokensBefore.toInt(),
+        tokensAfter = tokensAfter.toInt(),
+        events = events,
+    )
+
+internal fun AgentLoopAgentConfig.toFfi(
+    toolSemantics: FfiToolSemantics?,
+    toolSpecs: List<FfiToolSpec>,
+): FfiAgentConfig =
+    FfiAgentConfig(
+        maxTurns = maxTurns,
+        thresholdRatio = thresholdRatio,
+        microKeepRecent = microKeepRecent,
+        toolRetryLimit = toolRetryLimit,
+        modelApiRetryLimit = modelApiRetryLimit,
+        modelApiRetryBaseDelayMs = modelApiRetryBaseDelayMs,
+        toolSemantics = toolSemantics,
+        toolSpecs = toolSpecs,
+        toolCallFormat = toolCallFormat.toFfi(),
+        toolResultBudgetCloudBytes = toolResultBudgetCloudBytes,
+        toolResultBudgetRelaxedBytes = toolResultBudgetRelaxedBytes,
+        toolResultTruncationPressureRatio = toolResultTruncationPressureRatio,
+        midTurnThresholdRatio = midTurnThresholdRatio,
+        postToolResultThresholdRatio = postToolResultThresholdRatio,
+        manualCompactThresholdRatio = manualCompactThresholdRatio,
+        allowFifoOnPreflight = allowFifoOnPreflight,
+        allowFifoOnMidTurn = allowFifoOnMidTurn,
+        allowFifoOnPostToolResult = allowFifoOnPostToolResult,
+        requireSnapshotBeforeFifo = requireSnapshotBeforeFifo,
+        enableContextStore = enableContextStore,
+        enableStateLedger = enableStateLedger,
+        enableToolSchemaDeferral = enableToolSchemaDeferral,
+        enableFileCondensation = enableFileCondensation,
+        enableManualCompact = enableManualCompact,
+        toolSpillThresholdBytes = toolSpillThresholdBytes,
+        terminalSpillThresholdBytes = terminalSpillThresholdBytes,
+        historySnapshotThresholdTokens = historySnapshotThresholdTokens,
+        fileOutlineThresholdTokens = fileOutlineThresholdTokens,
+        promptCacheAnchorThresholdTokens = promptCacheAnchorThresholdTokens,
+        outputReserveRatio = outputReserveRatio,
+        outputReserveFloorTokens = outputReserveFloorTokens,
+        outputReserveMaxTokens = outputReserveMaxTokens,
+        preflightTokenThreshold = preflightTokenThreshold,
+        midTurnTokenThreshold = midTurnTokenThreshold,
+        postToolResultTokenThreshold = postToolResultTokenThreshold,
+        messageThreshold = messageThreshold,
+        retentionWindowTokens = retentionWindowTokens,
+        maxModelRequestsPerTurn = maxModelRequestsPerTurn,
+        enableLoopHooks = enableLoopHooks,
+        enablePendingWorkGuard = enablePendingWorkGuard,
+        longLoop = longLoop.toFfi(),
+    )
+
+private fun AgentLoopLongLoopPolicy.toFfi(): FfiLongLoopPolicy =
+    FfiLongLoopPolicy(
+        maxToolTurns = maxToolTurns,
+        sidecarByteBudgetPerCall = sidecarByteBudgetPerCall,
+        sidecarTotalByteBudget = sidecarTotalByteBudget,
+        summarizeAfterToolTurns = summarizeAfterToolTurns,
+        compactEveryNToolTurns = compactEveryNToolTurns,
+    )
+
+internal fun AgentLoopSessionCapabilities.toFfi(): FfiSessionCapabilities =
+    FfiSessionCapabilities(
+        summarizationAllowed = summarizationAllowed,
+        kvFixed = kvFixed,
+        toolResultBudgetTokens = toolResultBudgetTokens,
+        contextPolicyTier = contextPolicyTier.toFfi(),
+        toolSchemaDeferralSupported = toolSchemaDeferralSupported,
+        fileBackedContextSupported = fileBackedContextSupported,
+        promptCacheSupported = promptCacheSupported,
+        historyRewriteSupported = historyRewriteSupported,
+        lifecycleHooksSupported = lifecycleHooksSupported,
+    )
+
+private fun AgentLoopContextPolicyTier.toFfi(): FfiContextPolicyTier =
+    when (this) {
+        AgentLoopContextPolicyTier.HOSTED_MUTABLE -> FfiContextPolicyTier.HOSTED_MUTABLE
+        AgentLoopContextPolicyTier.HOSTED_PROXY -> FfiContextPolicyTier.HOSTED_PROXY
+        AgentLoopContextPolicyTier.LOCAL_MUTABLE -> FfiContextPolicyTier.LOCAL_MUTABLE
+        AgentLoopContextPolicyTier.FIXED_KV -> FfiContextPolicyTier.FIXED_KV
+        AgentLoopContextPolicyTier.HIGH_CONTEXT -> FfiContextPolicyTier.HIGH_CONTEXT
+        AgentLoopContextPolicyTier.SMALL_CONTEXT -> FfiContextPolicyTier.SMALL_CONTEXT
+    }
+
+internal fun FfiCompactionTrigger.toDomain(): AgentLoopCompactionTrigger =
+    when (this) {
+        FfiCompactionTrigger.PREFLIGHT -> AgentLoopCompactionTrigger.PREFLIGHT
+        FfiCompactionTrigger.MID_TURN -> AgentLoopCompactionTrigger.MID_TURN
+        FfiCompactionTrigger.POST_TOOL_RESULT -> AgentLoopCompactionTrigger.POST_TOOL_RESULT
+        FfiCompactionTrigger.MANUAL -> AgentLoopCompactionTrigger.MANUAL
+    }
+
+internal fun AgentLoopSessionIoParams.toFfi(): FfiSessionIoParams =
+    FfiSessionIoParams(
+        provider = provider,
+        contextWindowTokens = contextWindowTokens,
+        toolSchemas =
+            toolSchemas.map { entry ->
+                FfiToolSchemaEntry(
+                    name = entry.name,
+                    description = entry.description,
+                    reproducible = entry.reproducible,
+                    deferrable = entry.deferrable,
+                    maxResultBytes = entry.maxResultBytes,
+                )
+            },
+        systemPrompt = systemPrompt,
+    )
+
+internal fun AgentLoopSessionContext.toFfi(): FfiSessionContext =
+    FfiSessionContext(
+        chatId = chatId,
+        userMessageId = userMessageId,
+        assistantMessageId = assistantMessageId,
+        historySnapshotIds = historySnapshotIds,
+        pendingWork = pendingWork,
+        forceFinishBlocked = forceFinishBlocked,
+        includedFiles =
+            includedFiles.map { file ->
+                FfiIncludedFile(path = file.path, tokenEstimate = file.tokenEstimate, content = file.content)
+            },
+    )
+
+internal fun FfiStateLedger.toDomain(): AgentLoopStateLedger =
+    AgentLoopStateLedger(
+        objective = objective,
+        constraints = constraints,
+        decisions = decisions,
+        openQuestions = openQuestions,
+        touchedFiles = touchedFiles,
+        toolDecisions = toolDecisions,
+        artifactStates =
+            artifactStates.map { anchor ->
+                AgentArtifactStateAnchor(
+                    artifactId = anchor.artifactId,
+                    observedTotalBlocks = anchor.observedTotalBlocks,
+                    lastBlockPreview = anchor.lastBlockPreview,
+                    continuationInstruction = anchor.continuationInstruction,
+                )
+            },
+        summaryRefs = summaryRefs,
+        historyRefs = historyRefs,
+        retired = retired,
+        retirementArtifacts = retirementArtifacts,
+    )
+
+internal fun AgentModelTurnResult.toFfi(loggingPort: LoggingPort? = null): FfiModelResponse =
+    FfiModelResponse(
+        assistantText = FfiPayloadGuard.capAssistantText(assistantText, loggingPort),
+        toolCalls = toolCalls.map { it.toFfi(loggingPort) },
+        finishReason = finishReason.toFfi(),
+        providerReasoningContent = providerReasoningContent,
+    )
+
+private fun AgentRawToolCall.toFfi(loggingPort: LoggingPort? = null): FfiRawToolCall =
+    FfiRawToolCall(
+        id = id,
+        name = name,
+        argumentsJson = FfiPayloadGuard.capToolArgs(argumentsJson, name, loggingPort),
+    )
+
+private fun AgentFinishReason.toFfi(): FfiFinishReason =
+    when (this) {
+        AgentFinishReason.ToolUse -> FfiFinishReason.ToolUse
+        AgentFinishReason.Stop -> FfiFinishReason.Stop
+        AgentFinishReason.MaxTokens -> FfiFinishReason.MaxTokens
+        is AgentFinishReason.Other -> FfiFinishReason.Other(reason)
+    }
+
+internal fun AgentToolResult.toFfi(): FfiToolResultRecord =
+    FfiToolResultRecord(
+        callId = callId,
+        resultJson = resultJson,
+        truncated = truncated,
+        softFailure = softFailure,
+        activatedToolNames = activatedToolNames,
+    )
+
+internal fun AgentSummaryResult.toFfi(): FfiSummaryResult =
+    FfiSummaryResult(
+        summaryText = summaryText,
+        lastMessageId = lastMessageId,
+    )
+
+internal fun AgentLoopToolCallFormat.toFfi(): FfiToolCallFormat =
+    when (this) {
+        AgentLoopToolCallFormat.STRUCTURED -> FfiToolCallFormat.STRUCTURED
+        AgentLoopToolCallFormat.DSML -> FfiToolCallFormat.DSML
+        AgentLoopToolCallFormat.CDATA -> FfiToolCallFormat.CDATA
+        AgentLoopToolCallFormat.BRACKET_ARRAY -> FfiToolCallFormat.BRACKET_ARRAY
+        AgentLoopToolCallFormat.XML_TOOL_CALL -> FfiToolCallFormat.XML_TOOL_CALL
+        AgentLoopToolCallFormat.RAW_JSON -> FfiToolCallFormat.RAW_JSON
+        AgentLoopToolCallFormat.CALL_BRACE -> FfiToolCallFormat.CALL_BRACE
     }
