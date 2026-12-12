@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
 import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.domain.qualifier.PipelineDataStore
 import kotlinx.coroutines.flow.firstOrNull
@@ -27,6 +28,7 @@ class PipelineStateRepositoryImpl
     @Inject
     constructor(
         @param:PipelineDataStore private val dataStore: DataStore<Preferences>,
+        private val pipelineStateSerializer: PipelineStateSerializer,
         private val localEncryption: LocalDataEncryptionService = LocalDataEncryptionService.NoOp,
         private val loggingPort: LoggingPort = NoOpLoggingPort,
     ) : PipelineStatePort {
@@ -43,7 +45,7 @@ class PipelineStateRepositoryImpl
             state: PipelineState,
         ) {
             val key = pipelineStateKey(chatId)
-            val serialized = state.toJson()
+            val serialized = pipelineStateSerializer.toJson(state)
 
             val aad = pipelineAad(chatId)
             dataStore.edit { preferences ->
@@ -59,7 +61,7 @@ class PipelineStateRepositoryImpl
             val serialized = decryptAndRepair(chatId = chatId, stored = stored)
 
             return try {
-                PipelineState.fromJson(serialized)
+                pipelineStateSerializer.fromJson(serialized)
             } catch (_: Exception) {
                 null
             }

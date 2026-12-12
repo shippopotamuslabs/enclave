@@ -87,33 +87,6 @@ class PipelineStateTest {
     }
 
     @Test
-    fun `toJson and fromJson round-trip serialization`() {
-        val original =
-            PipelineState(
-                chatId = "chat123",
-                currentStep = PipelineStep.DRAFT_TWO,
-                userMessage = "Test prompt",
-                stepOutputs =
-                    mapOf(
-                        PipelineStep.DRAFT_ONE to "Draft one output",
-                        PipelineStep.DRAFT_TWO to "Draft two output",
-                    ),
-                thinkingSteps = listOf("Step 1", "Step 2"),
-                startTimeMs = 1000L,
-            )
-
-        val json = original.toJson()
-        val restored = PipelineState.fromJson(json)
-
-        assertEquals(original.chatId, restored.chatId)
-        assertEquals(original.currentStep, restored.currentStep)
-        assertEquals(original.userMessage, restored.userMessage)
-        assertEquals(original.stepOutputs[PipelineStep.DRAFT_ONE], restored.stepOutputs[PipelineStep.DRAFT_ONE])
-        assertEquals(original.stepOutputs[PipelineStep.DRAFT_TWO], restored.stepOutputs[PipelineStep.DRAFT_TWO])
-        assertEquals(original.thinkingSteps, restored.thinkingSteps)
-    }
-
-    @Test
     fun `accumulatedThinking joins all step outputs`() {
         val state =
             PipelineState(

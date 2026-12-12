@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.moa
 
 import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
+import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
 import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.GetPipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
@@ -37,6 +38,7 @@ class InferenceServicePipelineExecutor
         private val clearPipelineStateUseCase: ClearPipelineStateUseCase,
         private val getPipelineStateUseCase: GetPipelineStateUseCase,
         private val inferenceEventBus: InferenceEventBus,
+        private val pipelineStateSerializer: PipelineStateSerializer,
     ) : PipelineExecutorPort {
         override fun executePipeline(
             chatId: String,
@@ -47,7 +49,7 @@ class InferenceServicePipelineExecutor
         ): Flow<MessageGenerationState> =
             flow {
                 val initialState = PipelineState.createInitial(chatId, userMessage, toolingEnabled)
-                val stateJson = initialState.toJson()
+                val stateJson = pipelineStateSerializer.toJson(initialState)
                 val stateFlow = inferenceEventBus.openPipelineRequest(chatId)
                 try {
                     serviceStarter.startService(
@@ -99,7 +101,7 @@ class InferenceServicePipelineExecutor
                 }
             }
 
-            val stateJson = savedState.toJson()
+            val stateJson = pipelineStateSerializer.toJson(savedState)
 
             // Open the stream BEFORE starting the service (same race-condition fix as executePipeline).
             val stateFlow = inferenceEventBus.openPipelineRequest(chatId)

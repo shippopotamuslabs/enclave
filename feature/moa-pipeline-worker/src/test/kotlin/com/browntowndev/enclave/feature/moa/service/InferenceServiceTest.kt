@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePipelineStatePort
+import com.browntowndev.enclave.core.testing.FakePipelineStateSerializer
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -69,6 +70,7 @@ class InferenceServiceTest {
     private val activeModelProvider = FakeActiveModelProvider()
     private val inferenceEventBus = InferenceEventBus()
     private val pipelineStateRepository = FakePipelineStatePort()
+    private val pipelineStateSerializer = FakePipelineStateSerializer()
     private val testDispatcher = StandardTestDispatcher()
 
     private fun testActiveConfig(contextWindow: Int? = null) =
@@ -120,6 +122,7 @@ class InferenceServiceTest {
                 ClearPipelineStateUseCase(pipelineStateRepository),
             )
         service.inferenceEventBus = inferenceEventBus
+        service.pipelineStateSerializer = pipelineStateSerializer
         service.chatGenerationProgressPersister =
             ChatGenerationProgressPersister(
                 chatRepository = FakeChatPort(),
@@ -216,6 +219,8 @@ class InferenceServiceTest {
                     putExtra(InferenceService.EXTRA_CHAT_ID, "chat-123")
                     putExtra(InferenceService.EXTRA_STATE_JSON, "invalid-json")
                 }
+
+            pipelineStateSerializer.fromJsonFailure = IllegalArgumentException("Invalid JSON")
 
             service.onStartCommand(intent, 0, 1)
             advanceUntilIdle()
@@ -330,7 +335,7 @@ class InferenceServiceTest {
                 Intent().apply {
                     action = InferenceService.ACTION_RESUME
                     putExtra(InferenceService.EXTRA_CHAT_ID, "chat-123")
-                    putExtra(InferenceService.EXTRA_STATE_JSON, savedState.toJson())
+                    putExtra(InferenceService.EXTRA_STATE_JSON, pipelineStateSerializer.toJson(savedState))
                 }
 
             val gate = CompletableDeferred<Unit>()

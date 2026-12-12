@@ -29,6 +29,7 @@ import com.browntowndev.enclave.application.port.inference.CommittedInferencePro
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort
+import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.media.AudioCapturePort
@@ -170,6 +171,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.MessageRepos
 import com.browntowndev.enclave.core.infrastructure.data.repository.ModelConfigProviderImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.OutboundToolConfirmationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.repository.PipelineStateRepositoryImpl
+import com.browntowndev.enclave.core.infrastructure.data.repository.PipelineStateSerializerImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider
 import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.StudioRepositoryImpl
@@ -733,6 +735,10 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindPipelineStateRepository(impl: PipelineStateRepositoryImpl): PipelineStatePort
+
+    @Binds
+    @Singleton
+    abstract fun bindPipelineStateSerializer(impl: PipelineStateSerializerImpl): PipelineStateSerializer
 
     @Binds
     @Singleton
