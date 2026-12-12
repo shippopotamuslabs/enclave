@@ -3,6 +3,14 @@ package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
+import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
+import com.browntowndev.enclave.domain.model.inference.EditFileParams
+import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
+import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
+import com.browntowndev.enclave.domain.model.inference.RunCommandParams
+import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
+import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
+import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
 import com.browntowndev.enclave.domain.model.inference.FindingCategory
@@ -368,5 +376,62 @@ class ToolArgumentsCodecTest {
         assertEquals("WORD", obj["targetFormat"]!!.jsonPrimitive.content)
         assertEquals("Body", obj["content"]!!.jsonPrimitive.content)
         assertEquals(params, ToolArgumentsCodec.decode(ToolArgumentsCodec.GENERATE_ARTIFACT_TOOL_NAME, json))
+    }
+
+    @Test
+    fun `decode run_command drops a hallucinated session id`() {
+        val params =
+            ToolArgumentsCodec.decode(
+                ToolDefinition.RUN_COMMAND.name,
+                """{"command":"ls -la","session_id":"s-1","chat_id":"c-1"}""",
+            ) as RunCommandParams
+
+        assertEquals("ls -la", params.command)
+        assertNull(params.timeout_ms)
+        val encoded = ToolArgumentsCodec.encode(params)
+        assertFalse(encoded.contains("session_id"))
+        assertFalse(encoded.contains("chat_id"))
+    }
+
+    @Test
+    fun `decode coding tools round-trip representative arguments`() {
+        val start =
+            ToolArgumentsCodec.decode(
+                ToolDefinition.START_CODING_SESSION.name,
+                """{"environment":"stratum","project":"enclave"}""",
+            ) as StartCodingSessionParams
+        assertEquals("stratum", start.environment)
+        assertEquals("enclave", start.project)
+
+        val edit =
+            ToolArgumentsCodec.decode(
+                ToolDefinition.EDIT_FILE.name,
+                """{"path":"a.kt","old_text":"x","new_text":"y"}""",
+            ) as EditFileParams
+        assertEquals("a.kt", edit.path)
+        assertEquals("x", edit.old_text)
+        assertEquals("y", edit.new_text)
+
+        val todos =
+            ToolArgumentsCodec.decode(
+                ToolDefinition.SET_CODING_TODOS.name,
+                """{"todos":["one","two"]}""",
+            ) as SetCodingTodosParams
+        assertEquals(listOf("one", "two"), todos.todos)
+
+        val log =
+            ToolArgumentsCodec.decode(
+                ToolDefinition.READ_PROCESS_LOG.name,
+                """{"process_id":"p1","lines":50}""",
+            ) as ReadProcessLogParams
+        assertEquals("p1", log.process_id)
+        assertEquals(50, log.lines)
+    }
+
+    @Test
+    fun `decode empty-params coding tools from an empty object`() {
+        assertTrue(ToolArgumentsCodec.decode(ToolDefinition.LIST_PROCESSES.name, "{}") is ListProcessesParams)
+        assertTrue(ToolArgumentsCodec.decode(ToolDefinition.CODING_SESSION_STATUS.name, "{}") is CodingSessionStatusParams)
+        assertTrue(ToolArgumentsCodec.decode(ToolDefinition.STOP_CODING_SESSION.name, "{}") is StopCodingSessionParams)
     }
 }

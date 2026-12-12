@@ -3,7 +3,10 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.ToolSearchDocument
+import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
+import com.browntowndev.enclave.domain.search.ToolBm25Index
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -451,4 +454,56 @@ class ToolSearchResolverTest {
                 },
             )
         }
+    @Test
+    fun `CAC-03 coding capability query activates start_coding_session`() =
+        runTest {
+            val codingDefinitions =
+                listOf(
+                    ToolDefinition.START_CODING_SESSION,
+                    ToolDefinition.RUN_COMMAND,
+                    ToolDefinition.READ_FILE,
+                    ToolDefinition.WRITE_FILE,
+                    ToolDefinition.EDIT_FILE,
+                    ToolDefinition.LIST_PROCESSES,
+                    ToolDefinition.READ_PROCESS_LOG,
+                    ToolDefinition.KILL_PROCESS,
+                    ToolDefinition.CODING_SESSION_STATUS,
+                    ToolDefinition.SET_CODING_TODOS,
+                    ToolDefinition.STOP_CODING_SESSION,
+                )
+            val catalog = (listOf(ToolDefinition.SEARCH_TOOLS) + codingDefinitions).map { it.catalogEntry() }
+            val documents =
+                catalog.map { entry ->
+                    ToolSearchDocument(
+                        toolName = entry.name,
+                        searchableText =
+                            listOf(entry.name, entry.description, entry.categoryTags.joinToString(" "))
+                                .joinToString(" ")
+                                .lowercase(),
+                    )
+                }
+            val index =
+                ToolSearchIndexSnapshot(
+                    documents = documents,
+                    bm25 = ToolBm25Index.build(documents),
+                    embeddingsByToolName = emptyMap(),
+                )
+
+            val result =
+                resolver.resolve(
+                    query = "start a coding session in a remote sandbox environment and run commands",
+                    limit = 5,
+                    toolCatalog = catalog,
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
+                    searchIndex = index,
+                    embeddingEngine = FakeEmbeddingEngine(),
+                    strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+                )
+
+            assertTrue(
+                result.activatedToolNames.contains("start_coding_session"),
+                "activated=${result.activatedToolNames} json=${result.resultJson}",
+            )
+        }
+
 }

@@ -91,6 +91,7 @@ class ChatInferenceRequestPreparer(
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
         val webSearchConfigured = settings.isWebSearchSkillConfigured()
         val xSearchConfigured = settings.isXSearchSkillConfigured()
+        val cacConfigured = settings.cacConfig.isConfigured && settings.cacPasswordPresent
         // Turn-local history snapshot (ENC-641): the executor loads the conversation
         // once and shares it with URL registration, image resolution, and
         // rehydration. Standalone callers load here only when web-search URL
@@ -360,6 +361,19 @@ class ChatInferenceRequestPreparer(
                     add(ToolDefinition.X_TRENDING)
                     add(ToolDefinition.X_USER_TWEETS)
                     add(ToolDefinition.X_MENTION_SEARCH)
+                }
+                if (cacConfigured) {
+                    add(ToolDefinition.START_CODING_SESSION)
+                    add(ToolDefinition.RUN_COMMAND)
+                    add(ToolDefinition.READ_FILE)
+                    add(ToolDefinition.WRITE_FILE)
+                    add(ToolDefinition.EDIT_FILE)
+                    add(ToolDefinition.LIST_PROCESSES)
+                    add(ToolDefinition.READ_PROCESS_LOG)
+                    add(ToolDefinition.KILL_PROCESS)
+                    add(ToolDefinition.CODING_SESSION_STATUS)
+                    add(ToolDefinition.SET_CODING_TODOS)
+                    add(ToolDefinition.STOP_CODING_SESSION)
                 }
                 imageTool?.takeIf { it.name.isNotBlank() }?.let { add(it) }
                 videoTool?.takeIf { it.name.isNotBlank() }?.let { add(it) }

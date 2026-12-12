@@ -114,6 +114,17 @@ private val INTERNET_DEPENDENT_TOOL_NAMES =
         ToolDefinition.X_TRENDING.name,
         ToolDefinition.X_USER_TWEETS.name,
         ToolDefinition.X_MENTION_SEARCH.name,
+        ToolDefinition.START_CODING_SESSION.name,
+        ToolDefinition.RUN_COMMAND.name,
+        ToolDefinition.READ_FILE.name,
+        ToolDefinition.WRITE_FILE.name,
+        ToolDefinition.EDIT_FILE.name,
+        ToolDefinition.LIST_PROCESSES.name,
+        ToolDefinition.READ_PROCESS_LOG.name,
+        ToolDefinition.KILL_PROCESS.name,
+        ToolDefinition.CODING_SESSION_STATUS.name,
+        ToolDefinition.SET_CODING_TODOS.name,
+        ToolDefinition.STOP_CODING_SESSION.name,
     )
 
 /**

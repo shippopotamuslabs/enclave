@@ -22,6 +22,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -283,9 +284,75 @@ class ChatInferenceRequestPreparerToolSearchTest {
             )
         }
 
+    @Test
+    fun `CAC-01 unconfigured cac keeps coding family out of catalog and active tools`() =
+        runTest {
+            val preparer = preparer(searchEnabled = true, imageTarget = null)
+
+            val request =
+                preparer(
+                    prompt = "Hello",
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.FAST,
+                )
+
+            val catalogNames = request.options.toolCatalog.map { it.name }
+            val activeNames = request.options.activeTools.map { it.name }
+            assertAll(
+                { assertTrue(codingToolNames.all { it !in catalogNames }, "catalog should exclude coding family: $catalogNames") },
+                { assertTrue(codingToolNames.all { it !in activeNames }, "active tools should exclude coding family: $activeNames") },
+            )
+        }
+
+    @Test
+    fun `CAC-02 configured cac puts coding family in catalog on demand but not preloaded`() =
+        runTest {
+            val preparer = preparer(searchEnabled = true, imageTarget = null, cacConfigured = true)
+
+            val request =
+                preparer(
+                    prompt = "Hello",
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.FAST,
+                )
+
+            val catalogNames = request.options.toolCatalog.map { it.name }
+            val activeNames = request.options.activeTools.map { it.name }
+            assertAll(
+                { assertTrue(codingToolNames.all { it in catalogNames }, "catalog should contain coding family: $catalogNames") },
+                { assertTrue(codingToolNames.all { it !in activeNames }, "coding family must not preload: $activeNames") },
+                {
+                    assertEquals(
+                        ToolDisclosureMode.DISCLOSE_ON_DEMAND,
+                        request.options.toolCatalog.single { it.name == "run_command" }.disclosureMode,
+                    )
+                },
+            )
+        }
+
+    private val codingToolNames =
+        listOf(
+            "start_coding_session",
+            "run_command",
+            "read_file",
+            "write_file",
+            "edit_file",
+            "list_processes",
+            "read_process_log",
+            "kill_process",
+            "coding_session_status",
+            "set_coding_todos",
+            "stop_coding_session",
+        )
+
     private fun preparer(
         searchEnabled: Boolean,
         imageTarget: ResolvedImageTarget?,
+        cacConfigured: Boolean = false,
         visionConfig: ActiveModelConfiguration? = null,
         monotonicToolActivation: InMemoryMonotonicToolActivationStore = InMemoryMonotonicToolActivationStore(),
     ): ChatInferenceRequestPreparer {
@@ -318,6 +385,13 @@ class ChatInferenceRequestPreparerToolSearchTest {
                         SettingsData(
                             searchEnabled = searchEnabled,
                             tavilyKeyPresent = searchEnabled,
+                            cacConfig =
+                                CacConfig(
+                                    daemonUrl = if (cacConfigured) "https://daemon.example.com" else "",
+                                    defaultEnvironment = "stratum",
+                                    defaultProject = "enclave",
+                                ),
+                            cacPasswordPresent = cacConfigured,
                         ),
                 ),
             messageRepository =
