@@ -24,6 +24,8 @@ import androidx.work.impl.utils.taskexecutor.SerialExecutor
 import androidx.work.impl.utils.taskexecutor.TaskExecutor
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
+import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
@@ -2981,6 +2983,60 @@ class FakeMessageCommittedInferencePromptDao : MessageCommittedInferencePromptDa
     }
 }
 
+class FakeCacChatBindingDao : CacChatBindingDao() {
+    private val store = linkedMapOf<String, CacChatBindingEntity>()
+    private val flows = linkedMapOf<String, MutableStateFlow<CacChatBindingEntity?>>()
+
+    private fun flowFor(chatId: String): MutableStateFlow<CacChatBindingEntity?> =
+        flows.getOrPut(chatId) { MutableStateFlow(store[chatId]) }
+
+    private fun publish(chatId: String) {
+        flowFor(chatId).value = store[chatId]
+    }
+
+    override suspend fun upsert(entity: CacChatBindingEntity): Long {
+        store[entity.chatId] = entity
+        publish(entity.chatId)
+        return 1L
+    }
+
+    override fun observeByChatId(chatId: String): Flow<CacChatBindingEntity?> = flowFor(chatId)
+
+    override suspend fun getByChatId(chatId: String): CacChatBindingEntity? = store[chatId]
+
+    override suspend fun getAll(): List<CacChatBindingEntity> = store.values.toList()
+
+    override suspend fun getPendingStops(): List<CacChatBindingEntity> = store.values.filter { it.pendingStop }
+
+    override suspend fun updateStatus(
+        chatId: String,
+        status: String,
+        updatedAt: Long,
+    ): Int {
+        val existing = store[chatId] ?: return 0
+        store[chatId] = existing.copy(status = status, updatedAt = updatedAt)
+        publish(chatId)
+        return 1
+    }
+
+    override suspend fun markPendingStop(
+        chatId: String,
+        requestedAt: Long,
+        updatedAt: Long,
+    ): Int {
+        val existing = store[chatId] ?: return 0
+        store[chatId] = existing.copy(pendingStop = true, stopRequestedAt = requestedAt, updatedAt = updatedAt)
+        publish(chatId)
+        return 1
+    }
+
+    override suspend fun deleteByChatId(chatId: String): Int {
+        val removed = store.remove(chatId) != null
+        if (removed) publish(chatId)
+        return if (removed) 1 else 0
+    }
+}
+
 /**
  * [EnclaveDatabase] subclass returning the hand-written DAO fakes, sharing one
  * [FakeMessageStore] across the message sub-DAOs. There is no SQLite backing:
@@ -3022,6 +3078,7 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     private val fakeProfileCorpusDao = FakeProfileCorpusDao()
     private val fakeProfileFindingsDao = FakeProfileFindingsDao()
     private val fakeProfileAnalysisRunDao = FakeProfileAnalysisRunDao()
+    private val fakeCacChatBindingDao = FakeCacChatBindingDao()
 
     override fun chatDao(): ChatDao = fakeChatDao
 
@@ -3084,6 +3141,8 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     override fun profileFindingsDao(): ProfileFindingsDao = fakeProfileFindingsDao
 
     override fun profileAnalysisRunDao(): ProfileAnalysisRunDao = fakeProfileAnalysisRunDao
+
+    override fun cacChatBindingDao(): CacChatBindingDao = fakeCacChatBindingDao
 
     private val fakeOpenHelper = FakeSupportSQLiteOpenHelper()
     private val fakeInvalidationTracker = InvalidationTracker(this)

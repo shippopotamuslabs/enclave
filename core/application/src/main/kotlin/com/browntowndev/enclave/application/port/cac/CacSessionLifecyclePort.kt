@@ -1,0 +1,81 @@
+package com.browntowndev.enclave.application.port.cac
+
+import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+
+/**
+ * Host-managed lifecycle for CAC sessions bound to Enclave chats (ENC-379/388).
+ *
+ * Owns the mapping between a chat and its daemon session: create-and-persist
+ * (including the provisioning poll), reattach on chat open, the
+ * complete-then-stop terminal flow, and stop-on-chat-delete with a tombstone
+ * plus WorkManager retry when the daemon is unreachable at delete time.
+ *
+ * A binding is pinned to the normalized daemon URL it was created against:
+ * when the configured daemon changes, reattach reports
+ * CacReattachOutcome.DaemonMismatch instead of silently talking to a
+ * different daemon. Methods throw CacRemoteException subtypes for
+ * transport/configuration failures except onChatDeleted and
+ * stopAllBoundSessions, which are best-effort cleanup hooks that never
+ * throw (a deleted chat must not come back as an error because the daemon
+ * is down; the pending stop is retried by a worker).
+ */
+interface CacSessionLifecyclePort {
+    suspend fun createAndBind(
+        chatId: String,
+        environment: String?,
+        project: String?,
+    ): CacChatBinding
+
+    suspend fun reattach(chatId: String): CacReattachOutcome
+
+    suspend fun completeAndStop(
+        chatId: String,
+        summary: String? = null,
+    )
+
+    suspend fun failAndStop(
+        chatId: String,
+        error: String? = null,
+    )
+
+    suspend fun stop(chatId: String)
+
+    suspend fun onChatDeleted(chatId: String)
+
+    suspend fun stopAllBoundSessions()
+
+    fun observeBinding(chatId: String): Flow<CacChatBinding?>
+}
+
+/** No-op lifecycle for contexts without a binding store (tests, previews). */
+object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
+    override suspend fun createAndBind(
+        chatId: String,
+        environment: String?,
+        project: String?,
+    ): CacChatBinding = throw CacRemoteException.NotConfigured
+
+    override suspend fun reattach(chatId: String): CacReattachOutcome = CacReattachOutcome.NoBinding
+
+    override suspend fun completeAndStop(
+        chatId: String,
+        summary: String?,
+    ) = Unit
+
+    override suspend fun failAndStop(
+        chatId: String,
+        error: String?,
+    ) = Unit
+
+    override suspend fun stop(chatId: String) = Unit
+
+    override suspend fun onChatDeleted(chatId: String) = Unit
+
+    override suspend fun stopAllBoundSessions() = Unit
+
+    override fun observeBinding(chatId: String): Flow<CacChatBinding?> = flowOf(null)
+}
