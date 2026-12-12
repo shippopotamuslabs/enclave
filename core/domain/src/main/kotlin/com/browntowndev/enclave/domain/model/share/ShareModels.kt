@@ -2,9 +2,7 @@ package com.browntowndev.enclave.domain.model.share
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import kotlinx.serialization.Serializable
 
-@Serializable
 data class SharedChat(
     val id: String,
     val messages: List<SharedMessage>,
@@ -15,7 +13,6 @@ data class SharedChat(
     val sourceChatId: String? = null,
 )
 
-@Serializable
 data class SharedMessage(
     val role: String,
     val content: String,
@@ -26,13 +23,11 @@ data class SharedMessage(
     val fileAttachments: List<SharedFileAttachment> = emptyList(),
 )
 
-@Serializable
 data class SharedFileAttachment(
     val name: String,
     val content: String,
 )
 
-@Serializable
 data class SharedMedia(
     val id: String,
     val mediaType: String,

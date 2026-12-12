@@ -173,7 +173,7 @@ class FirestoreShareRepository
                     sourceChatId = chatId?.value,
                 )
 
-            val json = Json.encodeToString(payload)
+            val json = Json.encodeToString(payload.toDto())
             val encryptedData = encryptBytes(json.toByteArray(StandardCharsets.UTF_8), secretKey)
             val ivBytes = encryptedData.copyOfRange(0, IV_LENGTH_BYTES)
             val ciphertextBytes = encryptedData.copyOfRange(IV_LENGTH_BYTES, encryptedData.size)
@@ -325,7 +325,7 @@ class FirestoreShareRepository
                                 decryptBytes(encryptedBytes, secretKey)
                             }
                         val json = String(decryptedBytes, StandardCharsets.UTF_8)
-                        Json.decodeFromString<com.browntowndev.enclave.domain.model.share.SharedChat>(json)
+                        Json.decodeFromString<SharedChatDto>(json).toDomain()
                     } catch (e: Exception) {
                         loggingPort.error(TAG, "Decryption failed", e)
                         null
