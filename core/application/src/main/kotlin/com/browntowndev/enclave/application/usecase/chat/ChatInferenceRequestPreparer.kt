@@ -91,7 +91,7 @@ class ChatInferenceRequestPreparer(
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
         val webSearchConfigured = settings.isWebSearchSkillConfigured()
         val xSearchConfigured = settings.isXSearchSkillConfigured()
-        val cacConfigured = settings.cacConfig.isConfigured && settings.cacPasswordPresent
+        val cacConfigured = settings.isCacConfigured
         // Turn-local history snapshot (ENC-641): the executor loads the conversation
         // once and shares it with URL registration, image resolution, and
         // rehydration. Standalone callers load here only when web-search URL
