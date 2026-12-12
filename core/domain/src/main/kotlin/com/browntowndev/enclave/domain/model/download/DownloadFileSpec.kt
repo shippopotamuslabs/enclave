@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.domain.model.download
 
-import kotlinx.serialization.Serializable
-
 /**
  * Pure transfer descriptor used by ModelDownloadWorker.
  *
@@ -17,7 +15,6 @@ import kotlinx.serialization.Serializable
  * - temperature/top-p/top-k/etc.
  * - any repository-only state
  */
-@Serializable
 data class DownloadFileSpec(
     val remoteFileName: String,
     val localFileName: String,
