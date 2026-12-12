@@ -774,6 +774,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -794,6 +796,8 @@ internal interface IntegrityCheckingUniffiLib : Library {
 fun uniffi_agent_core_checksum_func_create_agent_engine(
 ): Short
 fun uniffi_agent_core_checksum_func_create_tool_stream_gate(
+): Short
+fun uniffi_agent_core_checksum_func_detect_tool_call_format(
 ): Short
 fun uniffi_agent_core_checksum_func_has_local_tool_contract(
 ): Short
@@ -950,6 +954,8 @@ fun uniffi_agent_core_fn_func_create_agent_engine(uniffi_out_err: UniffiRustCall
 ): Pointer
 fun uniffi_agent_core_fn_func_create_tool_stream_gate(`allowToolCall`: Byte,`toolCallFormat`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Pointer
+fun uniffi_agent_core_fn_func_detect_tool_call_format(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_agent_core_fn_func_has_local_tool_contract(`systemPrompt`: RustBuffer.ByValue,`toolCallFormat`: RustBuffer.ByValue,`toolSemantics`: RustBuffer.ByValue,`toolSpecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 fun uniffi_agent_core_fn_func_parse_tool_calls(`raw`: RustBuffer.ByValue,`toolCallFormat`: RustBuffer.ByValue,`toolSemantics`: RustBuffer.ByValue,`toolSpecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1095,6 +1101,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_func_create_tool_stream_gate() != 6369.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_agent_core_checksum_func_detect_tool_call_format() != 2688.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_func_has_local_tool_contract() != 29218.toShort()) {
@@ -6383,6 +6392,38 @@ public object FfiConverterOptionalTypeFfiToolSemantics: FfiConverterRustBuffer<F
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeFfiToolCallFormat: FfiConverterRustBuffer<FfiToolCallFormat?> {
+    override fun read(buf: ByteBuffer): FfiToolCallFormat? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiToolCallFormat.read(buf)
+    }
+
+    override fun allocationSize(value: FfiToolCallFormat?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiToolCallFormat.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiToolCallFormat?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiToolCallFormat.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -7051,6 +7092,28 @@ public object FfiConverterSequenceTypeFfiSpecialValueRepair: FfiConverterRustBuf
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_func_create_tool_stream_gate(
         FfiConverterBoolean.lower(`allowToolCall`),FfiConverterTypeFfiToolCallFormat.lower(`toolCallFormat`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Which envelope shape `raw` is, in one crossing (CHOMP-91).
+         *
+         * Tries every non-structured shape with the canonical strong-marker
+         * matchers and returns the earliest hit as
+         * [`FfiToolCallFormat`](super::types::FfiToolCallFormat). `None` is plain
+         * text (no marker), not
+         * [`FfiToolCallFormat::Structured`](super::types::FfiToolCallFormat::Structured).
+         *
+         * A hit commits the shape. Pass it to [`parse_tool_calls`]: an unknown
+         * tool fails in that shape and is not probed as another shape.
+         * [`parse_tool_calls`] still runs only the format the caller passes.
+         */ fun `detectToolCallFormat`(`raw`: kotlin.String): FfiToolCallFormat? {
+            return FfiConverterOptionalTypeFfiToolCallFormat.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_agent_core_fn_func_detect_tool_call_format(
+        FfiConverterString.lower(`raw`),_status)
 }
     )
     }

@@ -37,16 +37,19 @@ private fun rustHasLocalToolContract(
     toolSpecs: List<FfiToolSpec>,
 ): Boolean = hasLocalToolContract(systemPrompt, toolCallFormat, toolSemantics, toolSpecs)
 
+private fun rustDetectToolCallFormat(raw: String): FfiToolCallFormat? = detectToolCallFormat(raw)
+
 /**
  * Hilt-injected adapter wiring [ToolEnvelopeParserPort] to the UniFFI-exported
  * Rust `tool_parse` pipeline in `agent_core`.
  *
  * Semantics/catalog specs are generated from tool definitions by
- * [ToolSemanticsFfiMapper]/[ToolCatalogFfiMapper] (ENC-701). The Rust parser
- * mines exactly one declared envelope format per call (ENC-300), so `parse`
- * detects which of Enclave's known shapes the raw text carries (via the Rust
- * contract detector) and declares that shape; undetected text falls back to
- * the primary XML tool-call shape and fails loud there.
+ * [ToolSemanticsFfiMapper]/[ToolCatalogFfiMapper] (ENC-701). Envelope shape
+ * is one FFI crossing, [detectToolCallFormat] (CHOMP-91): the earliest
+ * canonical strong marker commits the shape, and [parse] then calls the
+ * existing declared-format parser. Plain text (no marker) falls back to
+ * XML_TOOL_CALL and fails loud there. An unknown tool fails as UnknownTool
+ * in the committed shape.
  */
 @Singleton
 class RustToolEnvelopeParser
@@ -72,6 +75,7 @@ class RustToolEnvelopeParser
             FfiToolSemantics?,
             List<FfiToolSpec>,
         ) -> Boolean = ::rustHasLocalToolContract
+        internal var detectToolCallFormatDelegate: (String) -> FfiToolCallFormat? = ::rustDetectToolCallFormat
 
         override fun parse(
             raw: String,
@@ -80,7 +84,7 @@ class RustToolEnvelopeParser
             runCatching {
                 val semantics = ToolSemanticsFfiMapper.semanticsFor(toolNames)
                 val specs = ToolCatalogFfiMapper.specsFor(toolNames)
-                val format = detectFormat(raw, semantics, specs) ?: FfiToolCallFormat.XML_TOOL_CALL
+                val format = detectToolCallFormatDelegate(raw) ?: FfiToolCallFormat.XML_TOOL_CALL
                 parseToolCallsDelegate(raw, format, semantics, specs).toDomain()
             }
                 .onSuccess { batch ->
@@ -133,6 +137,11 @@ class RustToolEnvelopeParser
             systemPrompt: String?,
             toolNames: Collection<String>,
         ): Boolean {
+            val prompt = systemPrompt.orEmpty()
+            val format =
+                runCatching { detectToolCallFormatDelegate(prompt) }
+                    .getOrElse { throw IllegalStateException("Rust tool parser unavailable", it) }
+                    ?: return false
             val semantics =
                 try {
                     ToolSemanticsFfiMapper.semanticsFor(toolNames)
@@ -145,50 +154,11 @@ class RustToolEnvelopeParser
                 } catch (e: IllegalArgumentException) {
                     throw IllegalStateException("Rust tool parser unavailable", e)
                 }
-            var firstFailure: Throwable? = null
-            KNOWN_FORMATS.forEach { format ->
-                val result =
-                    runCatching {
-                        hasLocalToolContractDelegate(systemPrompt.orEmpty(), format, semantics, specs)
-                    }
-                if (result.getOrNull() == true) return true
-                result.exceptionOrNull()?.let { firstFailure = firstFailure ?: it }
-            }
-            if (firstFailure != null) {
-                throw IllegalStateException("Rust tool parser unavailable", firstFailure)
-            }
-            return false
+            return runCatching { hasLocalToolContractDelegate(prompt, format, semantics, specs) }
+                .getOrElse { throw IllegalStateException("Rust tool parser unavailable", it) }
         }
 
         override fun buildToolResultMessage(resultJson: String): String = "<tool_result>$resultJson</tool_result>"
-
-        private fun detectFormat(
-            raw: String,
-            semantics: FfiToolSemantics,
-            specs: List<FfiToolSpec>,
-        ): FfiToolCallFormat? =
-            sniffFormat(raw)
-                ?: KNOWN_FORMATS.firstOrNull { format ->
-                    runCatching { hasLocalToolContractDelegate(raw, format, semantics, specs) }.getOrNull() == true
-                }
-
-        /**
-         * Host-side shape declaration (ENC-300): the Rust parser mines exactly
-         * the declared shape, so Enclave declares by inspecting the known
-         * markers first. Catalog-aware contract detection alone misses
-         * envelopes naming unknown tools, which must still parse (and fail)
-         * in their own shape.
-         */
-        private fun sniffFormat(raw: String): FfiToolCallFormat? =
-            when {
-                raw.contains("DSML", ignoreCase = true) -> FfiToolCallFormat.DSML
-                raw.contains("[TOOL_CALLS]") -> FfiToolCallFormat.BRACKET_ARRAY
-                raw.contains("<![CDATA[") -> FfiToolCallFormat.CDATA
-                raw.contains("<tool_call") -> FfiToolCallFormat.XML_TOOL_CALL
-                CALL_BRACE_MARKER.containsMatchIn(raw) -> FfiToolCallFormat.CALL_BRACE
-                raw.trimStart().startsWith("{") && raw.contains("\"name\"") -> FfiToolCallFormat.RAW_JSON
-                else -> null
-            }
 
         private fun FfiToolParseBatch.toDomain(): ToolEnvelopeBatch =
             ToolEnvelopeBatch(
@@ -230,21 +200,6 @@ class RustToolEnvelopeParser
                 is FfiToolParseFailureReason.SchemaCoercionFailed ->
                     ToolEnvelopeFailureReason.SchemaCoercionFailed(tool = tool, param = param, expected = expected)
             }
-
-        companion object {
-            // Mirrors agent_core's call-brace marker (`\bcall\s*:\s*[a-zA-Z_]\w*\s*\{`).
-            private val CALL_BRACE_MARKER = Regex("""\bcall\s*:\s*[a-zA-Z_]\w*\s*\{""", RegexOption.IGNORE_CASE)
-
-            private val KNOWN_FORMATS =
-                listOf(
-                    FfiToolCallFormat.XML_TOOL_CALL,
-                    FfiToolCallFormat.DSML,
-                    FfiToolCallFormat.BRACKET_ARRAY,
-                    FfiToolCallFormat.CALL_BRACE,
-                    FfiToolCallFormat.CDATA,
-                    FfiToolCallFormat.RAW_JSON,
-                )
-        }
     }
 
 // Map-to-wire-JSON conversion for provider arguments, moved verbatim from
