@@ -403,10 +403,13 @@ class RoomCommittedInferencePromptStoreTest {
             assertEquals(1, countingDao.batchCalls)
             assertEquals(0, countingDao.singleCalls)
 
-            // Second reconstruction is served from cache: no further batch query.
+            // Second reconstruction re-checks only the still-missing ids with one
+            // more batch query (misses are not cached: a prompt may be committed
+            // later), and never falls back to per-id reads.
             assertEquals(result, store.getAll(ids))
-            assertEquals(1, countingDao.batchCalls)
+            assertEquals(2, countingDao.batchCalls)
+            assertEquals(0, countingDao.singleCalls)
             assertEquals(emptyMap<MessageId, String>(), store.getAll(emptyList()))
-            assertEquals(1, countingDao.batchCalls)
+            assertEquals(2, countingDao.batchCalls)
         }
 }
