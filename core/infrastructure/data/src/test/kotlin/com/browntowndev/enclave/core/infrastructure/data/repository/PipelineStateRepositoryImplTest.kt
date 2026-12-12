@@ -17,6 +17,8 @@ import java.nio.file.Path
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PipelineStateRepositoryImplTest {
+    private val serializer = PipelineStateSerializerImpl()
+
     @TempDir
     lateinit var tempDir: Path
 
@@ -27,13 +29,14 @@ class PipelineStateRepositoryImplTest {
             val repository =
                 PipelineStateRepositoryImpl(
                     dataStore = dataStore,
+                    pipelineStateSerializer = serializer,
                     localEncryption = FakeLocalDataEncryptionService(),
                 )
             val state = PipelineState("chat-1", PipelineStep.SYNTHESIS, "private prompt", startTimeMs = 1L)
 
             repository.persistPipelineState("chat-1", state)
 
-            assertEquals("PCENC:v1:aes-gcm:${state.toJson()}", dataStore.data.first()[pipelineStateKey("chat-1")])
+            assertEquals("PCENC:v1:aes-gcm:${serializer.toJson(state)}", dataStore.data.first()[pipelineStateKey("chat-1")])
             assertEquals(state, repository.getPipelineState("chat-1"))
         }
 
@@ -43,17 +46,18 @@ class PipelineStateRepositoryImplTest {
             val dataStore = createDataStore(backgroundScope)
             val state = PipelineState("chat-1", PipelineStep.DRAFT_TWO, "private prompt", startTimeMs = 1L)
             dataStore.edit { preferences ->
-                preferences[pipelineStateKey("chat-1")] = state.toJson()
+                preferences[pipelineStateKey("chat-1")] = serializer.toJson(state)
             }
             val repository =
                 PipelineStateRepositoryImpl(
                     dataStore = dataStore,
+                    pipelineStateSerializer = serializer,
                     localEncryption = FakeLocalDataEncryptionService(),
                 )
 
             assertEquals(state, repository.getPipelineState("chat-1"))
 
-            assertEquals("PCENC:v1:aes-gcm:${state.toJson()}", dataStore.data.first()[pipelineStateKey("chat-1")])
+            assertEquals("PCENC:v1:aes-gcm:${serializer.toJson(state)}", dataStore.data.first()[pipelineStateKey("chat-1")])
         }
 
     private fun createDataStore(scope: CoroutineScope) =

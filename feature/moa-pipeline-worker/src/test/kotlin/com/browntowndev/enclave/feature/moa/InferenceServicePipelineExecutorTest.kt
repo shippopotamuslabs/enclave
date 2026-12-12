@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.inference.ClearPipelineState
 import com.browntowndev.enclave.application.usecase.inference.GetPipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.core.testing.FakePipelineStatePort
+import com.browntowndev.enclave.core.testing.FakePipelineStateSerializer
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
@@ -39,6 +40,7 @@ class InferenceServicePipelineExecutorTest {
                 clearPipelineStateUseCase = ClearPipelineStateUseCase(pipelineStateRepository),
                 getPipelineStateUseCase = GetPipelineStateUseCase(pipelineStateRepository),
                 inferenceEventBus = inferenceEventBus,
+                pipelineStateSerializer = FakePipelineStateSerializer(),
             )
     }
 

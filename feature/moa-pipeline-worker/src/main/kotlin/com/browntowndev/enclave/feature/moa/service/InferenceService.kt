@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.annotation.VisibleForTesting
+import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
@@ -79,6 +80,8 @@ class InferenceService : Service() {
     @Inject
     lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister
 
+    @Inject
+    lateinit var pipelineStateSerializer: PipelineStateSerializer
 
     @VisibleForTesting
     internal var serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -130,7 +133,7 @@ class InferenceService : Service() {
 
         val state =
             try {
-                stateJson?.let { PipelineState.fromJson(it) }
+                stateJson?.let { pipelineStateSerializer.fromJson(it) }
                     ?: PipelineState.createInitial(chatId, userMessage)
             } catch (e: Exception) {
                 logger.error(TAG, "Failed to parse state: ${e.message}")
@@ -172,7 +175,7 @@ class InferenceService : Service() {
 
         val savedState =
             try {
-                PipelineState.fromJson(stateJson)
+                pipelineStateSerializer.fromJson(stateJson)
             } catch (e: Exception) {
                 logger.error(TAG, "Failed to parse saved state: ${e.message}")
                 stopSelf(serviceStartId)

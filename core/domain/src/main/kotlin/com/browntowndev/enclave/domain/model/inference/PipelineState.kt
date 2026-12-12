@@ -1,15 +1,9 @@
 package com.browntowndev.enclave.domain.model.inference
 
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-
 /**
  * Represents a single step in the Council ChatModeUi pipeline.
  * Each step runs as an independent inference pass.
  */
-@Serializable
 enum class PipelineStep {
     /** Creative/divergent thinking - broad, novel angles */
     DRAFT_ONE,
@@ -63,7 +57,6 @@ enum class PipelineStep {
  * @property thinkingSteps List of thinking step descriptions for UI
  * @property startTimeMs Timestamp when the pipeline started (for duration calculation)
  */
-@Serializable
 data class PipelineState(
     val chatId: String,
     val currentStep: PipelineStep,
@@ -106,28 +99,7 @@ data class PipelineState(
      */
     fun durationSeconds(): Int = ((System.currentTimeMillis() - startTimeMs) / 1000).toInt()
 
-    /**
-     * Serializes to JSON string for WorkManager Data storage.
-     * Internal use only - for WorkManager serialization.
-     */
-    fun toJson(): String = Json.encodeToString(this)
-
     companion object {
-        const val KEY_CHAT_ID = "chat_id"
-        const val KEY_CURRENT_STEP = "current_step"
-        const val KEY_USER_MESSAGE = "user_message"
-        const val KEY_STEP_OUTPUTS_JSON = "step_outputs_json"
-        const val KEY_THINKING_STEPS_JSON = "thinking_steps_json"
-        const val KEY_START_TIME_MS = "start_time_ms"
-
-        const val KEY_THINKING_CHUNK = "thinking_chunk"
-        const val KEY_THINKING_STEP = "thinking_step"
-        const val KEY_CURRENT_MODEL_TYPE = "current_model_type"
-        const val KEY_STEP_OUTPUT = "step_output"
-        const val KEY_FINAL_RESPONSE = "final_response"
-        const val KEY_DURATION_SECONDS = "duration_seconds"
-        const val KEY_ALL_THINKING_STEPS_JSON = "all_thinking_steps_json"
-
         /**
          * Creates initial pipeline state for starting a Council ChatModeUi conversation.
          */
@@ -142,10 +114,5 @@ data class PipelineState(
                 userMessage = userMessage,
                 toolingEnabled = toolingEnabled,
             )
-
-        /**
-         * Deserializes from JSON string.
-         */
-        fun fromJson(json: String): PipelineState = Json.decodeFromString(json)
     }
 }

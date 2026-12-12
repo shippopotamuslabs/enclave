@@ -7,11 +7,13 @@ import com.browntowndev.enclave.domain.model.inference.PipelineStep
 /**
  * [PipelineStateSerializer] fake (ENC-266). `toJson` remembers the state
  * and `fromJson` returns the last serialized state (or [fromJsonResult]
- * when set), so round-trip tests control both directions explicitly.
+ * when set, or throws [fromJsonFailure] when set), so round-trip tests
+ * control both directions explicitly.
  */
 class FakePipelineStateSerializer : PipelineStateSerializer {
     var lastSerialized: PipelineState? = null
     var fromJsonResult: PipelineState? = null
+    var fromJsonFailure: Throwable? = null
     val serializedJson = mutableListOf<String>()
 
     override fun toJson(state: PipelineState): String {
@@ -20,7 +22,8 @@ class FakePipelineStateSerializer : PipelineStateSerializer {
     }
 
     override fun fromJson(json: String): PipelineState =
-        fromJsonResult ?: lastSerialized
+        fromJsonFailure?.let { throw it }
+            ?: fromJsonResult ?: lastSerialized
             ?: PipelineState(
                 chatId = "",
                 currentStep = PipelineStep.DRAFT_ONE,
