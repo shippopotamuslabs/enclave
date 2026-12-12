@@ -376,19 +376,19 @@ class FakeCloudSyncTrigger(
         triggerFilesCallCount++
     }
 
-    override fun triggerCloudChatsPurge() {
+    override fun triggerCloudChatsPurge(cutoffMillis: Long) {
         triggerCloudChatsPurgeCallCount++
     }
 
-    override fun triggerCloudMediaPurge() {
+    override fun triggerCloudMediaPurge(cutoffMillis: Long) {
         triggerCloudMediaPurgeCallCount++
     }
 
-    override fun triggerCloudMemoriesPurge() {
+    override fun triggerCloudMemoriesPurge(cutoffMillis: Long) {
         triggerCloudMemoriesPurgeCallCount++
     }
 
-    override fun triggerCloudArtifactsPurge() {
+    override fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
         triggerCloudArtifactsPurgeCallCount++
     }
 }

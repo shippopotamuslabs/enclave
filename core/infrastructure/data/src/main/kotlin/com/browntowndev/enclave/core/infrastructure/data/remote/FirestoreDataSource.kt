@@ -283,13 +283,17 @@ class FirestoreDataSource
 
         override suspend fun deleteUserAccount(): Result<Unit> = cloudPurgeClient.deleteUserAccount()
 
-        override suspend fun deleteAllChatsFromCloud(): Result<Unit> = cloudPurgeClient.deleteAllChatsFromCloud()
+        override suspend fun deleteAllChatsFromCloud(cutoffMillis: Long): Result<Unit> =
+            cloudPurgeClient.deleteAllChatsFromCloud(cutoffMillis)
 
-        override suspend fun deleteAllMediaFromCloud(): Result<Unit> = cloudPurgeClient.deleteAllMediaFromCloud()
+        override suspend fun deleteAllMediaFromCloud(cutoffMillis: Long): Result<Unit> =
+            cloudPurgeClient.deleteAllMediaFromCloud(cutoffMillis)
 
-        override suspend fun deleteAllMemoriesFromCloud(): Result<Unit> = cloudPurgeClient.deleteAllMemoriesFromCloud()
+        override suspend fun deleteAllMemoriesFromCloud(cutoffMillis: Long): Result<Unit> =
+            cloudPurgeClient.deleteAllMemoriesFromCloud(cutoffMillis)
 
-        override suspend fun deleteAllArtifactsFromCloud(): Result<Unit> = cloudPurgeClient.deleteAllArtifactsFromCloud()
+        override suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit> =
+            cloudPurgeClient.deleteAllArtifactsFromCloud(cutoffMillis)
 
         override fun enqueueEmbeddingRegeneration() {
             syncContext.embeddingCoordinator.enqueueFullRegeneration()

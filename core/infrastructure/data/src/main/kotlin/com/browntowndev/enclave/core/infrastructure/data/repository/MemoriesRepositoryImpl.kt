@@ -110,11 +110,12 @@ class MemoriesRepositoryImpl
         }
 
         override suspend fun deleteAllMemories() {
+            val purgeCutoffMillis = System.currentTimeMillis()
             transactionProvider.runInTransaction {
                 cleanupDao.deleteMemories()
                 cleanupDao.deleteMemoryEmbeddings(SimpleSQLiteQuery("DELETE FROM memory_embeddings"))
             }
-            syncTrigger.triggerCloudMemoriesPurge()
+            syncTrigger.triggerCloudMemoriesPurge(purgeCutoffMillis)
         }
 
         private suspend fun updateEmbedding(

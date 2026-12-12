@@ -30,14 +30,17 @@ class PurgeCloudDataUseCase
             ) : Outcome
         }
 
-        suspend operator fun invoke(type: CloudPurgeType): Outcome =
+        suspend operator fun invoke(
+            type: CloudPurgeType,
+            cutoffMillis: Long,
+        ): Outcome =
             try {
                 val result =
                     when (type) {
-                        CloudPurgeType.CHATS -> cloudSyncPort.deleteAllChatsFromCloud()
-                        CloudPurgeType.MEDIA -> cloudSyncPort.deleteAllMediaFromCloud()
-                        CloudPurgeType.MEMORIES -> cloudSyncPort.deleteAllMemoriesFromCloud()
-                        CloudPurgeType.ARTIFACTS -> cloudSyncPort.deleteAllArtifactsFromCloud()
+                        CloudPurgeType.CHATS -> cloudSyncPort.deleteAllChatsFromCloud(cutoffMillis)
+                        CloudPurgeType.MEDIA -> cloudSyncPort.deleteAllMediaFromCloud(cutoffMillis)
+                        CloudPurgeType.MEMORIES -> cloudSyncPort.deleteAllMemoriesFromCloud(cutoffMillis)
+                        CloudPurgeType.ARTIFACTS -> cloudSyncPort.deleteAllArtifactsFromCloud(cutoffMillis)
                     }
                 if (result.isSuccess) Outcome.Success else Outcome.Failed(result.exceptionOrNull())
             } catch (e: CancellationException) {

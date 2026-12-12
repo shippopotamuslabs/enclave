@@ -170,10 +170,10 @@ class CloudSyncTriggerTest {
         @Test
         @DisplayName("purge triggers still enqueue")
         fun purgeTriggersStillEnqueue() {
-            trigger.triggerCloudChatsPurge()
-            trigger.triggerCloudMediaPurge()
-            trigger.triggerCloudMemoriesPurge()
-            trigger.triggerCloudArtifactsPurge()
+            trigger.triggerCloudChatsPurge(1_700_000_000_000L)
+            trigger.triggerCloudMediaPurge(1_700_000_000_000L)
+            trigger.triggerCloudMemoriesPurge(1_700_000_000_000L)
+            trigger.triggerCloudArtifactsPurge(1_700_000_000_000L)
 
             assertEquals(1, uniqueWork("cloud_purge_CHATS").size)
             assertEquals(1, uniqueWork("cloud_purge_MEDIA").size)
@@ -188,7 +188,7 @@ class CloudSyncTriggerTest {
         currentUid = null
 
         trigger.trigger()
-        trigger.triggerCloudChatsPurge()
+        trigger.triggerCloudChatsPurge(1_700_000_000_000L)
 
         assertTrue(uniqueWork(CloudSyncTrigger.WORK_SYNC).isEmpty())
         assertTrue(uniqueWork(CloudSyncTrigger.WORK_MEDIA_SYNC).isEmpty())
@@ -201,7 +201,7 @@ class CloudSyncTriggerTest {
     @DisplayName("cancelAllSyncWork cancels all sync unique work queues")
     fun cancelAllSyncWorkCancelsAllQueues() {
         trigger.trigger()
-        trigger.triggerCloudChatsPurge()
+        trigger.triggerCloudChatsPurge(1_700_000_000_000L)
 
         trigger.cancelAllSyncWork()
 

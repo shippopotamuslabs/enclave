@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -19,7 +21,7 @@ internal class FirestoreCloudPurgeClient(
             }
         }
 
-    suspend fun deleteAllChatsFromCloud(): Result<Unit> =
+    suspend fun deleteAllChatsFromCloud(cutoffMillis: Long): Result<Unit> =
         withCloudPurge {
             val userId = ctx.userIdProvider() ?: return@withCloudPurge Result.failure(IllegalStateException("Not signed in"))
             val collections =
@@ -35,32 +37,32 @@ internal class FirestoreCloudPurgeClient(
                     "web_search_sources",
                 )
             for (collection in collections) {
-                deleteAllDocumentsInFirestoreCollection(parentPath = "users/$userId", segment = collection)
+                deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = collection, cutoffMillis = cutoffMillis)
             }
             Result.success(Unit)
         }
 
-    suspend fun deleteAllMediaFromCloud(): Result<Unit> =
+    suspend fun deleteAllMediaFromCloud(cutoffMillis: Long): Result<Unit> =
         withCloudPurge {
             val userId = ctx.userIdProvider() ?: return@withCloudPurge Result.failure(IllegalStateException("Not signed in"))
             val collections = listOf("studio_gallery", "studio_albums")
             for (collection in collections) {
-                deleteAllDocumentsInFirestoreCollection(parentPath = "users/$userId", segment = collection)
+                deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = collection, cutoffMillis = cutoffMillis)
             }
             Result.success(Unit)
         }
 
-    suspend fun deleteAllMemoriesFromCloud(): Result<Unit> =
+    suspend fun deleteAllMemoriesFromCloud(cutoffMillis: Long): Result<Unit> =
         withCloudPurge {
             val userId = ctx.userIdProvider() ?: return@withCloudPurge Result.failure(IllegalStateException("Not signed in"))
-            deleteAllDocumentsInFirestoreCollection(parentPath = "users/$userId", segment = "memories")
+            deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = "memories", cutoffMillis = cutoffMillis)
             Result.success(Unit)
         }
 
-    suspend fun deleteAllArtifactsFromCloud(): Result<Unit> =
+    suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit> =
         withCloudPurge {
             val userId = ctx.userIdProvider() ?: return@withCloudPurge Result.failure(IllegalStateException("Not signed in"))
-            deleteAllDocumentsInFirestoreCollection(parentPath = "users/$userId", segment = "documents")
+            deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = "documents", cutoffMillis = cutoffMillis)
             Result.success(Unit)
         }
 
@@ -77,17 +79,36 @@ internal class FirestoreCloudPurgeClient(
             }
         }
 
-    private suspend fun deleteAllDocumentsInFirestoreCollection(
+    // Deletes only documents whose updated_at is at or before the confirmation
+    // cutoff (ENC-632). Documents without a readable updated_at are preserved:
+    // absence of evidence is never treated as in-scope. Pagination advances a
+    // startAfter cursor regardless of eligibility, so preserved documents
+    // cannot stall the sweep, and retries reuse the same cutoff.
+    private suspend fun deleteDocumentsUpToCutoff(
         parentPath: String,
         segment: String,
+        cutoffMillis: Long,
     ) {
-        val collection = ctx.firestore.collection("$parentPath/$segment")
-        while (true) {
-            val snapshot = collection.limit(FirestoreSyncContext.FIRESTORE_DELETE_PAGE_SIZE).get().await()
-            if (snapshot.documents.isEmpty()) break
-            val batch = ctx.firestore.batch()
-            snapshot.documents.forEach { doc -> batch.delete(doc.reference) }
-            batch.commit().await()
+        var query: Query =
+            ctx.firestore
+                .collection("$parentPath/$segment")
+                .limit(FirestoreSyncContext.FIRESTORE_DELETE_PAGE_SIZE)
+        var snapshot = query.get(Source.SERVER).await()
+        while (snapshot.documents.isNotEmpty()) {
+            val documents = snapshot.documents
+            val eligible =
+                documents.filter { document ->
+                    val updatedAt = runCatching { document.getLong("updated_at") }.getOrNull()
+                    updatedAt != null && updatedAt <= cutoffMillis
+                }
+            if (eligible.isNotEmpty()) {
+                val batch = ctx.firestore.batch()
+                eligible.forEach { document -> batch.delete(document.reference) }
+                batch.commit().await()
+            }
+            if (documents.size < FirestoreSyncContext.FIRESTORE_DELETE_PAGE_SIZE) break
+            query = query.startAfter(documents.last())
+            snapshot = query.get(Source.SERVER).await()
         }
     }
 }

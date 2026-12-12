@@ -70,9 +70,10 @@ class CleanupRepositoryImpl
         }
 
         override suspend fun deleteAllArtifacts() {
+            val purgeCutoffMillis = System.currentTimeMillis()
             withContext(Dispatchers.IO) {
                 database.cleanupDao().deleteDocuments()
-                syncTrigger.triggerCloudArtifactsPurge()
+                syncTrigger.triggerCloudArtifactsPurge(purgeCutoffMillis)
             }
         }
     }

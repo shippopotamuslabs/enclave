@@ -322,11 +322,12 @@ class StudioRepositoryImpl
         }
 
         override suspend fun deleteAllMedia() {
+            val purgeCutoffMillis = System.currentTimeMillis()
             transactionProvider.runInTransaction {
                 cleanupDao.deleteStudioMedia()
                 cleanupDao.deleteStudioAlbums()
             }
-            syncTrigger.triggerCloudMediaPurge()
+            syncTrigger.triggerCloudMediaPurge(purgeCutoffMillis)
         }
 
         override suspend fun getMediaById(id: String): StudioMediaAsset? {

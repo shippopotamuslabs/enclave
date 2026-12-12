@@ -28,6 +28,7 @@ class CloudPurgeWorker
         companion object {
             private const val TAG = "CloudPurgeWorker"
             const val KEY_PURGE_TYPE = "purge_type"
+            const val KEY_PURGE_CUTOFF_MILLIS = "purge_cutoff_millis"
 
             const val TYPE_CHATS = "CHATS"
             const val TYPE_MEDIA = "MEDIA"
@@ -54,9 +55,18 @@ class CloudPurgeWorker
                         return Result.failure()
                     }
                 }
-            loggingPort.debug(TAG, "Starting cloud purge for type: $purgeType")
+            // Fail closed (ENC-632): a purge without its confirmation-time
+            // cutoff must never fall back to unbounded deletion. Work queued
+            // by an older app version has no cutoff; the user can re-run the
+            // delete-all action under the new build.
+            val cutoffMillis = inputData.getLong(KEY_PURGE_CUTOFF_MILLIS, 0L)
+            if (cutoffMillis <= 0L) {
+                loggingPort.error(TAG, "Cloud purge missing cutoff for type: $purgeType; refusing unbounded purge")
+                return Result.failure()
+            }
+            loggingPort.debug(TAG, "Starting cloud purge for type: $purgeType with cutoff=$cutoffMillis")
 
-            return when (val outcome = purgeCloudDataUseCase(purgeType)) {
+            return when (val outcome = purgeCloudDataUseCase(purgeType, cutoffMillis)) {
                 PurgeCloudDataUseCase.Outcome.Success -> {
                     loggingPort.debug(TAG, "Cloud purge successful for type: $purgeType")
                     Result.success()

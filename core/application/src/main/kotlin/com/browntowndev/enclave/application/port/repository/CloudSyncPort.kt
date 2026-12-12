@@ -114,24 +114,27 @@ interface CloudSyncPort {
     suspend fun deleteUserAccount(): Result<Unit>
 
     /**
-     * Purges all chat-related collections from Firestore for the current user.
+     * Purges chat-related Firestore documents for the current user whose
+     * updated_at is at or before [cutoffMillis] (ENC-632). The cutoff is the
+     * user-confirmation instant captured before the local wipe; records
+     * created or edited after it on any device must survive the purge.
      */
-    suspend fun deleteAllChatsFromCloud(): Result<Unit>
+    suspend fun deleteAllChatsFromCloud(cutoffMillis: Long): Result<Unit>
 
     /**
-     * Purges all studio media and album collections from Firestore for the current user.
+     * Purges studio media/album Firestore documents at or before [cutoffMillis] (ENC-632).
      */
-    suspend fun deleteAllMediaFromCloud(): Result<Unit>
+    suspend fun deleteAllMediaFromCloud(cutoffMillis: Long): Result<Unit>
 
     /**
-     * Purges all memories from Firestore for the current user.
+     * Purges memories Firestore documents at or before [cutoffMillis] (ENC-632).
      */
-    suspend fun deleteAllMemoriesFromCloud(): Result<Unit>
+    suspend fun deleteAllMemoriesFromCloud(cutoffMillis: Long): Result<Unit>
 
     /**
-     * Purges all artifacts/documents from Firestore for the current user.
+     * Purges artifact/document Firestore documents at or before [cutoffMillis] (ENC-632).
      */
-    suspend fun deleteAllArtifactsFromCloud(): Result<Unit>
+    suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit>
 
     /**
      * Retrieves the count of sync events that are remaining to be applied.
