@@ -566,6 +566,12 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
                 errorHandler,
             ),
+        cacDelegate =
+            SettingsCacDelegate(
+                settingsUseCases.preferences,
+                com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                errorHandler,
+            ),
         assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler),
         deletionHelper = deletionHelper,
         errorHandler = errorHandler,

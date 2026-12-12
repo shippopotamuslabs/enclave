@@ -50,6 +50,7 @@ internal class SettingsViewModel
         private val localModelsDelegate: SettingsLocalModelsDelegate,
         private val apiProvidersDelegate: SettingsApiProvidersDelegate,
         private val searchDelegate: SettingsSearchDelegate,
+        private val cacDelegate: SettingsCacDelegate,
         private val assignmentsDelegate: SettingsAssignmentsDelegate,
         private val deletionHelper: SettingsDeletionHelper,
         settingsUseCases: SettingsUseCases,
@@ -79,6 +80,7 @@ internal class SettingsViewModel
         private val _deletionState = MutableStateFlow(DeletionTransientState())
         private val _dataControlsState = MutableStateFlow(DataControlsTransientState())
         private val _xSearchState = MutableStateFlow(XSearchTransientState())
+        private val _cacState = MutableStateFlow(CacTransientState())
         private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
         private val _usageSpendPeriod = MutableStateFlow(UsagePeriodUi.LIFETIME)
         private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
@@ -87,6 +89,7 @@ internal class SettingsViewModel
         private val _currentTavilyApiKey = MutableStateFlow("")
         private val _currentExaApiKey = MutableStateFlow("")
         private val _currentXApiKey = MutableStateFlow("")
+        private val _currentCacPassword = MutableStateFlow("")
 
         val snackbarMessages: Flow<String> = _snackbarMessages.receiveAsFlow()
 
@@ -114,6 +117,13 @@ internal class SettingsViewModel
                 memories.map { StoredMemory(it.id, it.content, it.category) }
             }
 
+        private val persistedSettingsFlow = settingsUseCases.preferences.getSettings()
+
+        private val cacEditorFlow =
+            combine(persistedSettingsFlow, _cacState, _currentCacPassword) { persisted, transient, password ->
+                cacDelegate.buildCacEditorUiState(persisted, transient, password)
+            }
+
         private val usageSpendSummaryFlow =
             _usageSpendPeriod.flatMapLatest { period ->
                 observeUsageSpendSummaryUseCase(period.toDomain())
@@ -125,7 +135,7 @@ internal class SettingsViewModel
             combine(
                 settingsUiStateFactory.observeUiState(
                     SettingsUiStateSources(
-                        persistedSettings = settingsUseCases.preferences.getSettings(),
+                        persistedSettings = persistedSettingsFlow,
                         localAssets = localModelAssetsFlow,
                         apiAssets = settingsUseCases.apiProviders.getApiModelAssets(),
                         ttsAssets = settingsUseCases.tts.getTtsProviders(),
@@ -160,8 +170,9 @@ internal class SettingsViewModel
                 ),
                 _themeFamily,
                 _currentApiKey,
-            ) { state, family, apiKey ->
-                state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey)
+                cacEditorFlow,
+            ) { state, family, apiKey, cacEditor ->
+                state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey, cacEditor = cacEditor)
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.Eagerly,
@@ -785,6 +796,33 @@ internal class SettingsViewModel
                 _currentXApiKey,
                 onSuccess,
             )
+
+        // --- CAC Remote Coding (ENC-381) ---
+        fun onCacUrlChange(url: String) =
+            cacDelegate.onCacUrlChange(_cacState, _currentCacPassword, uiState.value.cacEditor, url)
+
+        fun onCacPasswordChange(password: String) =
+            cacDelegate.onCacPasswordChange(_cacState, _currentCacPassword, uiState.value.cacEditor, password)
+
+        fun onCacDefaultEnvironmentChange(environment: String) =
+            cacDelegate.onCacDefaultEnvironmentChange(_cacState, environment)
+
+        fun onCacProjectChange(project: String) = cacDelegate.onCacProjectChange(_cacState, project)
+
+        fun onCacConnectionTestStarted() = cacDelegate.onCacConnectionTestStarted(_cacState)
+
+        fun onCacConnectionTestSucceeded(environments: List<String>) =
+            cacDelegate.onCacConnectionTestSucceeded(_cacState, _currentCacPassword, uiState.value.cacEditor, environments)
+
+        fun onCacConnectionTestFailed() = cacDelegate.onCacConnectionTestFailed(_cacState)
+
+        fun onSaveCacSettings(onSuccess: () -> Unit) =
+            cacDelegate.onSaveCacSettings(viewModelScope, TAG, uiState.value.cacEditor, _currentCacPassword, onSuccess)
+
+        fun onClearCacMcpPassword() = cacDelegate.onClearCacMcpPassword(viewModelScope, TAG, _cacState, _currentCacPassword)
+
+        fun onRemoveCacSettings(onSuccess: () -> Unit) =
+            cacDelegate.onRemoveCacSettings(viewModelScope, TAG, _cacState, _currentCacPassword, onSuccess)
 
         // --- Assignments ---
         fun onSelectModelType(modelType: ModelType) {

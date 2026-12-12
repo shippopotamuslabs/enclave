@@ -107,6 +107,7 @@ data class SettingsUiState(
     val deletion: DeletionFlowUiState = DeletionFlowUiState(),
     val vaultReauthSheet: VaultReauthSheetState = VaultReauthSheetState.Hidden,
     val currentApiKey: String = "",
+    val cacEditor: CacEditorUiState = CacEditorUiState(),
 )
 
 /**
@@ -366,6 +367,30 @@ data class XSearchEditorUiState(
     val currentApiKey: String = "",
 )
 
+/**
+ * CAC remote-coding configure-screen editor state (ENC-380/381).
+ * [url], [defaultEnvironment], and [defaultProject] are the effective values
+ * (transient edits overlaid on the persisted config); [currentPassword] is the
+ * transiently entered password and is never persisted in this state.
+ */
+@Immutable
+data class CacEditorUiState(
+    val url: String = "",
+    val currentPassword: String = "",
+    val passwordPresent: Boolean = false,
+    val connectionTestStatus: CacConnectionTestStatus = CacConnectionTestStatus.IDLE,
+    val connectionTestFingerprint: String? = null,
+    val environments: List<String> = emptyList(),
+    val defaultEnvironment: String = "",
+    val defaultProject: String = "",
+) {
+    val hasPassword: Boolean
+        get() = currentPassword.isNotBlank() || passwordPresent
+
+    val canSave: Boolean
+        get() = url.isNotBlank() && hasPassword
+}
+
 @Immutable
 data class ModelAssignmentsUiState(
     val assignments: List<DefaultModelAssignmentUi> = emptyList(),
@@ -424,6 +449,12 @@ data class ReassignmentOptionUi(
 )
 
 enum class ApiConnectionTestStatus {
+    IDLE,
+    TESTING,
+    SUCCESS,
+}
+
+enum class CacConnectionTestStatus {
     IDLE,
     TESTING,
     SUCCESS,
