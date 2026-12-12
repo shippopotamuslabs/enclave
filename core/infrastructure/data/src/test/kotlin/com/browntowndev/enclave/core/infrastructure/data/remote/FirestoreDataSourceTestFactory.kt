@@ -133,10 +133,12 @@ internal class FakeFirestoreSyncEntityReconciler(
         loggingPort = loggingPort,
     ) {
     var reconcileResult: ReconcileResult = ReconcileResult(upsertsApplied = 0, tombstonesApplied = 0)
+    var reconcileFailure: Throwable? = null
     val reconcileCalls = mutableListOf<String>()
 
     override suspend fun reconcileFromCloudEntitySources(userId: String): ReconcileResult {
         reconcileCalls += userId
+        reconcileFailure?.let { throw it }
         return reconcileResult
     }
 }

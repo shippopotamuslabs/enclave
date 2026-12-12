@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
@@ -110,7 +111,14 @@ internal open class FirestoreSyncEntityReconciler(
         var query: Query = firestore.collection("users/$userId/$collectionPath")
         var hasMore = true
         while (hasMore) {
-            val snapshot = query.limit(PAGE_SIZE).get().await()
+            // Server-confirmed pages only (ENC-633): a cached/incomplete page must
+            // never feed tombstone inference. Source.SERVER fails instead of
+            // serving cache when offline; aborting here propagates out of
+            // recovery without advancing the cursor.
+            val snapshot = query.limit(PAGE_SIZE).get(Source.SERVER).await()
+            check(!snapshot.metadata.isFromCache) {
+                "Aborting reconciliation for $collectionPath: cached/partial page for uid=$userId"
+            }
             snapshot.documents.filter { it.exists() }.forEach { document ->
                 consumer(document)
             }

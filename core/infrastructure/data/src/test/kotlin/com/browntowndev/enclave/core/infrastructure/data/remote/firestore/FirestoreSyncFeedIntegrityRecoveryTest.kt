@@ -178,6 +178,30 @@ class FirestoreSyncFeedIntegrityRecoveryTest {
             assertTrue(syncStateStore.setLastAppliedCalls.isEmpty())
         }
 
+    @Test
+    fun `recoverFromSequenceGap does not advance cursor when reconciliation aborts`() =
+        runTest {
+            metaClient.awaitSyncEventResult = false
+            metaClient.feedStatus =
+                FirestoreSyncFeedStatus(
+                    nextSequence = 10L,
+                    feedInitialized = true,
+                    feedEpoch = 2L,
+                    oldestRetainedSequence = 1L,
+                    schemaVersion = 1L,
+                )
+            entityReconciler.reconcileFailure = IllegalStateException("cached page; aborting")
+
+            val failure =
+                runCatching {
+                    recovery.recoverFromSequenceGap(USER_ID, expectedSequence = 4L)
+                }.exceptionOrNull()
+
+            assertEquals(IllegalStateException::class.java, failure?.javaClass)
+            assertTrue(syncStateStore.setLastAppliedCalls.isEmpty())
+            assertTrue(syncStateStore.setFeedSchemaVersionCalls.isEmpty())
+        }
+
     private companion object {
         const val USER_ID = "user-1"
     }
