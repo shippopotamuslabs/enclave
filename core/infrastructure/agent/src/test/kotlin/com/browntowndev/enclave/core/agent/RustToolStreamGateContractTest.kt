@@ -53,4 +53,15 @@ class RustToolStreamGateContractTest {
         gatePort.push(handle, dsmlSample)
         assertEquals(dsmlSample, gatePort.bufferedText(handle), "K-02 bufferedText")
     }
+
+    @Test
+    fun bracketArrayLowercaseSentinelIsHeld() {
+        val sample = """[tool_calls] [{"name":"web_search","arguments":{"query":"q"}}]"""
+        val handle = gatePort.create(allowToolCall = true, toolCallFormat = AgentLoopToolCallFormat.BRACKET_ARRAY)
+        val emitted = gatePort.push(handle, sample).emittedPrefix
+        val finish = gatePort.finish(handle, hasNativeToolCalls = false)
+        assertEquals("", emitted, "lowercase [tool_calls] emitted prefix")
+        assertEquals("", finish.trailingFlush, "lowercase [tool_calls] trailing_flush")
+        assertTrue(finish.hasToolMarker, "lowercase [tool_calls] has_tool_marker")
+    }
 }

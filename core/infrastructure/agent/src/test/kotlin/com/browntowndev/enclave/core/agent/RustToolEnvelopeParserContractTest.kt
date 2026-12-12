@@ -82,6 +82,58 @@ class RustToolEnvelopeParserContractTest {
         assertEquals("search_current_artifact", searchArtifactBatch.successes.single().toolName)
     }
 
+    @Test
+    fun detectFormatParsesShapesWithoutHostSniffing() {
+        assertEquals(
+            "web_search",
+            parser.parse(
+                """<TOOL_CALL>{"name":"web_search","arguments":{"query":"q"}}</TOOL_CALL>""",
+            ).successes.single().toolName,
+        )
+        assertEquals(
+            "web_search",
+            parser.parse(
+                """
+                I will search now.
+                [tool_calls] [{"name":"web_search","arguments":{"query":"q"}}]
+                """.trimIndent(),
+            ).successes.single().toolName,
+        )
+        assertEquals(
+            "web_search",
+            parser.parse(
+                """<![CDATA[<tool>{"name":"web_search","arguments":{"query":"q"}}</tool>]]>""",
+            ).successes.single().toolName,
+        )
+        assertEquals(
+            "web_search",
+            parser.parse("""call : web_search {query="q"}""").successes.single().toolName,
+        )
+        assertEquals(
+            "web_search",
+            parser.parse(
+                " \n{ \"name\" : \"web_search\", \"arguments\" : {\"query\" : \"q\"} }",
+            ).successes.single().toolName,
+        )
+
+        val plain = parser.parse("hello from the model")
+        assertTrue(plain.successes.isEmpty())
+        assertTrue(plain.failures.single().reason is ToolEnvelopeFailureReason.MalformedEnvelope)
+
+        val unknownDsml =
+            "<|DSML|tool_calls><|DSML|invoke name=\"unknown_tool\">" +
+                "<|DSML|parameter name=\"query\" string=\"true\">x</|DSML|parameter>" +
+                "</|DSML|invoke></|DSML|tool_calls>"
+        val unknownBatch = parser.parse(unknownDsml)
+        assertTrue(unknownBatch.successes.isEmpty())
+        val reason = unknownBatch.failures.single().reason
+        assertTrue(
+            reason is ToolEnvelopeFailureReason.UnknownTool && reason.name == "unknown_tool",
+            "expected UnknownTool(unknown_tool), got $reason",
+        )
+        assertEquals("dsml", unknownBatch.failures.single().formatHint)
+    }
+
     companion object {
         @JvmStatic
         @BeforeAll
