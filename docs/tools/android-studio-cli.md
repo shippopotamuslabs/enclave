@@ -4,7 +4,7 @@ Android CLI 1.0+ and a running **Android Studio Quail** instance are available f
 project. Use them proactively on Android/Kotlin/Compose work — do not wait for the user
 to remind you.
 
-## When to use (mandatory checks)
+## When to use (optional, when Studio is available)
 
 At the start of tasks involving **Compose UI**, **navigation/refactors**, **Gradle
 dependency bumps**, or **multi-module symbol search**:
@@ -23,7 +23,7 @@ dependency bumps**, or **multi-module symbol search**:
 ## Studio project identifier
 
 - `--project="Enclave"` (or run commands from repo root; Studio resolves the open project)
-- Repo path: `/home/sean/Code/pocket-crew`
+- Repo path: the Enclave checkout root you launched Studio on
 
 ## Preferred Studio commands
 

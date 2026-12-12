@@ -1,121 +1,50 @@
 # CODE_STYLE_RULES.md
-**Enclave – Code Style Contract v2.4**
 
-Kotlin and Compose idioms, naming, formatting, and stability rules.
+Scope: Kotlin/Compose idioms, naming, formatting.
+Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` (conventions, stability,
+modifiers, state hoisting, coroutines/Flow, KDoc, worker exceptions §9).
+This file keeps Enclave examples and enforcement only.
 
-The shared rules are canon in `contracts/gospel/CODE-STYLE-GOSPEL.md` (git
-submodule, gospels repo pinned at `963fdf4` (`v1.1-3-g963fdf4`)). This contract keeps Enclave's
-example tables, enforcement lines, and validation gates; sections below that
-only restated the canon are now pointers.
+## Local rules
 
----
-
-## Strict Boundaries
-
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` (Strict Boundaries). Enclave addition:
-
-| Always | Never |
-| :--- | :--- |
-| Use `Modifier.animateBounds()` within `LookaheadScope` for dynamic layout changes. | Use legacy `animateContentSize` for complex structural changes. |
-
-## 1. Kotlin Conventions
-
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §1.
-
-## 2. Naming
-
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §2. Enclave's example table:
-
+- Dynamic layout animation: `Modifier.animateBounds()` inside `LookaheadScope`;
+  legacy `animateContentSize` is not for complex structural changes.
+- Detekt `enclave` set (`:detekt-rules`, `config/detekt/detekt.yml`,
+  `maxIssues: 0`) enforces the style/architecture rows that matter:
+  use-case-only ViewModels, no domain types in composables/UiState, no raw
+  Material or color literals in features, no `ForbiddenMockKInTests` /
+  `ForbiddenVerifyInViewModelTests` violations, no domain logging. Never
+  broaden a suppression to hide debt — file a sub-issue.
+- Tests: JUnit 5 + Turbine + fakes from `:core:support:testing`
+  (`UNIT_TESTING.md`). MockK only at third-party SDK boundaries with
+  `@Suppress` + one-line justification; never `verify` in ViewModel tests.
+- Coverage mandate and exemptions: `AGENTS.md` §3.
+- Formatting (ktlint) is advisory, not a CI gate — fix what it reports in
+  touched code, but the land-gate composition lives in `AGENTFLOW.md`.
 
 | Element | Convention | Example |
-|---------|-----------|---------|
+|---|---|---|
 | Package | lowercase dot-separated | `com.browntowndev.enclave.presentation.screen.chat` |
-| Class / Object | PascalCase | `ChatViewModel`, `Routes` |
-| Function | camelCase, verb-first | `onSendMessage()`, `calculateTopPadding()` |
-| Composable | PascalCase (noun) | `MessageBubble()`, `InputBar()` |
-| Property | camelCase | `isThinking`, `selectedMode` |
-| Constant | UPPER_SNAKE_CASE | `MAX_REFINEMENT_ROUNDS` |
-| Private backing flow | `_uiState` pattern | `private val _uiState = MutableStateFlow(...)` |
-| Resource IDs | snake_case | `R.drawable.attach_file`, `R.string.mode_auto` |
-| Application Ports | `*Port` suffix on the interface (gospel `ARCHITECTURE-GOSPEL.md` §4) | `MyNewPort` |
+| Class/object, composable | PascalCase | `ChatViewModel`, `MessageBubble()` |
+| Function | camelCase, verb-first | `onSendMessage()` |
+| Property / backing flow | camelCase / `_uiState` | `isThinking`, `_uiState` |
+| Constant / resource id | `UPPER_SNAKE_CASE` / snake_case | `MAX_REFINEMENT_ROUNDS`, `R.string.mode_auto` |
+| Application ports | `*Port` suffix | `ChatPort` |
 
-## 3. File Organization
+## Notifications (API 36+)
 
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §3.
+Active progress uses `Notification.ProgressStyle`; older APIs keep
+`setProgress`. Never ship `setProgress` alone on API 36+.
 
-## 4. Compose-Specific Rules
-
-### 4.1 Stability
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §4.1.
-
-### 4.2 Modifier Conventions
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §4.2.
-
-### 4.3 State Hoisting
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §4.3.
-
-### 4.4 Lambdas
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §4.4.
-
-### 4.5 Rigor Protocols
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §4.5.
-
-### 4.6 Plausible Composition
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §4.6.
-
-## 5. Coroutines & Flow
-
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §5.
-
-## 6. KDoc & Comments
-
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §6.
-
-## 7. Formatting
-
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §7.
-
-## 8. Testing Conventions
-
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §8 (JUnit 5 + Turbine + hand-written fakes; Compose UI tests with
-`createComposeRule()`; test naming; fakes placement). Enclave specifics:
-
-- Unit tests: JUnit 5 + Turbine for Flow testing + **fakes from `:core:support:testing`** for Enclave-owned ports (see `UNIT_TESTING.md`). MockK only for third-party SDK boundaries with `@Suppress` + justification; no `verify` in ViewModel tests.
-- Architecture/style is machine-enforced by the `enclave` Detekt rule set (`:detekt-rules`, ENC-2): ViewModels use-case-only, no domain types in composables/UiState, no raw Material/hex in features. `./gradlew detekt` must pass at `maxIssues: 0`.
-- All work is ticketed in Linear (team `ENC`) per `AGENTS.md` §3.7 — one PR per sub-issue, `Fixes ENC-xx` in the PR description.
-
-### 8.1 Test Coverage Discipline (Agent Mandate)
-
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §8.1. Enclave's mandate applies to new or modified production code in `:core:domain`, `:core:infrastructure:data`, `:core:infrastructure:inference`, and to ViewModels, repositories, mappers, and use cases; Enclave instantiation and gates: `contracts/UNIT_TESTING.md`.
-
-- Trivial styling-only or preview-only changes are exempt from new tests, but the full test suite must still pass.
-
----
-
-## 9. Executable Validation (Agent MUST run before declaring a task complete)
-
-1. **Check Formatting:** Run `./gradlew ktlintCheck` or a module-scoped ktlint task when iterating. Fix any reported styling errors.
-2. **Run Tests:** Run the narrowest affected test task, e.g. `./gradlew :core:infrastructure:inference:testDebugUnitTest --tests "*ChangedClass*"`, then broaden to `./gradlew testDebugUnitTest` before merge-sized changes.
-3. **Run Build:** Run the narrowest affected assemble task, e.g. `./gradlew :app:assembleDebug` or `./gradlew :core:infrastructure:data:assembleDebug`.
-
-## 10. 2026 Exception & Notification Discipline
-
-### 10.1 Worker Exception Handling
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §9 (Worker Exception Handling).
-
-### 10.2 Notification Few-Shot (API 36 Compliance)
-**Correct Implementation:**
 ```kotlin
 val builder = NotificationCompat.Builder(context, CHANNEL_ID)
 if (Build.VERSION.SDK_INT >= 36) {
     builder.setStyle(Notification.ProgressStyle().setProgress(progress).setStyledByProgress(true))
-} else {
-    builder.setProgress(100, progress, false)
-}```
-
-*Incorrect Implementation**
-```kotlin
-// Legacy: Will be deprioritized in the 2026 System UI
-builder.setProgress(100, progress, false)
-builder.setContentText("$progress% complete")
+} else builder.setProgress(100, progress, false)
 ```
+
+## Verification
+
+Narrowest affected assemble + test task while iterating (e.g.
+`:core:infrastructure:inference:testDebugUnitTest --tests "*ChangedClass*"`),
+broaden before merge-sized changes (`testDebugUnitTest`, `./gradlew detekt`).
