@@ -1,8 +1,9 @@
 # UNIT_TESTING.md
 
-Scope: Android unit tests. Canon: `contracts/gospel/TESTING-GOSPEL.md` §6
-(pyramid, doubles, assertions, patterns). This file keeps Enclave's stack,
-fakes, worked references, and gates.
+Scope: Android unit tests. Canon: `contracts/gospel/engineering/testing.md`
+(evidence levels, doubles, assertions) and
+`contracts/gospel/android/testing.md` (JUnit/Turbine stack, fakes, patterns).
+This file keeps Enclave's stack, fakes, worked references, and gates.
 
 ## Rules
 
@@ -25,7 +26,7 @@ inject a `TestDispatcher` for the IO path and `advanceUntilIdle()`
 (preferred; precedent: `DownloadWorkRepositoryChainTest`), or `join()` the
 background jobs — then assert both cache and DB state.
 
-Minimal local shape (full patterns: gospel §6.3):
+Minimal local shape (full patterns: `contracts/gospel/android/testing.md`):
 
 ```kotlin
 @ExtendWith(MainDispatcherRule::class)

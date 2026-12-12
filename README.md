@@ -43,7 +43,7 @@ The APK targets arm64 hardware running Android 14 (API 34) or newer. The build s
 
 ## Architecture
 
-The build has 20 Gradle modules plus one composite build. Dependencies point inward to `:core:domain`, which holds the domain models and the ports other modules implement. Feature, data, and native modules adapt storage, network, hardware, and UI around those ports, and `:core:domain` imports no Android framework types. `contracts/gospel/ARCHITECTURE-GOSPEL.md` (pinned submodule) states the shared rule set; `contracts/ARCHITECTURE_RULES.md` records Enclave's module graph and local rules.
+The build has 20 Gradle modules plus one composite build. Dependencies point inward to `:core:domain`, which holds the domain models and the ports other modules implement. Feature, data, and native modules adapt storage, network, hardware, and UI around those ports, and `:core:domain` imports no Android framework types. The pinned `contracts/gospel/` submodule's task router (`contracts/gospel/AGENTS.md`) routes to the shared rule set; `contracts/ARCHITECTURE_RULES.md` records Enclave's module graph and local rules.
 
 Module map, by layer:
 

@@ -1,8 +1,10 @@
 # TELEMETRY_POLICY.md
 
 Scope: telemetry emission, consent/redaction gates, and the OTLP export path.
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` §11 (failure classification,
-export authentication, one home per event class). Enforce with
+Canon: `contracts/gospel/engineering/failures.md` (failure classification,
+one home per record); adopted telemetry profile in
+`contracts/gospel/reference/observability.md`. This file keeps Enclave's
+adopted controls as binding local rules. Enforce with
 `ARCHITECTURE_RULES.md` and `INFERENCE_RULES.md`.
 
 ## Two systems — do not conflate
@@ -38,8 +40,10 @@ export: expected failures are outcome values, not crashes or alerts.
 
 ## Open discrepancy — exceptional-failure routing (ENC-672)
 
-The canon (§11) gives each failure class one home: Crashlytics primary for
-exceptional failures, with at most a bare counter in OTel. Shipped code does
+The canon (`contracts/gospel/engineering/failures.md`; profile:
+`contracts/gospel/reference/observability.md`) gives each failure class one
+home: Crashlytics primary for exceptional failures, with at most a bare
+counter in OTel. Shipped code does
 not match yet: opted-in `recordExceptionalFailure` reaches Crashlytics via
 `AndroidLoggingAdapter` **and** a persisted `ExceptionRecord` in the OTLP
 outbox via `TelemetryLoggingAdapter` → `EmitTelemetryExceptionUseCase`

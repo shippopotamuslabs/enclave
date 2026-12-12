@@ -7,20 +7,38 @@ change: commissioning the work is the authorization.
 ## 1. Routing — read before writing code
 
 Read every contract a task touches. Shared canon lives in the pinned gospels
-submodule (`contracts/gospel/`); local contracts keep only Enclave differences.
+submodule (`contracts/gospel/`): read its task router
+(`contracts/gospel/AGENTS.md`) at the pin and combine the applicable routes
+with the local contracts below for product requirements, exceptions, and
+verification commands. Do not embed shared text; local contracts keep only
+Enclave differences.
 
 | Task | Read |
 |---|---|
 | Landing anything (tiers, gate, `verified`, release, Linear lifecycle) | `contracts/AGENTFLOW.md` — single source, wins on conflict |
-| Android architecture, modules, navigation, IME | gospel `ARCHITECTURE-GOSPEL.md`; local `contracts/ARCHITECTURE_RULES.md` |
-| Kotlin/Compose style | gospel `CODE-STYLE-GOSPEL.md`; local `contracts/CODE_STYLE_RULES.md` |
+| Android architecture, modules, navigation, IME | gospel `android/architecture.md`, `android/presentation.md`, `engineering/principles.md`; local `contracts/ARCHITECTURE_RULES.md` |
+| Kotlin/Compose style | gospel `kotlin.md`, `android/compose.md`; local `contracts/CODE_STYLE_RULES.md` |
 | Room, repositories, mapping | `contracts/DATA_LAYER_RULES.md` |
 | Inference, model lifecycle | `contracts/INFERENCE_RULES.md` |
-| Theme, components, chat/input specs | gospel `PALETTE.md`, `PALETTE-LIGHT.md`, `COMPOSE-GOSPEL.md`, `BUTTON-SHAPE-GOSPEL.md`, `GLASS-BARS-GOSPEL.md`; local `contracts/UI_DESIGN_SPEC.md` |
-| Tests | gospel `TESTING-GOSPEL.md`; local `contracts/UNIT_TESTING.md` |
-| Telemetry / OTLP | `contracts/TELEMETRY_POLICY.md` |
-| Desktop (Rust/Iced) | `contracts/DESKTOP_RULES.md`; gospel `RUST-ARCHITECTURE-GOSPEL.md` |
-| Any user-facing copy | gospel `WUMBO-GOSPEL.md` (local stub: `contracts/VOICE_RULES.md`) |
+| Theme, components, chat/input specs | gospel `design/colors.md`, `design/identity.md`, `android/compose.md`, `android/glass.md`; local `contracts/UI_DESIGN_SPEC.md` |
+| Tests | gospel `engineering/testing.md`, `android/testing.md`; local `contracts/UNIT_TESTING.md` |
+| Telemetry / OTLP | `contracts/TELEMETRY_POLICY.md`; gospel `engineering/failures.md` |
+| Desktop (Rust/Iced) | `contracts/DESKTOP_RULES.md`; gospel `rust.md`, `engineering/principles.md` |
+| Any user-facing copy | gospel `design/voice.md` (local stub: `contracts/VOICE_RULES.md`) |
+
+**Local exceptions to gospel canon** (rule / scope / reason / owner; the named
+contract carries the detail). UI preserve-mode entries (legacy typography,
+spacing, component metrics, motion, semantic colors on existing surfaces) are
+recorded in the `UI_DESIGN_SPEC.md` §3 register, not restated here.
+
+| Rule | Scope | Reason | Owner |
+|---|---|---|---|
+| Gospel indigo / pill / tonal model (`design/identity.md`, `design/colors.md`) | Neo theme family (Android) | Shipped second family, preserve-mode; register in `UI_DESIGN_SPEC.md` §3 | Sean |
+| Pill is the default button shape (`android/compose.md`) | Existing Tonal screens | Shipped 12dp square variant is the current default; formal ratification pending | Sean (ENC-137) |
+| Gospel component metrics (`android/compose.md`) | Chat, input bar, History (`UI_DESIGN_SPEC.md` §4 locked specs) | Locked product specs; change only via explicit migration sub-issue | Sean |
+| No `NavController` in composables (`android/presentation.md`) | Graph-builder registration in `:app` / feature `navigation` packages | `NavGraphBuilder` registration requires the controller; screens and ViewModels never receive it | `ARCHITECTURE_RULES.md` |
+| Indigo identity and glass chrome (`design/identity.md`, `android/glass.md`) | `desktop/` only | Desktop ships Neo-brutalist product chrome (peach accent, hard shadows, no glass) | Sean (`DESKTOP_RULES.md`) |
+| Never pure black / white (`design/colors.md`) | Fullscreen media surfaces | `mediaStage` true black + `onMedia` white render media correctly in both families and modes | `UI_DESIGN_SPEC.md` §2 |
 
 Changing facts — versions, module lists, model rosters, thresholds, schemas,
 CI composition — live in build files, exported schemas, runtime registrations,

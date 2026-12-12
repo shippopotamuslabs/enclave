@@ -1,9 +1,11 @@
 # CODE_STYLE_RULES.md
 
 Scope: Kotlin/Compose idioms, naming, formatting.
-Canon: `contracts/gospel/CODE-STYLE-GOSPEL.md` (conventions, stability,
-modifiers, state hoisting, coroutines/Flow, KDoc, worker exceptions §9).
-This file keeps Enclave examples and enforcement only.
+Canon: `contracts/gospel/kotlin.md` (conventions, coroutines/Flow, KDoc),
+`contracts/gospel/android/compose.md` (stability, modifiers, state hoisting),
+`contracts/gospel/android/presentation.md` (presentation mechanics), and
+`contracts/gospel/engineering/failures.md` (worker exceptions, failure
+classification). This file keeps Enclave examples and enforcement only.
 
 ## Local rules
 
