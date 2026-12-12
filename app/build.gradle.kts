@@ -442,9 +442,10 @@ androidComponents {
 
         // Finalize only this variant's merge task, so the check sees that
         // variant's completed output and never stale dirs (ENC-601).
-        tasks
-            .withType<MergeNativeLibsTask>()
-            .named("merge${capitalized}NativeLibs")
-            .configure { finalizedBy(verifyVariant) }
+        tasks.withType<MergeNativeLibsTask>().configureEach {
+            if (name == "merge${capitalized}NativeLibs") {
+                finalizedBy(verifyVariant)
+            }
+        }
     }
 }
