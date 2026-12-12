@@ -21,6 +21,12 @@ data class ToolDefinition(
     val schemaOverride: ToolSchema? = null,
     val disclosureMode: ToolDisclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND,
     val supportsLazyDisclosure: Boolean = true,
+    val argumentRepairs: ToolArgumentRepairs = ToolArgumentRepairs(),
+    val resultPolicy: ToolResultPolicy? = null,
+    val greedyExtensionTurns: UInt? = null,
+    val catalogAliases: List<String> = emptyList(),
+    val reproducible: Boolean = true,
+    val schemaDefaults: Map<String, ToolDefaultValue> = emptyMap(),
 ) {
     val schema: ToolSchema by lazy {
         schemaProvider?.getSchema(name)?.let { ToolSchema.fromFullSchema(it) }
@@ -159,6 +165,7 @@ data class ToolDefinition(
                         "Use directly without tool_discovery_tool when a web lookup is needed.",
                 parametersClass = WebSearchParams::class,
                 displayName = "Searching the web...",
+                catalogAliases = listOf("websearch"),
                 disclosureMode = ToolDisclosureMode.PRELOADED,
             )
 
@@ -171,6 +178,19 @@ data class ToolDefinition(
                         "Use this to read the details of webpages returned by web_search.",
                 parametersClass = WebExtractParams::class,
                 displayName = "Reading webpage content...",
+                catalogAliases = listOf("web_fetch"),
+                schemaDefaults =
+                    mapOf(
+                        "extract_depth" to ToolDefaultValue.Text("basic"),
+                        "format" to ToolDefaultValue.Text("markdown"),
+                    ),
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        specialValues =
+                            listOf(
+                                ToolSpecialValueRepair.StripLeadingBracketFromArrayStrings(field = "urls"),
+                            ),
+                    ),
                 disclosureMode = ToolDisclosureMode.PRELOADED,
             )
 
@@ -208,6 +228,12 @@ data class ToolDefinition(
                 parametersClass = ReadContextReferenceParams::class,
                 disclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND,
                 supportsLazyDisclosure = true,
+                resultPolicy =
+                    ToolResultPolicy(
+                        spillStoredCopyOnly = true,
+                        skipResultTruncation = true,
+                        preserveInMicroCompaction = false,
+                    ),
             )
 
         @Suppress("MaxLineLength")
@@ -217,6 +243,13 @@ data class ToolDefinition(
                 description = "Search the user's past conversation history for messages matching queries. Returns matching messages from across all chats, each with its chat_id and chat_name. Use when the user mentions or references something from a past conversation. Provide multiple query variants (synonyms, alternate phrasings, related terms) to cast a wide net. If you find a relevant message and need more context from that chat, use search_chat with the chat_id.",
                 parametersClass = SearchChatHistoryParams::class,
                 displayName = "Searching chat history...",
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        specialValues =
+                            listOf(
+                                ToolSpecialValueRepair.ScalarToArray(source = "query", target = "queries"),
+                            ),
+                    ),
             )
 
         @Suppress("MaxLineLength")
@@ -252,6 +285,7 @@ data class ToolDefinition(
                         "after this succeeds once, use append_blocks only (do not call start_artifact again).",
                 parametersClass = StartArtifactParams::class,
                 displayName = "Creating document...",
+                reproducible = false,
             )
 
         val APPEND_BLOCKS =
@@ -266,6 +300,28 @@ data class ToolDefinition(
                         "When isComplete is true, the user can export the finished PDF or Word document.",
                 parametersClass = AppendBlocksParams::class,
                 displayName = "Writing document...",
+                reproducible = false,
+                schemaDefaults = mapOf("isComplete" to ToolDefaultValue.Flag(false)),
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        aliases =
+                            listOf(
+                                ToolParameterAlias(alias = "artifact_id", canonical = "artifactId"),
+                                ToolParameterAlias(alias = "is_complete", canonical = "isComplete"),
+                                ToolParameterAlias(alias = "complete", canonical = "isComplete"),
+                            ),
+                        specialValues =
+                            listOf(
+                                ToolSpecialValueRepair.ValidateStringifiedJsonArray(field = "blocks"),
+                            ),
+                    ),
+                resultPolicy =
+                    ToolResultPolicy(
+                        spillStoredCopyOnly = true,
+                        skipResultTruncation = true,
+                        preserveInMicroCompaction = true,
+                    ),
+                greedyExtensionTurns = 20u,
             )
 
         val SEARCH_CURRENT_ARTIFACT =
@@ -277,6 +333,10 @@ data class ToolDefinition(
                         "Requires artifactId from start_artifact.",
                 parametersClass = SearchArtifactParams::class,
                 displayName = "Searching document...",
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        aliases = listOf(ToolParameterAlias(alias = "artifact_id", canonical = "artifactId")),
+                    ),
             )
 
         @Suppress("MaxLineLength")
@@ -289,6 +349,7 @@ data class ToolDefinition(
                         "that you should remember across all conversations. You can also update, " +
                         "delete, or search existing memories.",
                 parametersClass = ManageMemoriesParams::class,
+                reproducible = false,
             )
 
         @Suppress("MaxLineLength")
@@ -298,6 +359,24 @@ data class ToolDefinition(
                 description = "Search for recent posts on X (Twitter). Returns a ranked list of high-impact posts matching the query. Use this to find trending topics, recent events, or public sentiment on X. Results include post text, author information, engagement metrics (impact_score), and media metadata where available. Pruned to surface the most relevant and high-engagement content.",
                 parametersClass = XSearchParams::class,
                 displayName = "Searching X...",
+                catalogAliases = listOf("x_search"),
+                schemaDefaults =
+                    mapOf(
+                        "keywords" to ToolDefaultValue.EmptyList,
+                        "any_keywords" to ToolDefaultValue.EmptyList,
+                        "exclude_keywords" to ToolDefaultValue.EmptyList,
+                        "phrases" to ToolDefaultValue.EmptyList,
+                        "hashtags" to ToolDefaultValue.EmptyList,
+                        "mentions" to ToolDefaultValue.EmptyList,
+                        "query" to ToolDefaultValue.Text(""),
+                        "has_geo" to ToolDefaultValue.Flag(false),
+                        "has_media" to ToolDefaultValue.Flag(false),
+                        "has_images" to ToolDefaultValue.Flag(false),
+                        "has_videos" to ToolDefaultValue.Flag(false),
+                        "has_links" to ToolDefaultValue.Flag(false),
+                        "language" to ToolDefaultValue.Text("en"),
+                        "sort_order" to ToolDefaultValue.Text("relevancy"),
+                    ),
             )
 
         val GENERATE_IMAGE =
@@ -306,6 +385,7 @@ data class ToolDefinition(
                 description = "Generate an image from a text description.",
                 parametersClass = GenerateImageToolParams::class,
                 displayName = "Generating Image...",
+                reproducible = false,
             )
 
         val GENERATE_VIDEO =
@@ -314,6 +394,7 @@ data class ToolDefinition(
                 description = "Generate a video from a text description.",
                 parametersClass = GenerateVideoToolParams::class,
                 displayName = "Generating Video...",
+                reproducible = false,
             )
 
         val GENERATE_MUSIC =
@@ -322,6 +403,7 @@ data class ToolDefinition(
                 description = "Generate music from a text description.",
                 parametersClass = GenerateMusicToolParams::class,
                 displayName = "Generating Music...",
+                reproducible = false,
             )
 
         val X_GET_THREAD =
@@ -377,6 +459,14 @@ data class ToolDefinition(
                         "Optional environment and project select the sandbox; omit them to use the user's configured defaults.",
                 parametersClass = StartCodingSessionParams::class,
                 displayName = "Starting coding session...",
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        aliases =
+                            listOf(
+                                ToolParameterAlias(alias = "env", canonical = "environment"),
+                                ToolParameterAlias(alias = "repo", canonical = "project"),
+                            ),
+                    ),
             )
 
         val RUN_COMMAND =
@@ -389,6 +479,11 @@ data class ToolDefinition(
                         "for list_processes, read_process_log, and kill_process.",
                 parametersClass = RunCommandParams::class,
                 displayName = "Running command...",
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        aliases = listOf(ToolParameterAlias(alias = "timeout", canonical = "timeout_ms")),
+                    ),
+                resultPolicy = ToolResultPolicy(spillStoredCopyOnly = true),
             )
 
         val READ_FILE =
@@ -399,6 +494,11 @@ data class ToolDefinition(
                         "Requires an active coding session (start_coding_session first).",
                 parametersClass = ReadFileParams::class,
                 displayName = "Reading file...",
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        aliases = listOf(ToolParameterAlias(alias = "file_path", canonical = "path")),
+                    ),
+                resultPolicy = ToolResultPolicy(spillStoredCopyOnly = true),
             )
 
         val WRITE_FILE =
@@ -409,6 +509,10 @@ data class ToolDefinition(
                         "The path is relative to the workspace. Requires an active coding session.",
                 parametersClass = WriteFileParams::class,
                 displayName = "Writing file...",
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        aliases = listOf(ToolParameterAlias(alias = "file_path", canonical = "path")),
+                    ),
             )
 
         val EDIT_FILE =
@@ -419,6 +523,10 @@ data class ToolDefinition(
                         "old_text must match the file contents exactly. Requires an active coding session.",
                 parametersClass = EditFileParams::class,
                 displayName = "Editing file...",
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        aliases = listOf(ToolParameterAlias(alias = "file_path", canonical = "path")),
+                    ),
             )
 
         val LIST_PROCESSES =
@@ -439,6 +547,11 @@ data class ToolDefinition(
                         "Requires an active coding session.",
                 parametersClass = ReadProcessLogParams::class,
                 displayName = "Reading process log...",
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        aliases = listOf(ToolParameterAlias(alias = "processId", canonical = "process_id")),
+                    ),
+                resultPolicy = ToolResultPolicy(spillStoredCopyOnly = true),
             )
 
         val KILL_PROCESS =
@@ -449,6 +562,10 @@ data class ToolDefinition(
                         "Requires an active coding session.",
                 parametersClass = KillProcessParams::class,
                 displayName = "Stopping process...",
+                argumentRepairs =
+                    ToolArgumentRepairs(
+                        aliases = listOf(ToolParameterAlias(alias = "processId", canonical = "process_id")),
+                    ),
             )
 
         val CODING_SESSION_STATUS =
@@ -518,7 +635,29 @@ data class ToolDefinition(
                 STOP_CODING_SESSION,
             )
 
+        /**
+         * Pseudo-tool for the legacy single-call document generation path. Not in
+         * [ALL_TOOLS] (it never appears in chat catalogs); generation scope must
+         * still resolve it so every registry is covered (ENC-701).
+         */
+        val GENERATE_ARTIFACT =
+            ToolDefinition(
+                name = "generate_artifact",
+                description =
+                    "Generate a downloadable document (PDF or Word) from markdown content in a single call.",
+                parametersClass = GenerateArtifactParams::class,
+                displayName = "Generating document...",
+            )
+
+        /** Every tool registry generation must cover: chat tools, profile-analysis tools, pseudo-tool. */
+        val ALL_GENERATED_TOOLS: List<ToolDefinition> =
+            ALL_TOOLS + ProfileAnalysisTools.ALL_PROFILE_TOOLS + GENERATE_ARTIFACT
+
         fun fromName(name: String): ToolDefinition? = ALL_TOOLS.find { it.name == name }
+
+        fun fromNameInGenerationScope(name: String): ToolDefinition? =
+            fromName(name) ?: ProfileAnalysisTools.fromName(name)
+                ?: GENERATE_ARTIFACT.takeIf { it.name == name }
     }
 }
 

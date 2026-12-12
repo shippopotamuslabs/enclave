@@ -131,9 +131,28 @@ object ToolSchemaGenerator {
                 ?.firstOrNull { it.name == prop.name }
                 ?.findAnnotation<ToolParam>()
 
+    /**
+     * Properties in primary-constructor declaration order (ENC-701: canonical
+     * tool shapes are derived from generated schema property order, so the
+     * order must be declaration order, not reflection iteration order).
+     * Body properties not backed by a constructor parameter follow in
+     * reflection order.
+     */
+    internal fun propertiesInDeclarationOrder(klass: KClass<*>): List<KProperty<*>> {
+        val byName = klass.memberProperties.associateBy { it.name }
+        val ordered = mutableListOf<KProperty<*>>()
+        klass.primaryConstructor?.parameters?.forEach { param ->
+            byName[param.name]?.let { ordered.add(it) }
+        }
+        klass.memberProperties.forEach { prop ->
+            if (prop !in ordered) ordered.add(prop)
+        }
+        return ordered
+    }
+
     private fun generateProperties(klass: KClass<*>): Map<String, JsonElement> {
         val properties = mutableMapOf<String, JsonElement>()
-        klass.memberProperties.forEach { prop ->
+        propertiesInDeclarationOrder(klass).forEach { prop ->
             val toolParam = toolParamFor(klass, prop)
             val name =
                 prop.findAnnotation<SerialName>()?.value
@@ -254,7 +273,7 @@ object ToolSchemaGenerator {
     }
 
     private fun getRequired(klass: KClass<*>): List<String> =
-        klass.memberProperties
+        propertiesInDeclarationOrder(klass)
             .filter { prop ->
                 val toolParam = toolParamFor(klass, prop)
                 toolParam?.required != false
