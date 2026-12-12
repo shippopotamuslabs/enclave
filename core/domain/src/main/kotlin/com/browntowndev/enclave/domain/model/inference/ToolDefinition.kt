@@ -649,9 +649,16 @@ data class ToolDefinition(
                 displayName = "Generating document...",
             )
 
-        /** Every tool registry generation must cover: chat tools, profile-analysis tools, pseudo-tool. */
-        val ALL_GENERATED_TOOLS: List<ToolDefinition> =
+        /**
+         * Every tool registry generation must cover: chat tools, profile-analysis
+         * tools, pseudo-tool. Lazy: eager init would create a class-init cycle
+         * (ProfileAnalysisTools constructs ToolDefinitions whose companion init
+         * would read the still-null ALL_PROFILE_TOOLS when ProfileAnalysisTools
+         * is touched first).
+         */
+        val ALL_GENERATED_TOOLS: List<ToolDefinition> by lazy {
             ALL_TOOLS + ProfileAnalysisTools.ALL_PROFILE_TOOLS + GENERATE_ARTIFACT
+        }
 
         fun fromName(name: String): ToolDefinition? = ALL_TOOLS.find { it.name == name }
 

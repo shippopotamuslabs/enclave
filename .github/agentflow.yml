@@ -35,8 +35,6 @@ harness_paths:
   - "scripts/build-agent-bindings.sh"
   - "scripts/build-classifier-bindings.sh"
   - "scripts/build-docgen-bindings.sh"
-  - "scripts/check-catalog-schema-parity.py"
-  - "scripts/check-tool-catalog-sync.sh"
 
 # Exact paths exempt from harness Tier 2 (ENC-587):
 # contracts/AGENTFLOW.md itself — amendments to the landing

@@ -8,6 +8,9 @@ import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopCompactionTrigger
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
+import com.browntowndev.enclave.domain.model.inference.AgentLoopStateLedger
+import com.browntowndev.enclave.domain.model.inference.AgentArtifactStateAnchor
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTier
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -31,9 +34,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -67,39 +67,33 @@ class RustAgentEngineAdapter
         override fun execute(
             initialMessages: List<ChatMessage>,
             config: AgentLoopConfig,
-            sessionContext: Map<String, String>,
+            sessionContext: AgentLoopSessionContext,
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> =
             channelFlow {
-                val unusedTransport =
-                    object : AgentTransportCallback {
-                        override fun completeModelTurn(request: FfiModelRequest): FfiModelResponse {
-                            error(
-                                "UniFFI transport callback must not be used in submit-style mode " +
-                                    "(got request with ${request.sessionMessages.size} messages)",
-                            )
-                        }
-                    }
-                val unusedExecutor =
-                    object : AgentToolExecutorCallback {
-                        override fun executeTools(calls: List<FfiToolCallRecord>): List<FfiToolResultRecord> {
-                            error(
-                                "UniFFI executor callback must not be used in submit-style mode " +
-                                    "(got ${calls.size} calls)",
-                            )
-                        }
-                    }
-
-                val engine = createAgentEngine(unusedTransport, unusedExecutor, summarizer = null)
+                val engine = createAgentEngine()
                 val messages = initialMessages.toAgentLoopMessages()
                 val session =
-                    engine.createSession(
-                        initialMessages = messages.map { it.toFfi() },
-                        config = config.agent.toFfi(),
-                        capabilities = config.capabilities.toFfi(),
-                        sessionContextJson = sessionContextJson(sessionContext),
-                        io = config.io.toFfi(),
-                    )
+                    try {
+                        val toolNames = config.io.toolCatalogNames
+                        engine.createSession(
+                            initialMessages = messages.map { it.toFfi() },
+                            config =
+                                config.agent.toFfi(
+                                    toolSemantics = ToolSemanticsFfiMapper.semanticsForExact(toolNames),
+                                    toolSpecs = ToolCatalogFfiMapper.specsForExact(toolNames),
+                                ),
+                            capabilities = config.capabilities.toFfi(),
+                            sessionContext = sessionContext.toFfi(),
+                            io = config.io.toFfi(),
+                        )
+                    } catch (e: AgentException) {
+                        send(AgentLoopEvent.Failed("Failed to create agent session: ${e.message ?: e.toString()}"))
+                        return@channelFlow
+                    } catch (e: IllegalArgumentException) {
+                        send(AgentLoopEvent.Failed("Invalid agent tool configuration: ${e.message}"))
+                        return@channelFlow
+                    }
                 if (activeSession != null) {
                     loggingPort.warning(
                         TAG,
@@ -112,6 +106,9 @@ class RustAgentEngineAdapter
                 activeHost = host
 
                 try {
+                    // Uniform engine-failure policy (thermos): any AgentException
+                    // from an engine call in this loop surfaces as a Failed event.
+                    try {
                     while (true) {
                         for (ev in engine.drainEvents(session)) {
                             AgentEventMapper.log(ev, loggingPort)
@@ -131,6 +128,7 @@ class RustAgentEngineAdapter
                                     ModelTurnStreamGate(
                                         toolStreamGatePort,
                                         action.request.allowToolCall,
+                                        config.agent.toolCallFormat,
                                     )
                                 val resp =
                                     try {
@@ -139,12 +137,9 @@ class RustAgentEngineAdapter
                                                 sessionMessages =
                                                     action.request.sessionMessages.map { it.toDomain() },
                                                 systemPrompt = action.request.systemPrompt,
-                                                toolsSchemaJson = action.request.toolsSchemaJson,
+                                                activeToolNames = action.request.activeTools,
                                                 allowToolCall = action.request.allowToolCall,
-                                                contextReferences = action.request.contextReferences.map { it.toDomain() },
-                                                stateLedgerJson = action.request.stateLedgerJson,
-                                                toolContextIndexJson = action.request.toolContextIndexJson,
-                                                fileContextIndexJson = action.request.fileContextIndexJson,
+                                                contextReferenceIds = action.request.contextReferenceIds,
                                                 cacheHints = action.request.cacheHints,
                                                 transcriptRevision =
                                                     action.request.providerContext.transcriptRevision
@@ -213,7 +208,12 @@ class RustAgentEngineAdapter
                                         ),
                                     )
                                 }
-                                engine.submitToolResults(session, results.map { it.toFfi() })
+                                try {
+                                    engine.submitToolResults(session, results.map { it.toFfi() })
+                                } catch (e: AgentException) {
+                                    send(AgentLoopEvent.Failed("Failed to submit tool results: ${e.message ?: e.toString()}"))
+                                    return@channelFlow
+                                }
                             }
                             is FfiAgentAction.RequestSummary -> {
                                 val summary =
@@ -227,7 +227,7 @@ class RustAgentEngineAdapter
                                                 trigger = action.request.trigger.toDomain(),
                                                 focusInstruction = action.request.focusInstruction,
                                                 historyRef = action.request.historyRef,
-                                                stateLedgerSnapshotJson = action.request.stateLedgerSnapshotJson,
+                                                stateLedger = action.request.stateLedgerSnapshot?.toDomain(),
                                             ),
                                         )
                                     }
@@ -247,6 +247,9 @@ class RustAgentEngineAdapter
                                 drainEvents(engine, session)
                             }
                         }
+                    }
+                    } catch (e: AgentException) {
+                        send(AgentLoopEvent.Failed("Agent engine failed: ${e.message ?: e.toString()}"))
                     }
                 } finally {
                     // A newer execute() may have replaced the active references while this
@@ -286,7 +289,7 @@ class RustAgentEngineAdapter
                                 trigger = action.request.trigger.toDomain(),
                                 focusInstruction = action.request.focusInstruction,
                                 historyRef = action.request.historyRef,
-                                stateLedgerSnapshotJson = action.request.stateLedgerSnapshotJson,
+                                stateLedger = action.request.stateLedgerSnapshot?.toDomain(),
                             ),
                         )
                     engine.submitSummary(session, summary.toFfi())
@@ -345,22 +348,6 @@ class RustAgentEngineAdapter
                 AgentEventMapper.toDomain(event)
             }
 
-        private fun sessionContextJson(map: Map<String, String>): String {
-            val obj =
-                buildJsonObject {
-                    map.forEach { (key, value) ->
-                        if (key == "included_files") {
-                            runCatching { Json.parseToJsonElement(value) }
-                                .getOrNull()
-                                ?.let { put(key, it) }
-                                ?: put(key, value)
-                        } else {
-                            put(key, value)
-                        }
-                    }
-                }
-            return obj.toString()
-        }
     }
 
 internal fun safeBufferedTextLength(textGate: ModelTurnStreamGate): Int =
@@ -418,7 +405,10 @@ private fun FfiManualCompactResult.toDomain(events: List<AgentLoopEvent> = empty
         events = events,
     )
 
-internal fun com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfig.toFfi(): FfiAgentConfig =
+internal fun com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfig.toFfi(
+    toolSemantics: FfiToolSemantics?,
+    toolSpecs: List<FfiToolSpec>,
+): FfiAgentConfig =
     FfiAgentConfig(
         maxTurns = maxTurns,
         thresholdRatio = thresholdRatio,
@@ -426,7 +416,9 @@ internal fun com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfi
         toolRetryLimit = toolRetryLimit,
         modelApiRetryLimit = modelApiRetryLimit,
         modelApiRetryBaseDelayMs = modelApiRetryBaseDelayMs,
-        toolSemanticsJson = toolSemanticsJson,
+        toolSemantics = toolSemantics,
+        toolSpecs = toolSpecs,
+        toolCallFormat = toolCallFormat.toFfi(),
         toolResultBudgetCloudBytes = toolResultBudgetCloudBytes,
         toolResultBudgetRelaxedBytes = toolResultBudgetRelaxedBytes,
         toolResultTruncationPressureRatio = toolResultTruncationPressureRatio,
@@ -505,10 +497,54 @@ private fun com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoPa
     FfiSessionIoParams(
         provider = provider,
         contextWindowTokens = contextWindowTokens,
-        toolCatalogJson = toolCatalogJson,
-        toolSchemaRegistryJson = toolSchemaRegistryJson,
-        toolsSchemaJson = toolsSchemaJson,
+        toolSchemas =
+            toolSchemas.map { entry ->
+                FfiToolSchemaEntry(
+                    name = entry.name,
+                    description = entry.description,
+                    reproducible = entry.reproducible,
+                    deferrable = entry.deferrable,
+                    maxResultBytes = entry.maxResultBytes,
+                )
+            },
         systemPrompt = systemPrompt,
+    )
+
+internal fun AgentLoopSessionContext.toFfi(): FfiSessionContext =
+    FfiSessionContext(
+        chatId = chatId,
+        userMessageId = userMessageId,
+        assistantMessageId = assistantMessageId,
+        historySnapshotIds = historySnapshotIds,
+        pendingWork = pendingWork,
+        forceFinishBlocked = forceFinishBlocked,
+        includedFiles =
+            includedFiles.map { file ->
+                FfiIncludedFile(path = file.path, tokenEstimate = file.tokenEstimate, content = file.content)
+            },
+    )
+
+internal fun FfiStateLedger.toDomain(): AgentLoopStateLedger =
+    AgentLoopStateLedger(
+        objective = objective,
+        constraints = constraints,
+        decisions = decisions,
+        openQuestions = openQuestions,
+        touchedFiles = touchedFiles,
+        toolDecisions = toolDecisions,
+        artifactStates =
+            artifactStates.map { anchor ->
+                AgentArtifactStateAnchor(
+                    artifactId = anchor.artifactId,
+                    observedTotalBlocks = anchor.observedTotalBlocks,
+                    lastBlockPreview = anchor.lastBlockPreview,
+                    continuationInstruction = anchor.continuationInstruction,
+                )
+            },
+        summaryRefs = summaryRefs,
+        historyRefs = historyRefs,
+        retired = retired,
+        retirementArtifacts = retirementArtifacts,
     )
 
 private fun AgentModelTurnResult.toFfi(loggingPort: LoggingPort? = null): FfiModelResponse =

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateFinish
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateHandle
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGatePushResult
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
@@ -28,7 +29,7 @@ class SafeBufferedTextLengthTest {
     private class HealthyPort : ToolStreamGatePort {
         private var buffer = ""
 
-        override fun create(allowToolCall: Boolean): ToolStreamGateHandle =
+        override fun create(allowToolCall: Boolean, toolCallFormat: AgentLoopToolCallFormat): ToolStreamGateHandle =
             ToolStreamGateHandle(nativeHandle = Unit)
 
         override fun reset(handle: ToolStreamGateHandle) {
@@ -54,7 +55,7 @@ class SafeBufferedTextLengthTest {
     }
 
     private class BrokenBufferedTextPort : ToolStreamGatePort {
-        override fun create(allowToolCall: Boolean): ToolStreamGateHandle =
+        override fun create(allowToolCall: Boolean, toolCallFormat: AgentLoopToolCallFormat): ToolStreamGateHandle =
             ToolStreamGateHandle(nativeHandle = Unit)
 
         override fun reset(handle: ToolStreamGateHandle) = Unit

@@ -16,7 +16,7 @@ class AgentLoopModelsTest {
                     AgentLoopSessionIoParams(
                         provider = "TEST",
                         contextWindowTokens = 128_000u,
-                        toolsSchemaJson = "[]",
+                        toolSchemas = emptyList(),
                         systemPrompt = "system",
                     ),
             )
@@ -43,7 +43,7 @@ class AgentLoopModelsTest {
                     AgentLoopSessionIoParams(
                         provider = "TEST",
                         contextWindowTokens = 128_000u,
-                        toolsSchemaJson = "[]",
+                        toolSchemas = emptyList(),
                         systemPrompt = "system",
                     ),
             )

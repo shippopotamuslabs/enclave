@@ -47,8 +47,7 @@ class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
 
     override fun parse(
         raw: String,
-        toolSemanticsJson: String,
-        toolCatalogJson: String,
+        toolNames: Collection<String>,
     ): ToolEnvelopeBatch {
         parseCalls.add(raw)
         return parseResponses[raw] ?: defaultParseResponse
@@ -57,8 +56,7 @@ class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
     override fun coerceProviderArguments(
         toolName: String,
         argsJson: String,
-        toolSemanticsJson: String,
-        toolCatalogJson: String,
+        toolNames: Collection<String>,
     ): ToolEnvelopeField {
         coerceProviderArgumentsCalls.add(toolName to argsJson)
         return coerceProviderArgumentsResponses[toolName to argsJson]
@@ -77,8 +75,7 @@ class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
     override fun coerceProviderArguments(
         toolName: String,
         arguments: Map<String, *>,
-        toolSemanticsJson: String,
-        toolCatalogJson: String,
+        toolNames: Collection<String>,
     ): ToolEnvelopeField {
         coerceProviderArgumentsMapCalls.add(toolName to arguments)
         return coerceProviderArgumentsMapResponses[toolName to arguments]
@@ -92,7 +89,7 @@ class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
 
     override fun hasLocalToolContract(
         systemPrompt: String?,
-        toolCatalogJson: String,
+        toolNames: Collection<String>,
     ): Boolean {
         hasLocalToolContractCalls.add(systemPrompt)
         return hasLocalToolContractResponses[systemPrompt] ?: (

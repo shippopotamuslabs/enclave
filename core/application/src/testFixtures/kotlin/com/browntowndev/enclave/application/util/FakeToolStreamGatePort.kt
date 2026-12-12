@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.util
 
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateFinish
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateHandle
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGatePushResult
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
@@ -19,7 +20,10 @@ class FakeToolStreamGatePort : ToolStreamGatePort {
     private val buffers = mutableMapOf<ToolStreamGateHandle, StringBuilder>()
     private var nextId = 0
 
-    override fun create(allowToolCall: Boolean): ToolStreamGateHandle {
+    override fun create(
+        allowToolCall: Boolean,
+        toolCallFormat: AgentLoopToolCallFormat,
+    ): ToolStreamGateHandle {
         val handle = ToolStreamGateHandle(nativeHandle = FakeHandle(nextId++, allowToolCall))
         buffers[handle] = StringBuilder()
         return handle

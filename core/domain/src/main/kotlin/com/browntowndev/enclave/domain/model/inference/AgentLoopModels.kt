@@ -12,6 +12,16 @@ data class AgentLoopConfig(
     val io: AgentLoopSessionIoParams,
 )
 
+enum class AgentLoopToolCallFormat {
+    STRUCTURED,
+    DSML,
+    CDATA,
+    BRACKET_ARRAY,
+    XML_TOOL_CALL,
+    RAW_JSON,
+    CALL_BRACE,
+}
+
 data class AgentLoopAgentConfig(
     val maxTurns: UInt = 20u,
     val thresholdRatio: Float = 0.80f,
@@ -51,14 +61,21 @@ data class AgentLoopAgentConfig(
     val enableLoopHooks: Boolean = false,
     val enablePendingWorkGuard: Boolean = false,
     val longLoop: AgentLoopLongLoopPolicy = AgentLoopLongLoopPolicy(),
-    /** Full [`ToolSemanticsConfig`] JSON; catalog tool specs are merged from [AgentLoopSessionIoParams.toolCatalogJson]. */
-    val toolSemanticsJson: String = AgentLoopToolSemanticsResources.enclaveDefaultJson,
+    /**
+     * Host-declared tool-call envelope shape (ENC-300 in agent_core).
+     * Default [AgentLoopToolCallFormat.XML_TOOL_CALL]: the local llama text
+     * path submits raw assistant text and relies on the engine mining
+     * tool_call envelopes; SDK-native providers submit structured calls
+     * and are unaffected (no markers, nothing mined).
+     */
+    val toolCallFormat: AgentLoopToolCallFormat = AgentLoopToolCallFormat.XML_TOOL_CALL,
 )
 
 data class AgentLoopToolSemanticsConfig(
     val discovery: AgentLoopToolDiscoverySemantics?,
     val artifact: AgentLoopArtifactToolSemantics?,
     val greedyExtensionTools: List<AgentLoopToolGreedyExtensionSemantics>,
+    val compaction: AgentLoopCompactionSemantics? = null,
 ) {
     companion object {
         fun agnostic(): AgentLoopToolSemanticsConfig =
@@ -66,41 +83,100 @@ data class AgentLoopToolSemanticsConfig(
                 discovery = null,
                 artifact = null,
                 greedyExtensionTools = emptyList(),
+                compaction = null,
             )
 
-        fun enclaveDefault(): AgentLoopToolSemanticsConfig =
-            AgentLoopToolSemanticsConfig(
+        fun enclaveDefault(): AgentLoopToolSemanticsConfig {
+            // Literal AppendBlocksParams/SearchToolsParams field names, verified
+            // against the generated schemas so a rename fails here naming the
+            // tool+field instead of silently rebinding semantics by position.
+            val appendProps = ToolDefinition.APPEND_BLOCKS.schema.properties.keys
+            listOf("artifactId", "blocks", "isComplete").forEach { field ->
+                require(field in appendProps) {
+                    "Tool '${ToolDefinition.APPEND_BLOCKS.name}' artifact field '$field' " +
+                        "is not a schema property (properties: ${appendProps.joinToString()})"
+                }
+            }
+            val idField = "artifactId"
+            val appendBlocksField = "blocks"
+            val completionField = "isComplete"
+            val discoveryRequestField = "capability"
+            require(discoveryRequestField in ToolDefinition.SEARCH_TOOLS.schema.properties) {
+                "Tool '${ToolDefinition.SEARCH_TOOLS.name}' discovery request field " +
+                    "'$discoveryRequestField' is not a schema property"
+            }
+            return AgentLoopToolSemanticsConfig(
                 discovery =
                     AgentLoopToolDiscoverySemantics(
-                        toolName = "tool_discovery_tool",
-                        requestFieldName = "capability",
-                        alwaysCallable = true,
-                        companionCallableTools = listOf("read_context_reference"),
+                        toolName = ToolDefinition.SEARCH_TOOLS.name,
+                        requestFieldName = discoveryRequestField,
+                        gateExemptions =
+                            listOf(
+                                AgentLoopDiscoveryGateExemption(
+                                    toolName = ToolDefinition.SEARCH_TOOLS.name,
+                                    activates = false,
+                                    reason = "Discovery entry point: callable without activation so it can activate tools",
+                                ),
+                                AgentLoopDiscoveryGateExemption(
+                                    toolName = ToolDefinition.READ_CONTEXT_REFERENCE.name,
+                                    activates = true,
+                                    reason = "Companion callable with discovery: context retrieval before tool activation",
+                                ),
+                            ),
                     ),
                 artifact =
                     AgentLoopArtifactToolSemantics(
-                        startToolName = "start_artifact",
-                        appendToolName = "append_blocks",
-                        idField = "artifactId",
-                        appendBlocksField = "blocks",
-                        completionField = "isComplete",
+                        startToolName = ToolDefinition.START_ARTIFACT.name,
+                        appendToolName = ToolDefinition.APPEND_BLOCKS.name,
+                        idField = idField,
+                        appendBlocksField = appendBlocksField,
+                        completionField = completionField,
+                        statusField = "status",
+                        successStatusValue = "success",
+                        syntheticCallIdPrefix = "auto-finalize-",
+                        emptyAppendPayload = ToolDefaultValue.EmptyList,
                     ),
                 greedyExtensionTools =
-                    listOf(
-                        AgentLoopToolGreedyExtensionSemantics(
-                            toolName = "append_blocks",
-                            extraTurns = 20u,
-                        ),
+                    ToolDefinition.ALL_TOOLS.mapNotNull { def ->
+                        def.greedyExtensionTurns?.let { turns ->
+                            AgentLoopToolGreedyExtensionSemantics(
+                                toolName = def.name,
+                                extraTurns = turns,
+                            )
+                        }
+                    },
+                compaction =
+                    AgentLoopCompactionSemantics(
+                        artifactSquash =
+                            AgentLoopArtifactSquashSemantics(
+                                appendToolName = ToolDefinition.APPEND_BLOCKS.name,
+                                idField = idField,
+                                blocksField = appendBlocksField,
+                                totalBlocksResultField = "totalBlocks",
+                                statusField = "status",
+                                successStatusValue = "success",
+                                summaryTemplate =
+                                    "Artifact generation in progress. {total} blocks written so far. " +
+                                        "Last block: `{snippet}`. Continue appending.",
+                                continuationInstruction = "Continue appending.",
+                                snippetMaxChars = 200u,
+                            ),
                     ),
             )
+        }
     }
 }
+
+data class AgentLoopDiscoveryGateExemption(
+    val toolName: String,
+    val activates: Boolean,
+    val reason: String,
+)
 
 data class AgentLoopToolDiscoverySemantics(
     val toolName: String,
     val requestFieldName: String,
-    val alwaysCallable: Boolean,
-    val companionCallableTools: List<String> = emptyList(),
+    val gateExemptions: List<AgentLoopDiscoveryGateExemption> = emptyList(),
 )
 
 data class AgentLoopArtifactToolSemantics(
@@ -109,6 +185,26 @@ data class AgentLoopArtifactToolSemantics(
     val idField: String,
     val appendBlocksField: String,
     val completionField: String,
+    val statusField: String,
+    val successStatusValue: String,
+    val syntheticCallIdPrefix: String,
+    val emptyAppendPayload: ToolDefaultValue,
+)
+
+data class AgentLoopCompactionSemantics(
+    val artifactSquash: AgentLoopArtifactSquashSemantics? = null,
+)
+
+data class AgentLoopArtifactSquashSemantics(
+    val appendToolName: String,
+    val idField: String,
+    val blocksField: String,
+    val totalBlocksResultField: String,
+    val statusField: String,
+    val successStatusValue: String,
+    val summaryTemplate: String,
+    val continuationInstruction: String,
+    val snippetMaxChars: UInt,
 )
 
 data class AgentLoopToolGreedyExtensionSemantics(
@@ -145,13 +241,37 @@ enum class AgentLoopContextPolicyTier {
     SMALL_CONTEXT,
 }
 
+data class AgentLoopToolSchemaEntry(
+    val name: String,
+    val description: String? = null,
+    val reproducible: Boolean? = null,
+    val deferrable: Boolean? = null,
+    val maxResultBytes: ULong? = null,
+)
+
+/**
+ * Session IO inputs in plain domain form (ENC-701/ENC-297):
+ * [toolSchemas] are the initially active tools (engine-consumed fields
+ * only; full parameter schemas stay host-side in definitions),
+ * [toolCatalogNames] scopes catalog/semantics generation in the
+ * infrastructure boundary mapper (empty = no catalog tools).
+ */
 data class AgentLoopSessionIoParams(
     val provider: String,
     val contextWindowTokens: UInt,
-    val toolsSchemaJson: String,
-    val toolCatalogJson: String = "[]",
-    val toolSchemaRegistryJson: String = "[]",
+    val toolSchemas: List<AgentLoopToolSchemaEntry> = emptyList(),
     val systemPrompt: String,
+    val toolCatalogNames: List<String> = emptyList(),
+)
+
+data class AgentLoopSessionContext(
+    val chatId: String? = null,
+    val userMessageId: String? = null,
+    val assistantMessageId: String? = null,
+    val historySnapshotIds: List<String> = emptyList(),
+    val pendingWork: List<String> = emptyList(),
+    val forceFinishBlocked: Boolean = false,
+    val includedFiles: List<AgentIncludedFile> = emptyList(),
 )
 
 data class AgentLoopMessage(
@@ -218,7 +338,7 @@ data class AgentSummaryRequest(
     val trigger: AgentLoopCompactionTrigger = AgentLoopCompactionTrigger.PREFLIGHT,
     val focusInstruction: String? = null,
     val historyRef: String? = null,
-    val stateLedgerSnapshotJson: String? = null,
+    val stateLedger: AgentLoopStateLedger? = null,
 )
 
 enum class AgentLoopCompactionTrigger {
@@ -227,6 +347,27 @@ enum class AgentLoopCompactionTrigger {
     POST_TOOL_RESULT,
     MANUAL,
 }
+
+data class AgentArtifactStateAnchor(
+    val artifactId: String,
+    val observedTotalBlocks: UInt? = null,
+    val lastBlockPreview: String,
+    val continuationInstruction: String,
+)
+
+data class AgentLoopStateLedger(
+    val objective: String? = null,
+    val constraints: List<String> = emptyList(),
+    val decisions: List<String> = emptyList(),
+    val openQuestions: List<String> = emptyList(),
+    val touchedFiles: List<String> = emptyList(),
+    val toolDecisions: List<String> = emptyList(),
+    val artifactStates: List<AgentArtifactStateAnchor> = emptyList(),
+    val summaryRefs: List<String> = emptyList(),
+    val historyRefs: List<String> = emptyList(),
+    val retired: List<String> = emptyList(),
+    val retirementArtifacts: List<String> = emptyList(),
+)
 
 data class AgentSummaryResult(
     val summaryText: String,
@@ -241,12 +382,9 @@ interface AgentLoopHostCallbacks {
     suspend fun completeModelTurn(
         sessionMessages: List<AgentLoopMessage>,
         systemPrompt: String,
-        toolsSchemaJson: String,
+        activeToolNames: List<String> = emptyList(),
         allowToolCall: Boolean,
-        contextReferences: List<AgentContextReference> = emptyList(),
-        stateLedgerJson: String? = null,
-        toolContextIndexJson: String? = null,
-        fileContextIndexJson: String? = null,
+        contextReferenceIds: List<String> = emptyList(),
         cacheHints: List<String> = emptyList(),
         transcriptRevision: Long = 0L,
         onTextToken: suspend (String) -> Unit = {},

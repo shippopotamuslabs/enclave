@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateFinish
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateHandle
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGatePushResult
@@ -14,10 +15,13 @@ import javax.inject.Singleton
 class RustToolStreamGate
     @Inject
     constructor() : ToolStreamGatePort {
-        internal var createDelegate: (Boolean) -> FfiToolStreamGate = ::createToolStreamGate
+        internal var createDelegate: (Boolean, FfiToolCallFormat) -> FfiToolStreamGate = ::createToolStreamGate
 
-        override fun create(allowToolCall: Boolean): ToolStreamGateHandle =
-            ToolStreamGateHandle(nativeHandle = createDelegate(allowToolCall))
+        override fun create(
+            allowToolCall: Boolean,
+            toolCallFormat: AgentLoopToolCallFormat,
+        ): ToolStreamGateHandle =
+            ToolStreamGateHandle(nativeHandle = createDelegate(allowToolCall, toolCallFormat.toFfi()))
 
         override fun reset(handle: ToolStreamGateHandle) {
             ffi(handle).reset()
@@ -47,4 +51,15 @@ class RustToolStreamGate
         override fun hasToolMarkup(handle: ToolStreamGateHandle): Boolean = ffi(handle).hasToolMarkup()
 
         private fun ffi(handle: ToolStreamGateHandle): FfiToolStreamGate = handle.nativeHandle as FfiToolStreamGate
+    }
+
+internal fun AgentLoopToolCallFormat.toFfi(): FfiToolCallFormat =
+    when (this) {
+        AgentLoopToolCallFormat.STRUCTURED -> FfiToolCallFormat.STRUCTURED
+        AgentLoopToolCallFormat.DSML -> FfiToolCallFormat.DSML
+        AgentLoopToolCallFormat.CDATA -> FfiToolCallFormat.CDATA
+        AgentLoopToolCallFormat.BRACKET_ARRAY -> FfiToolCallFormat.BRACKET_ARRAY
+        AgentLoopToolCallFormat.XML_TOOL_CALL -> FfiToolCallFormat.XML_TOOL_CALL
+        AgentLoopToolCallFormat.RAW_JSON -> FfiToolCallFormat.RAW_JSON
+        AgentLoopToolCallFormat.CALL_BRACE -> FfiToolCallFormat.CALL_BRACE
     }
