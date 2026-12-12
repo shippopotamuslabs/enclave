@@ -241,7 +241,9 @@ class ModelDownloadWorker
         private fun parseDownloadSpecs(): List<DownloadFileSpec>? {
             val filesJson = inputData.getString(DownloadWorkKeys.KEY_DOWNLOAD_FILES) ?: return null
             return try {
-                Json { ignoreUnknownKeys = true }.decodeFromString<List<DownloadFileSpec>>(filesJson)
+                Json { ignoreUnknownKeys = true }
+                    .decodeFromString<List<DownloadFileSpecDto>>(filesJson)
+                    .map { it.toDomain() }
             } catch (e: Exception) {
                 logger.error(TAG, "Failed to parse download files JSON: ${e.message}", e)
                 null

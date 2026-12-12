@@ -45,8 +45,8 @@ open class DownloadWorkScheduler
                     .setRequiresStorageNotLow(true)
                     .build()
 
-            // Serialize DownloadFileSpec list to JSON
-            val downloadFilesJson = Json.encodeToString(request.files)
+            // Serialize DownloadFileSpec list to JSON via its WorkManager DTO shape
+            val downloadFilesJson = Json.encodeToString(request.files.map { it.toDto() })
 
             // Build download worker input — WorkManager rejects payloads over MAX_DATA_BYTES at enqueue time.
             val downloadInput =

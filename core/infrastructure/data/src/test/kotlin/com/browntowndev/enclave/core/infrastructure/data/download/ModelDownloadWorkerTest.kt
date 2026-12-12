@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -10,7 +11,8 @@ import org.junit.jupiter.api.Test
 
 /**
  * Unit tests for ModelDownloadWorker file spec parsing.
- * Verifies correct parsing of JSON objects into DownloadFileSpec.
+ * Verifies correct parsing of JSON objects into DownloadFileSpecDto
+ * (the WorkManager wire shape) mapped back to the domain DownloadFileSpec.
  */
 class ModelDownloadWorkerTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -30,7 +32,7 @@ class ModelDownloadWorkerTest {
             }
             """.trimIndent()
 
-        val result = json.decodeFromString<DownloadFileSpec>(jsonStr)
+        val result = json.decodeFromString<DownloadFileSpecDto>(jsonStr).toDomain()
 
         assertNotNull(result)
         assertEquals("Llama-3-8B-Instruct-Q4_K_M.gguf", result.remoteFileName)
@@ -56,7 +58,7 @@ class ModelDownloadWorkerTest {
             }
             """.trimIndent()
 
-        val result = json.decodeFromString<DownloadFileSpec>(jsonStr)
+        val result = json.decodeFromString<DownloadFileSpecDto>(jsonStr).toDomain()
 
         assertNotNull(result)
         assertEquals("LITERTLM", result.modelFileFormat)
@@ -76,7 +78,7 @@ class ModelDownloadWorkerTest {
             }
             """.trimIndent()
 
-        val result = json.decodeFromString<DownloadFileSpec>(jsonStr)
+        val result = json.decodeFromString<DownloadFileSpecDto>(jsonStr).toDomain()
 
         assertNotNull(result)
         assertEquals("LITERTLM", result.modelFileFormat)
@@ -101,7 +103,7 @@ class ModelDownloadWorkerTest {
             }
             """.trimIndent()
 
-        val result = json.decodeFromString<DownloadFileSpec>(jsonStr)
+        val result = json.decodeFromString<DownloadFileSpecDto>(jsonStr).toDomain()
 
         assertNotNull(result)
         assertEquals("mmproj-model.gguf", result.mmprojRemoteFileName)
@@ -125,7 +127,7 @@ class ModelDownloadWorkerTest {
             }
             """.trimIndent()
 
-        val result = json.decodeFromString<DownloadFileSpec>(jsonStr)
+        val result = json.decodeFromString<DownloadFileSpecDto>(jsonStr).toDomain()
 
         assertNotNull(result)
         assertNull(result.mmprojRemoteFileName)
@@ -148,7 +150,7 @@ class ModelDownloadWorkerTest {
             }
             """.trimIndent()
 
-        val result = json.decodeFromString<DownloadFileSpec>(jsonStr)
+        val result = json.decodeFromString<DownloadFileSpecDto>(jsonStr).toDomain()
 
         assertNotNull(result)
         assertEquals("HUGGING_FACE", result.source)
@@ -170,9 +172,56 @@ class ModelDownloadWorkerTest {
             }
             """.trimIndent()
 
-        val result = json.decodeFromString<DownloadFileSpec>(jsonStr)
+        val result = json.decodeFromString<DownloadFileSpecDto>(jsonStr).toDomain()
 
         assertEquals("BIN", result.modelFileFormat)
         assertEquals("WHISPER", result.utilityType)
+    }
+
+    @Test
+    fun `parseFileSpecFromJson ignores unknown keys`() {
+        val jsonStr =
+            """
+            {
+                "remoteFileName": "model.gguf",
+                "localFileName": "model.gguf",
+                "sha256": "abc123",
+                "sizeInBytes": 1000,
+                "huggingFaceModelName": "test/model",
+                "source": "HUGGING_FACE",
+                "modelFileFormat": "GGUF",
+                "unknownField": "ignored"
+            }
+            """.trimIndent()
+
+        val result = json.decodeFromString<DownloadFileSpecDto>(jsonStr).toDomain()
+
+        assertNotNull(result)
+        assertEquals("model.gguf", result.remoteFileName)
+        assertEquals("GGUF", result.modelFileFormat)
+    }
+
+    @Test
+    fun `domain spec round-trips through DTO encoding`() {
+        val spec =
+            DownloadFileSpec(
+                remoteFileName = "model.gguf",
+                localFileName = "model.gguf",
+                sha256 = "sha123",
+                sizeInBytes = 1000L,
+                huggingFaceModelName = "test/model",
+                huggingFacePath = "path/to/model.gguf",
+                source = "HUGGING_FACE",
+                modelFileFormat = "GGUF",
+                mmprojRemoteFileName = "mmproj-model.gguf",
+                mmprojLocalFileName = "mmproj-model.gguf",
+                mmprojSha256 = "mmsha456",
+                mmprojSizeInBytes = 500L,
+            )
+
+        val jsonStr = json.encodeToString(spec.toDto())
+        val result = json.decodeFromString<DownloadFileSpecDto>(jsonStr).toDomain()
+
+        assertEquals(spec, result)
     }
 }
