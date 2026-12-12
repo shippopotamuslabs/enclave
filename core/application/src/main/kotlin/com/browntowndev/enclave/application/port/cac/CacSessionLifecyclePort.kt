@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.cac
 
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +49,9 @@ interface CacSessionLifecyclePort {
 
     suspend fun stopAllBoundSessions()
 
+    /** Attempts one tombstoned stop; driven by the stop worker in infrastructure. */
+    suspend fun processPendingStop(chatId: String): CacPendingStopOutcome
+
     fun observeBinding(chatId: String): Flow<CacChatBinding?>
 }
 
@@ -76,6 +80,8 @@ object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
     override suspend fun onChatDeleted(chatId: String) = Unit
 
     override suspend fun stopAllBoundSessions() = Unit
+
+    override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome = CacPendingStopOutcome.Cleared
 
     override fun observeBinding(chatId: String): Flow<CacChatBinding?> = flowOf(null)
 }

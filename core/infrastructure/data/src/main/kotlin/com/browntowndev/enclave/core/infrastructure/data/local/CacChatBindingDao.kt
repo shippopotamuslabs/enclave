@@ -32,19 +32,6 @@ abstract class CacChatBindingDao {
     @Query(
         """
         UPDATE cac_chat_bindings
-        SET status = :status, updated_at = :updatedAt
-        WHERE chat_id = :chatId
-        """,
-    )
-    abstract suspend fun updateStatus(
-        chatId: String,
-        status: String,
-        updatedAt: Long,
-    ): Int
-
-    @Query(
-        """
-        UPDATE cac_chat_bindings
         SET pending_stop = 1, stop_requested_at = :requestedAt, updated_at = :updatedAt
         WHERE chat_id = :chatId
         """,

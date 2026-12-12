@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
@@ -23,6 +24,8 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
     var reattachOutcome: CacReattachOutcome? = null
 
     var onChatDeletedFailure: CacRemoteException? = null
+
+    var pendingStopOutcome: CacPendingStopOutcome = CacPendingStopOutcome.Cleared
 
     var nextSessionNumber = 1
 
@@ -99,6 +102,11 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
     override suspend fun stopAllBoundSessions() {
         calls += "stopAllBoundSessions"
         bindingsFlow.value = emptyMap()
+    }
+
+    override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
+        calls += "processPendingStop:$chatId"
+        return pendingStopOutcome
     }
 
     override fun observeBinding(chatId: String): Flow<CacChatBinding?> = bindingsFlow.map { it[chatId] }

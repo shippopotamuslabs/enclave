@@ -17,6 +17,12 @@ data class CacChatBinding(
     val status: CacSessionStatus,
     val createdAtEpochMs: Long = 0L,
     val updatedAtEpochMs: Long = 0L,
+    /**
+     * Tombstone flag: a stop for this binding could not be delivered (chat
+     * deleted or terminal marking while the daemon was unreachable) and a
+     * deferred stop retry is outstanding (ENC-388).
+     */
+    val pendingStop: Boolean = false,
 ) {
     companion object {
         fun fromState(

@@ -189,20 +189,4 @@ class CacMcpClientTest {
             assertTrue(server.requests.isEmpty())
         }
 
-    @Test
-    fun `url normalization appends mcp path to a base url`() {
-        assertEquals("https://daemon.example.com/mcp", normalizeCacMcpUrl("https://daemon.example.com"))
-        assertEquals("https://daemon.example.com/mcp", normalizeCacMcpUrl("https://daemon.example.com/"))
-        assertEquals("https://daemon.example.com/mcp", normalizeCacMcpUrl("  https://daemon.example.com/mcp  "))
-        assertEquals("https://daemon.example.com:8734/mcp", normalizeCacMcpUrl("https://daemon.example.com:8734"))
-    }
-
-    @Test
-    fun `url normalization rejects http userinfo query and fragment`() {
-        assertThrows<CacRemoteException.InvalidUrl> { normalizeCacMcpUrl("http://daemon.example.com:8734") }
-        assertThrows<CacRemoteException.InvalidUrl> { normalizeCacMcpUrl("https://user:pass@daemon.example.com") }
-        assertThrows<CacRemoteException.InvalidUrl> { normalizeCacMcpUrl("https://daemon.example.com?token=x") }
-        assertThrows<CacRemoteException.InvalidUrl> { normalizeCacMcpUrl("https://daemon.example.com#frag") }
-        assertThrows<CacRemoteException.InvalidUrl> { normalizeCacMcpUrl("not a url") }
-    }
 }

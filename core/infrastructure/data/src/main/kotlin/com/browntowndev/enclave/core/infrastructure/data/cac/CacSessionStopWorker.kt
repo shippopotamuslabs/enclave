@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -20,11 +23,14 @@ class CacSessionStopWorker
     constructor(
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
-        private val lifecycleManager: CacSessionLifecycleManager,
+        private val lifecycle: CacSessionLifecyclePort,
+        private val loggingPort: LoggingPort,
     ) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
             val chatId = inputData.getString(KEY_CHAT_ID) ?: return Result.failure()
-            return when (lifecycleManager.processPendingStop(chatId)) {
+            val outcome = lifecycle.processPendingStop(chatId)
+            loggingPort.debug(TAG, "Deferred CAC stop for chat $chatId finished with outcome $outcome")
+            return when (outcome) {
                 CacPendingStopOutcome.Cleared -> Result.success()
                 CacPendingStopOutcome.Retry -> Result.retry()
                 CacPendingStopOutcome.Mismatch -> Result.failure()
@@ -32,6 +38,7 @@ class CacSessionStopWorker
         }
 
         companion object {
+            const val TAG = "CacSessionStopWorker"
             const val KEY_CHAT_ID = "cac_chat_id"
         }
     }

@@ -15,11 +15,12 @@ internal fun CacChatBindingEntity.toDomain(): CacChatBinding =
         status = storedStatus(),
         createdAtEpochMs = createdAt,
         updatedAtEpochMs = updatedAt,
+        pendingStop = pendingStop,
     )
 
-/** Domain -> entity mapping; tombstone state is set explicitly by the lifecycle manager. */
+/** Domain -> entity mapping; [stopRequestedAt] is persistence-side bookkeeping preserved by the store. */
 internal fun CacChatBinding.toEntity(
-    pendingStop: Boolean = false,
+    pendingStop: Boolean = this.pendingStop,
     stopRequestedAt: Long? = null,
 ): CacChatBindingEntity =
     CacChatBindingEntity(

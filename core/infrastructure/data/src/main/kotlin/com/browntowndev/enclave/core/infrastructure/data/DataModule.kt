@@ -11,7 +11,10 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.usecase.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
@@ -77,8 +80,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuthManager
-import com.browntowndev.enclave.core.infrastructure.data.cac.CacPendingStopScheduler
-import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionLifecycleManager
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
 import com.browntowndev.enclave.core.infrastructure.data.device.AndroidDeviceMemoryProbePort
@@ -842,11 +844,15 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindCacSessionLifecyclePort(impl: CacSessionLifecycleManager): CacSessionLifecyclePort
+    abstract fun bindCacSessionLifecyclePort(impl: CacSessionLifecycleService): CacSessionLifecyclePort
 
     @Binds
     @Singleton
-    abstract fun bindCacPendingStopScheduler(impl: WorkManagerCacPendingStopScheduler): CacPendingStopScheduler
+    abstract fun bindCacChatBindingStorePort(impl: CacChatBindingStore): CacChatBindingStorePort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacPendingStopScheduler(impl: WorkManagerCacPendingStopScheduler): CacPendingStopSchedulerPort
 
     @Binds
     @Singleton

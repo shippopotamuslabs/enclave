@@ -78,17 +78,18 @@ class CacChatBindingDaoTest {
         }
 
     @Test
-    fun `updateStatus changes only status and updated_at`() =
+    fun `upsert replaces an existing binding`() =
         runTest {
             dao.upsert(entity())
 
-            dao.updateStatus(chatId = "chat-1", status = "DONE", updatedAt = 200L)
+            dao.upsert(entity().copy(status = "DONE", updatedAt = 200L))
 
             val loaded = dao.getByChatId("chat-1")!!
             assertEquals("DONE", loaded.status)
             assertEquals(200L, loaded.updatedAt)
             assertEquals(100L, loaded.createdAt)
             assertEquals("session-1", loaded.sessionId)
+            assertEquals(1, dao.getAll().size)
         }
 
     @Test

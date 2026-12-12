@@ -3008,17 +3008,6 @@ class FakeCacChatBindingDao : CacChatBindingDao() {
 
     override suspend fun getPendingStops(): List<CacChatBindingEntity> = store.values.filter { it.pendingStop }
 
-    override suspend fun updateStatus(
-        chatId: String,
-        status: String,
-        updatedAt: Long,
-    ): Int {
-        val existing = store[chatId] ?: return 0
-        store[chatId] = existing.copy(status = status, updatedAt = updatedAt)
-        publish(chatId)
-        return 1
-    }
-
     override suspend fun markPendingStop(
         chatId: String,
         requestedAt: Long,

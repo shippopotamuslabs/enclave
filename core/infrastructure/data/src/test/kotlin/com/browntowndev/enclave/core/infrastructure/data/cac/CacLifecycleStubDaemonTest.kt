@@ -6,7 +6,8 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.application.usecase.cac.CacSessionLifecycleService
+import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
@@ -37,12 +38,8 @@ class CacLifecycleStubDaemonTest {
     private lateinit var server: StubCacServer
     private lateinit var settingsPort: FakeSettingsPort
     private lateinit var credentialPort: FakeCacCredentialPort
-    private lateinit var manager: CacSessionLifecycleManager
-
-    private val scheduler =
-        object : CacPendingStopScheduler {
-            override fun enqueue(chatId: String) = Unit
-        }
+    private lateinit var manager: CacSessionLifecycleService
+    private lateinit var store: CacChatBindingStore
 
     @BeforeEach
     fun setup() {
@@ -58,7 +55,8 @@ class CacLifecycleStubDaemonTest {
         settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com")))
         credentialPort = FakeCacCredentialPort()
         val sessionPort = CacSessionPortImpl(CacMcpClient(server.okHttpClient), settingsPort, credentialPort)
-        manager = CacSessionLifecycleManager(sessionPort, dao, settingsPort, scheduler, FakeLoggingPort())
+        store = CacChatBindingStore(dao)
+        manager = CacSessionLifecycleService(sessionPort, store, settingsPort, FakeCacPendingStopSchedulerPort())
     }
 
     @AfterEach
@@ -68,7 +66,7 @@ class CacLifecycleStubDaemonTest {
 
     private suspend fun seedBinding() {
         credentialPort.saveCacMcpPassword(CAC_TEST_PASSWORD)
-        dao.upsert(
+        store.upsert(
             CacChatBinding(
                 chatId = "chat-1",
                 sessionId = "session-1",
@@ -78,7 +76,7 @@ class CacLifecycleStubDaemonTest {
                 status = CacSessionStatus.RUNNING,
                 createdAtEpochMs = 100L,
                 updatedAtEpochMs = 100L,
-            ).toEntity(),
+            ),
         )
     }
 

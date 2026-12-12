@@ -1,56 +1,44 @@
-package com.browntowndev.enclave.core.infrastructure.data.cac
+package com.browntowndev.enclave.application.usecase.cac
 
+import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/** Outcome of one deferred-stop attempt by CacSessionStopWorker. */
-internal enum class CacPendingStopOutcome {
-    /** Binding cleared (stopped, already gone, or nothing pending). */
-    Cleared,
-
-    /** Daemon unreachable this attempt; retry with backoff. */
-    Retry,
-
-    /** Configured daemon no longer matches the binding; leave the tombstone in place without retrying. */
-    Mismatch,
-}
 
 /**
  * CacSessionLifecyclePort implementation (ENC-388).
  *
- * A binding row is persisted the moment the daemon creates a session and
- * refreshed from every folded state the manager observes, so it survives
- * process death and reattach is a single session.get_state call. Stops that
- * cannot be delivered (daemon unreachable at chat-delete or terminal
- * marking) leave a tombstone row and enqueue CacSessionStopWorker to
- * finish the job. Bindings are pinned to the normalized daemon URL at
- * creation: a changed config is reported as a mismatch and never silently
- * reattached against another daemon.
+ * Pure orchestration over outbound ports: a binding is persisted the moment
+ * the daemon creates a session and refreshed from every folded state the
+ * service observes, so it survives process death and reattach is a single
+ * session.get_state call. Stops that cannot be delivered (daemon
+ * unreachable at chat-delete or terminal marking) leave a tombstone binding
+ * and enqueue a deferred stop. Bindings are pinned to the normalized daemon
+ * URL at creation: a changed config is reported as a mismatch and never
+ * silently reattached against another daemon.
  */
 @Singleton
 @Suppress("TooManyFunctions")
-class CacSessionLifecycleManager
+class CacSessionLifecycleService
     @Inject
     constructor(
         private val cacSessionPort: CacSessionPort,
-        private val bindingDao: CacChatBindingDao,
+        private val bindingStore: CacChatBindingStorePort,
         private val settingsPort: SettingsPort,
-        private val pendingStopScheduler: CacPendingStopScheduler,
-        private val loggingPort: LoggingPort,
+        private val pendingStopScheduler: CacPendingStopSchedulerPort,
     ) : CacSessionLifecyclePort {
         private var pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
         private var pollTimeoutMs: Long = DEFAULT_POLL_TIMEOUT_MS
@@ -59,14 +47,13 @@ class CacSessionLifecycleManager
         /** Test seam: overrides the provisioning poll cadence and clock. */
         internal constructor(
             cacSessionPort: CacSessionPort,
-            bindingDao: CacChatBindingDao,
+            bindingStore: CacChatBindingStorePort,
             settingsPort: SettingsPort,
-            pendingStopScheduler: CacPendingStopScheduler,
-            loggingPort: LoggingPort,
+            pendingStopScheduler: CacPendingStopSchedulerPort,
             pollIntervalMs: Long,
             pollTimeoutMs: Long,
             nowMillis: () -> Long,
-        ) : this(cacSessionPort, bindingDao, settingsPort, pendingStopScheduler, loggingPort) {
+        ) : this(cacSessionPort, bindingStore, settingsPort, pendingStopScheduler) {
             this.pollIntervalMs = pollIntervalMs
             this.pollTimeoutMs = pollTimeoutMs
             this.nowMillis = nowMillis
@@ -91,20 +78,24 @@ class CacSessionLifecycleManager
                     createdAtEpochMs = now,
                     updatedAtEpochMs = now,
                 )
-            bindingDao.upsert(binding.toEntity())
+            bindingStore.upsert(binding)
             return pollProvisioning(binding)
         }
 
         override suspend fun reattach(chatId: String): CacReattachOutcome {
-            val entity = bindingDao.getByChatId(chatId) ?: return CacReattachOutcome.NoBinding
-            val binding = entity.toDomain()
+            val binding = bindingStore.get(chatId) ?: return CacReattachOutcome.NoBinding
             if (currentDaemonUrlOrNull() != binding.daemonUrl) {
                 return CacReattachOutcome.DaemonMismatch(binding)
             }
-            if (entity.pendingStop) return CacReattachOutcome.Ended(binding, null)
-            val state = fetchStateOrNull(binding) ?: return CacReattachOutcome.Ended(binding.stopped(nowMillis()), null)
+            if (binding.pendingStop) return CacReattachOutcome.Ended(binding, null)
+            val state = fetchState(binding).getOrNull()
+            if (state == null) {
+                val stopped = binding.stopped(nowMillis())
+                bindingStore.upsert(stopped)
+                return CacReattachOutcome.Ended(stopped, null)
+            }
             val refreshed = binding.refreshedFrom(state)
-            bindingDao.upsert(refreshed.toEntity())
+            bindingStore.upsert(refreshed)
             return outcomeFor(refreshed, state)
         }
 
@@ -123,8 +114,7 @@ class CacSessionLifecycleManager
         }
 
         override suspend fun stop(chatId: String) {
-            val entity = bindingDao.getByChatId(chatId) ?: return
-            val binding = entity.toDomain()
+            val binding = bindingStore.get(chatId) ?: return
             if (currentDaemonUrlOrNull() != binding.daemonUrl) {
                 tombstone(binding)
                 return
@@ -133,60 +123,49 @@ class CacSessionLifecycleManager
         }
 
         override suspend fun onChatDeleted(chatId: String) {
-            val entity = bindingDao.getByChatId(chatId) ?: return
-            val binding = entity.toDomain()
+            val binding = bindingStore.get(chatId) ?: return
             try {
                 if (currentDaemonUrlOrNull() != binding.daemonUrl) {
                     tombstone(binding)
                     return
                 }
                 cacSessionPort.stop(binding.sessionId)
-                bindingDao.deleteByChatId(chatId)
-            } catch (error: CacRemoteException.SessionGone) {
-                loggingPort.debug(
-                    TAG,
-                    "CAC session already gone at chat delete for chat $chatId (${error.javaClass.simpleName}); binding removed",
-                )
-                bindingDao.deleteByChatId(chatId)
+                bindingStore.delete(chatId)
             } catch (error: CacRemoteException) {
-                loggingPort.warning(
-                    TAG,
-                    "Could not stop CAC session for deleted chat $chatId (${error.javaClass.simpleName}); tombstone queued",
-                )
-                tombstone(binding)
+                when (error) {
+                    is CacRemoteException.SessionGone -> bindingStore.delete(chatId)
+                    else -> tombstone(binding)
+                }
             }
         }
 
         override suspend fun stopAllBoundSessions() {
             val now = nowMillis()
-            bindingDao.getAll().forEach { entity ->
-                bindingDao.markPendingStop(entity.chatId, requestedAt = now, updatedAt = now)
-                pendingStopScheduler.enqueue(entity.chatId)
+            bindingStore.listAll().forEach { binding ->
+                bindingStore.markPendingStop(binding.chatId, requestedAtEpochMs = now)
+                pendingStopScheduler.enqueue(binding.chatId)
             }
         }
 
-        override fun observeBinding(chatId: String): Flow<CacChatBinding?> = bindingDao.observeByChatId(chatId).map { it?.toDomain() }
+        override fun observeBinding(chatId: String): Flow<CacChatBinding?> = bindingStore.observe(chatId)
 
-        /** Attempts one tombstoned stop; called by CacSessionStopWorker. */
-        internal suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
-            val entity = bindingDao.getByChatId(chatId) ?: return CacPendingStopOutcome.Cleared
-            if (!entity.pendingStop) return CacPendingStopOutcome.Cleared
-            val binding = entity.toDomain()
+        /** Attempts one tombstoned stop; driven by the stop worker in infrastructure. */
+        override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
+            val binding = bindingStore.get(chatId) ?: return CacPendingStopOutcome.Cleared
+            if (!binding.pendingStop) return CacPendingStopOutcome.Cleared
             if (currentDaemonUrlOrNull() != binding.daemonUrl) return CacPendingStopOutcome.Mismatch
             return try {
                 cacSessionPort.stop(binding.sessionId)
-                bindingDao.deleteByChatId(chatId)
-                CacPendingStopOutcome.Cleared
-            } catch (error: CacRemoteException.SessionGone) {
-                loggingPort.debug(TAG, "CAC session already gone for chat $chatId (${error.javaClass.simpleName}); tombstone cleared")
-                bindingDao.deleteByChatId(chatId)
+                bindingStore.delete(chatId)
                 CacPendingStopOutcome.Cleared
             } catch (error: CacRemoteException) {
-                loggingPort.warning(
-                    TAG,
-                    "Deferred CAC stop for chat $chatId failed (${error.javaClass.simpleName}); will retry",
-                )
-                CacPendingStopOutcome.Retry
+                when (error) {
+                    is CacRemoteException.SessionGone -> {
+                        bindingStore.delete(chatId)
+                        CacPendingStopOutcome.Cleared
+                    }
+                    else -> CacPendingStopOutcome.Retry
+                }
             }
         }
 
@@ -195,8 +174,7 @@ class CacSessionLifecycleManager
             terminalStatus: CacSessionStatus,
             recordOutcome: suspend (String) -> Unit,
         ) {
-            val entity = bindingDao.getByChatId(chatId) ?: return
-            val binding = entity.toDomain()
+            val binding = bindingStore.get(chatId) ?: return
             if (!recordTerminalOutcome(binding, terminalStatus, recordOutcome)) return
             stopAndRecord(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
         }
@@ -214,40 +192,36 @@ class CacSessionLifecycleManager
         ): Boolean =
             try {
                 recordOutcome(binding.sessionId)
-                bindingDao.upsert(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()).toEntity())
+                bindingStore.upsert(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
                 true
-            } catch (error: CacRemoteException.SessionGone) {
-                loggingPort.debug(
-                    TAG,
-                    "CAC session already gone while recording terminal outcome " +
-                        "for chat ${binding.chatId} (${error.javaClass.simpleName})",
-                )
-                bindingDao.upsert(binding.stopped(nowMillis()).toEntity())
-                false
             } catch (error: CacRemoteException) {
-                tombstone(binding)
-                throw error
+                when (error) {
+                    is CacRemoteException.SessionGone -> {
+                        bindingStore.upsert(binding.stopped(nowMillis()))
+                        false
+                    }
+                    else -> {
+                        tombstone(binding)
+                        throw error
+                    }
+                }
             }
 
         /**
          * Stops the daemon session and records STOPPED. Unreachable-family
          * failures tombstone the binding instead of throwing: the terminal
-         * outcome (if any) is already recorded, and the worker finishes the
-         * stop later.
+         * outcome (if any) is already recorded, and the deferred stop
+         * finishes the job later.
          */
         private suspend fun stopAndRecord(binding: CacChatBinding) {
             try {
                 cacSessionPort.stop(binding.sessionId)
-                bindingDao.upsert(binding.stopped(nowMillis()).toEntity())
-            } catch (error: CacRemoteException.SessionGone) {
-                loggingPort.debug(TAG, "CAC session already gone at stop for chat ${binding.chatId} (${error.javaClass.simpleName})")
-                bindingDao.upsert(binding.stopped(nowMillis()).toEntity())
+                bindingStore.upsert(binding.stopped(nowMillis()))
             } catch (error: CacRemoteException) {
-                loggingPort.warning(
-                    TAG,
-                    "Could not stop CAC session for chat ${binding.chatId} (${error.javaClass.simpleName}); tombstone queued",
-                )
-                tombstone(binding)
+                when (error) {
+                    is CacRemoteException.SessionGone -> bindingStore.upsert(binding.stopped(nowMillis()))
+                    else -> tombstone(binding)
+                }
             }
         }
 
@@ -257,9 +231,14 @@ class CacSessionLifecycleManager
             val maxPolls = maxPolls()
             while (attempts < maxPolls && binding.status == CacSessionStatus.PROVISIONING) {
                 attempts++
-                val state = fetchStateOrNull(binding) ?: return binding.stopped(nowMillis())
+                val state = fetchState(binding).getOrNull()
+                if (state == null) {
+                    val stopped = binding.stopped(nowMillis())
+                    bindingStore.upsert(stopped)
+                    return stopped
+                }
                 binding = binding.refreshedFrom(state)
-                bindingDao.upsert(binding.toEntity())
+                bindingStore.upsert(binding)
                 if (binding.status == CacSessionStatus.PROVISIONING && attempts < maxPolls) {
                     delay(pollIntervalMs)
                 }
@@ -272,23 +251,17 @@ class CacSessionLifecycleManager
             return if (polls >= 1L) polls.toInt() else 1
         }
 
-        /** Fetches folded state; on SessionGone upserts STOPPED and returns null. Other failures propagate. */
-        private suspend fun fetchStateOrNull(binding: CacChatBinding): CacSessionState? =
+        /** Fetches folded state; SessionGone is returned as failure. Other failures propagate. */
+        private suspend fun fetchState(binding: CacChatBinding): Result<CacSessionState> =
             try {
-                cacSessionPort.getState(binding.sessionId)
+                Result.success(cacSessionPort.getState(binding.sessionId))
             } catch (error: CacRemoteException.SessionGone) {
-                loggingPort.debug(
-                    TAG,
-                    "CAC session ${binding.sessionId} is gone on the daemon " +
-                        "(${error.javaClass.simpleName}); binding marked stopped",
-                )
-                bindingDao.upsert(binding.stopped(nowMillis()).toEntity())
-                null
+                Result.failure(error)
             }
 
         private suspend fun tombstone(binding: CacChatBinding) {
             val now = nowMillis()
-            bindingDao.markPendingStop(binding.chatId, requestedAt = now, updatedAt = now)
+            bindingStore.markPendingStop(binding.chatId, requestedAtEpochMs = now)
             pendingStopScheduler.enqueue(binding.chatId)
         }
 
@@ -301,12 +274,7 @@ class CacSessionLifecycleManager
         private suspend fun currentDaemonUrlOrNull(): String? {
             val cacConfig = settingsPort.settingsFlow.first().cacConfig
             if (cacConfig.daemonUrl.isBlank()) return null
-            return try {
-                normalizeCacMcpUrl(cacConfig.daemonUrl)
-            } catch (error: CacRemoteException.InvalidUrl) {
-                loggingPort.debug(TAG, "Configured CAC daemon URL is invalid (${error.javaClass.simpleName}); treating as mismatch")
-                null
-            }
+            return runCatching { normalizeCacMcpUrl(cacConfig.daemonUrl) }.getOrNull()
         }
 
         private fun outcomeFor(
@@ -331,7 +299,6 @@ class CacSessionLifecycleManager
             copy(status = CacSessionStatus.STOPPED, updatedAtEpochMs = atEpochMs)
 
         private companion object {
-            const val TAG = "CacSessionLifecycleManager"
             const val DEFAULT_POLL_INTERVAL_MS = 2_000L
             const val DEFAULT_POLL_TIMEOUT_MS = 180_000L
         }

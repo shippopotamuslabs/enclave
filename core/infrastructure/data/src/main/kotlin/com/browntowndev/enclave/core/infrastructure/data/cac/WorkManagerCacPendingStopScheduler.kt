@@ -6,23 +6,19 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Enqueues deferred CAC session stops left as tombstones by the lifecycle manager (ENC-388). */
-interface CacPendingStopScheduler {
-    fun enqueue(chatId: String)
-}
-
-/** WorkManager-backed CacPendingStopScheduler: unique work per chat, exponential backoff. */
+/** WorkManager-backed CacPendingStopSchedulerPort: unique work per chat, exponential backoff. */
 @Singleton
 class WorkManagerCacPendingStopScheduler
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-    ) : CacPendingStopScheduler {
+    ) : CacPendingStopSchedulerPort {
         override fun enqueue(chatId: String) {
             val request =
                 OneTimeWorkRequestBuilder<CacSessionStopWorker>()

@@ -1,82 +1,46 @@
-package com.browntowndev.enclave.core.infrastructure.data.cac
+package com.browntowndev.enclave.application.usecase.cac
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
-import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 
-@ExtendWith(RobolectricExtension::class)
-@Tag("slow")
-@DisplayName("CacSessionLifecycleManager")
-class CacSessionLifecycleManagerTest {
-    private lateinit var database: EnclaveDatabase
-    private lateinit var dao: CacChatBindingDao
+@DisplayName("CacSessionLifecycleService")
+class CacSessionLifecycleServiceTest {
+    private lateinit var store: FakeCacChatBindingStorePort
     private lateinit var sessionPort: FakeCacSessionPort
     private lateinit var settingsPort: FakeSettingsPort
-    private lateinit var scheduler: RecordingScheduler
-
-    private class RecordingScheduler : CacPendingStopScheduler {
-        val enqueued = mutableListOf<String>()
-
-        override fun enqueue(chatId: String) {
-            enqueued += chatId
-        }
-    }
+    private lateinit var scheduler: FakeCacPendingStopSchedulerPort
 
     @BeforeEach
     fun setup() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        database =
-            Room
-                .inMemoryDatabaseBuilder(context, EnclaveDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
-        dao = database.cacChatBindingDao()
+        store = FakeCacChatBindingStorePort()
         sessionPort = FakeCacSessionPort()
         settingsPort = FakeSettingsPort()
-        scheduler = RecordingScheduler()
+        scheduler = FakeCacPendingStopSchedulerPort()
         seedSettings(DAEMON_URL)
     }
 
-    @AfterEach
-    fun tearDown() {
-        database.close()
-    }
-
-    private fun newManager(
+    private fun newService(
         pollIntervalMs: Long = 10L,
         pollTimeoutMs: Long = 50L,
-    ): CacSessionLifecycleManager =
-        CacSessionLifecycleManager(
-            sessionPort,
-            dao,
-            settingsPort,
-            scheduler,
-            FakeLoggingPort(),
-            pollIntervalMs,
-            pollTimeoutMs,
-        ) { TEST_NOW }
+    ): CacSessionLifecycleService =
+        CacSessionLifecycleService(sessionPort, store, settingsPort, scheduler, pollIntervalMs, pollTimeoutMs) { TEST_NOW }
 
     private fun seedSettings(url: String) {
         settingsPort.seed(SettingsData(cacConfig = CacConfig(daemonUrl = url)))
@@ -89,7 +53,7 @@ class CacSessionLifecycleManagerTest {
         environment: String = "stratum",
         pendingStop: Boolean = false,
     ) {
-        val binding =
+        store.upsert(
             CacChatBinding(
                 chatId = chatId,
                 sessionId = sessionId,
@@ -99,8 +63,9 @@ class CacSessionLifecycleManagerTest {
                 status = status,
                 createdAtEpochMs = TEST_NOW,
                 updatedAtEpochMs = TEST_NOW,
-            )
-        dao.upsert(binding.toEntity(pendingStop = pendingStop, stopRequestedAt = if (pendingStop) TEST_NOW else null))
+                pendingStop = pendingStop,
+            ),
+        )
     }
 
     private fun seedDaemonState(
@@ -124,13 +89,13 @@ class CacSessionLifecycleManagerTest {
             sessionPort.createStatus = CacSessionStatus.PROVISIONING
             sessionPort.provisioningGetStateResponses = 2
 
-            val binding = newManager().createAndBind("chat-1", environment = "stratum", project = "enclave")
+            val binding = newService().createAndBind("chat-1", environment = "stratum", project = "enclave")
 
             assertEquals(CacSessionStatus.RUNNING, binding.status)
             assertEquals(NORMALIZED_DAEMON_URL, binding.daemonUrl)
-            val stored = dao.getByChatId("chat-1")!!
+            val stored = store.stored("chat-1")!!
             assertEquals(binding.sessionId, stored.sessionId)
-            assertEquals("RUNNING", stored.status)
+            assertEquals(CacSessionStatus.RUNNING, stored.status)
             assertEquals(
                 listOf("createSession", "getState:fake-session-1", "getState:fake-session-1", "getState:fake-session-1"),
                 sessionPort.calls,
@@ -143,10 +108,10 @@ class CacSessionLifecycleManagerTest {
             sessionPort.createStatus = CacSessionStatus.PROVISIONING
             sessionPort.provisioningGetStateResponses = 100
 
-            val binding = newManager().createAndBind("chat-1", environment = null, project = null)
+            val binding = newService().createAndBind("chat-1", environment = null, project = null)
 
             assertEquals(CacSessionStatus.PROVISIONING, binding.status)
-            assertEquals("PROVISIONING", dao.getByChatId("chat-1")!!.status)
+            assertEquals(CacSessionStatus.PROVISIONING, store.stored("chat-1")!!.status)
         }
 
     @Test
@@ -156,13 +121,13 @@ class CacSessionLifecycleManagerTest {
 
             var thrown: CacRemoteException? = null
             try {
-                newManager().createAndBind("chat-1", environment = null, project = null)
+                newService().createAndBind("chat-1", environment = null, project = null)
             } catch (error: CacRemoteException) {
                 thrown = error
             }
 
             assertEquals(CacRemoteException.NotConfigured, thrown)
-            assertNull(dao.getByChatId("chat-1"))
+            assertNull(store.stored("chat-1"))
             assertTrue(sessionPort.calls.isEmpty())
         }
 
@@ -173,19 +138,19 @@ class CacSessionLifecycleManagerTest {
 
             var thrown: CacRemoteException? = null
             try {
-                newManager().createAndBind("chat-1", environment = null, project = null)
+                newService().createAndBind("chat-1", environment = null, project = null)
             } catch (error: CacRemoteException) {
                 thrown = error
             }
 
             assertEquals(CacRemoteException.InvalidUrl, thrown)
-            assertNull(dao.getByChatId("chat-1"))
+            assertNull(store.stored("chat-1"))
         }
 
     @Test
     fun `reattach without a binding returns NoBinding`() =
         runTest {
-            assertEquals(CacReattachOutcome.NoBinding, newManager().reattach("chat-unknown"))
+            assertEquals(CacReattachOutcome.NoBinding, newService().reattach("chat-unknown"))
         }
 
     @Test
@@ -194,12 +159,12 @@ class CacSessionLifecycleManagerTest {
             seedBinding(environment = "default")
             seedDaemonState(environment = "stratum")
 
-            val outcome = newManager().reattach("chat-1")
+            val outcome = newService().reattach("chat-1")
 
             val active = outcome as CacReattachOutcome.Active
             assertEquals("stratum", active.state.environment)
             assertEquals("stratum", active.binding.environment)
-            assertEquals("stratum", dao.getByChatId("chat-1")!!.environment)
+            assertEquals("stratum", store.stored("chat-1")!!.environment)
         }
 
     @Test
@@ -208,7 +173,7 @@ class CacSessionLifecycleManagerTest {
             seedBinding()
             seedDaemonState(status = CacSessionStatus.PROVISIONING)
 
-            val outcome = newManager().reattach("chat-1")
+            val outcome = newService().reattach("chat-1")
 
             assertTrue(outcome is CacReattachOutcome.Provisioning)
         }
@@ -219,11 +184,11 @@ class CacSessionLifecycleManagerTest {
             seedBinding()
             seedDaemonState(status = CacSessionStatus.DONE)
 
-            val outcome = newManager().reattach("chat-1")
+            val outcome = newService().reattach("chat-1")
 
             val ended = outcome as CacReattachOutcome.Ended
             assertEquals(CacSessionStatus.DONE, ended.state!!.status)
-            assertEquals("DONE", dao.getByChatId("chat-1")!!.status)
+            assertEquals(CacSessionStatus.DONE, store.stored("chat-1")!!.status)
         }
 
     @Test
@@ -231,12 +196,12 @@ class CacSessionLifecycleManagerTest {
         runTest {
             seedBinding()
 
-            val outcome = newManager().reattach("chat-1")
+            val outcome = newService().reattach("chat-1")
 
             val ended = outcome as CacReattachOutcome.Ended
             assertNull(ended.state)
             assertEquals(CacSessionStatus.STOPPED, ended.binding.status)
-            assertEquals("STOPPED", dao.getByChatId("chat-1")!!.status)
+            assertEquals(CacSessionStatus.STOPPED, store.stored("chat-1")!!.status)
         }
 
     @Test
@@ -246,7 +211,7 @@ class CacSessionLifecycleManagerTest {
             seedDaemonState()
             seedSettings("https://other.example.com")
 
-            val outcome = newManager().reattach("chat-1")
+            val outcome = newService().reattach("chat-1")
 
             assertTrue(outcome is CacReattachOutcome.DaemonMismatch)
             assertTrue(sessionPort.calls.isEmpty())
@@ -258,10 +223,10 @@ class CacSessionLifecycleManagerTest {
             seedBinding()
             seedDaemonState()
 
-            newManager().completeAndStop("chat-1", summary = "done")
+            newService().completeAndStop("chat-1", summary = "done")
 
             assertEquals(listOf("complete:session-1", "stop:session-1"), sessionPort.calls)
-            assertEquals("STOPPED", dao.getByChatId("chat-1")!!.status)
+            assertEquals(CacSessionStatus.STOPPED, store.stored("chat-1")!!.status)
         }
 
     @Test
@@ -273,15 +238,15 @@ class CacSessionLifecycleManagerTest {
 
             var thrown: CacRemoteException? = null
             try {
-                newManager().completeAndStop("chat-1", summary = null)
+                newService().completeAndStop("chat-1", summary = null)
             } catch (error: CacRemoteException) {
                 thrown = error
             }
 
             assertTrue(thrown is CacRemoteException.Unreachable)
-            val stored = dao.getByChatId("chat-1")!!
+            val stored = store.stored("chat-1")!!
             assertTrue(stored.pendingStop)
-            assertEquals("RUNNING", stored.status)
+            assertEquals(CacSessionStatus.RUNNING, stored.status)
             assertEquals(listOf("chat-1"), scheduler.enqueued)
         }
 
@@ -292,10 +257,10 @@ class CacSessionLifecycleManagerTest {
             seedDaemonState()
             sessionPort.stopFailure = CacRemoteException.Unreachable()
 
-            newManager().completeAndStop("chat-1", summary = null)
+            newService().completeAndStop("chat-1", summary = null)
 
-            val stored = dao.getByChatId("chat-1")!!
-            assertEquals("DONE", stored.status)
+            val stored = store.stored("chat-1")!!
+            assertEquals(CacSessionStatus.DONE, stored.status)
             assertTrue(stored.pendingStop)
             assertEquals(listOf("chat-1"), scheduler.enqueued)
         }
@@ -307,10 +272,10 @@ class CacSessionLifecycleManagerTest {
             seedDaemonState()
             seedSettings("https://other.example.com")
 
-            newManager().stop("chat-1")
+            newService().stop("chat-1")
 
             assertTrue(sessionPort.calls.isEmpty())
-            assertTrue(dao.getByChatId("chat-1")!!.pendingStop)
+            assertTrue(store.stored("chat-1")!!.pendingStop)
             assertEquals(listOf("chat-1"), scheduler.enqueued)
         }
 
@@ -320,10 +285,10 @@ class CacSessionLifecycleManagerTest {
             seedBinding()
             seedDaemonState()
 
-            newManager().onChatDeleted("chat-1")
+            newService().onChatDeleted("chat-1")
 
             assertEquals(listOf("stop:session-1"), sessionPort.calls)
-            assertNull(dao.getByChatId("chat-1"))
+            assertNull(store.stored("chat-1"))
         }
 
     @Test
@@ -333,11 +298,10 @@ class CacSessionLifecycleManagerTest {
             seedDaemonState()
             sessionPort.stopFailure = CacRemoteException.Unreachable()
 
-            newManager().onChatDeleted("chat-1")
+            newService().onChatDeleted("chat-1")
 
-            val stored = dao.getByChatId("chat-1")!!
+            val stored = store.stored("chat-1")!!
             assertTrue(stored.pendingStop)
-            assertEquals(TEST_NOW, stored.stopRequestedAt)
             assertEquals(listOf("chat-1"), scheduler.enqueued)
         }
 
@@ -346,9 +310,9 @@ class CacSessionLifecycleManagerTest {
         runTest {
             seedBinding()
 
-            newManager().onChatDeleted("chat-1")
+            newService().onChatDeleted("chat-1")
 
-            assertNull(dao.getByChatId("chat-1"))
+            assertNull(store.stored("chat-1"))
         }
 
     @Test
@@ -357,9 +321,9 @@ class CacSessionLifecycleManagerTest {
             seedBinding(chatId = "chat-1", sessionId = "session-1")
             seedBinding(chatId = "chat-2", sessionId = "session-2")
 
-            newManager().stopAllBoundSessions()
+            newService().stopAllBoundSessions()
 
-            assertEquals(setOf("chat-1", "chat-2"), dao.getPendingStops().map { it.chatId }.toSet())
+            assertEquals(setOf("chat-1", "chat-2"), store.pendingStopChatIds.toSet())
             assertEquals(setOf("chat-1", "chat-2"), scheduler.enqueued.toSet())
         }
 
@@ -369,10 +333,10 @@ class CacSessionLifecycleManagerTest {
             seedBinding(pendingStop = true)
             seedDaemonState()
 
-            val outcome = newManager().processPendingStop("chat-1")
+            val outcome = newService().processPendingStop("chat-1")
 
             assertEquals(CacPendingStopOutcome.Cleared, outcome)
-            assertNull(dao.getByChatId("chat-1"))
+            assertNull(store.stored("chat-1"))
         }
 
     @Test
@@ -382,10 +346,10 @@ class CacSessionLifecycleManagerTest {
             seedDaemonState()
             sessionPort.stopFailure = CacRemoteException.Unreachable()
 
-            val outcome = newManager().processPendingStop("chat-1")
+            val outcome = newService().processPendingStop("chat-1")
 
             assertEquals(CacPendingStopOutcome.Retry, outcome)
-            assertTrue(dao.getByChatId("chat-1")!!.pendingStop)
+            assertTrue(store.stored("chat-1")!!.pendingStop)
         }
 
     @Test
@@ -395,11 +359,11 @@ class CacSessionLifecycleManagerTest {
             seedDaemonState()
             seedSettings("https://other.example.com")
 
-            val outcome = newManager().processPendingStop("chat-1")
+            val outcome = newService().processPendingStop("chat-1")
 
             assertEquals(CacPendingStopOutcome.Mismatch, outcome)
             assertTrue(sessionPort.calls.isEmpty())
-            assertTrue(dao.getByChatId("chat-1")!!.pendingStop)
+            assertTrue(store.stored("chat-1")!!.pendingStop)
         }
 
     private companion object {
