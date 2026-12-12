@@ -432,13 +432,17 @@ jobs:
       # check alongside the directory-prefix check.
       - name: Native lib freshness gate (ENC-647)
         env:
-          BASE_SHA: ${{ steps.extract.outputs.base }}
+          # Raw event base, not steps.extract.outputs.base: the
+          # extract step substitutes HEAD for an empty/zero base
+          # (fine for the classifier fail-safe), but this gate must
+          # fail closed when no trustworthy base exists (ENC-675).
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
-            echo "::warning::no base SHA available; skipping native-lib freshness gate"
-            exit 0
+            echo "::error::no trustworthy base SHA available; failing the native-lib freshness gate closed" >&2
+            exit 1
           fi
           changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
           fail=0
@@ -446,13 +450,14 @@ jobs:
             # $1 = submodule path, $2 = checked-in .so rebuilt from it
             if printf '%s\n' "$changed" | grep -qFx "$1" || printf '%s\n' "$changed" | grep -q "^$1/"; then
               if ! printf '%s\n' "$changed" | grep -qFx "$2"; then
-                echo "::error::$1 changed but $2 did not change in this diff. Rebuild and commit the regenerated .so (docgen_core: scripts/build-docgen-bindings.sh; agent_core: scripts/build-agent-bindings.sh)."
+                echo "::error::$1 changed but $2 did not change in this diff. Rebuild and commit the regenerated .so (docgen_core: scripts/build-docgen-bindings.sh; agent_core: scripts/build-agent-bindings.sh; classifier_core: scripts/build-classifier-bindings.sh)."
                 fail=1
               fi
             fi
           }
           check_fresh "third_party/docgen_core" "core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so"
           check_fresh "third_party/agent_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libagent_core.so"
+          check_fresh "third_party/classifier_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libclassifier_core.so"
           exit "$fail"
       - name: Label PR with tier
         if: github.event_name == 'pull_request'
@@ -1052,8 +1057,8 @@ jobs:
   # ---------------------------------------------------------------------
   # Assemble jobs — never on PRs (gate-model retier, see header).
   # Per-job triggers: release-gate = push/dispatch (below),
-  # assemble-debug = schedule/dispatch, assemble-release =
-  # dispatch-only on main (until ENC-551 lands its deletion).
+  # assemble-debug = schedule/dispatch. The signed release path
+  # lives in release.yml (ENC-551).
   # ---------------------------------------------------------------------
 
   # assemble-debug (stage build) — debug APK artifact, 1 day.
@@ -1109,7 +1114,7 @@ jobs:
       # unsuffixed uploadCrashlyticsMappingFileRelease, and the build
       # then hangs instead of exiting). The gate only proves the
       # release variant compiles/links/R8s, so exclude the upload;
-      # the signed manual release job above keeps the full task.
+      # the signed release job in .github/workflows/release.yml keeps the full task.
       # NOTE: R8 OOMs on the repo-default 768m metaspace in CI
       # (OutOfMemoryError: Metaspace in minifyReleaseWithR8, ENC-519);
       # give the daemon 2g metaspace for this job only.
