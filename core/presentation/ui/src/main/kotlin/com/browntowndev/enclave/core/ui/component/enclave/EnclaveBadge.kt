@@ -26,9 +26,10 @@ fun EnclaveBadge(
     Row(
         modifier =
             modifier
-                .enclaveElevatedSurface(
+                .enclaveSurface(
                     backgroundColor = containerColor,
-                    elevated = false,
+                    borderColor = enclaveBorderColor(),
+                    withShadow = false,
                 ).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

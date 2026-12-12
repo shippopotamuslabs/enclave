@@ -189,31 +189,10 @@ fun Modifier.enclaveSurface(
  */
 @Composable
 fun Modifier.enclaveMenuSurface(): Modifier =
-    enclaveElevatedSurface(
-        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-        elevated = true,
-    )
-
-/**
- * Shared elevated surface (ENC-507 GC sweep): spec border plus the
- * standard hard-shadow treatment when [elevated], for call sites
- * that previously repeated the borderColor + shadowColor +
- * shadowOffset trio at every `enclaveSurface` call. Visuals are
- * identical to the explicit form (same resolved values).
- */
-@Composable
-fun Modifier.enclaveElevatedSurface(
-    backgroundColor: Color,
-    elevated: Boolean,
-    shape: Shape = EnclaveThemeAccessor.shapes.panel,
-): Modifier =
     enclaveSurface(
-        backgroundColor = backgroundColor,
+        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
         borderColor = enclaveBorderColor(),
-        withShadow = elevated,
-        shadowColor = enclaveShadowColor(),
-        shadowOffset = enclaveButtonShadowOffset(),
-        shape = shape,
+        withShadow = true,
     )
 
 /**
