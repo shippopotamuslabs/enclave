@@ -12,6 +12,7 @@ import androidx.navigation.navArgument
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.settings.ByokConfigureRoute
+import com.browntowndev.enclave.feature.settings.CacConfigureRoute
 import com.browntowndev.enclave.feature.settings.ByokCustomHeadersRoute
 import com.browntowndev.enclave.feature.settings.LocalModelConfigureRoute
 import com.browntowndev.enclave.feature.settings.MediaConfigureRoute
@@ -60,6 +61,9 @@ internal fun NavGraphBuilder.settingsMainRoute(
                 },
                 onNavigateToMediaConfigure = {
                     onNavigate(SettingsDestination.MEDIA_CONFIGURE)
+                },
+                onNavigateToCacConfigure = {
+                    onNavigate(SettingsDestination.CAC_CONFIGURE)
                 },
                 viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
             )
@@ -204,6 +208,30 @@ internal fun NavGraphBuilder.settingsLocalModelConfigureRoute(
         // it (glass disabled in spec).
         EnclaveGlassHost {
             LocalModelConfigureRoute(
+                onNavigateBack = { onPopBackStack() },
+                viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
+            )
+        }
+    }
+}
+
+internal fun NavGraphBuilder.settingsCacConfigureRoute(
+    onPopBackStack: () -> Unit,
+    graphBackStackEntry: (NavBackStackEntry) -> NavBackStackEntry,
+) {
+    composable(
+        route = SettingsDestination.CAC_CONFIGURE,
+        enterTransition = { settingsEnterTransition() },
+        exitTransition = { settingsExitTransition() },
+        popEnterTransition = { settingsPopEnterTransition() },
+        popExitTransition = { settingsPopExitTransition() },
+    ) { backStackEntry ->
+        // Glass host for the CAC-configure detail route (ENC-382, same
+        // ENC-431/432/433/434/435/436 precedent): one shared HazeState for
+        // the glazed back header; the Neo family ignores it (glass disabled
+        // in spec).
+        EnclaveGlassHost {
+            CacConfigureRoute(
                 onNavigateBack = { onPopBackStack() },
                 viewModel = settingsGraphViewModel(backStackEntry, graphBackStackEntry),
             )

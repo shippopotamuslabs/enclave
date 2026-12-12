@@ -8,6 +8,7 @@ object SettingsDestination {
     const val LIVE_VOICE_CONFIGURE = "live_voice_configure"
     const val MEDIA_CONFIGURE = "media_configure"
     const val LOCAL_MODEL_CONFIGURE = "local_model_configure"
+    const val CAC_CONFIGURE = "cac_configure"
     const val BYOK_CUSTOM_HEADERS = "byok_custom_headers"
     const val MODEL_CONFIGURE = "model_configure/{modelType}"
     const val MODEL_DOWNLOAD = "model_download"
