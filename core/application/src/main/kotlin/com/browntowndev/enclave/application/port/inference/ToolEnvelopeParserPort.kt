@@ -24,6 +24,21 @@ interface ToolEnvelopeParserPort {
         toolCatalogJson: String = AgentLoopToolCatalogJson.fullCatalogFileJson,
     ): ToolEnvelopeField
 
+    /**
+     * Plain-map variant of [coerceProviderArguments] for application callers
+     * that hold arguments as a map (ENC-695). Converting the map to wire JSON
+     * is infrastructure work, so the implementation owns that conversion;
+     * the String overload above remains for infrastructure callers that
+     * already hold encoded JSON (e.g. provider-SDK payloads serialized in
+     * the infrastructure inference module).
+     */
+    fun coerceProviderArguments(
+        toolName: String,
+        arguments: Map<String, *>,
+        toolSemanticsJson: String = AgentLoopToolSemanticsResources.enclaveDefaultJson,
+        toolCatalogJson: String = AgentLoopToolCatalogJson.fullCatalogFileJson,
+    ): ToolEnvelopeField
+
     fun hasLocalToolContract(
         systemPrompt: String?,
         toolCatalogJson: String = AgentLoopToolCatalogJson.fullCatalogFileJson,

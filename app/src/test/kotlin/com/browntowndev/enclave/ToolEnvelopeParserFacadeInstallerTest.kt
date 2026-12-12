@@ -75,6 +75,19 @@ class ToolEnvelopeParserFacadeInstallerTest {
                 repairs = emptyList(),
             )
 
+        override fun coerceProviderArguments(
+            toolName: String,
+            arguments: Map<String, *>,
+            toolSemanticsJson: String,
+            toolCatalogJson: String,
+        ): ToolEnvelopeField =
+            ToolEnvelopeField(
+                toolName = toolName,
+                argumentsJson = "{}",
+                repaired = false,
+                repairs = emptyList(),
+            )
+
         override fun hasLocalToolContract(
             systemPrompt: String?,
             toolCatalogJson: String,

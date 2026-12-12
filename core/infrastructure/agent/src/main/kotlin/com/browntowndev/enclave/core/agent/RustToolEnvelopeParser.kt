@@ -1,11 +1,18 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailure
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailureReason
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -79,6 +86,19 @@ class RustToolEnvelopeParser
                 throw IllegalStateException("Rust tool parser unavailable", error)
             }
 
+        override fun coerceProviderArguments(
+            toolName: String,
+            arguments: Map<String, *>,
+            toolSemanticsJson: String,
+            toolCatalogJson: String,
+        ): ToolEnvelopeField =
+            coerceProviderArguments(
+                toolName,
+                buildJsonObjectFromMap(arguments).toString(),
+                toolSemanticsJson,
+                toolCatalogJson,
+            )
+
         override fun hasLocalToolContract(
             systemPrompt: String?,
             toolCatalogJson: String,
@@ -128,4 +148,31 @@ class RustToolEnvelopeParser
                 is FfiToolParseFailureReason.SchemaCoercionFailed ->
                     ToolEnvelopeFailureReason.SchemaCoercionFailed(tool = tool, param = param, expected = expected)
             }
+    }
+
+// Map-to-wire-JSON conversion for provider arguments, moved verbatim from
+// the application facade in ENC-695: null -> JsonNull, Boolean/Number/String
+// primitives, nested Map/List recursion, anything else via toString, keys in
+// map iteration order.
+private fun buildJsonObjectFromMap(map: Map<String, *>): JsonObject =
+    buildJsonObject {
+        map.forEach { (key, value) ->
+            put(key, toJsonElement(value))
+        }
+    }
+
+private fun toJsonElement(value: Any?): JsonElement =
+    when (value) {
+        null -> JsonNull
+        is Boolean -> JsonPrimitive(value)
+        is Number -> JsonPrimitive(value)
+        is String -> JsonPrimitive(value)
+        is Map<*, *> ->
+            @Suppress("UNCHECKED_CAST")
+            (buildJsonObjectFromMap(value as Map<String, *>))
+        is List<*> ->
+            buildJsonArray {
+                value.forEach { add(toJsonElement(it)) }
+            }
+        else -> JsonPrimitive(value.toString())
     }
