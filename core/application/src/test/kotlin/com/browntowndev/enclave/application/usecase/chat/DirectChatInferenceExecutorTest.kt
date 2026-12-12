@@ -8,12 +8,12 @@ import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLlmInferencePort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
@@ -46,7 +46,7 @@ class DirectChatInferenceExecutorTest {
     private lateinit var promptComposer: FakePromptComposer
     private lateinit var defaultModelRepository: FakeDefaultModelPort
     private lateinit var mediaProviderRepository: FakeMediaProviderPort
-    private lateinit var mediaToolDefinitionFactory: MediaToolDefinitionFactory
+    private lateinit var mediaToolDefinitionFactoryPort: FakeMediaToolDefinitionFactoryPort
     private lateinit var getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase
     private lateinit var inferenceService: FakeLlmInferencePort
     private lateinit var inferenceFactory: FakeInferenceFactory
@@ -67,7 +67,7 @@ class DirectChatInferenceExecutorTest {
         defaultModelRepository = FakeDefaultModelPort()
         mediaProviderRepository = FakeMediaProviderPort()
         getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
-        mediaToolDefinitionFactory = MediaToolDefinitionFactory(getProviderCapabilitiesUseCase)
+        mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort()
 
         executor =
             DirectChatInferenceExecutor(
@@ -81,7 +81,7 @@ class DirectChatInferenceExecutorTest {
                 promptComposer = promptComposer,
                 defaultModelRepository = defaultModelRepository,
                 mediaProviderRepository = mediaProviderRepository,
-                mediaToolDefinitionFactory = mediaToolDefinitionFactory,
+                mediaToolDefinitionFactoryPort = mediaToolDefinitionFactoryPort,
                 getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
                 searchIntentClassifier = FakeSearchIntentClassifier(),
                 toolExecutor = FakeToolExecutor(),
@@ -106,7 +106,7 @@ class DirectChatInferenceExecutorTest {
             promptComposer = promptComposer,
             defaultModelRepository = defaultModelRepository,
             mediaProviderRepository = mediaProviderRepository,
-            mediaToolDefinitionFactory = mediaToolDefinitionFactory,
+            mediaToolDefinitionFactoryPort = mediaToolDefinitionFactoryPort,
             getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
             searchIntentClassifier = FakeSearchIntentClassifier(),
             toolExecutor = FakeToolExecutor(),
@@ -143,7 +143,7 @@ class DirectChatInferenceExecutorTest {
                     promptComposer = promptComposer,
                     defaultModelRepository = defaultModelRepository,
                     mediaProviderRepository = mediaProviderRepository,
-                    mediaToolDefinitionFactory = mediaToolDefinitionFactory,
+                    mediaToolDefinitionFactoryPort = mediaToolDefinitionFactoryPort,
                     getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
                     searchIntentClassifier = classifier,
                     toolExecutor = FakeToolExecutor(),

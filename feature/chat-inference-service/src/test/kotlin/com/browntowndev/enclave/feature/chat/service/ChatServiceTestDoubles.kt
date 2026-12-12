@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.chat.service
 import android.content.ContextWrapper
 import com.browntowndev.enclave.application.usecase.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -11,6 +10,7 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
@@ -99,7 +99,7 @@ class FakeDirectChatInferenceExecutor :
         promptComposer = FakePromptComposer(),
         defaultModelRepository = FakeDefaultModelPort(),
         mediaProviderRepository = FakeMediaProviderPort(),
-        mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+        mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
         getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
         searchIntentClassifier = FakeSearchIntentClassifier(),
         toolExecutor = FakeToolExecutor(),

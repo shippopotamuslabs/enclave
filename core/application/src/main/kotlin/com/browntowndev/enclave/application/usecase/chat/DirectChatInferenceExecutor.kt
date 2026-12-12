@@ -16,6 +16,7 @@ import com.browntowndev.enclave.application.port.inference.SearchIntentClassifie
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
@@ -59,7 +60,7 @@ open class DirectChatInferenceExecutor
         private val promptComposer: PromptComposerPort,
         private val defaultModelRepository: com.browntowndev.enclave.application.port.repository.DefaultModelPort,
         private val mediaProviderRepository: com.browntowndev.enclave.application.port.repository.MediaProviderPort,
-        private val mediaToolDefinitionFactory: com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory,
+        private val mediaToolDefinitionFactoryPort: MediaToolDefinitionFactoryPort,
         private val getProviderCapabilitiesUseCase: com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase,
         private val searchIntentClassifier: SearchIntentClassifierPort,
         private val toolExecutor: ToolExecutorPort,
@@ -87,7 +88,7 @@ open class DirectChatInferenceExecutor
                 promptComposer = promptComposer,
                 defaultModelRepository = defaultModelRepository,
                 mediaProviderRepository = mediaProviderRepository,
-                mediaToolDefinitionFactory = mediaToolDefinitionFactory,
+                mediaToolDefinitionFactoryPort = mediaToolDefinitionFactoryPort,
                 getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
                 toolArgumentsCodecPort = toolArgumentsCodecPort,
                 searchIntentClassifier = searchIntentClassifier,

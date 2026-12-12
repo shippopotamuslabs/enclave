@@ -40,6 +40,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.media.AudioCapturePort
 import com.browntowndev.enclave.application.port.media.AudioPlayerPort
 import com.browntowndev.enclave.application.port.media.ImageAttachmentStoragePort
+import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
@@ -174,6 +175,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.InferenceTel
 import com.browntowndev.enclave.core.infrastructure.data.repository.LiveVoiceProviderRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.LocalModelRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.MediaProviderRepositoryImpl
+import com.browntowndev.enclave.core.infrastructure.data.repository.MediaToolDefinitionFactoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.MemoriesRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.MessageRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.ModelConfigProviderImpl
@@ -755,6 +757,10 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindToolArgumentsCodecPort(impl: ToolArgumentsCodecPortImpl): ToolArgumentsCodecPort
+
+    @Binds
+    @Singleton
+    abstract fun bindMediaToolDefinitionFactoryPort(impl: MediaToolDefinitionFactoryImpl): MediaToolDefinitionFactoryPort
 
     @Binds
     @Singleton

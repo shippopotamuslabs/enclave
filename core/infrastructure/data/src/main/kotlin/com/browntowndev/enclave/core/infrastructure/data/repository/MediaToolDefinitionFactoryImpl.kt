@@ -1,5 +1,7 @@
-package com.browntowndev.enclave.application.usecase.media
+package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactoryPort
+import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams
 import com.browntowndev.enclave.domain.model.inference.GenerateVideoToolParams
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -10,13 +12,23 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import javax.inject.Inject
+import javax.inject.Singleton
 
-class MediaToolDefinitionFactory
+/**
+ * Production [MediaToolDefinitionFactoryPort] for :core:infrastructure:data.
+ *
+ * The schema body is, verbatim, the former :core:application
+ * MediaToolDefinitionFactory: same property/enum order and spelling, same
+ * descriptions and integer minimum/maximum, so generated tool definitions are
+ * byte-identical to the ones built in application before this move.
+ */
+@Singleton
+class MediaToolDefinitionFactoryImpl
     @Inject
     constructor(
         private val getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase,
-    ) {
-        fun buildImageToolDefinition(providerName: String?): ToolDefinition {
+    ) : MediaToolDefinitionFactoryPort {
+        override fun buildImageToolDefinition(providerName: String?): ToolDefinition {
             val caps = getProviderCapabilitiesUseCase(providerName)
             val properties =
                 buildJsonObject {
@@ -57,7 +69,7 @@ class MediaToolDefinitionFactory
             )
         }
 
-        fun buildVideoToolDefinition(providerName: String?): ToolDefinition {
+        override fun buildVideoToolDefinition(providerName: String?): ToolDefinition {
             val caps = getProviderCapabilitiesUseCase(providerName)
             val properties =
                 buildJsonObject {
@@ -106,7 +118,7 @@ class MediaToolDefinitionFactory
             )
         }
 
-        fun buildMusicToolDefinition(): ToolDefinition {
+        override fun buildMusicToolDefinition(): ToolDefinition {
             // Music currently has no provider-specific parameters in the schema
             @Suppress("MaxLineLength")
             return ToolDefinition.GENERATE_MUSIC.copy(
