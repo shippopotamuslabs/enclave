@@ -31,6 +31,10 @@ pin_commit() {
 }
 
 mkdir -p "$DEPS"
+MNN_ONLY=0
+[[ "${1:-}" == "--mnn-only" ]] && MNN_ONLY=1
+# stb pin — must match STB_COMMIT in scripts/fetch-native-deps.sh.
+STB_COMMIT="003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5"
 # MNN 3.2.1 — matches the Local Dream pin; 3.0.0 lacks int8 unary table support
 # needed by current xororz CPU (MNN) model packs.
 MNN_COMMIT="3db3cc904dfea55286972b472b040ad5525aa083"
@@ -40,19 +44,18 @@ pin_commit "$DEPS/MNN" "$MNN_COMMIT"
 # tokenizers-cpp/xtensor are skipped: the tokenizer runner intentionally
 # falls back to hash tokenization, and its Rust build collides with the
 # Enclave cargo workspace when nested in this tree.
-if [[ "${1:-}" != "--mnn-only" ]]; then
+if [[ "$MNN_ONLY" -eq 0 ]]; then
   clone_if_missing https://github.com/mlc-ai/tokenizers-cpp.git "$DEPS/tokenizers-cpp"
   if [[ -d "$DEPS/tokenizers-cpp/.git" ]]; then
     git -C "$DEPS/tokenizers-cpp" submodule update --init --depth 1 msgpack sentencepiece 2>/dev/null || true
   fi
   clone_if_missing https://github.com/xtensor-stack/xtl.git "$DEPS/xtl" "0.7.7"
   clone_if_missing https://github.com/xtensor-stack/xtensor.git "$DEPS/xtensor" "0.25.0"
-fi
-
-if [[ "${1:-}" != "--mnn-only" && ! -f "$DEPS/stb/stb_image.h" ]]; then
-  mkdir -p "$DEPS/stb"
-  curl -fsSL "https://raw.githubusercontent.com/nothings/stb/master/stb_image.h" \
-    -o "$DEPS/stb/stb_image.h"
+  if [[ ! -f "$DEPS/stb/stb_image.h" ]]; then
+    mkdir -p "$DEPS/stb"
+    curl -fsSL "https://raw.githubusercontent.com/nothings/stb/${STB_COMMIT}/stb_image.h" \
+      -o "$DEPS/stb/stb_image.h"
+  fi
 fi
 
 echo "Enclave diffusion third-party deps ready under $DEPS"
