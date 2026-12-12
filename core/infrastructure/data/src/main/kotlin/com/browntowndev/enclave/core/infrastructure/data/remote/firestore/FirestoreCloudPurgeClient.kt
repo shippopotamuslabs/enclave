@@ -89,11 +89,13 @@ internal class FirestoreCloudPurgeClient(
         segment: String,
         cutoffMillis: Long,
     ) {
-        var query: Query = ctx.firestore.collection("$parentPath/$segment").limit(FirestoreSyncContext.FIRESTORE_DELETE_PAGE_SIZE)
-        while (true) {
-            val snapshot = query.get(Source.SERVER).await()
+        var query: Query =
+            ctx.firestore
+                .collection("$parentPath/$segment")
+                .limit(FirestoreSyncContext.FIRESTORE_DELETE_PAGE_SIZE)
+        var snapshot = query.get(Source.SERVER).await()
+        while (snapshot.documents.isNotEmpty()) {
             val documents = snapshot.documents
-            if (documents.isEmpty()) break
             val eligible =
                 documents.filter { document ->
                     val updatedAt = runCatching { document.getLong("updated_at") }.getOrNull()
@@ -106,6 +108,7 @@ internal class FirestoreCloudPurgeClient(
             }
             if (documents.size < FirestoreSyncContext.FIRESTORE_DELETE_PAGE_SIZE) break
             query = query.startAfter(documents.last())
+            snapshot = query.get(Source.SERVER).await()
         }
     }
 }
