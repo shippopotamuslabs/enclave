@@ -22,6 +22,30 @@ class FakeCacSessionPort : CacSessionPort {
     private var nextSessionNumber = 1
     private var nextProcessNumber = 1
 
+    /** Ordered record of lifecycle-relevant calls, e.g. complete:<sessionId>. */
+    val calls = mutableListOf<String>()
+
+    /** Status reported by [createSession] for new sessions. */
+    var createStatus: CacSessionStatus = CacSessionStatus.RUNNING
+
+    /** Initial [getState] calls per created session that still report PROVISIONING. */
+    var provisioningGetStateResponses: Int = 0
+
+    /** Status a provisioning session settles into once its provisioning responses run out. */
+    var settledStatus: CacSessionStatus = CacSessionStatus.RUNNING
+
+    private val provisioningResponsesBySession = linkedMapOf<String, Int>()
+
+    var createFailure: CacRemoteException? = null
+    var getStateFailure: CacRemoteException? = null
+    var completeFailure: CacRemoteException? = null
+    var failFailure: CacRemoteException? = null
+    var stopFailure: CacRemoteException? = null
+
+    fun seedState(state: CacSessionState) {
+        sessions[state.sessionId] = state
+    }
+
     var environments: List<CacEnvironmentInfo> =
         listOf(CacEnvironmentInfo(name = "default", status = CacEnvironmentStatus.PUBLISHED, version = 1))
 
@@ -29,25 +53,30 @@ class FakeCacSessionPort : CacSessionPort {
         environment: String?,
         project: String?,
     ): CacCreatedSession {
+        calls += "createSession"
+        createFailure?.let { throw it }
         val resolvedEnvironment = environment?.takeIf { it.isNotBlank() } ?: "default"
         val resolvedProject = project?.takeIf { it.isNotBlank() } ?: "default"
         val sessionId = "fake-session-${nextSessionNumber++}"
         sessions[sessionId] =
             CacSessionState(
                 sessionId = sessionId,
-                status = CacSessionStatus.RUNNING,
+                status = createStatus,
                 environment = resolvedEnvironment,
                 project = resolvedProject,
                 provider = "local",
             )
-        return CacCreatedSession(
-            sessionId = sessionId,
-            environment = resolvedEnvironment,
-            project = resolvedProject,
-            provider = "local",
-            workdir = "/workspace",
-            status = CacSessionStatus.RUNNING,
-        )
+        val created =
+            CacCreatedSession(
+                sessionId = sessionId,
+                environment = resolvedEnvironment,
+                project = resolvedProject,
+                provider = "local",
+                workdir = "/workspace",
+                status = createStatus,
+            )
+        provisioningResponsesBySession[sessionId] = provisioningGetStateResponses
+        return created
     }
 
     override suspend fun execute(
@@ -146,6 +175,8 @@ class FakeCacSessionPort : CacSessionPort {
         sessionId: String,
         summary: String?,
     ) {
+        calls += "complete:$sessionId"
+        completeFailure?.let { throw it }
         sessions[sessionId] = requireSession(sessionId).copy(status = CacSessionStatus.DONE)
     }
 
@@ -153,21 +184,37 @@ class FakeCacSessionPort : CacSessionPort {
         sessionId: String,
         error: String?,
     ) {
+        calls += "fail:$sessionId"
+        failFailure?.let { throw it }
         sessions[sessionId] = requireSession(sessionId).copy(status = CacSessionStatus.FAILED)
     }
 
-    override suspend fun getState(sessionId: String): CacSessionState = requireSession(sessionId)
+    override suspend fun getState(sessionId: String): CacSessionState {
+        calls += "getState:$sessionId"
+        getStateFailure?.let { throw it }
+        val state = requireSession(sessionId)
+        val remaining = provisioningResponsesBySession[sessionId] ?: 0
+        if (remaining > 0) {
+            provisioningResponsesBySession[sessionId] = remaining - 1
+            if (remaining == 1) {
+                sessions[sessionId] = state.copy(status = settledStatus)
+            }
+            return state.copy(status = CacSessionStatus.PROVISIONING)
+        }
+        return state
+    }
 
     override suspend fun listSessions(): List<CacSessionState> = sessions.values.toList()
 
     override suspend fun stop(sessionId: String) {
+        calls += "stop:$sessionId"
+        stopFailure?.let { throw it }
         sessions[sessionId] = requireSession(sessionId).copy(status = CacSessionStatus.STOPPED)
     }
 
     override suspend fun listEnvironments(): List<CacEnvironmentInfo> = environments
 
-    private fun requireSession(sessionId: String): CacSessionState =
-        sessions[sessionId] ?: throw CacRemoteException.SessionGone(sessionId)
+    private fun requireSession(sessionId: String): CacSessionState = sessions[sessionId] ?: throw CacRemoteException.SessionGone(sessionId)
 
     private fun fileKey(
         sessionId: String,

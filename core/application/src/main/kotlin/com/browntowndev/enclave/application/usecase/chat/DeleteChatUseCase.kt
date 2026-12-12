@@ -16,12 +16,14 @@
 
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
 import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.domain.model.chat.ChatId
 import javax.inject.Inject
 
 /**
@@ -34,6 +36,7 @@ class DeleteChatUseCase
         private val chatRepository: ChatPort,
         private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,
         private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
+        private val cacLifecycle: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
     ) {
         /**
          * Deletes a chat by its ID.
@@ -44,5 +47,8 @@ class DeleteChatUseCase
             monotonicToolActivation.clearSession(chatId)
             committedInferenceTranscripts.clear(chatId)
             chatRepository.deleteChat(chatId)
+            // Best-effort daemon cleanup after the delete commits; an unreachable
+            // daemon leaves a tombstone the stop worker retries (ENC-388).
+            cacLifecycle.onChatDeleted(chatId.value)
         }
     }

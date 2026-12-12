@@ -28,6 +28,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnalysisDao
+import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRunDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
@@ -557,6 +558,8 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun profileAnalysisRunDao(): ProfileAnalysisRunDao =
         recordingDao<ProfileAnalysisRunDao>().dao
+
+    override fun cacChatBindingDao(): CacChatBindingDao = recordingDao<CacChatBindingDao>().dao
 
     protected override fun createOpenHelper(
         config: androidx.room.DatabaseConfiguration,

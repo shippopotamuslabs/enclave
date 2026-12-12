@@ -1,0 +1,305 @@
+package com.browntowndev.enclave.application.usecase.cac
+
+import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
+import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionState
+import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * CacSessionLifecyclePort implementation (ENC-388).
+ *
+ * Pure orchestration over outbound ports: a binding is persisted the moment
+ * the daemon creates a session and refreshed from every folded state the
+ * service observes, so it survives process death and reattach is a single
+ * session.get_state call. Stops that cannot be delivered (daemon
+ * unreachable at chat-delete or terminal marking) leave a tombstone binding
+ * and enqueue a deferred stop. Bindings are pinned to the normalized daemon
+ * URL at creation: a changed config is reported as a mismatch and never
+ * silently reattached against another daemon.
+ */
+@Singleton
+@Suppress("TooManyFunctions")
+class CacSessionLifecycleService
+    @Inject
+    constructor(
+        private val cacSessionPort: CacSessionPort,
+        private val bindingStore: CacChatBindingStorePort,
+        private val settingsPort: SettingsPort,
+        private val pendingStopScheduler: CacPendingStopSchedulerPort,
+    ) : CacSessionLifecyclePort {
+        private var pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
+        private var pollTimeoutMs: Long = DEFAULT_POLL_TIMEOUT_MS
+        private var nowMillis: () -> Long = { System.currentTimeMillis() }
+
+        /** Test seam: overrides the provisioning poll cadence and clock. */
+        internal constructor(
+            cacSessionPort: CacSessionPort,
+            bindingStore: CacChatBindingStorePort,
+            settingsPort: SettingsPort,
+            pendingStopScheduler: CacPendingStopSchedulerPort,
+            pollIntervalMs: Long,
+            pollTimeoutMs: Long,
+            nowMillis: () -> Long,
+        ) : this(cacSessionPort, bindingStore, settingsPort, pendingStopScheduler) {
+            this.pollIntervalMs = pollIntervalMs
+            this.pollTimeoutMs = pollTimeoutMs
+            this.nowMillis = nowMillis
+        }
+
+        override suspend fun createAndBind(
+            chatId: String,
+            environment: String?,
+            project: String?,
+        ): CacChatBinding {
+            val daemonUrl = currentDaemonUrlOrThrow()
+            val created = cacSessionPort.createSession(environment, project)
+            val now = nowMillis()
+            val binding =
+                CacChatBinding(
+                    chatId = chatId,
+                    sessionId = created.sessionId,
+                    daemonUrl = daemonUrl,
+                    environment = created.environment,
+                    project = created.project,
+                    status = created.status,
+                    createdAtEpochMs = now,
+                    updatedAtEpochMs = now,
+                )
+            bindingStore.upsert(binding)
+            return pollProvisioning(binding)
+        }
+
+        override suspend fun reattach(chatId: String): CacReattachOutcome {
+            val binding = bindingStore.get(chatId) ?: return CacReattachOutcome.NoBinding
+            if (currentDaemonUrlOrNull() != binding.daemonUrl) {
+                return CacReattachOutcome.DaemonMismatch(binding)
+            }
+            if (binding.pendingStop) return CacReattachOutcome.Ended(binding, null)
+            val state = fetchState(binding).getOrNull()
+            if (state == null) {
+                val stopped = binding.stopped(nowMillis())
+                bindingStore.upsert(stopped)
+                return CacReattachOutcome.Ended(stopped, null)
+            }
+            val refreshed = binding.refreshedFrom(state)
+            bindingStore.upsert(refreshed)
+            return outcomeFor(refreshed, state)
+        }
+
+        override suspend fun completeAndStop(
+            chatId: String,
+            summary: String?,
+        ) {
+            terminate(chatId, CacSessionStatus.DONE) { sessionId -> cacSessionPort.complete(sessionId, summary) }
+        }
+
+        override suspend fun failAndStop(
+            chatId: String,
+            error: String?,
+        ) {
+            terminate(chatId, CacSessionStatus.FAILED) { sessionId -> cacSessionPort.fail(sessionId, error) }
+        }
+
+        override suspend fun stop(chatId: String) {
+            val binding = bindingStore.get(chatId) ?: return
+            if (currentDaemonUrlOrNull() != binding.daemonUrl) {
+                tombstone(binding)
+                return
+            }
+            stopAndRecord(binding)
+        }
+
+        override suspend fun onChatDeleted(chatId: String) {
+            val binding = bindingStore.get(chatId) ?: return
+            try {
+                if (currentDaemonUrlOrNull() != binding.daemonUrl) {
+                    tombstone(binding)
+                    return
+                }
+                cacSessionPort.stop(binding.sessionId)
+                bindingStore.delete(chatId)
+            } catch (error: CacRemoteException) {
+                when (error) {
+                    is CacRemoteException.SessionGone -> bindingStore.delete(chatId)
+                    else -> tombstone(binding)
+                }
+            }
+        }
+
+        override suspend fun stopAllBoundSessions() {
+            val now = nowMillis()
+            bindingStore.listAll().forEach { binding ->
+                bindingStore.markPendingStop(binding.chatId, requestedAtEpochMs = now)
+                pendingStopScheduler.enqueue(binding.chatId)
+            }
+        }
+
+        override fun observeBinding(chatId: String): Flow<CacChatBinding?> = bindingStore.observe(chatId)
+
+        /** Attempts one tombstoned stop; driven by the stop worker in infrastructure. */
+        override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
+            val binding = bindingStore.get(chatId) ?: return CacPendingStopOutcome.Cleared
+            if (!binding.pendingStop) return CacPendingStopOutcome.Cleared
+            if (currentDaemonUrlOrNull() != binding.daemonUrl) return CacPendingStopOutcome.Mismatch
+            return try {
+                cacSessionPort.stop(binding.sessionId)
+                bindingStore.delete(chatId)
+                CacPendingStopOutcome.Cleared
+            } catch (error: CacRemoteException) {
+                when (error) {
+                    is CacRemoteException.SessionGone -> {
+                        bindingStore.delete(chatId)
+                        CacPendingStopOutcome.Cleared
+                    }
+                    else -> CacPendingStopOutcome.Retry
+                }
+            }
+        }
+
+        private suspend fun terminate(
+            chatId: String,
+            terminalStatus: CacSessionStatus,
+            recordOutcome: suspend (String) -> Unit,
+        ) {
+            val binding = bindingStore.get(chatId) ?: return
+            if (!recordTerminalOutcome(binding, terminalStatus, recordOutcome)) return
+            stopAndRecord(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
+        }
+
+        /**
+         * Records done/failed on the daemon and upserts the binding status.
+         * Returns false when the session is already gone (binding marked
+         * stopped, nothing left to tear down). Other failures tombstone the
+         * binding for a later stop and rethrow.
+         */
+        private suspend fun recordTerminalOutcome(
+            binding: CacChatBinding,
+            terminalStatus: CacSessionStatus,
+            recordOutcome: suspend (String) -> Unit,
+        ): Boolean =
+            try {
+                recordOutcome(binding.sessionId)
+                bindingStore.upsert(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
+                true
+            } catch (error: CacRemoteException) {
+                when (error) {
+                    is CacRemoteException.SessionGone -> {
+                        bindingStore.upsert(binding.stopped(nowMillis()))
+                        false
+                    }
+                    else -> {
+                        tombstone(binding)
+                        throw error
+                    }
+                }
+            }
+
+        /**
+         * Stops the daemon session and records STOPPED. Unreachable-family
+         * failures tombstone the binding instead of throwing: the terminal
+         * outcome (if any) is already recorded, and the deferred stop
+         * finishes the job later.
+         */
+        private suspend fun stopAndRecord(binding: CacChatBinding) {
+            try {
+                cacSessionPort.stop(binding.sessionId)
+                bindingStore.upsert(binding.stopped(nowMillis()))
+            } catch (error: CacRemoteException) {
+                when (error) {
+                    is CacRemoteException.SessionGone -> bindingStore.upsert(binding.stopped(nowMillis()))
+                    else -> tombstone(binding)
+                }
+            }
+        }
+
+        private suspend fun pollProvisioning(initial: CacChatBinding): CacChatBinding {
+            var binding = initial
+            var attempts = 0
+            val maxPolls = maxPolls()
+            while (attempts < maxPolls && binding.status == CacSessionStatus.PROVISIONING) {
+                attempts++
+                val state = fetchState(binding).getOrNull()
+                if (state == null) {
+                    val stopped = binding.stopped(nowMillis())
+                    bindingStore.upsert(stopped)
+                    return stopped
+                }
+                binding = binding.refreshedFrom(state)
+                bindingStore.upsert(binding)
+                if (binding.status == CacSessionStatus.PROVISIONING && attempts < maxPolls) {
+                    delay(pollIntervalMs)
+                }
+            }
+            return binding
+        }
+
+        private fun maxPolls(): Int {
+            val polls = pollTimeoutMs / pollIntervalMs
+            return if (polls >= 1L) polls.toInt() else 1
+        }
+
+        /** Fetches folded state; SessionGone is returned as failure. Other failures propagate. */
+        private suspend fun fetchState(binding: CacChatBinding): Result<CacSessionState> =
+            try {
+                Result.success(cacSessionPort.getState(binding.sessionId))
+            } catch (error: CacRemoteException.SessionGone) {
+                Result.failure(error)
+            }
+
+        private suspend fun tombstone(binding: CacChatBinding) {
+            val now = nowMillis()
+            bindingStore.markPendingStop(binding.chatId, requestedAtEpochMs = now)
+            pendingStopScheduler.enqueue(binding.chatId)
+        }
+
+        private suspend fun currentDaemonUrlOrThrow(): String {
+            val cacConfig = settingsPort.settingsFlow.first().cacConfig
+            if (cacConfig.daemonUrl.isBlank()) throw CacRemoteException.NotConfigured
+            return normalizeCacMcpUrl(cacConfig.daemonUrl)
+        }
+
+        private suspend fun currentDaemonUrlOrNull(): String? {
+            val cacConfig = settingsPort.settingsFlow.first().cacConfig
+            if (cacConfig.daemonUrl.isBlank()) return null
+            return runCatching { normalizeCacMcpUrl(cacConfig.daemonUrl) }.getOrNull()
+        }
+
+        private fun outcomeFor(
+            binding: CacChatBinding,
+            state: CacSessionState,
+        ): CacReattachOutcome =
+            when {
+                state.status == CacSessionStatus.PROVISIONING -> CacReattachOutcome.Provisioning(binding, state)
+                state.status.isTerminal -> CacReattachOutcome.Ended(binding, state)
+                else -> CacReattachOutcome.Active(binding, state)
+            }
+
+        private fun CacChatBinding.refreshedFrom(state: CacSessionState): CacChatBinding =
+            copy(
+                status = state.status,
+                environment = state.environment?.takeIf { it.isNotBlank() } ?: environment,
+                project = state.project?.takeIf { it.isNotBlank() } ?: project,
+                updatedAtEpochMs = nowMillis(),
+            )
+
+        private fun CacChatBinding.stopped(atEpochMs: Long): CacChatBinding =
+            copy(status = CacSessionStatus.STOPPED, updatedAtEpochMs = atEpochMs)
+
+        private companion object {
+            const val DEFAULT_POLL_INTERVAL_MS = 2_000L
+            const val DEFAULT_POLL_TIMEOUT_MS = 180_000L
+        }
+    }

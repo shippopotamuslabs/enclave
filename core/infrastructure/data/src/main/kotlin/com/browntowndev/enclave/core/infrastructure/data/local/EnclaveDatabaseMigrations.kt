@@ -106,9 +106,27 @@ object EnclaveDatabaseMigrations {
                 )
             }
         }
+    val MIGRATION_5_6 =
+        object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cac_chat_bindings` (`chat_id` TEXT NOT NULL, " +
+                        "`session_id` TEXT NOT NULL, `daemon_url` TEXT NOT NULL, " +
+                        "`environment` TEXT NOT NULL, `project` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, `created_at` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL, `pending_stop` INTEGER NOT NULL, " +
+                        "`stop_requested_at` INTEGER, PRIMARY KEY(`chat_id`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_cac_chat_bindings_pending_stop` " +
+                        "ON `cac_chat_bindings` (`pending_stop`)",
+                )
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
-        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */
     val CURRENT_VERSION: Int = ALL_MIGRATIONS.last().endVersion

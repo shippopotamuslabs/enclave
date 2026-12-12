@@ -11,6 +11,10 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.usecase.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
@@ -77,7 +81,9 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuthManager
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
 import com.browntowndev.enclave.core.infrastructure.data.device.AndroidDeviceMemoryProbePort
 import com.browntowndev.enclave.core.infrastructure.data.device.SnapdragonTierPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.download.AndroidExternalFilesDirectory
@@ -104,6 +110,7 @@ import com.browntowndev.enclave.core.infrastructure.data.inference.MiniLMEmbeddi
 import com.browntowndev.enclave.core.infrastructure.data.inference.RoomCommittedInferencePromptStore
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
@@ -411,6 +418,9 @@ object DataModule {
 
     @Provides
     fun provideCleanupDao(database: EnclaveDatabase): CleanupDao = database.cleanupDao()
+
+    @Provides
+    fun provideCacChatBindingDao(database: EnclaveDatabase): CacChatBindingDao = database.cacChatBindingDao()
 
     @Provides
     fun provideMessageCommittedInferencePromptDao(
@@ -837,6 +847,18 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacSessionPort(impl: CacSessionPortImpl): CacSessionPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacSessionLifecyclePort(impl: CacSessionLifecycleService): CacSessionLifecyclePort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacChatBindingStorePort(impl: CacChatBindingStore): CacChatBindingStorePort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacPendingStopScheduler(impl: WorkManagerCacPendingStopScheduler): CacPendingStopSchedulerPort
 
     @Binds
     @Singleton
