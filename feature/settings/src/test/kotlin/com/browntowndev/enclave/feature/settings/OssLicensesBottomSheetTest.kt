@@ -569,7 +569,9 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         cacDelegate =
             SettingsCacDelegate(
                 settingsUseCases.preferences,
-                com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(
+                    com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                ),
                 errorHandler,
             ),
         assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler),

@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +22,7 @@ internal class SettingsCacDelegate
     @Inject
     constructor(
         private val preferencesUseCases: SettingsPreferencesUseCases,
-        private val cloudSyncPort: CloudSyncPort,
+        private val cloudSyncControlUseCase: CloudSyncControlUseCase,
         private val errorHandler: ViewModelErrorHandler,
     ) {
         fun buildCacEditorUiState(
@@ -168,7 +168,7 @@ internal class SettingsCacDelegate
                     preferencesUseCases.saveCacMcpPassword(enteredPassword)
                 }
 
-                cloudSyncPort.triggerSync()
+                cloudSyncControlUseCase.triggerSync()
 
                 currentCacPassword.value = ""
                 onSuccess()
@@ -210,7 +210,7 @@ internal class SettingsCacDelegate
                 preferencesUseCases.clearCacMcpPassword()
                 preferencesUseCases.clearCacConfig()
 
-                cloudSyncPort.triggerSync()
+                cloudSyncControlUseCase.triggerSync()
 
                 currentCacPassword.value = ""
                 cacState.value = CacTransientState()

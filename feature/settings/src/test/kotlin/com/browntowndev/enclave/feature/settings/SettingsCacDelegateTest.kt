@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +18,7 @@ class SettingsCacDelegateTest {
     private val delegate =
         SettingsCacDelegate(
             preferencesUseCases = preferencesUseCases,
-            cloudSyncPort = cloudSyncPort,
+            cloudSyncControlUseCase = CloudSyncControlUseCase(cloudSyncPort),
             errorHandler = errorHandler,
         )
 

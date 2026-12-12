@@ -316,8 +316,9 @@ class SettingsViewModelTest {
         val cacDelegate =
             SettingsCacDelegate(
                 settingsUseCases.preferences,
-                com.browntowndev.enclave.core.testing
-                    .FakeCloudSyncPort(),
+                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(
+                    com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                ),
                 errorHandler,
             )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
