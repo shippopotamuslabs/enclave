@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.settings.AppTheme
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -86,4 +87,8 @@ class FakeSettingsPort(
     override suspend fun updateAgeConfirmed(confirmed: Boolean) = mutate { it.copy(ageConfirmed = confirmed) }
 
     override suspend fun updateAutomaticErrorTrackingEnabled(enabled: Boolean) = mutate { it.copy(automaticErrorTrackingEnabled = enabled) }
+
+    override suspend fun saveCacConfig(config: CacConfig) = mutate { it.copy(cacConfig = config) }
+
+    override suspend fun clearCacConfig() = mutate { it.copy(cacConfig = CacConfig()) }
 }

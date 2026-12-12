@@ -753,6 +753,10 @@ class FakeChatSettingsPreferencesUseCases(
     override val updateShowSearchProviderSwitchAlert: com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchProviderSwitchAlertUseCase get() = unused()
     override val updateBackgroundInferenceEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateBackgroundInferenceEnabledUseCase get() = unused()
     override val updateAutomaticErrorTrackingEnabled: com.browntowndev.enclave.application.usecase.settings.UpdateAutomaticErrorTrackingEnabledUseCase get() = unused()
+    override val saveCacMcpPassword: com.browntowndev.enclave.application.usecase.settings.SaveCacMcpPasswordUseCase get() = unused()
+    override val clearCacMcpPassword: com.browntowndev.enclave.application.usecase.settings.ClearCacMcpPasswordUseCase get() = unused()
+    override val saveCacConfig: com.browntowndev.enclave.application.usecase.settings.SaveCacConfigUseCase get() = unused()
+    override val clearCacConfig: com.browntowndev.enclave.application.usecase.settings.ClearCacConfigUseCase get() = unused()
 }
 
 /** [SettingsUseCases] umbrella fake for chat tests (ENC-28). */

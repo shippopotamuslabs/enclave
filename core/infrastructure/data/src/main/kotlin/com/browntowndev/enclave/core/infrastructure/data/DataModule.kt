@@ -67,6 +67,7 @@ import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
@@ -176,6 +177,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.TtsProviderR
 import com.browntowndev.enclave.core.infrastructure.data.repository.UiSelectionRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.UtilityModelRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyProviderImpl
+import com.browntowndev.enclave.core.infrastructure.data.security.CacCredentialPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoAtRestEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingMessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingProfileCorpusDao
@@ -813,6 +815,10 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindApiKeyProvider(impl: ApiKeyProviderImpl): ApiKeyProviderPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacCredentialPort(impl: CacCredentialPortImpl): CacCredentialPort
 
     @Binds
     @Singleton

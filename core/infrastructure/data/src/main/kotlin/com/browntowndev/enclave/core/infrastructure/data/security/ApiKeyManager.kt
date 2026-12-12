@@ -24,6 +24,7 @@ open class ApiKeyManager
             const val TAVILY_SEARCH_ALIAS = "tavily_web_search"
             const val EXA_SEARCH_ALIAS = "exa_web_search"
             const val X_SEARCH_ALIAS = "x_search"
+            const val CAC_MCP_PASSWORD_ALIAS = "cac_mcp_password"
 
             private val PENDING_SYNC_KEY =
                 androidx.datastore.preferences.core

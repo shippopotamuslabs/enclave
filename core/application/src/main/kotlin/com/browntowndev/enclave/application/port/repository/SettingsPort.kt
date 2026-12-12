@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.repository
 
 import com.browntowndev.enclave.domain.model.settings.AppTheme
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,8 @@ data class SettingsData(
     val onboardingCompleted: Boolean = false,
     val ageConfirmed: Boolean = false,
     val automaticErrorTrackingEnabled: Boolean = false,
+    val cacConfig: CacConfig = CacConfig(),
+    val cacPasswordPresent: Boolean = false,
 )
 
 /**
@@ -78,4 +81,8 @@ interface SettingsPort {
     suspend fun updateAgeConfirmed(confirmed: Boolean)
 
     suspend fun updateAutomaticErrorTrackingEnabled(enabled: Boolean)
+
+    suspend fun saveCacConfig(config: CacConfig)
+
+    suspend fun clearCacConfig()
 }

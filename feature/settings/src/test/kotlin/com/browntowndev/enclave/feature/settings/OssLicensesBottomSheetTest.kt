@@ -419,6 +419,10 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     updateShowSearchProviderSwitchAlert = updateShowSearchProviderSwitchAlertUseCase,
                     updateBackgroundInferenceEnabled = FakeUpdateBackgroundInferenceEnabledUseCase(),
                     updateAutomaticErrorTrackingEnabled = FakeUpdateAutomaticErrorTrackingEnabledUseCase(),
+                    saveCacMcpPassword = FakeSaveCacMcpPasswordUseCase(),
+                    clearCacMcpPassword = FakeClearCacMcpPasswordUseCase(),
+                    saveCacConfig = FakeSaveCacConfigUseCase(),
+                    clearCacConfig = FakeClearCacConfigUseCase(),
                 ),
             localModels =
                 SettingsLocalModelUseCasesImpl(
@@ -560,6 +564,14 @@ private fun buildMinimalViewModel(): SettingsViewModel {
             SettingsSearchDelegate(
                 settingsUseCases.preferences,
                 com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(com.browntowndev.enclave.core.testing.FakeCloudSyncPort()),
+                errorHandler,
+            ),
+        cacDelegate =
+            SettingsCacDelegate(
+                settingsUseCases.preferences,
+                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(
+                    com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                ),
                 errorHandler,
             ),
         assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler),

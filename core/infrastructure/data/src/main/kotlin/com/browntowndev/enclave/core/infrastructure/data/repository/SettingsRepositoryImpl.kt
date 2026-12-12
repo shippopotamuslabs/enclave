@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.domain.model.settings.AppTheme
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
@@ -57,6 +58,11 @@ class SettingsRepositoryImpl
             private val AGE_CONFIRMED_KEY = booleanPreferencesKey("settings_age_confirmed")
             private val AUTOMATIC_ERROR_TRACKING_ENABLED_KEY =
                 booleanPreferencesKey(SettingsPreferenceKeys.AUTOMATIC_ERROR_TRACKING_ENABLED)
+            private val CAC_DAEMON_URL_KEY = stringPreferencesKey("settings_cac_daemon_url")
+            private val CAC_DEFAULT_ENVIRONMENT_KEY = stringPreferencesKey("settings_cac_default_environment")
+            private val CAC_DEFAULT_PROJECT_KEY = stringPreferencesKey("settings_cac_default_project")
+            private val CAC_MCP_PASSWORD_PRESENT_KEY =
+                booleanPreferencesKey(SettingsPreferenceKeys.CAC_MCP_PASSWORD_PRESENT)
             private const val TAG = "SettingsPort"
 
             private fun customPromptTextAad(): ByteArray =
@@ -121,6 +127,15 @@ class SettingsRepositoryImpl
                         ageConfirmed = preferences[AGE_CONFIRMED_KEY] ?: false,
                         automaticErrorTrackingEnabled =
                             preferences[AUTOMATIC_ERROR_TRACKING_ENABLED_KEY] ?: false,
+                        cacConfig =
+                            CacConfig(
+                                daemonUrl = preferences[CAC_DAEMON_URL_KEY] ?: "",
+                                defaultEnvironment = preferences[CAC_DEFAULT_ENVIRONMENT_KEY] ?: "",
+                                defaultProject = preferences[CAC_DEFAULT_PROJECT_KEY] ?: "",
+                            ),
+                        cacPasswordPresent =
+                            preferences[CAC_MCP_PASSWORD_PRESENT_KEY]
+                                ?: apiKeyManager.has(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS),
                     )
                 }
 
@@ -305,6 +320,22 @@ class SettingsRepositoryImpl
         override suspend fun updateAutomaticErrorTrackingEnabled(enabled: Boolean) {
             dataStore.edit { preferences ->
                 preferences[AUTOMATIC_ERROR_TRACKING_ENABLED_KEY] = enabled
+            }
+        }
+
+        override suspend fun saveCacConfig(config: CacConfig) {
+            dataStore.edit { preferences ->
+                preferences[CAC_DAEMON_URL_KEY] = config.daemonUrl.trim()
+                preferences[CAC_DEFAULT_ENVIRONMENT_KEY] = config.defaultEnvironment.trim()
+                preferences[CAC_DEFAULT_PROJECT_KEY] = config.defaultProject.trim()
+            }
+        }
+
+        override suspend fun clearCacConfig() {
+            dataStore.edit { preferences ->
+                preferences.remove(CAC_DAEMON_URL_KEY)
+                preferences.remove(CAC_DEFAULT_ENVIRONMENT_KEY)
+                preferences.remove(CAC_DEFAULT_PROJECT_KEY)
             }
         }
 

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase
 import com.browntowndev.enclave.domain.model.settings.AppTheme
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -161,6 +162,14 @@ class FakeSettingsPort : SettingsPort {
 
     override suspend fun updateAutomaticErrorTrackingEnabled(enabled: Boolean) {
         _settingsFlow.value = _settingsFlow.value.copy(automaticErrorTrackingEnabled = enabled)
+    }
+
+    override suspend fun saveCacConfig(config: CacConfig) {
+        _settingsFlow.value = _settingsFlow.value.copy(cacConfig = config)
+    }
+
+    override suspend fun clearCacConfig() {
+        _settingsFlow.value = _settingsFlow.value.copy(cacConfig = CacConfig())
     }
 
     // Verification methods

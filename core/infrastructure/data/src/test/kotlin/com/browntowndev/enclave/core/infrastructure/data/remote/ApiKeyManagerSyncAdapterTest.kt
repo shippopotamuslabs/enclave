@@ -4,10 +4,12 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
+import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.WriteBatch
@@ -77,6 +79,39 @@ class ApiKeyManagerSyncAdapterTest {
 
             verify { batch.set(docRef, match<Map<String, Any>> { it["alias"] == "tavily_web_search" }, any()) }
             assertEquals(listOf(listOf("tavily_web_search")), apiKeyManager.clearClaimedSyncCalls)
+        }
+
+    @Test
+    fun `syncPendingChanges pushes the CAC alias encrypted never plaintext`() =
+        runTest {
+            apiKeyManager.claimedSyncAliases = setOf(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)
+            apiKeyManager.claimedDeleteAliases = emptySet()
+            apiKeyManager.storedValues[ApiKeyManager.CAC_MCP_PASSWORD_ALIAS] = "cac-secret-123"
+
+            val batch = mockk<WriteBatch>()
+            val batchFunctionSlot = slot<WriteBatch.Function>()
+            every { firestore.runBatch(capture(batchFunctionSlot)) } returns Tasks.forResult(null)
+
+            val docRef = mockk<DocumentReference>()
+            every { firestore.document(any()) } returns docRef
+            every { batch.set(docRef, any(), any<com.google.firebase.firestore.SetOptions>()) } returns batch
+
+            dataSource.syncPendingChanges()
+
+            batchFunctionSlot.captured.apply(batch)
+
+            verify {
+                batch.set(
+                    docRef,
+                    match<Map<String, Any>> { doc ->
+                        doc["alias"] == ApiKeyManager.CAC_MCP_PASSWORD_ALIAS &&
+                            (doc["encrypted_key"] as Blob).toBytes().contentEquals("encrypted".toByteArray()) &&
+                            !doc.values.any { it.toString().contains("cac-secret-123") }
+                    },
+                    any(),
+                )
+            }
+            assertEquals(listOf(listOf(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS)), apiKeyManager.clearClaimedSyncCalls)
         }
 
     @Test

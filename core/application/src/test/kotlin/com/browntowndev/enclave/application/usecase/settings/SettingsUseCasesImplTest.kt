@@ -48,6 +48,10 @@ private class StubSettingsPreferencesUseCases(
     override val updateShowSearchProviderSwitchAlert: UpdateShowSearchProviderSwitchAlertUseCase get() = unused()
     override val updateBackgroundInferenceEnabled: UpdateBackgroundInferenceEnabledUseCase get() = unused()
     override val updateAutomaticErrorTrackingEnabled: UpdateAutomaticErrorTrackingEnabledUseCase get() = unused()
+    override val saveCacMcpPassword: SaveCacMcpPasswordUseCase get() = unused()
+    override val clearCacMcpPassword: ClearCacMcpPasswordUseCase get() = unused()
+    override val saveCacConfig: SaveCacConfigUseCase get() = unused()
+    override val clearCacConfig: ClearCacConfigUseCase get() = unused()
 }
 
 private class StubSettingsLocalModelUseCases : SettingsLocalModelUseCases {
