@@ -472,6 +472,98 @@ class ModelConfigFetcherImplTest {
         }
 
     @Test
+    fun fetchRemoteConfig_parsesDisplayNameAliasAndMissingOptionalFieldDefaults() =
+        runTest {
+            val json =
+                """
+                {
+                  "assets": [
+                    {
+                      "display_name": "Aliased Model",
+                      "fileName": "model.gguf",
+                      "sha256": "abc123",
+                      "futureAssetKey": "ignored",
+                      "configurations": [
+                        {
+                          "configId": "config-main-1",
+                          "displayName": "Aliased Model",
+                          "systemPrompt": "Hi",
+                          "temperature": 0.7,
+                          "topK": 40,
+                          "topP": 0.95,
+                          "repetitionPenalty": 1.1,
+                          "maxTokens": 2048,
+                          "contextWindow": 4096
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """.trimIndent()
+
+            mockConfigResponse(json)
+
+            val result = fetcher.fetchRemoteConfig()
+
+            assertTrue(result.isSuccess)
+            val asset = result.getOrNull()!!.single()
+            assertEquals("Aliased Model", asset.metadata.displayName)
+            assertEquals("", asset.metadata.huggingFaceModelName)
+            assertEquals(0L, asset.metadata.sizeInBytes)
+            assertEquals(ModelFileFormat.GGUF, asset.metadata.modelFileFormat)
+            assertEquals(DownloadSource.HUGGING_FACE, asset.metadata.source)
+            assertEquals(null, asset.metadata.utilityType)
+            assertEquals(false, asset.metadata.isMultimodal)
+            val config = asset.configurations.single()
+            assertEquals(0.0, config.minP)
+            assertEquals(false, config.thinkingEnabled)
+            assertEquals(1024, config.reasoningBudget)
+            assertEquals(emptyList<ModelType>(), config.defaultAssignments)
+        }
+
+    @Test
+    fun fetchRemoteConfig_failsOnUnknownEnumWireValue() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+            java.io.File(context.filesDir, "model_config_cache.json").delete()
+            val json =
+                """
+                {
+                  "assets": [
+                    {
+                      "displayName": "Test Model",
+                      "fileName": "model.gguf",
+                      "sha256": "abc123",
+                      "source": "S3",
+                      "configurations": [
+                        {
+                          "configId": "config-main-1",
+                          "displayName": "Test Model",
+                          "systemPrompt": "Hi",
+                          "temperature": 0.7,
+                          "topK": 40,
+                          "topP": 0.95,
+                          "repetitionPenalty": 1.1,
+                          "maxTokens": 2048,
+                          "contextWindow": 4096
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """.trimIndent()
+
+            mockConfigResponse(json)
+
+            val result = fetcher.fetchRemoteConfig()
+
+            assertTrue(result.isFailure)
+            assertTrue(
+                result.exceptionOrNull()?.message?.contains("Unknown DownloadSource in model catalog: S3") == true,
+            )
+        }
+
+    @Test
     fun fetchRemoteConfig_infersFormatFromFileExtensionWhenFieldOmitted() =
         runTest {
             // Catalog assets that omit modelFileFormat must resolve from the file

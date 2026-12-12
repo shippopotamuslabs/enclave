@@ -1,103 +1,84 @@
 package com.browntowndev.enclave.domain.model.inference
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-
 /**
  * Enum representing the logical model slots in the inference pipeline.
  */
-@Serializable
 enum class ModelType(
     val apiValue: String,
 ) {
     /**
      * Vision model for image understanding (e.g., Qwen2.5-VL).
      */
-    @SerialName("vision")
     VISION("vision"),
 
     /**
      * First draft model for fast initial generation (e.g., small distilled model).
      */
-    @SerialName("draft_one")
     DRAFT_ONE("draft_one"),
 
     /**
      * Second draft model for fast initial generation.
      */
-    @SerialName("draft_two")
     DRAFT_TWO("draft_two"),
 
     /**
      * Main model for final high-quality output (e.g., Qwen3.5).
      */
-    @SerialName("main")
     MAIN("main"),
 
     /**
      * Fast model for immediate, non-thinking, responses
      */
-    @SerialName("fast")
     FAST("fast"),
 
     /**
      * Thinking model for reasoning tasks with extended context.
      */
-    @SerialName("thinking")
     THINKING("thinking"),
 
     /**
      * Final synthesis model for producing polished final output.
      */
-    @SerialName("final_synthesis")
     FINAL_SYNTHESIS("final_synthesis"),
 
     /**
      * Text-to-speech model for audio synthesis.
      */
-    @SerialName("tts")
     TTS("tts"),
 
     /**
      * Realtime speech-to-speech voice conversation.
      */
-    @SerialName("live_voice")
     LIVE_VOICE("live_voice"),
 
     /**
      * Image generation model.
      */
-    @SerialName("image_generation")
     IMAGE_GENERATION("image_generation"),
 
     /**
      * Image editing model.
      */
-    @SerialName("image_edit")
     IMAGE_EDIT("image_edit"),
 
     /**
      * Video generation model.
      */
-    @SerialName("video_generation")
     VIDEO_GENERATION("video_generation"),
 
     /**
      * Image-to-video model.
      */
-    @SerialName("image_to_video")
     IMAGE_TO_VIDEO("image_to_video"),
 
     /**
      * Music generation model.
      */
-    @SerialName("music_generation")
     MUSIC_GENERATION("music_generation"),
 
     /**
      * Used for models that are being re-downloaded but are not yet assigned to a role.
      */
-    @SerialName("unassigned")
     UNASSIGNED("unassigned"),
     ;
 

@@ -1,46 +1,30 @@
 package com.browntowndev.enclave.domain.model.config
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-
-@Serializable
 enum class UtilityType(
     val apiValue: String,
 ) {
-    @SerialName("whisper")
     WHISPER("whisper"),
 
-    @SerialName("onnx")
     ONNX("onnx"),
 
-    @SerialName("onnx_model")
     ONNX_MODEL("onnx_model"),
 
-    @SerialName("onnx_vocab")
     ONNX_VOCAB("onnx_vocab"),
 
-    @SerialName("title_generator_encoder")
     TITLE_GENERATOR_ENCODER("title_generator_encoder"),
 
-    @SerialName("title_generator_decoder")
     TITLE_GENERATOR_DECODER("title_generator_decoder"),
 
-    @SerialName("title_generator_tokenizer")
     TITLE_GENERATOR_TOKENIZER("title_generator_tokenizer"),
 
-    @SerialName("flux2_vae")
     FLUX2_VAE("flux2_vae"),
 
-    @SerialName("qwen3_text_encoder")
     QWEN3_TEXT_ENCODER("qwen3_text_encoder"),
 
-    @SerialName("sd15_qnn_pack")
     SD15_QNN_PACK("sd15_qnn_pack"),
 
-    @SerialName("sdxl_qnn_pack")
     SDXL_QNN_PACK("sdxl_qnn_pack"),
 
-    @SerialName("juggernaut_xl_qnn_pack")
     JUGGERNAUT_XL_QNN_PACK("juggernaut_xl_qnn_pack"),
     ;
 
