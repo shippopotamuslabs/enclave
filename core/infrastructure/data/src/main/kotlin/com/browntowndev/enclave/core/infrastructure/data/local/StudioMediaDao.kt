@@ -73,6 +73,11 @@ interface StudioMediaDao {
     @Query("SELECT * FROM studio_gallery WHERE syncStatus = 'PENDING_UPLOAD' AND deleted = 0")
     suspend fun getPendingUploads(): List<StudioMediaEntity>
 
+    // Previously failed uploads whose local bytes may still exist; the caller
+    // filters by local-file presence before requeueing (ENC-635 recovery path).
+    @Query("SELECT * FROM studio_gallery WHERE syncStatus = 'FAILED' AND deleted = 0")
+    suspend fun getFailedUploads(): List<StudioMediaEntity>
+
     /**
      * Rows whose bytes already live in cloud storage. On a freshly installed device these have
      * been synced down with [StudioMediaEntity.mediaUri] pointing at the remote (encrypted) URL

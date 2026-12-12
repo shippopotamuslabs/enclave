@@ -109,6 +109,25 @@ class LiveVoiceCoordinatorTest {
         LiveVoiceCoordinator.toolExecutionDispatcherOverride = null
     }
 
+    private fun stubGeminiSession() {
+        liveVoiceSessionUseCase.result =
+            Result.success(
+                LiveVoiceSessionOpenResult(
+                    session = fakeSession,
+                    asset =
+                        LiveVoiceProviderAsset(
+                            id = LiveVoiceProviderId("lv-gemini"),
+                            displayName = "Gemini Live",
+                            provider = ApiProvider.GOOGLE,
+                            voiceName = "Puck",
+                            modelName = null,
+                            baseUrl = null,
+                            credentialAlias = "alias",
+                        ),
+                ),
+            )
+    }
+
     private fun stubOpenSession() {
         liveVoiceSessionUseCase.result =
             Result.success(
@@ -910,6 +929,35 @@ class LiveVoiceCoordinatorTest {
                 userText = "second question",
                 assistantText = "second answer",
             )
+        }
+
+
+    @Test
+    @DisplayName("LV-COORD-637: Gemini turns persist on turnComplete without a transcript-final event")
+    fun lvCoord637_geminiTurnsPersistEachTurn() =
+        runTest {
+            stubGeminiSession()
+            stubPersistVoiceTurn(chatId = ChatId("c1"), userText = "first question", assistantText = "first answer")
+            stubPersistVoiceTurn(chatId = ChatId("c1"), userText = "second question", assistantText = "second answer")
+            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+
+            coordinator.start(scope, chatId = ChatId("c1"))
+            fakeSession.emit(LiveVoiceEvent.Connected)
+            fakeCapture.emitSession(echoCancellationActive = true)
+            // Gemini streams assistant transcript deltas and terminates the turn
+            // with turnComplete (AssistantResponseComplete) — no TranscriptDone.
+            fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("first question"))
+            fakeSession.emit(LiveVoiceEvent.AssistantTranscriptDelta("first "))
+            fakeSession.emit(LiveVoiceEvent.AssistantTranscriptDelta("answer"))
+            fakeSession.emit(LiveVoiceEvent.AssistantResponseComplete)
+            fakeSession.emit(LiveVoiceEvent.UserTranscriptDone("second question"))
+            fakeSession.emit(LiveVoiceEvent.AssistantTranscriptDelta("second answer"))
+            fakeSession.emit(LiveVoiceEvent.AssistantResponseComplete)
+            advanceUntilIdle()
+
+            verifyPersistVoiceTurn(chatId = ChatId("c1"), userText = "first question", assistantText = "first answer")
+            verifyPersistVoiceTurn(chatId = ChatId("c1"), userText = "second question", assistantText = "second answer")
+            assertEquals(2, persistVoiceTurnUseCase.calls.size)
         }
 
     private suspend fun TestScope.startActiveCoordinator(chatId: ChatId = ChatId("c1")): CoroutineScope {

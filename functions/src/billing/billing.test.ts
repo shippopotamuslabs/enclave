@@ -245,6 +245,128 @@ describe('handleStripeWebhookEvent checkout.session.completed', () => {
         const doc = repo.entitlements.get('alice');
         expect(isEntitledFromDocs({ stripe: doc }, NOW_MS)).to.equal(true);
     });
+
+    it('writes active:false for an incomplete subscription on checkout', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+        stripe.subscriptionsById.set('sub_123', liveSubscription({ status: 'incomplete' }));
+
+        const result = await handleStripeWebhookEvent(
+            checkoutCompletedEvent({ client_reference_id: 'alice', subscription: 'sub_123' }),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+
+        expect(result).to.deep.equal({ httpStatus: 200, outcome: 'applied' });
+        expect(repo.entitlements.get('alice')).to.include({ active: false });
+        expect(isEntitledFromDocs({ stripe: repo.entitlements.get('alice') }, NOW_MS)).to.equal(
+            false,
+        );
+    });
+
+    it('writes active:false for an unpaid subscription on checkout', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+        stripe.subscriptionsById.set('sub_123', liveSubscription({ status: 'unpaid' }));
+
+        const result = await handleStripeWebhookEvent(
+            checkoutCompletedEvent({ client_reference_id: 'alice', subscription: 'sub_123' }),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+
+        expect(result).to.deep.equal({ httpStatus: 200, outcome: 'applied' });
+        expect(repo.entitlements.get('alice')).to.include({ active: false });
+    });
+
+    it('writes active:false with no expiry when an active subscription has no period end', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+        stripe.subscriptionsById.set(
+            'sub_123',
+            liveSubscription({ current_period_end: null, items: { data: [] } }),
+        );
+
+        const result = await handleStripeWebhookEvent(
+            checkoutCompletedEvent({ client_reference_id: 'alice', subscription: 'sub_123' }),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+
+        expect(result).to.deep.equal({ httpStatus: 200, outcome: 'applied' });
+        expect(repo.entitlements.get('alice')).to.deep.equal({
+            active: false,
+            stripeCustomerId: 'cus_123',
+            stripeSubscriptionId: 'sub_123',
+            updatedAt: NOW_MS,
+        });
+        expect(repo.entitlements.get('alice')).to.not.have.property('expiryTimeMillis');
+    });
+
+    it('writes active:false when checkout payment_status is unpaid', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+        stripe.subscriptionsById.set('sub_123', liveSubscription());
+
+        const result = await handleStripeWebhookEvent(
+            checkoutCompletedEvent({
+                client_reference_id: 'alice',
+                subscription: 'sub_123',
+                payment_status: 'unpaid',
+            }),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+
+        expect(result).to.deep.equal({ httpStatus: 200, outcome: 'applied' });
+        expect(repo.entitlements.get('alice')).to.include({ active: false });
+    });
+
+    it('writes active:true with expiry for a trialing subscription on checkout', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+        stripe.subscriptionsById.set('sub_123', liveSubscription({ status: 'trialing' }));
+
+        const result = await handleStripeWebhookEvent(
+            checkoutCompletedEvent({
+                client_reference_id: 'alice',
+                subscription: 'sub_123',
+                payment_status: 'no_payment_required',
+            }),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+
+        expect(result).to.deep.equal({ httpStatus: 200, outcome: 'applied' });
+        expect(repo.entitlements.get('alice')).to.include({
+            active: true,
+            expiryTimeMillis: PERIOD_END_SEC * 1000,
+        });
+    });
+
+    it('writes active:true with expiry for a past_due subscription on checkout', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+        stripe.subscriptionsById.set('sub_123', liveSubscription({ status: 'past_due' }));
+
+        const result = await handleStripeWebhookEvent(
+            checkoutCompletedEvent({ client_reference_id: 'alice', subscription: 'sub_123' }),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+
+        expect(result).to.deep.equal({ httpStatus: 200, outcome: 'applied' });
+        expect(repo.entitlements.get('alice')).to.include({
+            active: true,
+            expiryTimeMillis: PERIOD_END_SEC * 1000,
+        });
+    });
 });
 
 describe('handleStripeWebhookEvent subscription lifecycle', () => {
@@ -301,6 +423,48 @@ describe('handleStripeWebhookEvent subscription lifecycle', () => {
         );
 
         expect(repo.entitlements.get('alice')).to.include({ active: false });
+    });
+
+    it('marks incomplete subscriptions inactive on subscription.updated', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+
+        const result = await handleStripeWebhookEvent(
+            subscriptionEvent(
+                'customer.subscription.updated',
+                liveSubscription({ status: 'incomplete' }),
+            ),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+
+        expect(result).to.deep.equal({ httpStatus: 200, outcome: 'applied' });
+        expect(repo.entitlements.get('alice')).to.include({ active: false });
+    });
+
+    it('marks active subscriptions with no period end inactive on subscription.updated', async () => {
+        const repo = new InMemoryBillingRepository();
+        const stripe = new FakeStripeClient();
+
+        const result = await handleStripeWebhookEvent(
+            subscriptionEvent(
+                'customer.subscription.updated',
+                liveSubscription({ current_period_end: null, items: undefined }),
+            ),
+            repo,
+            stripe,
+            NOW_MS,
+        );
+
+        expect(result).to.deep.equal({ httpStatus: 200, outcome: 'applied' });
+        expect(repo.entitlements.get('alice')).to.deep.equal({
+            active: false,
+            stripeCustomerId: 'cus_123',
+            stripeSubscriptionId: 'sub_123',
+            updatedAt: NOW_MS,
+        });
+        expect(repo.entitlements.get('alice')).to.not.have.property('expiryTimeMillis');
     });
 
     it('marks deleted subscriptions inactive while keeping ids and prior expiry', async () => {

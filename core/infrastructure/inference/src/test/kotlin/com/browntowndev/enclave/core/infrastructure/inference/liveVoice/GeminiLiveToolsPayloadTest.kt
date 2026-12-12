@@ -102,6 +102,17 @@ class GeminiLiveToolsPayloadTest {
         assertTrue(toolsArray!!.toString().contains("functionDeclarations"))
     }
 
+    @Test
+    @DisplayName("LV-SETUP-637: setup requests input and output audio transcription")
+    fun lvSetup637_setupRequestsTranscriptionStreams() {
+        val payload = buildGeminiLiveSetupPayload(model = "gemini-test", voiceName = "Puck", tools = emptyList())
+        val setup = payload["setup"]!!.jsonObject
+
+        assertTrue(setup.containsKey("inputAudioTranscription"))
+        assertTrue(setup.containsKey("outputAudioTranscription"))
+        assertEquals("models/gemini-test", setup["model"]!!.jsonPrimitive.content)
+    }
+
     private fun geminiAsset() =
         LiveVoiceProviderAsset(
             id = LiveVoiceProviderId("lv-1"),

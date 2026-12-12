@@ -77,6 +77,25 @@ class SelectConclusionTest(unittest.TestCase):
 
 
 class DecideAdvanceTest(unittest.TestCase):
+    # ci.yml: unit-test-legs job name is "unit-tests (<leg>)".
+    LEG = "unit-tests (core-domain)"
+    GOOD_FAILED = {LEG, "unit-tests", "land-gate"}
+    GOOD_CONCLUSIONS = {
+        LEG: "failure",
+        "unit-tests": "failure",
+        "land-gate": "failure",
+        "assemble-release-gate": "success",
+        "static-analysis": "success",
+        "detekt": "success",
+        "lint": "success",
+        "blast-radius": "success",
+        "quarantine-tests": "success",
+        "screenshot-tests": "success",
+        "functions-tests": "success",
+        "rust-agent-core": "success",
+        "core-agent-assemble": "success",
+    }
+
     def test_both_gates_green_advances(self):
         self.assertEqual(
             lgc.decide_advance("success", "success", "success"), "yes")
@@ -94,22 +113,192 @@ class DecideAdvanceTest(unittest.TestCase):
         self.assertEqual(lgc.decide_advance("success", "missing", "success"), "no")
 
     def test_quarantine_carveout_advances(self):
+        # ENC-645: assemble green + only the leg/aggregators red.
         self.assertEqual(
-            lgc.decide_advance("failure", "failure", "failure", True), "yes")
+            lgc.decide_advance("failure", "success", "failure", True,
+                               failed_jobs=set(self.GOOD_FAILED)), "yes")
+
+    def test_carveout_advances_with_full_conclusions(self):
+        self.assertEqual(
+            lgc.decide_advance("failure", "success", "failure", True,
+                               failed_jobs=set(self.GOOD_FAILED),
+                               conclusions=dict(self.GOOD_CONCLUSIONS)), "yes")
+
+    def test_carveout_requires_assemble_success(self):
+        # (i) Quarantined, but the release assemble did not succeed.
+        self.assertEqual(
+            lgc.decide_advance("failure", "failure", "failure", True,
+                               failed_jobs=set(self.GOOD_FAILED)), "no")
+        self.assertEqual(
+            lgc.decide_advance("failure", "missing", "failure", True,
+                               failed_jobs=set(self.GOOD_FAILED)), "no")
+        # Assemble itself in the failed set blocks too (subset rule),
+        # even if the scalar gate somehow reads success.
+        self.assertEqual(
+            lgc.decide_advance(
+                "failure", "success", "failure", True,
+                failed_jobs=set(self.GOOD_FAILED) | {"assemble-release-gate"}),
+            "no")
+
+    def test_carveout_rejects_detekt_or_static_failure(self):
+        # (ii) A simultaneous non-test failure is no longer invisible.
+        for job in ("detekt", "static-analysis", "lint"):
+            with self.subTest(job=job):
+                self.assertEqual(
+                    lgc.decide_advance(
+                        "failure", "success", "failure", True,
+                        failed_jobs=set(self.GOOD_FAILED) | {job}), "no")
+
+    def test_carveout_rejects_other_leg_failures(self):
+        # (iii) functions-tests, and likewise rust/screenshot/etc.
+        for job in ("functions-tests", "rust-agent-core",
+                    "screenshot-tests", "core-agent-assemble",
+                    "blast-radius", "quarantine-tests"):
+            with self.subTest(job=job):
+                self.assertEqual(
+                    lgc.decide_advance(
+                        "failure", "success", "failure", True,
+                        failed_jobs=set(self.GOOD_FAILED) | {job}), "no")
+
+    def test_carveout_rejects_unknown_failed_job(self):
+        # (v) Unknown failed job names fail closed.
+        for failed in ({self.LEG, "some-new-job"},
+                       {"some-new-job"},
+                       {self.LEG, "unit-tests (app) ", "land-gate"}):
+            with self.subTest(failed=failed):
+                self.assertEqual(
+                    lgc.decide_advance("failure", "success", "failure", True,
+                                       failed_jobs=set(failed)), "no")
+
+    def test_carveout_requires_a_failed_leg(self):
+        # Aggregator/land-gate failure alone is not attribution.
+        for failed in ({"unit-tests", "land-gate"}, {"land-gate"},
+                       {"unit-tests"}):
+            with self.subTest(failed=failed):
+                self.assertEqual(
+                    lgc.decide_advance("failure", "success", "failure", True,
+                                       failed_jobs=set(failed)), "no")
+
+    def test_carveout_requires_structured_failed_jobs(self):
+        # Log attribution alone (pre-ENC-645 behaviour) never advances.
+        self.assertEqual(
+            lgc.decide_advance("failure", "success", "failure", True), "no")
+        self.assertEqual(
+            lgc.decide_advance("failure", "success", "failure", True,
+                               failed_jobs=set()), "no")
 
     def test_non_quarantined_failure_blocks(self):
+        self.assertEqual(
+            lgc.decide_advance("failure", "success", "failure", False,
+                               failed_jobs=set(self.GOOD_FAILED)), "no")
         self.assertEqual(
             lgc.decide_advance("failure", "failure", "failure", False), "no")
 
     def test_carveout_needs_failure_conclusion(self):
+        for conclusion in ("cancelled", "success"):
+            with self.subTest(conclusion=conclusion):
+                self.assertEqual(
+                    lgc.decide_advance("failure", "success", conclusion, True,
+                                       failed_jobs=set(self.GOOD_FAILED)), "no")
+
+    def test_carveout_conclusions_require_static_success(self):
+        conclusions = dict(self.GOOD_CONCLUSIONS)
+        conclusions["static-analysis"] = "failure"
         self.assertEqual(
-            lgc.decide_advance("failure", "failure", "cancelled", True), "no")
+            lgc.decide_advance("failure", "success", "failure", True,
+                               failed_jobs=set(self.GOOD_FAILED),
+                               conclusions=conclusions), "no")
+        # Missing static-analysis is not success.
+        conclusions = dict(self.GOOD_CONCLUSIONS)
+        del conclusions["static-analysis"]
         self.assertEqual(
-            lgc.decide_advance("failure", "failure", "success", True), "no")
+            lgc.decide_advance("failure", "success", "failure", True,
+                               failed_jobs=set(self.GOOD_FAILED),
+                               conclusions=conclusions), "no")
+
+    def test_carveout_conclusions_reject_other_leg_failure(self):
+        # Even if failed_jobs somehow missed it, conclusions veto.
+        conclusions = dict(self.GOOD_CONCLUSIONS)
+        conclusions["functions-tests"] = "failure"
+        self.assertEqual(
+            lgc.decide_advance("failure", "success", "failure", True,
+                               failed_jobs=set(self.GOOD_FAILED),
+                               conclusions=conclusions), "no")
+
+    def test_carveout_conclusions_allow_skipped_other_legs(self):
+        conclusions = dict(self.GOOD_CONCLUSIONS)
+        conclusions["functions-tests"] = "skipped"
+        conclusions["rust-agent-core"] = "skipped"
+        self.assertEqual(
+            lgc.decide_advance("failure", "success", "failure", True,
+                               failed_jobs=set(self.GOOD_FAILED),
+                               conclusions=conclusions), "yes")
 
     def test_carveout_not_consulted_when_gates_green(self):
         self.assertEqual(
             lgc.decide_advance("success", "success", "failure", False), "yes")
+
+
+class FailedJobsForSuiteTest(unittest.TestCase):
+    def test_collects_not_green_latest_per_name(self):
+        runs = [
+            run(id=1, name="unit-tests (app)", conclusion="failure"),
+            run(id=2, name="unit-tests", conclusion="failure"),
+            run(id=3, name="land-gate", conclusion="failure"),
+            run(id=4, name="detekt", conclusion="success"),
+            run(id=5, name="lint", conclusion="skipped"),
+            run(id=6, name="functions-tests", conclusion="timed_out"),
+        ]
+        self.assertEqual(
+            lgc.failed_jobs_for_suite(runs, 42),
+            {"unit-tests (app)", "unit-tests", "land-gate",
+             "functions-tests"})
+        self.assertEqual(lgc.latest_conclusions(runs, 42)["lint"], "skipped")
+
+    def test_latest_attempt_wins(self):
+        runs = [
+            run(id=1, name="detekt", conclusion="failure",
+                completed="2026-12-10T00:01:00Z"),
+            run(id=2, name="detekt", conclusion="success",
+                completed="2026-12-10T00:02:00Z"),
+        ]
+        self.assertEqual(lgc.failed_jobs_for_suite(runs, 42), set())
+
+    def test_suite_app_and_status_filters(self):
+        runs = [
+            run(id=1, name="detekt", conclusion="failure", suite=99),
+            run(id=2, name="lint", conclusion="failure", slug="other-app"),
+            run(id=3, name="blast-radius", status="in_progress",
+                conclusion=None, completed=None),
+        ]
+        self.assertEqual(lgc.failed_jobs_for_suite(runs, 42), set())
+        self.assertEqual(lgc.failed_jobs_for_suite(runs), {"detekt"})
+
+    def test_structured_carveout_end_to_end(self):
+        # The main() wiring: structured data + attribution -> yes,
+        # and the same run plus a detekt failure -> no.
+        runs = [
+            run(id=1, name="unit-tests (app)", conclusion="failure"),
+            run(id=2, name="unit-tests", conclusion="failure"),
+            run(id=3, name="land-gate", conclusion="failure"),
+            run(id=4, name="assemble-release-gate", conclusion="success"),
+            run(id=5, name="static-analysis", conclusion="success"),
+            run(id=6, name="detekt", conclusion="success"),
+        ]
+        self.assertEqual(
+            lgc.decide_advance(
+                "failure", "success", "failure", True,
+                failed_jobs=lgc.failed_jobs_for_suite(runs, 42),
+                conclusions=lgc.latest_conclusions(runs, 42)), "yes")
+        runs.append(run(id=7, name="detekt", conclusion="failure",
+                        completed="2026-12-10T00:03:00Z"))
+        runs.append(run(id=8, name="static-analysis", conclusion="failure",
+                        completed="2026-12-10T00:04:00Z"))
+        self.assertEqual(
+            lgc.decide_advance(
+                "failure", "success", "failure", True,
+                failed_jobs=lgc.failed_jobs_for_suite(runs, 42),
+                conclusions=lgc.latest_conclusions(runs, 42)), "no")
 
 
 class ParsePaginatedTest(unittest.TestCase):

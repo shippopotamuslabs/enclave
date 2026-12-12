@@ -72,6 +72,9 @@ class SyncStudioMediaToCloudUseCase
                     if (downloadUrl == null) {
                         val fileBytes = syncPort.readLocalMediaBytes(media.mediaUri)
                         if (fileBytes == null) {
+                            // Surface instead of silently dropping the row to FAILED
+                            // while the worker reports success (ENC-635).
+                            failures += IllegalStateException("Local media file missing for upload ${media.id}: ${media.mediaUri}")
                             syncPort.markUploadFailed(media.id)
                             continue
                         }

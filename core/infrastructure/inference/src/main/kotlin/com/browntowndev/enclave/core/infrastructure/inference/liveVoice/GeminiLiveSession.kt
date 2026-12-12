@@ -158,41 +158,9 @@ class GeminiLiveSession(
     }
 
     private fun sendSetupMessage(webSocket: WebSocket) {
-        val model = asset.modelName ?: DEFAULT_GEMINI_MODEL
-        val payload =
-            buildJsonObject {
-                put(
-                    "setup",
-                    buildJsonObject {
-                        put("model", "models/$model")
-                        put(
-                            "generationConfig",
-                            buildJsonObject {
-                                put(
-                                    "speechConfig",
-                                    buildJsonObject {
-                                        put(
-                                            "voiceConfig",
-                                            buildJsonObject {
-                                                put(
-                                                    "prebuiltVoiceConfig",
-                                                    buildJsonObject {
-                                                        put("voiceName", asset.voiceName)
-                                                    },
-                                                )
-                                            },
-                                        )
-                                    },
-                                )
-                            },
-                        )
-                        buildGeminiLiveSetupTools(tools)?.let { setupTools ->
-                            put("tools", setupTools)
-                        }
-                    },
-                )
-            }
-        webSocket.send(payload.toString())
+        webSocket.send(
+            buildGeminiLiveSetupPayload(asset.modelName ?: DEFAULT_GEMINI_MODEL, asset.voiceName, tools).toString(),
+        )
     }
 
     private companion object {

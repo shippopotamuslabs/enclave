@@ -398,7 +398,9 @@ class LiveVoiceCoordinator
             }
             userBargeInActive = true
             suppressAssistantOutput = true
-            if (isAssistantResponseActive) {
+            val wasAssistantResponseActive = isAssistantResponseActive
+            isAssistantResponseActive = false
+            if (wasAssistantResponseActive) {
                 assistantResponseCancelled = true
                 session?.cancelAssistantResponse()
             }
@@ -407,7 +409,16 @@ class LiveVoiceCoordinator
 
         private suspend fun finalizeAssistantTurnPersistence() {
             if (turnPersisted) return
-            if (assistantTranscriptFinalized) {
+            // Gemini Live ends turns with turnComplete and streams only transcript
+            // deltas -- no transcript-final event ever arrives (ENC-637). Persist
+            // the accumulated captions at completion for that provider instead of
+            // awaiting a final event; the next turn would reset them unpersisted.
+            // Suppressed (interrupted) output still must not persist.
+            val outputSuppressed = assistantResponseCancelled || userBargeInActive || suppressAssistantOutput
+            val geminiCompletesWithoutTranscriptDone =
+                currentAsset?.provider == ApiProvider.GOOGLE && !outputSuppressed
+            if (assistantTranscriptFinalized || geminiCompletesWithoutTranscriptDone) {
+                assistantTranscriptFinalized = true
                 persistCurrentTurnOnce()
                 return
             }
@@ -757,7 +768,9 @@ class LiveVoiceCoordinator
 
             private fun handleAssistantTranscriptDelta(event: LiveVoiceEvent.AssistantTranscriptDelta) {
                 if (shouldIgnoreAssistantTranscriptEvents() || turnPersisted) return
-                if (_state.value is LiveVoiceUiState.Listening) {
+                // Begin only on the first delta of a turn: re-beginning on every
+                // delta wipes the accumulated caption (ENC-637 delta-only flow).
+                if (_state.value is LiveVoiceUiState.Listening && !isAssistantResponseActive) {
                     beginAssistantTurn()
                 }
                 assistantCaption += event.text

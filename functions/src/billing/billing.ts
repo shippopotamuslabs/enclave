@@ -97,6 +97,7 @@ export interface CheckoutSessionObject {
     client_reference_id?: string | null;
     subscription?: string | { id?: string } | null;
     customer?: string | { id?: string } | null;
+    payment_status?: string | null;
 }
 
 export interface SubscriptionItemsObject {
@@ -187,6 +188,41 @@ export function subscriptionPeriodEndSec(sub: SubscriptionObject): number | unde
 
 const ACTIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
+/**
+ * Derive the entitlement write for a Stripe subscription (ENC-650). Single
+ * source of truth for checkout.session.completed and
+ * customer.subscription.updated: fail closed unless the subscription status
+ * is entitled AND a finite period end is known. A missing/invalid period end
+ * yields active:false with no expiryTimeMillis, because entitlement checks
+ * treat a missing expiry as non-expiring. Checkout additionally passes the
+ * session payment_status: an explicit 'unpaid' (async payment not yet
+ * settled) forces active:false, while any other/absent value (including
+ * 'paid'/'no_payment_required' trial checkouts) relies on the status check.
+ * When a finite period end is known it is mirrored as expiryTimeMillis
+ * regardless of active, matching prior subscription.updated behaviour;
+ * entitlement still requires active:true.
+ */
+export function entitlementFieldsFor(
+    subscription: SubscriptionObject,
+    customerId: string,
+    nowMs: number,
+    options: { paymentStatus?: string | null } = {},
+): StripeEntitlementWrite {
+    const periodEndSec = subscriptionPeriodEndSec(subscription);
+    const hasPeriodEnd = periodEndSec !== undefined && Number.isFinite(periodEndSec);
+    const active =
+        ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status) &&
+        hasPeriodEnd &&
+        options.paymentStatus !== 'unpaid';
+    return {
+        active,
+        ...(hasPeriodEnd ? { expiryTimeMillis: periodEndSec * 1000 } : {}),
+        stripeCustomerId: customerId,
+        stripeSubscriptionId: subscription.id,
+        updatedAt: nowMs,
+    };
+}
+
 export type WebhookOutcomeKind = 'applied' | 'unresolvable' | 'noop' | 'invalid-signature';
 
 export interface WebhookResult {
@@ -232,14 +268,12 @@ export async function handleStripeWebhookEvent(
                 functions.logger.warn('stripe webhook: checkout.session.completed without customer');
                 return { httpStatus: 200, outcome: 'unresolvable' };
             }
-            const periodEndSec = subscriptionPeriodEndSec(subscription);
-            await repo.writeStripeEntitlement(uid, {
-                active: true,
-                ...(periodEndSec !== undefined ? { expiryTimeMillis: periodEndSec * 1000 } : {}),
-                stripeCustomerId: customerId,
-                stripeSubscriptionId: subscription.id,
-                updatedAt: nowMs,
-            });
+            await repo.writeStripeEntitlement(
+                uid,
+                entitlementFieldsFor(subscription, customerId, nowMs, {
+                    paymentStatus: session.payment_status,
+                }),
+            );
             await repo.writeStripeCustomerMapping(customerId, uid, nowMs);
             functions.logger.info('stripe webhook: checkout.session.completed applied');
             return { httpStatus: 200, outcome: 'applied' };
@@ -263,16 +297,10 @@ export async function handleStripeWebhookEvent(
                     updatedAt: nowMs,
                 });
             } else {
-                const periodEndSec = subscriptionPeriodEndSec(subscription);
-                await repo.writeStripeEntitlement(uid, {
-                    active: ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status),
-                    ...(periodEndSec !== undefined
-                        ? { expiryTimeMillis: periodEndSec * 1000 }
-                        : {}),
-                    stripeCustomerId: customerId,
-                    stripeSubscriptionId: subscription.id,
-                    updatedAt: nowMs,
-                });
+                await repo.writeStripeEntitlement(
+                    uid,
+                    entitlementFieldsFor(subscription, customerId, nowMs),
+                );
             }
             await repo.writeStripeCustomerMapping(customerId, uid, nowMs);
             functions.logger.info('stripe webhook: subscription event applied');

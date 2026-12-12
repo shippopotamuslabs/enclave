@@ -1529,6 +1529,9 @@ class FakeStudioMediaDao : StudioMediaDao {
     override suspend fun getPendingUploads(): List<StudioMediaEntity> =
         mediaById.values.filter { it.syncStatus == "PENDING_UPLOAD" && !it.deleted }
 
+    override suspend fun getFailedUploads(): List<StudioMediaEntity> =
+        mediaById.values.filter { it.syncStatus == "FAILED" && !it.deleted }
+
     override suspend fun getUploaded(): List<StudioMediaEntity> =
         mediaById.values.filter { it.syncStatus == "UPLOADED" && !it.deleted }
 
