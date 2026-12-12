@@ -422,6 +422,38 @@ jobs:
             echo "reason=fail-safe tier 2: trusted classifier/config unavailable at base"
             echo "tier=2" >> "$GITHUB_OUTPUT"
           fi
+      # Native-lib freshness gate (ENC-647): a submodule pin change
+      # without the corresponding rebuilt .so in the same diff ships
+      # stale (possibly vulnerable) native code — this is exactly how
+      # the ENC-359 docgen_core fixes sat unshipped in libdocgen_core.so.
+      # Inline shell over the trusted base/head SHAs (never a script
+      # file from the PR head tree). A submodule touch shows up in
+      # --name-only as the gitlink path itself, hence the exact-match
+      # check alongside the directory-prefix check.
+      - name: Native lib freshness gate (ENC-647)
+        env:
+          BASE_SHA: ${{ steps.extract.outputs.base }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "::warning::no base SHA available; skipping native-lib freshness gate"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          fail=0
+          check_fresh() {
+            # $1 = submodule path, $2 = checked-in .so rebuilt from it
+            if printf '%s\n' "$changed" | grep -qFx "$1" || printf '%s\n' "$changed" | grep -q "^$1/"; then
+              if ! printf '%s\n' "$changed" | grep -qFx "$2"; then
+                echo "::error::$1 changed but $2 did not change in this diff. Rebuild and commit the regenerated .so (docgen_core: scripts/build-docgen-bindings.sh; agent_core: scripts/build-agent-bindings.sh)."
+                fail=1
+              fi
+            fi
+          }
+          check_fresh "third_party/docgen_core" "core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so"
+          check_fresh "third_party/agent_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libagent_core.so"
+          exit "$fail"
       - name: Label PR with tier
         if: github.event_name == 'pull_request'
         continue-on-error: true
