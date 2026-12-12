@@ -27,7 +27,7 @@ name: Chomp Range Review
 # zero sha (no pushed range to name); a zero-sha push gets the
 # same per-landing treatment as the sweep.
 #
-# Supply-chain pinning: the pin is at the v2.5.1
+# Supply-chain pinning: the pin is at the v2.5.2
 # tag, secrets passed explicitly, never inherit-all-secrets. The
 # Enclave org-level secret is FORGE_APP_PRIVATE_KEY, mapped into
 # the reusable workflow's CHOMP_APP_PRIVATE_KEY name. LINEAR_API_KEY
@@ -81,9 +81,9 @@ jobs:
       max-parallel: 1
       matrix:
         include: ${{ fromJSON(needs.compute-range.outputs.ranges) }}
-    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-range-review.yml@v2.5.1
+    uses: shippopotamuslabs/chomp-reviewer/.github/workflows/chomp-range-review.yml@v2.5.2
     with:
-      chomp_ref: v2.5.1
+      chomp_ref: v2.5.2
       base: ${{ matrix.base }}
       head: ${{ matrix.head }}
       linear_team: ENC
