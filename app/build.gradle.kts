@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.gradle.internal.tasks.MergeNativeLibsTask
 import org.gradle.api.GradleException
 import java.io.FileInputStream
@@ -293,18 +294,14 @@ androidComponents {
                 description =
                     "Ensures libsqlite_vec.so is merged into the $variantName variant (ENC-496)."
 
-                val mergedNativeLibsRoot =
-                    layout.buildDirectory
-                        .dir("intermediates/merged_native_libs")
-                        .get()
-                        .asFile
+                val mergedNativeLibsDir = variant.artifacts.get(SingleArtifact.MERGED_NATIVE_LIBS)
 
                 doLast {
-                    val variantDir = mergedNativeLibsRoot.resolve(variantName)
+                    val variantDir = mergedNativeLibsDir.get().asFile
                     if (!variantDir.isDirectory) {
                         throw GradleException(
                             "sqlite-vec packaging check found no merged native libs for " +
-                                "variant $variantName under $mergedNativeLibsRoot",
+                                "variant $variantName under $variantDir",
                         )
                     }
                     val packagedFiles =
@@ -347,6 +344,24 @@ androidComponents {
                                     "is not little-endian (EI_DATA=$eiData, expected 1, ENC-644).",
                             )
                         }
+                        val eType =
+                            (elf[16].toInt() and 0xFF) or
+                                ((elf[17].toInt() and 0xFF) shl 8)
+                        if (eType != 3) {
+                            throw GradleException(
+                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                    "is not a shared library (e_type=$eType, expected ET_DYN=3, ENC-644).",
+                            )
+                        }
+                        val eMachine =
+                            (elf[18].toInt() and 0xFF) or
+                                ((elf[19].toInt() and 0xFF) shl 8)
+                        if (eMachine != 183) {
+                            throw GradleException(
+                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                    "is not AArch64 (e_machine=$eMachine, expected EM_AARCH64=183, ENC-644).",
+                            )
+                        }
                         var phoff = 0L
                         for (i in 0 until 8) {
                             phoff =
@@ -359,6 +374,13 @@ androidComponents {
                         val phnum =
                             (elf[56].toInt() and 0xFF) or
                                 ((elf[57].toInt() and 0xFF) shl 8)
+                        if (phnum == 0xFFFF) {
+                            throw GradleException(
+                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
+                                    "uses the extended program-header count (PN_XNUM, ENC-644); " +
+                                    "this packaging check does not support it.",
+                            )
+                        }
                         if (phentsize < 56) {
                             throw GradleException(
                                 "libsqlite_vec.so in variant $variantName at $packagedFile " +
@@ -368,7 +390,7 @@ androidComponents {
                         var loadSegmentCount = 0
                         for (index in 0 until phnum) {
                             val headerOffset = phoff + index.toLong() * phentsize
-                            if (headerOffset < 0 || headerOffset + 56 > elf.size) {
+                            if (headerOffset < 0 || headerOffset > elf.size - 56L) {
                                 throw GradleException(
                                     "libsqlite_vec.so in variant $variantName at $packagedFile " +
                                         "has a truncated program header at offset $headerOffset (ENC-644).",
@@ -420,10 +442,9 @@ androidComponents {
 
         // Finalize only this variant's merge task, so the check sees that
         // variant's completed output and never stale dirs (ENC-601).
-        tasks.withType<MergeNativeLibsTask>().configureEach {
-            if (name == "merge${capitalized}NativeLibs") {
-                finalizedBy(verifyVariant)
-            }
-        }
+        tasks
+            .withType<MergeNativeLibsTask>()
+            .named("merge${capitalized}NativeLibs")
+            .configure { finalizedBy(verifyVariant) }
     }
 }
