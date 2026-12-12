@@ -49,10 +49,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import kotlinx.coroutines.launch
 
 private sealed interface ByokSheetView {
@@ -77,12 +73,12 @@ fun ByokBottomSheet(
     onStartCreateApiModelAsset: () -> Unit,
     onSelectApiModelAsset: (ApiModelAssetUi?) -> Unit,
     onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
-    onDeleteApiModelAsset: (ApiCredentialsId, () -> Unit) -> Unit,
-    onDeleteApiModelConfig: (ApiModelConfigurationId, () -> Unit) -> Unit,
+    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
+    onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
     onConfirmDeletionWithReassignment: (
-        LocalModelConfigurationId?,
-        ApiModelConfigurationId?,
-        MediaProviderId?,
+        String?,
+        String?,
+        String?,
     ) -> Unit,
     onDismissDeletionSafety: () -> Unit,
 ) {
@@ -132,7 +128,7 @@ fun ByokBottomSheet(
                                 }
                             },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = ByokDeleteTarget.Asset(ApiCredentialsId(asset.credentialsId), asset.displayName)
+                                pendingDeleteTarget = ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName)
                             },
                             onEditConfig = { config ->
                                 hideAndNavigate {
@@ -141,7 +137,7 @@ fun ByokBottomSheet(
                                 }
                             },
                             onRequestDeleteConfig = { config ->
-                                pendingDeleteTarget = ByokDeleteTarget.Config(ApiModelConfigurationId(config.id), config.displayName)
+                                pendingDeleteTarget = ByokDeleteTarget.Config(config.id, config.displayName)
                             },
                             onAddConfig = {
                                 hideAndNavigate {
@@ -163,7 +159,7 @@ fun ByokBottomSheet(
                             onDismiss = onDismiss,
                             onSelectAsset = { asset -> onSelectApiModelAsset(asset) },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = ByokDeleteTarget.Asset(ApiCredentialsId(asset.credentialsId), asset.displayName)
+                                pendingDeleteTarget = ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName)
                             },
                             onAddAsset = {
                                 hideAndNavigate {
@@ -447,12 +443,12 @@ private sealed interface ByokDeleteTarget {
     val displayName: String
 
     data class Asset(
-        val id: ApiCredentialsId,
+        val id: String,
         override val displayName: String,
     ) : ByokDeleteTarget
 
     data class Config(
-        val id: ApiModelConfigurationId,
+        val id: String,
         override val displayName: String,
     ) : ByokDeleteTarget
 }

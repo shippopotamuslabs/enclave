@@ -10,7 +10,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.TtsProviderId
 
 internal const val ENCLAVE_SUBSCRIBE_URL = "https://shippopotamuslabs.com/enclave/subscribe"
 
@@ -18,7 +24,7 @@ internal const val ENCLAVE_SUBSCRIBE_URL = "https://shippopotamuslabs.com/enclav
 internal fun SettingsRoute(
     onCloseClick: () -> Unit,
     onNavigateToProfileBuilder: () -> Unit = {},
-    onNavigateToModelConfigure: (ModelType) -> Unit,
+    onNavigateToModelConfigure: (ModelTypeUi) -> Unit,
     onNavigateToByokConfigure: () -> Unit,
     onNavigateToTtsConfigure: () -> Unit,
     onNavigateToLiveVoiceConfigure: () -> Unit,
@@ -78,7 +84,16 @@ internal fun SettingsRoute(
         onShowOssLicensesSheet = viewModel::onShowOssLicensesSheet,
         onShowVisionSettingsSheet = viewModel::onShowVisionSettingsSheet,
         onNavigateToModelConfigure = onNavigateToModelConfigure,
-        onSetDefaultModel = viewModel::onSetDefaultModel,
+        onSetDefaultModel = { modelType, localId, apiId, ttsId, mediaId, liveVoiceId ->
+            viewModel.onSetDefaultModel(
+                modelType.toDomain(),
+                localId?.let { LocalModelConfigurationId(it) },
+                apiId?.let { ApiModelConfigurationId(it) },
+                ttsId?.let { TtsProviderId(it) },
+                mediaId?.let { MediaProviderId(it) },
+                liveVoiceId?.let { LiveVoiceProviderId(it) },
+            )
+        },
         onShowLocalModelsSheet = viewModel::onShowModelConfigSheet,
         onShowByokSheet = viewModel::onShowByokSheet,
         onNavigateToByokConfigure = onNavigateToByokConfigure,
@@ -99,29 +114,35 @@ internal fun SettingsRoute(
         onSaveXSearchSettings = viewModel::onSaveXSearchSettings,
         onSelectApiModelAsset = viewModel::onSelectApiModelAsset,
         onSelectApiModelConfig = viewModel::onSelectApiModelConfig,
-        onDeleteApiModelAsset = { id, onSuccess -> viewModel.onDeleteApiModelAsset(id, onSuccess) },
-        onDeleteApiModelConfig = { id, onSuccess -> viewModel.onDeleteApiModelConfig(id, onSuccess) },
+        onDeleteApiModelAsset = { id, onSuccess -> viewModel.onDeleteApiModelAsset(ApiCredentialsId(id), onSuccess) },
+        onDeleteApiModelConfig = { id, onSuccess -> viewModel.onDeleteApiModelConfig(ApiModelConfigurationId(id), onSuccess) },
         onShowTtsProvidersSheet = viewModel::onShowTtsProvidersSheet,
         onNavigateToTtsConfigure = onNavigateToTtsConfigure,
         onStartCreateTtsProviderAsset = viewModel::onStartCreateTtsProviderAsset,
         onSelectTtsProviderAsset = viewModel::onSelectTtsProviderAsset,
-        onDeleteTtsProviderAsset = viewModel::onDeleteTtsProviderAsset,
+        onDeleteTtsProviderAsset = { viewModel.onDeleteTtsProviderAsset(TtsProviderId(it)) },
         onShowLiveVoiceProvidersSheet = viewModel::onShowLiveVoiceProvidersSheet,
         onNavigateToLiveVoiceConfigure = onNavigateToLiveVoiceConfigure,
         onStartCreateLiveVoiceProviderAsset = viewModel::onStartCreateLiveVoiceProviderAsset,
         onSelectLiveVoiceProviderAsset = viewModel::onSelectLiveVoiceProviderAsset,
-        onDeleteLiveVoiceProviderAsset = viewModel::onDeleteLiveVoiceProviderAsset,
+        onDeleteLiveVoiceProviderAsset = { viewModel.onDeleteLiveVoiceProviderAsset(LiveVoiceProviderId(it)) },
         onShowMediaProvidersSheet = viewModel::onShowMediaProvidersSheet,
         onNavigateToMediaConfigure = onNavigateToMediaConfigure,
         onStartCreateMediaProviderAsset = viewModel::onStartCreateMediaProviderAsset,
         onSelectMediaProviderAsset = viewModel::onSelectMediaProviderAsset,
-        onDeleteMediaProviderAsset = viewModel::onDeleteMediaProviderAsset,
+        onDeleteMediaProviderAsset = { viewModel.onDeleteMediaProviderAsset(MediaProviderId(it)) },
         onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
         onSelectLocalModelAsset = viewModel::onSelectLocalModelAsset,
         onSelectLocalModelConfig = viewModel::onSelectLocalModelConfig,
-        onDeleteLocalModelAsset = viewModel::onDeleteLocalModelAsset,
-        onDeleteLocalModelConfig = { id -> viewModel.onDeleteLocalModelConfig(id, {}) },
-        onConfirmDeletionWithReassignment = viewModel::onConfirmDeletionWithReassignment,
+        onDeleteLocalModelAsset = { viewModel.onDeleteLocalModelAsset(LocalModelId(it)) },
+        onDeleteLocalModelConfig = { id -> viewModel.onDeleteLocalModelConfig(LocalModelConfigurationId(id), {}) },
+        onConfirmDeletionWithReassignment = { localId, apiId, mediaId ->
+            viewModel.onConfirmDeletionWithReassignment(
+                localId?.let { LocalModelConfigurationId(it) },
+                apiId?.let { ApiModelConfigurationId(it) },
+                mediaId?.let { MediaProviderId(it) },
+            )
+        },
         onDismissDeletionSafety = viewModel::onDismissDeletionSafety,
         onDeleteModelPack = viewModel::onDeleteModelPack,
         onSubmitVaultReauthPassword = viewModel::onSubmitVaultReauthPassword,

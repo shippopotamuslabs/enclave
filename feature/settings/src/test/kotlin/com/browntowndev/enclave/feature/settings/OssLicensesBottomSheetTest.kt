@@ -67,9 +67,9 @@ class OssLicensesBottomSheetTest {
                     createVaultUseCase = FakeCreateVaultUseCase(),
                     unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
                     startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(),
-                    cryptoManager = com.browntowndev.enclave.core.testing.FakeCryptoManagerPort(),
-                    vaultMetadataPort = com.browntowndev.enclave.core.testing.FakeVaultMetadataPort(),
-                    cloudSyncPort = com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                    vaultCryptoUseCase = com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()),
+                    vaultMetadataUseCase = com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(com.browntowndev.enclave.core.testing.FakeVaultMetadataPort()),
+                    cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(com.browntowndev.enclave.core.testing.FakeCloudSyncPort()),
                 )
             sheetVisibility = MutableStateFlow(SheetVisibilityState())
         }
@@ -508,9 +508,9 @@ private fun buildMinimalViewModel(): SettingsViewModel {
             createVaultUseCase,
             FakeUnlockVaultFromStoredMetadataUseCase(),
             FakeStartCloudSyncListeningUseCase(),
-            cryptoManager,
-            vaultMetadataPort,
-            cloudSyncPort,
+            com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
+            com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
+            com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
         )
 
     val localModelAssetUiMapper = LocalModelAssetUiMapper()
@@ -559,7 +559,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         searchDelegate =
             SettingsSearchDelegate(
                 settingsUseCases.preferences,
-                com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(com.browntowndev.enclave.core.testing.FakeCloudSyncPort()),
                 errorHandler,
             ),
         assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler),

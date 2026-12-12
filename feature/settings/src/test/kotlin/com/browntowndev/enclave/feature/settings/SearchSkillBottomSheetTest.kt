@@ -10,7 +10,7 @@ class SearchSkillBottomSheetTest {
     fun `shouldShowProviderSwitchAlert returns true when leaving Tavily with saved key`() {
         val state =
             SearchSkillEditorUiState(
-                selectedProvider = SearchProvider.TAVILY,
+                selectedProvider = SearchProviderUi.TAVILY,
                 tavilyKeyPresent = true,
             )
         assertTrue(shouldShowProviderSwitchAlert(state))
@@ -20,7 +20,7 @@ class SearchSkillBottomSheetTest {
     fun `shouldShowProviderSwitchAlert returns false when leaving Tavily without saved key`() {
         val state =
             SearchSkillEditorUiState(
-                selectedProvider = SearchProvider.TAVILY,
+                selectedProvider = SearchProviderUi.TAVILY,
                 tavilyKeyPresent = false,
             )
         assertFalse(shouldShowProviderSwitchAlert(state))
@@ -30,7 +30,7 @@ class SearchSkillBottomSheetTest {
     fun `shouldShowProviderSwitchAlert returns true when leaving Exa with saved key`() {
         val state =
             SearchSkillEditorUiState(
-                selectedProvider = SearchProvider.EXA,
+                selectedProvider = SearchProviderUi.EXA,
                 exaKeyPresent = true,
             )
         assertTrue(shouldShowProviderSwitchAlert(state))
@@ -40,7 +40,7 @@ class SearchSkillBottomSheetTest {
     fun `shouldShowProviderSwitchAlert returns false when leaving Exa without saved key`() {
         val state =
             SearchSkillEditorUiState(
-                selectedProvider = SearchProvider.EXA,
+                selectedProvider = SearchProviderUi.EXA,
                 exaKeyPresent = false,
             )
         assertFalse(shouldShowProviderSwitchAlert(state))

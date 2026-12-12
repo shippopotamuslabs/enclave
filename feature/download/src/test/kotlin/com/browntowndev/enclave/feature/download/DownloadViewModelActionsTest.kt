@@ -273,7 +273,7 @@ class DownloadViewModelActionsTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            assertEquals(DownloadStatus.IDLE, viewModel.uiState.value.status)
+            assertEquals(DownloadStatusUi.IDLE, viewModel.uiState.value.status)
 
             downloadStateFlow.value =
                 downloadStateFlow.value.copy(
@@ -282,7 +282,7 @@ class DownloadViewModelActionsTest {
                 )
             advanceUntilIdle()
 
-            assertEquals(DownloadStatus.DOWNLOADING, viewModel.uiState.value.status)
+            assertEquals(DownloadStatusUi.DOWNLOADING, viewModel.uiState.value.status)
             assertEquals(0.5f, viewModel.uiState.value.overallProgress)
         }
 

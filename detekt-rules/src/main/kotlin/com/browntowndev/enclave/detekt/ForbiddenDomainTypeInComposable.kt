@@ -7,7 +7,6 @@ import io.gitlab.arturbosch.detekt.api.Entity
 import io.gitlab.arturbosch.detekt.api.Issue
 import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
-import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtAnnotated
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtImportDirective
@@ -15,8 +14,8 @@ import org.jetbrains.kotlin.psi.KtNamedFunction
 
 /**
  * Enforces [contracts/ARCHITECTURE_RULES.md] §4 — feature composables take presentation types,
- * not domain models. Scoped to public composables in feature modules that import
- * `com.browntowndev.enclave.domain.*`.
+ * not domain models. Scoped to all composables (any visibility, ENC-651) in feature
+ * modules that import `com.browntowndev.enclave.domain.*`.
  */
 class ForbiddenDomainTypeInComposable(config: Config) : Rule(config) {
     override val issue =
@@ -61,9 +60,8 @@ class ForbiddenDomainTypeInComposable(config: Config) : Rule(config) {
         if (!function.hasComposableAnnotation()) {
             return
         }
-        if (function.hasModifier(KtTokens.PRIVATE_KEYWORD) || function.hasModifier(KtTokens.INTERNAL_KEYWORD)) {
-            return
-        }
+        // ALL composables are checked, including private/internal (ENC-651):
+        // visibility does not make a domain-typed parameter a presentation type.
 
         function.valueParameters.forEach { parameter ->
             val typeText = parameter.typeReference?.text ?: return@forEach

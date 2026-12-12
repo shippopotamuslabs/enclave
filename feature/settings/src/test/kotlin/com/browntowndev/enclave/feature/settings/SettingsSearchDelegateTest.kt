@@ -19,7 +19,7 @@ class SettingsSearchDelegateTest {
     private val delegate =
         SettingsSearchDelegate(
             preferencesUseCases = preferencesUseCases,
-            cloudSyncPort = cloudSyncPort,
+            cloudSyncControlUseCase = com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
             errorHandler = errorHandler,
         )
 
@@ -30,11 +30,11 @@ class SettingsSearchDelegateTest {
     @Test
     fun `onSaveSearchSkillSettings flushes pending search tool settings to cloud`() =
         runTest {
-            val transient = MutableStateFlow(SearchSkillTransientState(enabled = true, selectedProvider = SearchProvider.TAVILY))
+            val transient = MutableStateFlow(SearchSkillTransientState(enabled = true, selectedProvider = SearchProviderUi.TAVILY))
             val editor =
                 SearchSkillEditorUiState(
                     enabled = false,
-                    selectedProvider = SearchProvider.EXA,
+                    selectedProvider = SearchProviderUi.EXA,
                     tavilyKeyPresent = true,
                     exaKeyPresent = false,
                 )

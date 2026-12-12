@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
+import com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,11 +26,11 @@ sealed interface TtsPlaybackUiState {
     ) : TtsPlaybackUiState
 }
 
-/** Playback controller (ENC-525 classification): drives the TtsPlaybackControllerPort device-playback port directly; playback has no composed read model to move behind a use case. */
+/** Playback controller (ENC-525 classification): drives playback behind [ControlTtsPlaybackUseCase] (ENC-651). */
 class TtsController
     @Inject
     constructor(
-        private val playbackController: TtsPlaybackControllerPort,
+        private val controlTtsPlaybackUseCase: ControlTtsPlaybackUseCase,
         private val loggingPort: LoggingPort,
         private val errorHandler: ViewModelErrorHandler,
     ) {
@@ -57,21 +57,20 @@ class TtsController
 
             val currentState = _playbackState.value
             if (currentState is TtsPlaybackUiState.Paused && currentState.text == text) {
-                playbackController.resume()
+                controlTtsPlaybackUseCase.resume()
                 return
             }
 
             setPlaybackState(TtsPlaybackUiState.Loading)
 
             streamingTtsJob?.cancel()
-            playbackController.stop()
+            controlTtsPlaybackUseCase.stop()
 
             streamingTtsJob =
                 scope.launch(
                     errorHandler.coroutineExceptionHandler(TAG, "Failed to play TTS audio", "Failed to play audio"),
                 ) {
-                    playbackController
-                        .play(text)
+                    controlTtsPlaybackUseCase.play(text)
                         .collect { status ->
                             when (status) {
                                 is TtsPlaybackStatus.Initializing -> {
@@ -113,13 +112,13 @@ class TtsController
         }
 
         fun onPauseTts() {
-            playbackController.pause()
+            controlTtsPlaybackUseCase.pause()
         }
 
         fun onStopTts() {
             streamingTtsJob?.cancel()
             streamingTtsJob = null
-            playbackController.stop()
+            controlTtsPlaybackUseCase.stop()
             setPlaybackState(TtsPlaybackUiState.Idle)
         }
 

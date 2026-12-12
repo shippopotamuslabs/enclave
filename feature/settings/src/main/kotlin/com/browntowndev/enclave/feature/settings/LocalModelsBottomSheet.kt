@@ -64,10 +64,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import kotlinx.coroutines.launch
 
 private sealed interface LocalModelsSheetView {
@@ -91,9 +87,9 @@ fun LocalModelsBottomSheet(
     onNavigateToLocalModelConfigure: () -> Unit,
     onSelectLocalModelAsset: (LocalModelAssetUi?) -> Unit,
     onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
-    onDeleteLocalModelAsset: (LocalModelId) -> Unit,
-    onDeleteLocalModelConfig: (LocalModelConfigurationId) -> Unit,
-    onConfirmDeletionWithReassignment: (LocalModelConfigurationId?, ApiModelConfigurationId?, MediaProviderId?) -> Unit,
+    onDeleteLocalModelAsset: (String) -> Unit,
+    onDeleteLocalModelConfig: (String) -> Unit,
+    onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onDeleteModelPack: (String) -> Unit,
     reDownloadViewModel: ModelReDownloadViewModel = hiltViewModel(),
@@ -129,9 +125,9 @@ fun LocalModelsBottomSheetContent(
     onNavigateToLocalModelConfigure: () -> Unit,
     onSelectLocalModelAsset: (LocalModelAssetUi?) -> Unit,
     onSelectLocalModelConfig: (LocalModelConfigUi?) -> Unit,
-    onDeleteLocalModelAsset: (LocalModelId) -> Unit,
-    onDeleteLocalModelConfig: (LocalModelConfigurationId) -> Unit,
-    onConfirmDeletionWithReassignment: (LocalModelConfigurationId?, ApiModelConfigurationId?, MediaProviderId?) -> Unit,
+    onDeleteLocalModelAsset: (String) -> Unit,
+    onDeleteLocalModelConfig: (String) -> Unit,
+    onConfirmDeletionWithReassignment: (String?, String?, String?) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onReDownloadModel: (String) -> Unit,
     onDownloadModelPack: (String) -> Unit,
@@ -182,10 +178,10 @@ fun LocalModelsBottomSheetContent(
                                 hideAndNavigate(onNavigateToLocalModelConfigure)
                             },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = LocalDeleteTarget.Asset(LocalModelId(asset.metadataId), asset.friendlyName)
+                                pendingDeleteTarget = LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName)
                             },
                             onRequestDeleteConfig = { config ->
-                                pendingDeleteTarget = LocalDeleteTarget.Config(LocalModelConfigurationId(config.id), config.displayName)
+                                pendingDeleteTarget = LocalDeleteTarget.Config(config.id, config.displayName)
                             },
                             onAddConfig = {
                                 onSelectLocalModelConfig(LocalModelConfigUi(localModelId = state.asset.metadataId))
@@ -203,7 +199,7 @@ fun LocalModelsBottomSheetContent(
                             onDismiss = onDismiss,
                             onSelectAsset = { asset -> onSelectLocalModelAsset(asset) },
                             onRequestDeleteAsset = { asset ->
-                                pendingDeleteTarget = LocalDeleteTarget.Asset(LocalModelId(asset.metadataId), asset.friendlyName)
+                                pendingDeleteTarget = LocalDeleteTarget.Asset(asset.metadataId, asset.friendlyName)
                             },
                             onReDownloadModel = onReDownloadModel,
                             onDownloadModelPack = onDownloadModelPack,
@@ -792,12 +788,12 @@ private sealed interface LocalDeleteTarget {
     val displayName: String
 
     data class Asset(
-        val id: LocalModelId,
+        val id: String,
         override val displayName: String,
     ) : LocalDeleteTarget
 
     data class Config(
-        val id: LocalModelConfigurationId,
+        val id: String,
         override val displayName: String,
     ) : LocalDeleteTarget
 

@@ -807,11 +807,11 @@ class RecordingInferenceOrchestrator(
         chatUseCases = chatUseCases,
         settingsUseCases = settingsUseCases,
         cancelInferenceUseCase = cancelInferenceUseCase,
-        activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
-        chatRepository = chatRepository,
+        activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
+        updateChatMessageUseCase = com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase(chatRepository),
         errorHandler = errorHandler,
         savedStateHandle = savedStateHandle,
-        pipelineExecutor = pipelineExecutor,
+        stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(pipelineExecutor),
         applicationScope = applicationScope,
     ) {
     var clearOptimisticUserCalls = 0

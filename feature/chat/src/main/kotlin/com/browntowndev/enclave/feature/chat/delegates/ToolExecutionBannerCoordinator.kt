@@ -8,9 +8,9 @@ import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
+import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
+import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecutionEventsUseCase
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
@@ -35,9 +35,9 @@ import javax.inject.Inject
 class ToolExecutionBannerCoordinator
     @Inject
     constructor(
-        private val toolExecutionEventPort: ToolExecutionEventPort,
+        private val observeToolExecutionEventsUseCase: ObserveToolExecutionEventsUseCase,
         private val loggingPort: LoggingPort,
-        private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
+        private val activeChatTurnSnapshotUseCase: ActiveChatTurnSnapshotUseCase,
         private val clock: Clock,
     ) {
         private val _activeToolCallBanner = MutableStateFlow<ToolCallBannerUi?>(null)
@@ -60,7 +60,7 @@ class ToolExecutionBannerCoordinator
             activeTurnKey: () -> ActiveChatTurnKey?,
             onExtractingUrl: (String) -> Unit,
         ) {
-            toolExecutionEventPort.events
+            observeToolExecutionEventsUseCase.events
                 .onEach { event ->
                     handleEvent(
                         scope = scope,
@@ -218,7 +218,7 @@ class ToolExecutionBannerCoordinator
                     content = "",
                 )
             scope.launch {
-                activeChatTurnSnapshotPort.attachArtifact(
+                activeChatTurnSnapshotUseCase.attachArtifact(
                     key = resolvedKey,
                     assistantMessageId = resolvedKey.assistantMessageId,
                     artifact = artifact,

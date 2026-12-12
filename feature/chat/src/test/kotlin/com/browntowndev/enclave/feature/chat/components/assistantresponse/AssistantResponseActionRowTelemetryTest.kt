@@ -29,8 +29,8 @@ class AssistantResponseActionRowTelemetryTest {
         val clickCount = AtomicInteger(0)
         val message =
             ChatMessage(
-                id = MessageId("m-litert-1"),
-                chatId = ChatId("chat-1"),
+                id = "m-litert-1",
+                chatId = "chat-1",
                 role = MessageRole.Assistant,
                 content = ContentUi(text = "local answer"),
                 formattedTimestamp = "1:00 PM",

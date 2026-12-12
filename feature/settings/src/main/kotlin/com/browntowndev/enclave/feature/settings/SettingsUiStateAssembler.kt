@@ -335,7 +335,7 @@ class SettingsUiStateAssembler
                     CustomizationUiState(
                         isSheetOpen = sheetVisibility.customization,
                         enabled = persistedSettings.customizationEnabled,
-                        selectedPromptOption = persistedSettings.selectedPromptOption,
+                        selectedPromptOption = persistedSettings.selectedPromptOption.toUi(),
                         customPromptText = persistedSettings.customPromptText,
                     ),
                 dataControls =
@@ -483,7 +483,7 @@ class SettingsUiStateAssembler
                     SearchSkillEditorUiState(
                         isEditing = searchSkillState.isEditing,
                         enabled = searchSkillState.enabled ?: persistedSettings.searchEnabled,
-                        selectedProvider = searchSkillState.selectedProvider ?: persistedSettings.searchProvider,
+                        selectedProvider = searchSkillState.selectedProvider ?: persistedSettings.searchProvider.toUi(),
                         tavilyKeyPresent = persistedSettings.tavilyKeyPresent,
                         exaKeyPresent = persistedSettings.exaKeyPresent,
                         currentTavilyApiKey = currentTavilyApiKey,
@@ -500,7 +500,7 @@ class SettingsUiStateAssembler
                     ModelAssignmentsUiState(
                         assignments = assignmentRows,
                         isDialogOpen = assignmentsState.isOpen,
-                        editingSlot = assignmentsState.editingSlot,
+                        editingSlot = assignmentsState.editingSlot?.toUi(),
                     ),
                 deletion =
                     DeletionFlowUiState(
@@ -556,8 +556,8 @@ class SettingsUiStateAssembler
 
         private fun emptyAssignment(modelType: ModelType): DefaultModelAssignmentUi =
             DefaultModelAssignmentUi(
-                modelType = modelType,
-                source = ModelSource.API,
+                modelType = modelType.toUi(),
+                source = ModelSourceUi.API,
                 currentModelName = "None Assigned",
                 displayLabel = modelType.displayLabel,
             )
@@ -641,7 +641,7 @@ internal fun LocalModelAssetUi.withSd15DeviceAwareLabels(sd15CpuFallbackActive: 
 }
 
 internal fun DefaultModelAssignmentUi.withSd15DeviceAwareLabels(sd15CpuFallbackActive: Boolean): DefaultModelAssignmentUi {
-    if (!sd15CpuFallbackActive || source != ModelSource.ON_DEVICE) {
+    if (!sd15CpuFallbackActive || source != ModelSourceUi.ON_DEVICE) {
         return this
     }
     return copy(

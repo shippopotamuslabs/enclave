@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.artifactexport.ArtifactExportWizardContent
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsBottomSheet
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsBottomSheet
@@ -58,7 +59,7 @@ fun ChatRoute(
                         Intent.createChooser(intent, shareChooserTitle),
                     )
                 }
-                is ShareUiEvent.ImportedChat -> onNavigateToImportedChat(event.chatId.value)
+                is ShareUiEvent.ImportedChat -> onNavigateToImportedChat(event.chatId)
             }
         }
     }
@@ -190,13 +191,13 @@ fun ChatRoute(
             onStartLiveVoice = viewModel::onStartLiveVoice,
             onEndLiveVoice = viewModel::onEndLiveVoice,
             onToggleLiveVoiceMute = viewModel::onToggleMute,
-            onArtifactCardClick = viewModel::onArtifactCardClick,
+            onArtifactCardClick = { id, card -> viewModel.onArtifactCardClick(MessageId(id), card) },
             onNavigateToStudio = onNavigateToStudio,
-            onShareClick = viewModel::onShareClick,
+            onShareClick = { viewModel.onShareClick(MessageId(it)) },
             onShareTurn = viewModel::onShareTurn,
             onShareFullChat = viewModel::onShareFullChat,
             onDismissShareSheet = viewModel::onDismissShareSheet,
-            onStatsClick = viewModel::onResponseStatsClick,
+            onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick,
         )
     }

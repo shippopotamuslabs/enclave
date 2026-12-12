@@ -3,7 +3,7 @@ package com.browntowndev.enclave.app.telemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitTelemetryExceptionUseCase
 import com.browntowndev.enclave.domain.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +14,7 @@ import javax.inject.Singleton
 /**
  * Sink-separated [LoggingPort] adapter (ENC-271): [error] delegates locally only
  * and never emits telemetry; [recordExceptionalFailure] is the sole path that
- * forwards to [TelemetryEventPort.emitException] (the persisted exception
+ * forwards to [EmitTelemetryExceptionUseCase.emitException] (the persisted exception
  * record) while preserving Crashlytics reporting through the internal logging
  * port when the user has opted in.
  */
@@ -23,7 +23,7 @@ class TelemetryLoggingAdapter
     @Inject
     constructor(
         @param:InternalTelemetryLogging private val delegate: LoggingPort,
-        private val telemetryEventPort: TelemetryEventPort,
+        private val emitTelemetryExceptionUseCase: EmitTelemetryExceptionUseCase,
         private val errorTrackingGate: AutomaticErrorTrackingGate,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) : LoggingPort {
@@ -86,7 +86,7 @@ class TelemetryLoggingAdapter
             }
             applicationScope.launch {
                 runCatching {
-                    telemetryEventPort.emitException(
+                    emitTelemetryExceptionUseCase.emitException(
                         ExceptionRecordFactory.create(
                             tag = tag,
                             message = message,

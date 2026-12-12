@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 @Composable
 fun HistoryRoute(
     onNavigateBack: () -> Unit,
-    onNavigateToChat: (ChatId?) -> Unit,
+    onNavigateToChat: (String?) -> Unit,
     onNavigateToStudio: () -> Unit,
     onNavigateToGallery: () -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -26,10 +26,10 @@ fun HistoryRoute(
         onNewChatClick = { onNavigateToChat(null) },
         onStudioClick = onNavigateToStudio,
         onGalleryClick = onNavigateToGallery,
-        onDeleteChat = viewModel::deleteChat,
-        onRenameChat = viewModel::renameChat,
-        onPinChat = viewModel::pinChat,
-        onUnpinChat = viewModel::unpinChat,
+        onDeleteChat = { viewModel.deleteChat(ChatId(it)) },
+        onRenameChat = { id, name -> viewModel.renameChat(ChatId(id), name) },
+        onPinChat = { viewModel.pinChat(ChatId(it)) },
+        onUnpinChat = { viewModel.unpinChat(ChatId(it)) },
         onSettingsClick = onNavigateToSettings,
     )
 }

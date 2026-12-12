@@ -95,7 +95,7 @@ class ChatShareCoordinatorTest {
                 coordinator.onConfirmSharedChatImport(this)
                 advanceUntilIdle()
 
-                assertEquals(ShareUiEvent.ImportedChat(ChatId("imported-chat")), awaitItem())
+                assertEquals(ShareUiEvent.ImportedChat("imported-chat"), awaitItem())
                 assertEquals(ShareState.Idle, coordinator.shareState.value)
             }
             assertEquals(listOf("share-1"), importUseCase.calls.map { it.id })
@@ -145,7 +145,7 @@ class ChatShareCoordinatorTest {
                 gate.complete(Unit)
                 advanceUntilIdle()
 
-                assertEquals(ShareUiEvent.ImportedChat(ChatId("imported-chat")), awaitItem())
+                assertEquals(ShareUiEvent.ImportedChat("imported-chat"), awaitItem())
                 expectNoEvents()
                 assertEquals(ShareState.Idle, coordinator.shareState.value)
             }
@@ -216,7 +216,7 @@ class ChatShareCoordinatorTest {
                 gate.complete(Unit)
                 advanceUntilIdle()
 
-                assertEquals(ShareUiEvent.ImportedChat(ChatId("imported-chat")), awaitItem())
+                assertEquals(ShareUiEvent.ImportedChat("imported-chat"), awaitItem())
                 expectNoEvents()
                 assertEquals(ShareState.Idle, coordinator.shareState.value)
 
@@ -288,7 +288,7 @@ class ChatShareCoordinatorTest {
                 // ...the user confirms and the import settles.
                 coordinator.onConfirmSharedChatImport(this)
                 advanceUntilIdle()
-                assertEquals(ShareUiEvent.ImportedChat(ChatId("imported-chat")), awaitItem())
+                assertEquals(ShareUiEvent.ImportedChat("imported-chat"), awaitItem())
                 assertEquals(ShareState.Idle, coordinator.shareState.value)
 
                 // The stale pre-confirm load now completes. It must not

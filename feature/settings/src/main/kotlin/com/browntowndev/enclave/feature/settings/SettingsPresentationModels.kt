@@ -39,6 +39,96 @@ internal fun AppThemeUi.toDomain(): AppTheme =
         AppThemeUi.LIGHT -> AppTheme.LIGHT
     }
 
+/** Mirror of domain memory category (ENC-651); mapped at the ViewModel/delegate boundary. */
+@Immutable
+enum class MemoryCategoryUi {
+    CORE_IDENTITY, PREFERENCES, FACTS, PROJECT_CONTEXT, PSYCH_PROFILE,
+}
+
+internal fun com.browntowndev.enclave.domain.model.memory.MemoryCategory.toUi(): MemoryCategoryUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.memory.MemoryCategory.CORE_IDENTITY -> MemoryCategoryUi.CORE_IDENTITY
+        com.browntowndev.enclave.domain.model.memory.MemoryCategory.PREFERENCES -> MemoryCategoryUi.PREFERENCES
+        com.browntowndev.enclave.domain.model.memory.MemoryCategory.FACTS -> MemoryCategoryUi.FACTS
+        com.browntowndev.enclave.domain.model.memory.MemoryCategory.PROJECT_CONTEXT -> MemoryCategoryUi.PROJECT_CONTEXT
+        com.browntowndev.enclave.domain.model.memory.MemoryCategory.PSYCH_PROFILE -> MemoryCategoryUi.PSYCH_PROFILE
+    }
+
+internal fun MemoryCategoryUi.toDomain(): com.browntowndev.enclave.domain.model.memory.MemoryCategory =
+    when (this) {
+        MemoryCategoryUi.CORE_IDENTITY -> com.browntowndev.enclave.domain.model.memory.MemoryCategory.CORE_IDENTITY
+        MemoryCategoryUi.PREFERENCES -> com.browntowndev.enclave.domain.model.memory.MemoryCategory.PREFERENCES
+        MemoryCategoryUi.FACTS -> com.browntowndev.enclave.domain.model.memory.MemoryCategory.FACTS
+        MemoryCategoryUi.PROJECT_CONTEXT -> com.browntowndev.enclave.domain.model.memory.MemoryCategory.PROJECT_CONTEXT
+        MemoryCategoryUi.PSYCH_PROFILE -> com.browntowndev.enclave.domain.model.memory.MemoryCategory.PSYCH_PROFILE
+    }
+
+/** Mirror of domain system-prompt option (ENC-651). */
+@Immutable
+enum class SystemPromptOptionUi(
+    val displayName: String,
+) {
+    CUSTOM("Custom"),
+    CONCISE("Concise"),
+    FORMAL("Formal"),
+    RIGOROUS("Rigorous"),
+}
+
+internal fun com.browntowndev.enclave.domain.model.settings.SystemPromptOption.toUi(): SystemPromptOptionUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.settings.SystemPromptOption.CUSTOM -> SystemPromptOptionUi.CUSTOM
+        com.browntowndev.enclave.domain.model.settings.SystemPromptOption.CONCISE -> SystemPromptOptionUi.CONCISE
+        com.browntowndev.enclave.domain.model.settings.SystemPromptOption.FORMAL -> SystemPromptOptionUi.FORMAL
+        com.browntowndev.enclave.domain.model.settings.SystemPromptOption.RIGOROUS -> SystemPromptOptionUi.RIGOROUS
+    }
+
+internal fun SystemPromptOptionUi.toDomain(): com.browntowndev.enclave.domain.model.settings.SystemPromptOption =
+    when (this) {
+        SystemPromptOptionUi.CUSTOM -> com.browntowndev.enclave.domain.model.settings.SystemPromptOption.CUSTOM
+        SystemPromptOptionUi.CONCISE -> com.browntowndev.enclave.domain.model.settings.SystemPromptOption.CONCISE
+        SystemPromptOptionUi.FORMAL -> com.browntowndev.enclave.domain.model.settings.SystemPromptOption.FORMAL
+        SystemPromptOptionUi.RIGOROUS -> com.browntowndev.enclave.domain.model.settings.SystemPromptOption.RIGOROUS
+    }
+
+/** Mirror of domain search provider (ENC-651). */
+@Immutable
+enum class SearchProviderUi(
+    val displayName: String,
+) {
+    TAVILY("Tavily"),
+    EXA("Exa"),
+}
+
+internal fun com.browntowndev.enclave.domain.model.settings.SearchProvider.toUi(): SearchProviderUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.settings.SearchProvider.TAVILY -> SearchProviderUi.TAVILY
+        com.browntowndev.enclave.domain.model.settings.SearchProvider.EXA -> SearchProviderUi.EXA
+    }
+
+internal fun SearchProviderUi.toDomain(): com.browntowndev.enclave.domain.model.settings.SearchProvider =
+    when (this) {
+        SearchProviderUi.TAVILY -> com.browntowndev.enclave.domain.model.settings.SearchProvider.TAVILY
+        SearchProviderUi.EXA -> com.browntowndev.enclave.domain.model.settings.SearchProvider.EXA
+    }
+
+/** Mirror of domain model source (ENC-651). */
+@Immutable
+enum class ModelSourceUi {
+    ON_DEVICE, API,
+}
+
+internal fun com.browntowndev.enclave.domain.model.inference.ModelSource.toUi(): ModelSourceUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.inference.ModelSource.ON_DEVICE -> ModelSourceUi.ON_DEVICE
+        com.browntowndev.enclave.domain.model.inference.ModelSource.API -> ModelSourceUi.API
+    }
+
+internal fun ModelSourceUi.toDomain(): com.browntowndev.enclave.domain.model.inference.ModelSource =
+    when (this) {
+        ModelSourceUi.ON_DEVICE -> com.browntowndev.enclave.domain.model.inference.ModelSource.ON_DEVICE
+        ModelSourceUi.API -> com.browntowndev.enclave.domain.model.inference.ModelSource.API
+    }
+
 @Immutable
 enum class ApiProviderUi(
     val displayName: String,

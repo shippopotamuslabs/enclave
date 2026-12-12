@@ -43,7 +43,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import kotlinx.coroutines.launch
 
@@ -61,9 +60,9 @@ internal fun AssistantResponseActionRow(
     isPausedTts: Boolean,
     onPlayAudio: (String) -> Unit,
     onPauseAudio: () -> Unit,
-    onShareClick: (MessageId) -> Unit,
+    onShareClick: (String) -> Unit,
     onShowSources: () -> Unit,
-    onStatsClick: (MessageId) -> Unit = {},
+    onStatsClick: (String) -> Unit = {},
 ) {
     val clipboardManager = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()

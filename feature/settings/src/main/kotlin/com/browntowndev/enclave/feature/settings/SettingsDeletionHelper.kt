@@ -3,6 +3,8 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
@@ -96,10 +98,10 @@ internal class SettingsDeletionHelper
 
         private fun PendingDeletionTarget.toDomain(): ModelDeletionTarget =
             when (this) {
-                is PendingDeletionTarget.LocalModelAsset -> ModelDeletionTarget.LocalModelAsset(id)
-                is PendingDeletionTarget.LocalModelPreset -> ModelDeletionTarget.LocalModelPreset(id)
-                is PendingDeletionTarget.ApiProvider -> ModelDeletionTarget.ApiProvider(id)
-                is PendingDeletionTarget.ApiPreset -> ModelDeletionTarget.ApiPreset(id)
+                is PendingDeletionTarget.LocalModelAsset -> ModelDeletionTarget.LocalModelAsset(LocalModelId(id))
+                is PendingDeletionTarget.LocalModelPreset -> ModelDeletionTarget.LocalModelPreset(LocalModelConfigurationId(id))
+                is PendingDeletionTarget.ApiProvider -> ModelDeletionTarget.ApiProvider(ApiCredentialsId(id))
+                is PendingDeletionTarget.ApiPreset -> ModelDeletionTarget.ApiPreset(ApiModelConfigurationId(id))
                 is PendingDeletionTarget.ModelPack -> ModelDeletionTarget.ModelPack(packId)
             }
     }

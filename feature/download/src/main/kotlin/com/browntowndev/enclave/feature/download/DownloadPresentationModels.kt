@@ -8,10 +8,64 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+import com.browntowndev.enclave.domain.model.download.DownloadStatus
+import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
+
+/** Mirror of domain download status for presentation (ENC-651); mapped in the ViewModel. */
+enum class DownloadStatusUi {
+    IDLE, CHECKING, DOWNLOADING, FINALIZING, WIFI_BLOCKED, READY, PAUSED, ERROR,
+}
+
+/** Mirror of domain file status for presentation (ENC-651); mapped in the ViewModel. */
+enum class FileStatusUi {
+    QUEUED, DOWNLOADING, COMPLETE, FAILED, PAUSED,
+}
+
+fun DownloadStatus.toUi(): DownloadStatusUi =
+    when (this) {
+        DownloadStatus.IDLE -> DownloadStatusUi.IDLE
+        DownloadStatus.CHECKING -> DownloadStatusUi.CHECKING
+        DownloadStatus.DOWNLOADING -> DownloadStatusUi.DOWNLOADING
+        DownloadStatus.FINALIZING -> DownloadStatusUi.FINALIZING
+        DownloadStatus.WIFI_BLOCKED -> DownloadStatusUi.WIFI_BLOCKED
+        DownloadStatus.READY -> DownloadStatusUi.READY
+        DownloadStatus.PAUSED -> DownloadStatusUi.PAUSED
+        DownloadStatus.ERROR -> DownloadStatusUi.ERROR
+    }
+
+fun FileStatus.toUi(): FileStatusUi =
+    when (this) {
+        FileStatus.QUEUED -> FileStatusUi.QUEUED
+        FileStatus.DOWNLOADING -> FileStatusUi.DOWNLOADING
+        FileStatus.COMPLETE -> FileStatusUi.COMPLETE
+        FileStatus.FAILED -> FileStatusUi.FAILED
+        FileStatus.PAUSED -> FileStatusUi.PAUSED
+    }
+
+fun DownloadStatusUi.toDomain(): DownloadStatus =
+    when (this) {
+        DownloadStatusUi.IDLE -> DownloadStatus.IDLE
+        DownloadStatusUi.CHECKING -> DownloadStatus.CHECKING
+        DownloadStatusUi.DOWNLOADING -> DownloadStatus.DOWNLOADING
+        DownloadStatusUi.FINALIZING -> DownloadStatus.FINALIZING
+        DownloadStatusUi.WIFI_BLOCKED -> DownloadStatus.WIFI_BLOCKED
+        DownloadStatusUi.READY -> DownloadStatus.READY
+        DownloadStatusUi.PAUSED -> DownloadStatus.PAUSED
+        DownloadStatusUi.ERROR -> DownloadStatus.ERROR
+    }
+
+fun FileStatusUi.toDomain(): FileStatus =
+    when (this) {
+        FileStatusUi.QUEUED -> FileStatus.QUEUED
+        FileStatusUi.DOWNLOADING -> FileStatus.DOWNLOADING
+        FileStatusUi.COMPLETE -> FileStatus.COMPLETE
+        FileStatusUi.FAILED -> FileStatus.FAILED
+        FileStatusUi.PAUSED -> FileStatus.PAUSED
+    }
 
 /**
  * Presentation mirror of domain [DownloadModelsResult] for [ModelDownloadScreen].

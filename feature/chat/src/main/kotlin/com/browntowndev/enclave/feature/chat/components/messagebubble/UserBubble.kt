@@ -47,7 +47,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.model.chat.FileAttachment
+import com.browntowndev.enclave.feature.chat.FileAttachmentUi
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.R
 import kotlinx.coroutines.launch
@@ -184,7 +184,7 @@ private fun UserBubbleImagePreviews(
 }
 
 @Composable
-private fun UserBubbleFileAttachments(attachments: List<FileAttachment>) {
+private fun UserBubbleFileAttachments(attachments: List<FileAttachmentUi>) {
     if (attachments.isEmpty()) return
 
     Row(

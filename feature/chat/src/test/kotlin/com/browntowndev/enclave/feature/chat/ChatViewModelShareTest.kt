@@ -186,7 +186,7 @@ class ChatViewModelShareTest {
                 runCurrent()
 
                 val event = awaitItem()
-                assertEquals(ShareUiEvent.ImportedChat(expectedChatId), event)
+                assertEquals(ShareUiEvent.ImportedChat(expectedChatId.value), event)
             }
             assertEquals(listOf(sharedChat), importSharedChatUseCase.calls)
         }

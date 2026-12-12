@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
@@ -33,10 +32,10 @@ fun AssistantResponse(
     trailingStatusIndicator: @Composable (() -> Unit)? = null,
     onPlayAudio: (String) -> Unit = {},
     onPauseAudio: () -> Unit = {},
-    onArtifactCardClick: (MessageId, ArtifactCardUiModel) -> Unit = { _, _ -> },
+    onArtifactCardClick: (String, ArtifactCardUiModel) -> Unit = { _, _ -> },
     onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit = { _, _, _, _ -> },
-    onShareClick: (MessageId) -> Unit = {},
-    onStatsClick: (MessageId) -> Unit = {},
+    onShareClick: (String) -> Unit = {},
+    onStatsClick: (String) -> Unit = {},
 ) {
     val contentText = message.content.text
     val pipelineStep = message.content.pipelineStep

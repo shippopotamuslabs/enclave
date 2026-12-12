@@ -15,7 +15,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.domain.model.download.DownloadStatus
 
 /**
  * Both-family goldens for migrated download surfaces (ENC-420): the header
@@ -68,7 +67,7 @@ private fun DownloadSurfacesSample() {
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             DownloadHeader(
-                status = DownloadStatus.DOWNLOADING,
+                status = DownloadStatusUi.DOWNLOADING,
                 progress = { 0.65f },
                 postProcessProgress = null,
                 modelsComplete = 1,

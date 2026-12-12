@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.IndicatorState
@@ -39,10 +38,10 @@ internal fun AssistantResponseFinalMessage(
     trailingStatusIndicator: @Composable (() -> Unit)?,
     onPlayAudio: (String) -> Unit,
     onPauseAudio: () -> Unit,
-    onArtifactCardClick: (MessageId, ArtifactCardUiModel) -> Unit,
+    onArtifactCardClick: (String, ArtifactCardUiModel) -> Unit,
     onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
-    onShareClick: (MessageId) -> Unit,
-    onStatsClick: (MessageId) -> Unit = {},
+    onShareClick: (String) -> Unit,
+    onStatsClick: (String) -> Unit = {},
     onShowSources: () -> Unit,
 ) {
     var transcriptSheetVisible by remember { mutableStateOf(false) }

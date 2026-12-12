@@ -16,7 +16,9 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.media.TtsPlaybackRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.GetLocalModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.security.GetApiKeyUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetLiveVoiceProvidersUseCase
 import com.browntowndev.enclave.application.usecase.settings.GetTtsProvidersUseCase
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
@@ -83,8 +85,9 @@ class TtsPlaybackControllerTest {
             TtsPlaybackController(
                 context = context,
                 resolveAssignedModelSelectionUseCase = resolveUseCase,
-                apiKeyProvider = apiKeyProvider,
-                registry = InMemoryTtsPlaybackRegistry(),
+                getApiKeyUseCase = GetApiKeyUseCase(apiKeyProvider),
+                ttsPlaybackRegistryUseCase =
+                    TtsPlaybackRegistryUseCase(InMemoryTtsPlaybackRegistry()),
                 logger = FakeLoggingPort(),
             )
     }

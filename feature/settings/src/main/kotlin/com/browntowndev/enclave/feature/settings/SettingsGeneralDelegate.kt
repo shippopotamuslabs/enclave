@@ -4,11 +4,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.model.settings.AppTheme
-import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
-import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.port.security.encodeSalt
-import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.Companion.VAULT_VERIFICATION_MAGIC_STRING
 import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
@@ -19,7 +15,10 @@ import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResul
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
+import com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase
+import com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -48,9 +47,9 @@ internal class SettingsGeneralDelegate
         private val createVaultUseCase: CreateVaultUseCase,
         private val unlockVaultFromStoredMetadataUseCase: UnlockVaultFromStoredMetadataUseCase,
         private val startCloudSyncListeningUseCase: StartCloudSyncListeningUseCase,
-        private val cryptoManager: CryptoManagerPort,
-        private val vaultMetadataPort: VaultMetadataPort,
-        private val cloudSyncPort: CloudSyncPort,
+        private val vaultCryptoUseCase: VaultCryptoUseCase,
+        private val vaultMetadataUseCase: VaultMetadataUseCase,
+        private val cloudSyncControlUseCase: CloudSyncControlUseCase,
     ) {
         private var pendingCloudClobberPayload: VaultReconciliationOutcome.MismatchRequiresClobber? = null
 
@@ -111,8 +110,8 @@ internal class SettingsGeneralDelegate
                 pendingCloudClobberPayload = null
                 // Drop any in-memory DEK so Application-level auth listeners cannot sync with a
                 // stale local key while the user re-enters their vault password.
-                cryptoManager.clearKey()
-                cloudSyncPort.stopListening()
+                vaultCryptoUseCase.clearKey()
+                cloudSyncControlUseCase.stopListening()
                 vaultReauthSheet.value = VaultReauthSheetState.EnterPassword()
             }
         }
@@ -172,8 +171,8 @@ internal class SettingsGeneralDelegate
                         vaultReauthSheet.value = VaultReauthSheetState.Hidden
                     }
                     is VaultReconciliationOutcome.NoCloudVault -> {
-                        val localSalt = vaultMetadataPort.getVaultSalt()?.takeIf { it.isNotBlank() }
-                        val localWrappedDek = vaultMetadataPort.getWrappedDek()?.takeIf { it.isNotBlank() }
+                        val localSalt = vaultMetadataUseCase.getVaultSalt()?.takeIf { it.isNotBlank() }
+                        val localWrappedDek = vaultMetadataUseCase.getWrappedDek()?.takeIf { it.isNotBlank() }
                         when {
                             localSalt != null && localWrappedDek != null -> {
                                 val bootstrap = bootstrapCloudVaultFromLocalUseCase()
@@ -270,18 +269,18 @@ internal class SettingsGeneralDelegate
 
         private suspend fun initializeVaultFromScratch(password: String): Result<Unit> =
             runCatching {
-                val salt = cryptoManager.generateSalt()
+                val salt = vaultCryptoUseCase.generateSalt()
                 val saltBase64 =
-                    cryptoManager.encodeSalt(salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
+                    vaultCryptoUseCase.encodeSalt(salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
                 val wrappedDek = createVaultUseCase(password, salt).getOrThrow()
-                val wrappedDekBase64 = cryptoManager.encodeBase64(wrappedDek)
+                val wrappedDekBase64 = vaultCryptoUseCase.encodeBase64(wrappedDek)
 
-                vaultMetadataPort.saveVaultSalt(saltBase64)
-                vaultMetadataPort.saveWrappedDek(wrappedDekBase64)
+                vaultMetadataUseCase.saveVaultSalt(saltBase64)
+                vaultMetadataUseCase.saveWrappedDek(wrappedDekBase64)
 
                 val verificationBase64 = ensureVerificationStored()
                 runCatching {
-                    cloudSyncPort.uploadVaultMetadata(
+                    cloudSyncControlUseCase.uploadVaultMetadata(
                         VaultMetadata(
                             salt = saltBase64,
                             verification = verificationBase64,
@@ -337,14 +336,14 @@ internal class SettingsGeneralDelegate
         }
 
         private suspend fun ensureVerificationStored(): String? {
-            val existing = vaultMetadataPort.getVaultVerificationData()?.takeIf { it.isNotBlank() }
+            val existing = vaultMetadataUseCase.getVaultVerificationData()?.takeIf { it.isNotBlank() }
             if (existing != null) return existing
 
             val encryptResult =
-                cryptoManager.encrypt(VAULT_VERIFICATION_MAGIC_STRING, VaultAadContexts.vaultVerification)
+                vaultCryptoUseCase.encrypt(VAULT_VERIFICATION_MAGIC_STRING, VaultAadContexts.vaultVerification)
             return encryptResult.getOrNull()?.let { ciphertext ->
-                val base64Ciphertext = cryptoManager.encodeBase64(ciphertext)
-                vaultMetadataPort.saveVaultVerificationData(base64Ciphertext)
+                val base64Ciphertext = vaultCryptoUseCase.encodeBase64(ciphertext)
+                vaultMetadataUseCase.saveVaultVerificationData(base64Ciphertext)
                 base64Ciphertext
             }
         }
@@ -396,10 +395,10 @@ internal class SettingsGeneralDelegate
         fun onPromptOptionChange(
             scope: CoroutineScope,
             tag: String,
-            option: SystemPromptOption,
+            option: SystemPromptOptionUi,
         ) {
             scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to update prompt option", "Failed to update setting")) {
-                preferencesUseCases.updateSelectedPromptOption(option)
+                preferencesUseCases.updateSelectedPromptOption(option.toDomain())
             }
         }
 

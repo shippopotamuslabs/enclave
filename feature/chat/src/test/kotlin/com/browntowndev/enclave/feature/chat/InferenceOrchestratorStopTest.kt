@@ -61,11 +61,11 @@ class InferenceOrchestratorStopTest {
                 chatUseCases = chatUseCases,
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = cancelInferenceUseCase,
-                activeChatTurnSnapshotPort = turnStore,
-                chatRepository = chatRepository,
+                activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(turnStore),
+                updateChatMessageUseCase = com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase(chatRepository),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
-                pipelineExecutor = FakePipelineExecutorPort(),
+                stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = applicationScope,
             )
 

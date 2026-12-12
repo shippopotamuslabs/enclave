@@ -24,16 +24,12 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.inference.ModelSource
 
 @Composable
 fun ReassignmentView(
     modelTypes: List<ModelTypeUi>,
     reassignmentOptions: List<ReassignmentOptionUi>,
-    onConfirm: (LocalModelConfigurationId?, ApiModelConfigurationId?, MediaProviderId?) -> Unit,
+    onConfirm: (String?, String?, String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var selectedOption by remember { mutableStateOf<ReassignmentOptionUi?>(null) }
@@ -84,9 +80,9 @@ fun ReassignmentView(
             onClick = {
                 selectedOption?.let { opt ->
                     onConfirm(
-                        if (opt.source == ModelSource.ON_DEVICE) opt.configId as? LocalModelConfigurationId else null,
-                        if (opt.source == ModelSource.API && opt.mediaProviderId == null) {
-                            opt.configId as? ApiModelConfigurationId
+                        if (opt.source == ModelSourceUi.ON_DEVICE) opt.configId else null,
+                        if (opt.source == ModelSourceUi.API && opt.mediaProviderId == null) {
+                            opt.configId
                         } else {
                             null
                         },

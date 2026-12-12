@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.Fireba
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.otlpProxyBaseUrl
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
@@ -46,7 +46,7 @@ class OtelSdkInitializer
         @ApplicationContext private val context: Context,
         private val tokenCache: FirebaseIdTokenCache,
         private val errorTrackingGate: AutomaticErrorTrackingGate,
-        private val entitlementPort: EntitlementPort,
+        private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         @InternalTelemetryLogging private val loggingPort: LoggingPort,
     ) {
         @OptIn(Incubating::class)
@@ -69,7 +69,7 @@ class OtelSdkInitializer
                             // buffered while opted in are not delivered while opted out
                             // or not entitled (the proxy would reject them anyway).
                             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled() ||
-                                entitlementPort.entitlementState.value is EntitlementState.NotEntitled
+                                observeEntitlementStateUseCase().value is EntitlementState.NotEntitled
                             ) {
                                 emptyMap()
                             } else {

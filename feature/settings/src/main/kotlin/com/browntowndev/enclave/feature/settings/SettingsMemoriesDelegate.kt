@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +30,7 @@ internal class SettingsMemoriesDelegate
         fun onAddMemory(memoriesState: MutableStateFlow<MemoriesTransientState>) {
             memoriesState.update {
                 it.copy(
-                    memoryDraft = StoredMemory(category = MemoryCategory.PREFERENCES),
+                    memoryDraft = StoredMemory(category = MemoryCategoryUi.PREFERENCES),
                     isEditing = true,
                 )
             }
@@ -52,7 +51,7 @@ internal class SettingsMemoriesDelegate
         fun onUpdateMemoryDraft(
             memoriesState: MutableStateFlow<MemoriesTransientState>,
             text: String,
-            category: MemoryCategory,
+            category: MemoryCategoryUi,
         ) {
             memoriesState.update {
                 it.copy(
@@ -71,9 +70,9 @@ internal class SettingsMemoriesDelegate
             val draft = memoriesState.value.memoryDraft ?: return
             scope.launch(errorHandler.coroutineExceptionHandler(tag, "Failed to save memory", "Failed to save memory")) {
                 if (draft.id.isEmpty()) {
-                    memoriesUseCases.insertMemory(draft.category, draft.text)
+                    memoriesUseCases.insertMemory(draft.category.toDomain(), draft.text)
                 } else {
-                    memoriesUseCases.updateMemory(draft.id, draft.text, draft.category)
+                    memoriesUseCases.updateMemory(draft.id, draft.text, draft.category.toDomain())
                 }
                 memoriesState.update { MemoriesTransientState() }
             }

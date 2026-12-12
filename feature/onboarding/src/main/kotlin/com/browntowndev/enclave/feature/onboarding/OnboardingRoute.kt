@@ -7,11 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import com.browntowndev.enclave.domain.model.inference.ModelType
 
 @Composable
 fun OnboardingRoute(
-    onOnboardingComplete: (ModelChoice, Set<ModelType>) -> Unit,
+    onOnboardingComplete: (ModelChoice, Set<String>) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
@@ -20,7 +19,7 @@ fun OnboardingRoute(
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                is OnboardingEvent.NavigateToChat -> onOnboardingComplete(event.modelChoice, event.apiSlots)
+                is OnboardingEvent.NavigateToChat -> onOnboardingComplete(event.modelChoice, event.apiSlots.map { it.name }.toSet())
             }
         }
     }

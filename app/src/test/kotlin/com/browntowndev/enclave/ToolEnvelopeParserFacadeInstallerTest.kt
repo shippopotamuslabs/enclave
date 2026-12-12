@@ -3,6 +3,7 @@ package com.browntowndev.enclave
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.application.usecase.inference.InstallToolEnvelopeParserUseCase
 import com.browntowndev.enclave.application.util.ToolEnvelopeParser
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -18,7 +19,9 @@ class ToolEnvelopeParserFacadeInstallerTest {
     fun install_wiresFacadeToInjectedPort() {
         val port = RecordingToolEnvelopeParserPort()
 
-        ToolEnvelopeParserFacadeInstaller(port).install()
+        ToolEnvelopeParserFacadeInstaller(
+            InstallToolEnvelopeParserUseCase(port),
+        ).install()
 
         val envelope = ToolEnvelopeParser.extractLocalToolEnvelope("raw")
 

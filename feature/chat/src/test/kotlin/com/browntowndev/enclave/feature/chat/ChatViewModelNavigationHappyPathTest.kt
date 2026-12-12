@@ -94,7 +94,7 @@ class ChatViewModelNavigationHappyPathTest {
         runTest {
             viewModel.uiState.test {
                 val initial = awaitItem()
-                assertEquals(chatA, initial.chatId)
+                assertEquals(chatA.value, initial.chatId)
                 assertEquals(
                     "Alpha thread",
                     initial.messages
@@ -108,7 +108,7 @@ class ChatViewModelNavigationHappyPathTest {
                 var switched: ChatUiState? = null
                 while (switched == null) {
                     val next = awaitItem()
-                    if (next.chatId == chatB &&
+                    if (next.chatId == chatB.value &&
                         next.messages
                             .singleOrNull()
                             ?.content
@@ -117,7 +117,7 @@ class ChatViewModelNavigationHappyPathTest {
                         switched = next
                     }
                 }
-                assertEquals(chatB, switched.chatId)
+                assertEquals(chatB.value, switched.chatId)
                 cancelAndIgnoreRemainingEvents()
             }
 

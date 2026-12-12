@@ -217,7 +217,7 @@ class ChatViewModelHapticsStateTest {
             advanceUntilIdle()
 
             assertEquals(ResponseHapticPhase.None, viewModel.uiState.value.responseHapticPhase)
-            assertEquals(assistant.id, viewModel.uiState.value.activeIndicatorMessageId)
+            assertEquals(assistant.id.value, viewModel.uiState.value.activeIndicatorMessageId)
             assertEquals(
                 ToolCallBannerKind.SEARCH,
                 viewModel.uiState.value.activeToolCallBanner
@@ -248,7 +248,7 @@ class ChatViewModelHapticsStateTest {
             advanceUntilIdle()
 
             assertEquals(ResponseHapticPhase.None, viewModel.uiState.value.responseHapticPhase)
-            assertEquals(assistant.id, viewModel.uiState.value.activeIndicatorMessageId)
+            assertEquals(assistant.id.value, viewModel.uiState.value.activeIndicatorMessageId)
             assertEquals(
                 ToolCallBannerKind.SEARCH,
                 viewModel.uiState.value.activeToolCallBanner

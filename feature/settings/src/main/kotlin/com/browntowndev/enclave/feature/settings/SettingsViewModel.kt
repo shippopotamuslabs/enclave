@@ -111,7 +111,7 @@ internal class SettingsViewModel
             }
         private val memoriesFlow =
             memoriesUseCases.getAllMemoriesFlow().map { memories ->
-                memories.map { StoredMemory(it.id, it.content, it.category) }
+                memories.map { StoredMemory(it.id, it.content, it.category.toUi()) }
             }
 
         private val usageSpendSummaryFlow =
@@ -218,7 +218,7 @@ internal class SettingsViewModel
 
         fun onCustomizationEnabledChange(enabled: Boolean) = generalDelegate.onCustomizationEnabledChange(viewModelScope, TAG, enabled)
 
-        fun onPromptOptionChange(option: SystemPromptOption) = generalDelegate.onPromptOptionChange(viewModelScope, TAG, option)
+        fun onPromptOptionChange(option: SystemPromptOptionUi) = generalDelegate.onPromptOptionChange(viewModelScope, TAG, option)
 
         fun onCustomPromptTextChange(text: String) = generalDelegate.onCustomPromptTextChange(viewModelScope, TAG, text)
 
@@ -283,7 +283,7 @@ internal class SettingsViewModel
 
         fun onUpdateMemoryDraft(
             text: String,
-            category: MemoryCategory,
+            category: MemoryCategoryUi,
         ) = memoriesDelegate.onUpdateMemoryDraft(_memoriesState, text, category)
 
         fun onSaveMemory() = memoriesDelegate.onSaveMemory(viewModelScope, TAG, _memoriesState)
@@ -754,7 +754,7 @@ internal class SettingsViewModel
 
         fun onClearExaApiKey() = searchDelegate.onClearExaApiKey(viewModelScope, TAG, _currentExaApiKey)
 
-        fun onSearchProviderChange(provider: SearchProvider) = searchDelegate.onSearchProviderChange(_searchSkillState, provider)
+        fun onSearchProviderChange(provider: SearchProviderUi) = searchDelegate.onSearchProviderChange(_searchSkillState, provider)
 
         fun onUpdateShowSearchProviderSwitchAlert(show: Boolean) =
             searchDelegate.onUpdateShowSearchProviderSwitchAlert(viewModelScope, TAG, show)
