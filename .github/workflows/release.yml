@@ -88,6 +88,12 @@ jobs:
       - uses: ./.github/actions/pinned-ndk
       - name: Fetch pinned native deps (llama.cpp + KleidiAI + stb_image.h)
         run: ./scripts/fetch-native-deps.sh
+      # ENC-639: the Studio CPU backend (MNN CLIP) is part of the advertised
+      # release feature set; a clean checkout has no MNN sources, and CMake
+      # otherwise degrades to the stub runner with only a warning. Provision
+      # the pinned MNN checkout and fail the build below if it is missing.
+      - name: Fetch pinned diffusion deps (MNN CPU backend)
+        run: ./scripts/setup-enclave-diffusion-deps.sh --mnn-only
       - name: Fail if tag already exists
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,7 +127,19 @@ jobs:
         env:
           VERSION_NAME: ${{ inputs.versionName }}
           VERSION_CODE: ${{ inputs.versionCode }}
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME" -Penclave.diffusion.requireMnn=true
+      - name: Verify Studio CPU backend (MNN) linked into release APK (ENC-639)
+        run: |
+          set -euo pipefail
+          apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
+          test -n "$apk"
+          tmpdir="$(mktemp -d)"
+          unzip -p "$apk" 'lib/arm64-v8a/liblocal_image_gen_jni.so' > "$tmpdir/liblocal_image_gen_jni.so"
+          if ! nm -D "$tmpdir/liblocal_image_gen_jni.so" | grep -q ' MNNMemoryCallocAlign$'; then
+            echo "::error::Release APK native lib has no MNN symbols; Studio CPU backend is stubbed (ENC-639)" >&2
+            exit 1
+          fi
+          echo "MNN symbols present in release APK native lib (ENC-639)." >> "$GITHUB_STEP_SUMMARY"
       - name: Package APK + sha256 + latest.json
         env:
           VERSION_NAME: ${{ inputs.versionName }}

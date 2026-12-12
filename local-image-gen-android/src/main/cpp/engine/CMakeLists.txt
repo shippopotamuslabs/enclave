@@ -11,6 +11,10 @@ endif()
 option(ENCLAVE_DIFFUSION_FETCH_DEPS "Fetch native dependency submodules at configure time" OFF)
 option(ENCLAVE_DIFFUSION_USE_QNN "Link real QNN graph execution" ON)
 option(ENCLAVE_DIFFUSION_USE_MNN "Link real MNN CLIP inference" ON)
+# Release builds set this ON: a missing MNN checkout must fail the build
+# instead of silently shipping the stub CLIP runner (ENC-639). Dev builds
+# keep the warning-only degradation.
+option(ENCLAVE_DIFFUSION_REQUIRE_MNN "Fail configure when the MNN checkout is missing" OFF)
 
 if(ENCLAVE_DIFFUSION_FETCH_DEPS)
     include(FetchContent)
@@ -55,6 +59,8 @@ set(MNN_SEP_BUILD OFF CACHE BOOL "" FORCE)
 
 if(ENCLAVE_DIFFUSION_USE_MNN AND EXISTS "${ENGINE_THIRDPARTY}/MNN/CMakeLists.txt")
     add_subdirectory(${ENGINE_THIRDPARTY}/MNN ${CMAKE_BINARY_DIR}/mnn EXCLUDE_FROM_ALL)
+elseif(ENCLAVE_DIFFUSION_REQUIRE_MNN)
+    message(FATAL_ERROR "ENCLAVE_DIFFUSION_REQUIRE_MNN is ON but ${ENGINE_THIRDPARTY}/MNN/CMakeLists.txt is missing. Run scripts/setup-enclave-diffusion-deps.sh first (ENC-639).")
 else()
     message(WARNING "MNN not enabled or missing; CLIP runner will return unavailable.")
 endif()
