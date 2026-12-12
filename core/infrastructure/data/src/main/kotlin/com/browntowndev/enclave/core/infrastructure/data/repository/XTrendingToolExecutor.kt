@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -32,7 +33,7 @@ open class XTrendingToolExecutor
                 throw IllegalStateException("X Search is disabled in settings")
             }
 
-            val params = request.parameters as XTrendingParams
+            val params = ToolArgumentsCodec.decode(request) as XTrendingParams
             loggingPort.info(TAG, "Executing X trending tool location=${params.location}")
 
             val resultJson =

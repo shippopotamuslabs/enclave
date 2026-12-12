@@ -1,13 +1,27 @@
 package com.browntowndev.enclave.domain.model.inference
 
-import kotlinx.serialization.SerializationException
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class ToolCallRequestTest {
     @Test
-    fun `parameters lazy property deserializes valid JSON`() {
+    fun `parameters carries plain decoded domain params supplied by the caller`() {
+        val params = WebSearchParams(query = "test query")
+        val request =
+            ToolCallRequest(
+                toolName = ToolDefinition.WEB_SEARCH.name,
+                argumentsJson = """{"query": "test query"}""",
+                provider = "OPENAI",
+                modelType = ModelType.FAST,
+                parameters = params,
+            )
+
+        assertEquals(params, request.parameters)
+    }
+
+    @Test
+    fun `parameters defaults to null when the caller did not decode arguments`() {
         val request =
             ToolCallRequest(
                 toolName = ToolDefinition.WEB_SEARCH.name,
@@ -16,52 +30,21 @@ class ToolCallRequestTest {
                 modelType = ModelType.FAST,
             )
 
-        val params = request.parameters as WebSearchParams
-        assertEquals("test query", params.query)
+        assertNull(request.parameters)
     }
 
     @Test
-    fun `parameters lazy property throws SerializationException for invalid JSON`() {
+    fun `copy preserves supplied parameters`() {
+        val params = WebSearchParams(query = "test query")
         val request =
             ToolCallRequest(
                 toolName = ToolDefinition.WEB_SEARCH.name,
-                argumentsJson = """{"invalid": "json"}""", // Missing 'query'
+                argumentsJson = """{"query": "test query"}""",
                 provider = "OPENAI",
                 modelType = ModelType.FAST,
+                parameters = params,
             )
 
-        assertThrows(SerializationException::class.java) {
-            request.parameters
-        }
-    }
-
-    @Test
-    fun `parameters lazy property handles unknown tool name gracefully via exception`() {
-        val request =
-            ToolCallRequest(
-                toolName = "unknown_tool",
-                argumentsJson = "{}",
-                provider = "OPENAI",
-                modelType = ModelType.FAST,
-            )
-
-        assertThrows(IllegalArgumentException::class.java) {
-            request.parameters
-        }
-    }
-
-    @Test
-    fun `parameters lazy property handles partial or malformed JSON via exception`() {
-        val request =
-            ToolCallRequest(
-                toolName = ToolDefinition.WEB_SEARCH.name,
-                argumentsJson = """{"query": "truncated...""",
-                provider = "OPENAI",
-                modelType = ModelType.FAST,
-            )
-
-        assertThrows(SerializationException::class.java) {
-            request.parameters
-        }
+        assertEquals(params, request.copy(modelId = "model-1").parameters)
     }
 }

@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUr
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -40,7 +41,7 @@ open class ExtractToolExecutorImpl
 
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
             requireSupportedTool(request.toolName)
-            val params = request.parameters as WebExtractParams
+            val params = ToolArgumentsCodec.decode(request) as WebExtractParams
             val urls = params.urls
 
             val settings = settingsRepository.settingsFlow.first()

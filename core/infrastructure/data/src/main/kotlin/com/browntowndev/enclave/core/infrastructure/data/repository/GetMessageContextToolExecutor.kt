@@ -21,7 +21,7 @@
 )
 
 package com.browntowndev.enclave.core.infrastructure.data.repository
-
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -92,7 +92,7 @@ open class GetMessageContextToolExecutor
         }
 
         private suspend fun executeInternal(request: ToolCallRequest): ToolExecutionResult {
-            val params = request.parameters as GetMessageContextParams
+            val params = ToolArgumentsCodec.decode(request) as GetMessageContextParams
             val messageId = params.message_id
             val before = params.before.coerceIn(0, MAX_BEFORE_AFTER)
             val after = params.after.coerceIn(0, MAX_BEFORE_AFTER)

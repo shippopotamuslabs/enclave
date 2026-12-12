@@ -58,7 +58,6 @@ interface ToolParameters {
     }
 }
 
-@kotlinx.serialization.Serializable
 data class SearchToolsParams(
     @ToolParam(
         description =
@@ -70,7 +69,6 @@ data class SearchToolsParams(
     val limit: Int? = null,
 ) : ToolParameters
 
-@kotlinx.serialization.Serializable
 data class ReadContextReferenceParams(
     @ToolParam(description = "The ID of the context reference to retrieve.")
     val reference_id: String,

@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlSto
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -40,7 +41,7 @@ open class SearchToolExecutorImpl
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
             val startedAtMs = System.currentTimeMillis()
             requireSupportedTool(request.toolName)
-            val params = request.parameters as WebSearchParams
+            val params = ToolArgumentsCodec.decode(request) as WebSearchParams
             val query = params.query.trim()
 
             if (query.isEmpty()) {

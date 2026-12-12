@@ -47,6 +47,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.ZoneId
@@ -246,7 +248,7 @@ class ChatInferenceRequestPreparer(
                                 val deriveResult = deriveUseCase(prompt)
                                 val params = deriveResult.params
                                 if (params != null) {
-                                    val argumentsJson = Json.encodeToString(XSearchParams.serializer(), params)
+                                    val argumentsJson = buildXSearchArgumentsJson(params)
                                     val searchRequest =
                                         ToolCallRequest(
                                             toolName = ToolDefinition.X_SEARCH.name,
@@ -737,6 +739,33 @@ internal fun prepareChatPrompt(
         """.trimIndent()
     }
 }
+
+// Application synthesizes X-search argument JSON with a JsonObject builder
+// (ENC-686): non-null fields in declaration order, defaults included,
+// nulls omitted — the former domain argument-encoding shape.
+private fun buildXSearchArgumentsJson(params: XSearchParams): String =
+    buildJsonObject {
+        params.keywords?.let { put("keywords", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
+        params.any_keywords?.let { put("any_keywords", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
+        params.exclude_keywords?.let {
+            put("exclude_keywords", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } })
+        }
+        params.phrases?.let { put("phrases", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
+        params.hashtags?.let { put("hashtags", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
+        params.mentions?.let { put("mentions", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
+        params.from_user?.let { put("from_user", it) }
+        params.to_user?.let { put("to_user", it) }
+        put("has_geo", params.has_geo)
+        put("has_media", params.has_media)
+        params.place_country?.let { put("place_country", it) }
+        put("has_images", params.has_images)
+        put("has_videos", params.has_videos)
+        put("has_links", params.has_links)
+        params.language?.let { put("language", it) }
+        put("sort_order", params.sort_order.name)
+        put("include_replies", params.include_replies)
+        params.query?.let { put("query", it) }
+    }.toString()
 
 private object DummySearchIntentClassifier : SearchIntentClassifierPort {
     override fun requiresSearch(

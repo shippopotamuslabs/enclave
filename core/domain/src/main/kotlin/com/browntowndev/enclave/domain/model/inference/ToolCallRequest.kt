@@ -12,11 +12,12 @@ data class ToolCallRequest(
     val chatId: ChatId? = null,
     val userMessageId: MessageId? = null,
     val assistantMessageId: MessageId? = null,
-) {
-    val parameters: ToolParameters by lazy {
-        val definition =
-            ToolDefinition.fromName(toolName)
-                ?: throw IllegalArgumentException("Unknown tool: $toolName")
-        definition.decodeArguments(argumentsJson)
-    }
-}
+    /**
+     * Plain domain parameters already decoded by the caller that produced
+     * [argumentsJson] (or by routing infrastructure), when available. Domain
+     * never decodes argument JSON itself: a null value means the receiving
+     * infrastructure executor must decode [argumentsJson] through its
+     * wire codec before using the parameters.
+     */
+    val parameters: ToolParameters? = null,
+)

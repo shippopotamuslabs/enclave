@@ -121,11 +121,13 @@ class ToolExecutionBannerCoordinator
             toolName: String,
         ) {
             if (toolName != ToolDefinition.START_ARTIFACT.name) return
-            runCatching {
-                val params = jsonParser.decodeFromString<StartArtifactParams>(event.argumentsJson)
+            // Decoded params arrive on the event from the tool-execution layer
+            // (ENC-686); feature code never decodes argument JSON itself.
+            val params = event.decodedParameters as? StartArtifactParams
+            if (params == null) {
+                loggingPort.error(TAG, "Failed to parse start_artifact request")
+            } else {
                 pendingStartArtifacts[event.eventId] = PendingStartArtifact(title = params.title)
-            }.onFailure { error ->
-                loggingPort.error(TAG, "Failed to parse start_artifact request", error)
             }
         }
 
@@ -134,10 +136,8 @@ class ToolExecutionBannerCoordinator
             toolName: String,
         ) {
             if (toolName != ToolDefinition.APPEND_BLOCKS.name) return
-            runCatching {
-                jsonParser.decodeFromString<AppendBlocksParams>(event.argumentsJson)
-            }.onFailure { error ->
-                loggingPort.error(TAG, "Failed to parse append_blocks request", error)
+            if (event.decodedParameters !is AppendBlocksParams) {
+                loggingPort.error(TAG, "Failed to parse append_blocks request")
             }
         }
 

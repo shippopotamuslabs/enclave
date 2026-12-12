@@ -4,6 +4,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -31,7 +32,7 @@ open class SearchArtifactToolExecutor
         private val json = Json { ignoreUnknownKeys = true }
 
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
-            val params = request.parameters as SearchArtifactParams
+            val params = ToolArgumentsCodec.decode(request) as SearchArtifactParams
 
             if (!isSafeArtifactId(params.artifactId)) {
                 return ToolExecutionResult(

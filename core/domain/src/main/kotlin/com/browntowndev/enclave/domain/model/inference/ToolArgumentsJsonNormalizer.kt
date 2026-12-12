@@ -9,9 +9,9 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * Coerces common model output mistakes (e.g. `"false"` strings for boolean fields)
- * to match the tool JSON schema before kotlinx.serialization decoding.
+ * to match the tool JSON schema before the infrastructure argument codec decodes it.
  */
-internal object ToolArgumentsJsonNormalizer {
+object ToolArgumentsJsonNormalizer {
     fun normalize(
         schema: ToolSchema,
         argumentsJson: String,

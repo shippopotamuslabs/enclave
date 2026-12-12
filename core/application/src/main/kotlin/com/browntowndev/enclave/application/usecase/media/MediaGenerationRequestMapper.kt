@@ -20,7 +20,7 @@ object MediaGenerationRequestMapper {
     fun fromToolCall(request: ToolCallRequest): MediaGenerationRequest =
         when (request.toolName) {
             ToolDefinition.GENERATE_IMAGE.name -> {
-                val params = request.parameters as GenerateImageToolParams
+                val params = decodedParameters(request) as GenerateImageToolParams
                 MediaGenerationRequest(
                     prompt = params.prompt,
                     capability = MediaCapability.IMAGE,
@@ -39,7 +39,7 @@ object MediaGenerationRequestMapper {
                 )
             }
             ToolDefinition.GENERATE_VIDEO.name -> {
-                val params = request.parameters as GenerateVideoToolParams
+                val params = decodedParameters(request) as GenerateVideoToolParams
                 MediaGenerationRequest(
                     prompt = params.prompt,
                     capability = MediaCapability.VIDEO,
@@ -59,7 +59,7 @@ object MediaGenerationRequestMapper {
                 )
             }
             ToolDefinition.GENERATE_MUSIC.name -> {
-                val params = request.parameters as GenerateMusicToolParams
+                val params = decodedParameters(request) as GenerateMusicToolParams
                 MediaGenerationRequest(
                     prompt = params.prompt,
                     capability = MediaCapability.MUSIC,
@@ -69,6 +69,14 @@ object MediaGenerationRequestMapper {
             }
             else -> throw IllegalArgumentException("Unsupported media tool: ${request.toolName}")
         }
+
+    // Application never decodes argument JSON: routing infrastructure must
+    // supply plain decoded domain params on the request before mapping.
+    private fun decodedParameters(request: ToolCallRequest) =
+        request.parameters
+            ?: throw IllegalArgumentException(
+                "Decoded parameters are required for ${request.toolName}; they must be supplied by the tool-execution layer",
+            )
 
     fun fromStudio(
         prompt: String,
