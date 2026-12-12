@@ -59,19 +59,21 @@ jobs:
     name: release
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      VERSION_NAME: ${{ inputs.versionName }}
+      VERSION_CODE: ${{ inputs.versionCode }}
+      APK_NAME: enclave-v${{ inputs.versionName }}.apk
     steps:
       - name: Validate release version inputs
-        env:
-          VERSION_NAME: ${{ inputs.versionName }}
-          VERSION_CODE: ${{ inputs.versionCode }}
         run: |
           set -euo pipefail
-          if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
             echo "::error::Invalid versionName: expected MAJOR.MINOR.PATCH with optional -suffix (e.g. 1.2.3 or 1.2.3-rc.1)" >&2
             exit 1
           fi
-          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
-            echo "::error::Invalid versionCode: expected a non-negative integer" >&2
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || [ "${#VERSION_CODE}" -gt 10 ] \
+            || [ "$VERSION_CODE" -lt 1 ] || [ "$VERSION_CODE" -gt 2147483647 ]; then
+            echo "::error::Invalid versionCode: expected a positive integer in 1..2147483647" >&2
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -97,11 +99,14 @@ jobs:
       - name: Fail if tag already exists
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION_NAME: ${{ inputs.versionName }}
         run: |
           set -euo pipefail
           if gh release view "v${VERSION_NAME}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             echo "Tag v${VERSION_NAME} already exists — refusing to overwrite an existing release." >&2
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v${VERSION_NAME}" >/dev/null; then
+            echo "Git tag v${VERSION_NAME} already exists — refusing: GitHub would ignore --target and publish against that tag's commit." >&2
             exit 1
           fi
       - name: Materialize release keystore + local.properties (strict)
@@ -124,9 +129,6 @@ jobs:
         # Same 2g-metaspace daemon args as the ephemeral composite
         # (ENC-519 R8 OOM fix) but the FULL task incl. Crashlytics
         # mapping upload, which works with the real keystore here.
-        env:
-          VERSION_NAME: ${{ inputs.versionName }}
-          VERSION_CODE: ${{ inputs.versionCode }}
         run: ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" :app:assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME" -Penclave.diffusion.requireMnn=true
       - name: Verify Studio CPU backend (MNN) linked into release APK (ENC-639)
         run: |
@@ -135,21 +137,19 @@ jobs:
           test -n "$apk"
           tmpdir="$(mktemp -d)"
           unzip -p "$apk" 'lib/arm64-v8a/liblocal_image_gen_jni.so' > "$tmpdir/liblocal_image_gen_jni.so"
-          if ! nm -D "$tmpdir/liblocal_image_gen_jni.so" | grep -q ' MNNMemoryCallocAlign$'; then
+          nm -D "$tmpdir/liblocal_image_gen_jni.so" > "$tmpdir/syms.txt"
+          if ! grep -q ' MNNMemoryCallocAlign$' "$tmpdir/syms.txt"; then
             echo "::error::Release APK native lib has no MNN symbols; Studio CPU backend is stubbed (ENC-639)" >&2
             exit 1
           fi
           echo "MNN symbols present in release APK native lib (ENC-639)." >> "$GITHUB_STEP_SUMMARY"
       - name: Package APK + sha256 + latest.json
-        env:
-          VERSION_NAME: ${{ inputs.versionName }}
-          VERSION_CODE: ${{ inputs.versionCode }}
         run: |
           set -euo pipefail
           # minSdk literal 34 — kept in sync with app/build.gradle.kts:73.
           src_apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           test -n "$src_apk"
-          apk_name="enclave-v${VERSION_NAME}.apk"
+          apk_name="$APK_NAME"
           cp "$src_apk" "$apk_name"
           sha256sum "$apk_name" > "${apk_name}.sha256"
           hex="$(cut -d' ' -f1 < "${apk_name}.sha256")"
@@ -161,7 +161,7 @@ jobs:
           payload = {
               "versionCode": int(os.environ["VERSION_CODE"]),
               "versionName": os.environ["VERSION_NAME"],
-              "apkFileName": "enclave-v" + os.environ["VERSION_NAME"] + ".apk",
+              "apkFileName": os.environ["APK_NAME"],
               "sha256": hex_digest,
               "sizeBytes": size_bytes,
               "minSdk": 34,
@@ -172,11 +172,9 @@ jobs:
               f.write("\n")
           EOF
       - name: Verify APK signature (apksigner)
-        env:
-          VERSION_NAME: ${{ inputs.versionName }}
         run: |
           set -euo pipefail
-          apk_name="enclave-v${VERSION_NAME}.apk"
+          apk_name="$APK_NAME"
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" verify --print-certs "$apk_name" | tee apksigner-certs.txt
@@ -193,7 +191,6 @@ jobs:
       - name: Collect release notes (merged PR titles since previous v* tag)
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION_NAME: ${{ inputs.versionName }}
         run: |
           set -euo pipefail
           prev_tag="$(git tag --list 'v*' --sort=-v:refname | grep -v "^v${VERSION_NAME}$" | head -n 1 || true)"
@@ -218,10 +215,9 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION_NAME: ${{ inputs.versionName }}
         run: |
           set -euo pipefail
-          apk_name="enclave-v${VERSION_NAME}.apk"
+          apk_name="$APK_NAME"
           gh release create "v${VERSION_NAME}" \
             --target "$(git rev-parse HEAD)" \
             --title "Enclave v${VERSION_NAME}" \
