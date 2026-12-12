@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
@@ -222,7 +223,7 @@ class RustLoopInferenceServiceTaintGuardTest {
         override fun execute(
             initialMessages: List<com.browntowndev.enclave.domain.model.chat.ChatMessage>,
             config: AgentLoopConfig,
-            sessionContext: Map<String, String>,
+            sessionContext: AgentLoopSessionContext,
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> = channelFlow { behavior(host) }
     }

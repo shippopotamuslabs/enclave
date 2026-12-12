@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.agent
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -36,18 +37,15 @@ class RustAgentEngineAdapterTest {
                     .execute(
                         initialMessages = listOf(ChatMessage(Role.USER, "hello")),
                         config = config(),
-                        sessionContext = mapOf("chat_id" to "chat-1"),
+                        sessionContext = AgentLoopSessionContext(chatId = "chat-1"),
                         host =
                             object : AgentLoopHostCallbacks {
                                 override suspend fun completeModelTurn(
                                     sessionMessages: List<AgentLoopMessage>,
                                     systemPrompt: String,
-                                    toolsSchemaJson: String,
+                                    activeToolNames: List<String>,
                                     allowToolCall: Boolean,
-                                    contextReferences: List<AgentContextReference>,
-                                    stateLedgerJson: String?,
-                                    toolContextIndexJson: String?,
-                                    fileContextIndexJson: String?,
+                                    contextReferenceIds: List<String>,
                                     cacheHints: List<String>,
                                     transcriptRevision: Long,
                                     onTextToken: suspend (String) -> Unit,
@@ -78,18 +76,15 @@ class RustAgentEngineAdapterTest {
                     .execute(
                         initialMessages = listOf(ChatMessage(Role.USER, "search")),
                         config = config(),
-                        sessionContext = emptyMap(),
+                        sessionContext = AgentLoopSessionContext(),
                         host =
                             object : AgentLoopHostCallbacks {
                                 override suspend fun completeModelTurn(
                                     sessionMessages: List<AgentLoopMessage>,
                                     systemPrompt: String,
-                                    toolsSchemaJson: String,
+                                    activeToolNames: List<String>,
                                     allowToolCall: Boolean,
-                                    contextReferences: List<AgentContextReference>,
-                                    stateLedgerJson: String?,
-                                    toolContextIndexJson: String?,
-                                    fileContextIndexJson: String?,
+                                    contextReferenceIds: List<String>,
                                     cacheHints: List<String>,
                                     transcriptRevision: Long,
                                     onTextToken: suspend (String) -> Unit,
@@ -140,18 +135,15 @@ class RustAgentEngineAdapterTest {
                     .execute(
                         initialMessages = listOf(ChatMessage(Role.USER, "summarize")),
                         config = config(),
-                        sessionContext = emptyMap(),
+                        sessionContext = AgentLoopSessionContext(),
                         host =
                             object : AgentLoopHostCallbacks {
                                 override suspend fun completeModelTurn(
                                     sessionMessages: List<AgentLoopMessage>,
                                     systemPrompt: String,
-                                    toolsSchemaJson: String,
+                                    activeToolNames: List<String>,
                                     allowToolCall: Boolean,
-                                    contextReferences: List<AgentContextReference>,
-                                    stateLedgerJson: String?,
-                                    toolContextIndexJson: String?,
-                                    fileContextIndexJson: String?,
+                                    contextReferenceIds: List<String>,
                                     cacheHints: List<String>,
                                     transcriptRevision: Long,
                                     onTextToken: suspend (String) -> Unit,
@@ -180,7 +172,6 @@ class RustAgentEngineAdapterTest {
                 AgentLoopSessionIoParams(
                     provider = "TEST",
                     contextWindowTokens = 128_000u,
-                    toolsSchemaJson = "[]",
                     systemPrompt = "system",
                 ),
         )

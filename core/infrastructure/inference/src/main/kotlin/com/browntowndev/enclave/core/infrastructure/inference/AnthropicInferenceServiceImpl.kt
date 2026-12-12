@@ -10,7 +10,6 @@ import com.anthropic.models.messages.RawMessageStreamEvent
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCatalogJson
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -94,7 +93,7 @@ class AnthropicInferenceServiceImpl(
     internal fun appendOnlyContextForTests(): ProviderAppendOnlyContext? = appendOnlyContext
 
     @Volatile
-    private var activeToolCatalogJson: String = AgentLoopToolCatalogJson.EMPTY_ARRAY
+    private var activeToolNames: List<String> = emptyList()
 
     override fun sendPrompt(
         prompt: String,
@@ -141,7 +140,7 @@ class AnthropicInferenceServiceImpl(
         val startedAtMs = System.currentTimeMillis()
         val resolvedModelId = options.modelId ?: modelId
         try {
-            activeToolCatalogJson = AgentLoopToolCatalogJson.jsonForCatalog(options.toolCatalog)
+            activeToolNames = options.toolCatalog.map { it.name }
             val timing =
                 telemetrySupport?.let {
                     com.browntowndev.enclave.core.infrastructure.inference.telemetry
@@ -552,7 +551,7 @@ class AnthropicInferenceServiceImpl(
             .coerceProviderArguments(
                 toolName = toolName,
                 argsJson = TOOL_INPUT_JSON_MAPPER.writeValueAsString(properties),
-                toolCatalogJson = activeToolCatalogJson,
+                toolNames = activeToolNames,
             ).argumentsJson
 
     private fun toolUseInputProperties(argumentsJson: String): Map<String, JsonValue> =

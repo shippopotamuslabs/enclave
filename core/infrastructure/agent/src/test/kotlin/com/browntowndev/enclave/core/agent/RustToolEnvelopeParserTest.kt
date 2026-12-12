@@ -3,15 +3,17 @@ package com.browntowndev.enclave.core.agent
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class RustToolEnvelopeParserTest {
     @Test
-    fun coerceProviderArgumentsMap_convertsMapToJsonWithOriginalSemantics() {
+    fun coerceProviderArgumentsMap_convertsMapToJsonWithGeneratedSemantics() {
         val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
-        val captured = mutableListOf<List<String>>()
-        parser.coerceProviderArgumentsDelegate = { toolName, argsJson, semanticsJson, catalogJson ->
-            captured.add(listOf(toolName, argsJson, semanticsJson, catalogJson))
+        val captured = mutableListOf<List<Any?>>()
+        parser.coerceProviderArgumentsDelegate = { toolName, argsJson, semantics, specs ->
+            captured.add(listOf(toolName, argsJson, semantics, specs))
             FfiToolParseField(toolName, argsJson, false, emptyList())
         }
 
@@ -26,14 +28,19 @@ class RustToolEnvelopeParserTest {
                 "list" to listOf(mapOf("k" to "v")),
                 "other" to 'x',
             )
-        val field = parser.coerceProviderArguments("web_search", arguments, "semantics", "catalog")
+        val field = parser.coerceProviderArguments("web_search", arguments, listOf("web_search"))
 
         // Conversion semantics moved verbatim from the application facade
         // (ENC-695): primitives, null, nested recursion, else-branch
-        // toString ('x' -> "x"), keys in map iteration order.
+        // toString ('x' -> "x"), keys in map iteration order. Semantics and
+        // specs are generated from definitions by the boundary mappers.
         val expectedJson =
             """{"text":"hello","flag":true,"count":3,"ratio":2.5,"missing":null,"nested":{"inner":"value","deep":[1,"two",false]},"list":[{"k":"v"}],"other":"x"}"""
-        assertEquals(listOf(listOf("web_search", expectedJson, "semantics", "catalog")), captured)
+        assertEquals(1, captured.size)
+        assertEquals("web_search", captured[0][0])
+        assertEquals(expectedJson, captured[0][1])
+        assertNotNull(captured[0][2])
+        assertTrue((captured[0][3] as List<*>).isNotEmpty())
         assertEquals(expectedJson, field.argumentsJson)
         assertEquals("web_search", field.toolName)
     }
@@ -57,11 +64,12 @@ class RustToolEnvelopeParserTest {
     fun parse_whenRustParserFails_wrapsUnavailableError() {
         val cause = LinkageError("missing JNI symbol")
         val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
-        parser.parseToolCallsDelegate = { _, _, _ -> throw cause }
+        parser.parseToolCallsDelegate = { _, _, _, _ -> throw cause }
+        parser.hasLocalToolContractDelegate = { _, _, _, _ -> throw cause }
 
         val error =
             assertFailsWith<IllegalStateException> {
-                parser.parse("<tool_call>{}</tool_call>", "{}", "[]")
+                parser.parse("<tool_call>{}</tool_call>")
             }
 
         assertEquals("Rust tool parser unavailable", error.message)

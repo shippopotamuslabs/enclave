@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateHandle
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 
@@ -9,8 +10,9 @@ import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 internal class ModelTurnStreamGate(
     private val port: ToolStreamGatePort,
     allowToolCall: Boolean,
+    toolCallFormat: AgentLoopToolCallFormat = AgentLoopToolCallFormat.XML_TOOL_CALL,
 ) {
-    private val handle: ToolStreamGateHandle = port.create(allowToolCall)
+    private val handle: ToolStreamGateHandle = port.create(allowToolCall, toolCallFormat)
 
     suspend fun onProviderTextChunk(
         chunk: String,

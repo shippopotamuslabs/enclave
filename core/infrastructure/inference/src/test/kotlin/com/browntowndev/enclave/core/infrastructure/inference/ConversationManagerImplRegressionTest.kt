@@ -149,8 +149,7 @@ class ConversationManagerImplRegressionTest {
         override fun repairTool(
             name: String,
             argsJson: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+        toolNames: Collection<String>,
         ): AgentPolicyRepairResult = AgentPolicyRepairResult(resolvedName = name, argumentsJson = argsJson, confidence = 0.0f)
 
         override fun truncateResult(

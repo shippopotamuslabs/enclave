@@ -42,8 +42,7 @@ class ToolEnvelopeParserFacadeInstallerTest {
 
         override fun parse(
             raw: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): ToolEnvelopeBatch {
             parseCalls.add(raw)
             return ToolEnvelopeBatch(
@@ -65,8 +64,7 @@ class ToolEnvelopeParserFacadeInstallerTest {
         override fun coerceProviderArguments(
             toolName: String,
             argsJson: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): ToolEnvelopeField =
             ToolEnvelopeField(
                 toolName = toolName,
@@ -78,8 +76,7 @@ class ToolEnvelopeParserFacadeInstallerTest {
         override fun coerceProviderArguments(
             toolName: String,
             arguments: Map<String, *>,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): ToolEnvelopeField =
             ToolEnvelopeField(
                 toolName = toolName,
@@ -90,7 +87,7 @@ class ToolEnvelopeParserFacadeInstallerTest {
 
         override fun hasLocalToolContract(
             systemPrompt: String?,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): Boolean = false
 
         override fun buildToolResultMessage(resultJson: String): String = "<tool_result>$resultJson</tool_result>"

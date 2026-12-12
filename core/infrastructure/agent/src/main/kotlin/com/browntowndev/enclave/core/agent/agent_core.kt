@@ -654,65 +654,6 @@ internal open class UniffiForeignFutureStructVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructVoid.UniffiByValue,)
 }
-internal interface UniffiCallbackInterfaceAgentSummarizerCallbackMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`request`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceAgentToolExecutorCallbackMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`calls`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceAgentTransportCallbackMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`request`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-@Structure.FieldOrder("summarize", "uniffiFree")
-internal open class UniffiVTableCallbackInterfaceAgentSummarizerCallback(
-    @JvmField internal var `summarize`: UniffiCallbackInterfaceAgentSummarizerCallbackMethod0? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-) : Structure() {
-    class UniffiByValue(
-        `summarize`: UniffiCallbackInterfaceAgentSummarizerCallbackMethod0? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceAgentSummarizerCallback(`summarize`,`uniffiFree`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceAgentSummarizerCallback) {
-        `summarize` = other.`summarize`
-        `uniffiFree` = other.`uniffiFree`
-    }
-
-}
-@Structure.FieldOrder("executeTools", "uniffiFree")
-internal open class UniffiVTableCallbackInterfaceAgentToolExecutorCallback(
-    @JvmField internal var `executeTools`: UniffiCallbackInterfaceAgentToolExecutorCallbackMethod0? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-) : Structure() {
-    class UniffiByValue(
-        `executeTools`: UniffiCallbackInterfaceAgentToolExecutorCallbackMethod0? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceAgentToolExecutorCallback(`executeTools`,`uniffiFree`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceAgentToolExecutorCallback) {
-        `executeTools` = other.`executeTools`
-        `uniffiFree` = other.`uniffiFree`
-    }
-
-}
-@Structure.FieldOrder("completeModelTurn", "uniffiFree")
-internal open class UniffiVTableCallbackInterfaceAgentTransportCallback(
-    @JvmField internal var `completeModelTurn`: UniffiCallbackInterfaceAgentTransportCallbackMethod0? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-) : Structure() {
-    class UniffiByValue(
-        `completeModelTurn`: UniffiCallbackInterfaceAgentTransportCallbackMethod0? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceAgentTransportCallback(`completeModelTurn`,`uniffiFree`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceAgentTransportCallback) {
-        `completeModelTurn` = other.`completeModelTurn`
-        `uniffiFree` = other.`uniffiFree`
-    }
-
-}
-
-
 
 
 
@@ -872,6 +813,10 @@ fun uniffi_agent_core_checksum_method_ffiagentengine_create_session(
 ): Short
 fun uniffi_agent_core_checksum_method_ffiagentengine_drain_events(
 ): Short
+fun uniffi_agent_core_checksum_method_ffiagentengine_export_snapshot(
+): Short
+fun uniffi_agent_core_checksum_method_ffiagentengine_import_snapshot(
+): Short
 fun uniffi_agent_core_checksum_method_ffiagentengine_insert_terminal_output(
 ): Short
 fun uniffi_agent_core_checksum_method_ffiagentengine_next_action(
@@ -899,12 +844,6 @@ fun uniffi_agent_core_checksum_method_ffitoolstreamgate_has_tool_markup(
 fun uniffi_agent_core_checksum_method_ffitoolstreamgate_push(
 ): Short
 fun uniffi_agent_core_checksum_method_ffitoolstreamgate_reset(
-): Short
-fun uniffi_agent_core_checksum_method_agentsummarizercallback_summarize(
-): Short
-fun uniffi_agent_core_checksum_method_agenttoolexecutorcallback_execute_tools(
-): Short
-fun uniffi_agent_core_checksum_method_agenttransportcallback_complete_model_turn(
 ): Short
 fun ffi_agent_core_uniffi_contract_version(
 ): Int
@@ -944,9 +883,6 @@ internal interface UniffiLib : Library {
             val lib = loadIndirect<UniffiLib>(componentName)
             // No need to check the contract version and checksums, since 
             // we already did that with `IntegrityCheckingUniffiLib` above.
-            uniffiCallbackInterfaceAgentSummarizerCallback.register(lib)
-            uniffiCallbackInterfaceAgentToolExecutorCallback.register(lib)
-            uniffiCallbackInterfaceAgentTransportCallback.register(lib)
             // Loading of library with integrity check done.
             lib
         }
@@ -964,10 +900,14 @@ fun uniffi_agent_core_fn_free_ffiagentengine(`ptr`: Pointer,uniffi_out_err: Unif
 ): Unit
 fun uniffi_agent_core_fn_method_ffiagentengine_cancel(`ptr`: Pointer,`session`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
-fun uniffi_agent_core_fn_method_ffiagentengine_create_session(`ptr`: Pointer,`initialMessages`: RustBuffer.ByValue,`config`: RustBuffer.ByValue,`capabilities`: RustBuffer.ByValue,`sessionContextJson`: RustBuffer.ByValue,`io`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_agent_core_fn_method_ffiagentengine_create_session(`ptr`: Pointer,`initialMessages`: RustBuffer.ByValue,`config`: RustBuffer.ByValue,`capabilities`: RustBuffer.ByValue,`sessionContext`: RustBuffer.ByValue,`io`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Pointer
 fun uniffi_agent_core_fn_method_ffiagentengine_drain_events(`ptr`: Pointer,`session`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_agent_core_fn_method_ffiagentengine_export_snapshot(`ptr`: Pointer,`session`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_agent_core_fn_method_ffiagentengine_import_snapshot(`ptr`: Pointer,`snapshotJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Pointer
 fun uniffi_agent_core_fn_method_ffiagentengine_insert_terminal_output(`ptr`: Pointer,`session`: Pointer,`id`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`content`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_agent_core_fn_method_ffiagentengine_next_action(`ptr`: Pointer,`session`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1004,23 +944,17 @@ fun uniffi_agent_core_fn_method_ffitoolstreamgate_push(`ptr`: Pointer,`chunk`: R
 ): RustBuffer.ByValue
 fun uniffi_agent_core_fn_method_ffitoolstreamgate_reset(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
-fun uniffi_agent_core_fn_init_callback_vtable_agentsummarizercallback(`vtable`: UniffiVTableCallbackInterfaceAgentSummarizerCallback,
-): Unit
-fun uniffi_agent_core_fn_init_callback_vtable_agenttoolexecutorcallback(`vtable`: UniffiVTableCallbackInterfaceAgentToolExecutorCallback,
-): Unit
-fun uniffi_agent_core_fn_init_callback_vtable_agenttransportcallback(`vtable`: UniffiVTableCallbackInterfaceAgentTransportCallback,
-): Unit
-fun uniffi_agent_core_fn_func_coerce_provider_arguments(`toolName`: RustBuffer.ByValue,`argsJson`: RustBuffer.ByValue,`toolSemanticsJson`: RustBuffer.ByValue,`toolCatalogJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_agent_core_fn_func_coerce_provider_arguments(`toolName`: RustBuffer.ByValue,`argsJson`: RustBuffer.ByValue,`toolSemantics`: RustBuffer.ByValue,`toolSpecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-fun uniffi_agent_core_fn_func_create_agent_engine(`transport`: Long,`executor`: Long,`summarizer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_agent_core_fn_func_create_agent_engine(uniffi_out_err: UniffiRustCallStatus, 
 ): Pointer
-fun uniffi_agent_core_fn_func_create_tool_stream_gate(`allowToolCall`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_agent_core_fn_func_create_tool_stream_gate(`allowToolCall`: Byte,`toolCallFormat`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Pointer
-fun uniffi_agent_core_fn_func_has_local_tool_contract(`systemPrompt`: RustBuffer.ByValue,`toolCatalogJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_agent_core_fn_func_has_local_tool_contract(`systemPrompt`: RustBuffer.ByValue,`toolCallFormat`: RustBuffer.ByValue,`toolSemantics`: RustBuffer.ByValue,`toolSpecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
-fun uniffi_agent_core_fn_func_parse_tool_calls(`raw`: RustBuffer.ByValue,`toolSemanticsJson`: RustBuffer.ByValue,`toolCatalogJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_agent_core_fn_func_parse_tool_calls(`raw`: RustBuffer.ByValue,`toolCallFormat`: RustBuffer.ByValue,`toolSemantics`: RustBuffer.ByValue,`toolSpecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-fun uniffi_agent_core_fn_func_repair_tool(`name`: RustBuffer.ByValue,`argsJson`: RustBuffer.ByValue,`toolSemanticsJson`: RustBuffer.ByValue,`toolCatalogJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_agent_core_fn_func_repair_tool(`name`: RustBuffer.ByValue,`argsJson`: RustBuffer.ByValue,`toolSemantics`: RustBuffer.ByValue,`toolSpecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_agent_core_fn_func_result_json_looks_soft_failure(`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
@@ -1154,22 +1088,22 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if (lib.uniffi_agent_core_checksum_func_coerce_provider_arguments() != 17171.toShort()) {
+    if (lib.uniffi_agent_core_checksum_func_coerce_provider_arguments() != 55274.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_agent_core_checksum_func_create_agent_engine() != 26990.toShort()) {
+    if (lib.uniffi_agent_core_checksum_func_create_agent_engine() != 52756.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_agent_core_checksum_func_create_tool_stream_gate() != 53237.toShort()) {
+    if (lib.uniffi_agent_core_checksum_func_create_tool_stream_gate() != 6369.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_agent_core_checksum_func_has_local_tool_contract() != 18850.toShort()) {
+    if (lib.uniffi_agent_core_checksum_func_has_local_tool_contract() != 29218.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_agent_core_checksum_func_parse_tool_calls() != 15728.toShort()) {
+    if (lib.uniffi_agent_core_checksum_func_parse_tool_calls() != 30499.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_agent_core_checksum_func_repair_tool() != 52864.toShort()) {
+    if (lib.uniffi_agent_core_checksum_func_repair_tool() != 56936.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_func_result_json_looks_soft_failure() != 31729.toShort()) {
@@ -1184,10 +1118,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_agent_core_checksum_method_ffiagentengine_cancel() != 63066.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_agent_core_checksum_method_ffiagentengine_create_session() != 46871.toShort()) {
+    if (lib.uniffi_agent_core_checksum_method_ffiagentengine_create_session() != 58388.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_method_ffiagentengine_drain_events() != 32438.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_agent_core_checksum_method_ffiagentengine_export_snapshot() != 59293.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_agent_core_checksum_method_ffiagentengine_import_snapshot() != 9579.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_method_ffiagentengine_insert_terminal_output() != 5674.toShort()) {
@@ -1214,7 +1154,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_summary() != 17750.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_tool_results() != 31281.toShort()) {
+    if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_tool_results() != 11769.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_method_ffitoolstreamgate_buffered_text() != 30609.toShort()) {
@@ -1230,15 +1170,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_method_ffitoolstreamgate_reset() != 49024.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_agent_core_checksum_method_agentsummarizercallback_summarize() != 31835.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_agent_core_checksum_method_agenttoolexecutorcallback_execute_tools() != 44211.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_agent_core_checksum_method_agenttransportcallback_complete_model_turn() != 33549.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1318,38 +1249,7 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
  *
  * @suppress
  * */
-object NoPointer// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-internal const val IDX_CALLBACK_FREE = 0
-// Callback return codes
-internal const val UNIFFI_CALLBACK_SUCCESS = 0
-internal const val UNIFFI_CALLBACK_ERROR = 1
-internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
-
-/**
- * @suppress
- */
-public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
-    internal val handleMap = UniffiHandleMap<CallbackInterface>()
-
-    internal fun drop(handle: Long) {
-        handleMap.remove(handle)
-    }
-
-    override fun lift(value: Long): CallbackInterface {
-        return handleMap.get(value)
-    }
-
-    override fun read(buf: ByteBuffer) = lift(buf.getLong())
-
-    override fun lower(value: CallbackInterface) = handleMap.insert(value)
-
-    override fun allocationSize(value: CallbackInterface) = 8UL
-
-    override fun write(value: CallbackInterface, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
+object NoPointer
 /**
  * The cleaner interface for Object finalization code to run.
  * This is the entry point to any implementation that we're using.
@@ -1690,9 +1590,27 @@ public interface FfiAgentEngineInterface {
     
     fun `cancel`(`session`: FfiSession)
     
-    fun `createSession`(`initialMessages`: List<FfiAgentMessage>, `config`: FfiAgentConfig, `capabilities`: FfiSessionCapabilities, `sessionContextJson`: kotlin.String, `io`: FfiSessionIoParams): FfiSession
+    fun `createSession`(`initialMessages`: List<FfiAgentMessage>, `config`: FfiAgentConfig, `capabilities`: FfiSessionCapabilities, `sessionContext`: FfiSessionContext, `io`: FfiSessionIoParams): FfiSession
     
     fun `drainEvents`(`session`: FfiSession): List<FfiAgentEvent>
+    
+    /**
+     * Export the session's typed snapshot (ENC-305 D7) as its canonical
+     * serde JSON — the only bulk state crossing this FFI as serde text
+     * (the ratified conduit exception: the host stores the blob without
+     * reading it). Serialization of the typed struct is
+     * infallible in practice; a failure surfaces as a typed
+     * `AgentException::Internal`, never a fallback payload.
+     */
+    fun `exportSnapshot`(`session`: FfiSession): kotlin.String
+    
+    /**
+     * Import a snapshot JSON produced by [`FfiAgentEngine::export_snapshot`]
+     * (ENC-305 D7). Bad JSON is an `AgentException::Internal` naming the
+     * parse failure (no silent default); an engine-level rejection maps
+     * exactly as `create_session` maps `ToolSemanticsError`.
+     */
+    fun `importSnapshot`(`snapshotJson`: kotlin.String): FfiSession
     
     fun `insertTerminalOutput`(`session`: FfiSession, `id`: kotlin.String, `title`: kotlin.String, `content`: kotlin.String): FfiContextReference
     
@@ -1710,6 +1628,13 @@ public interface FfiAgentEngineInterface {
     
     fun `submitSummary`(`session`: FfiSession, `summary`: FfiSummaryResult)
     
+    /**
+     * ENC-308 item 11: the conversion is fallible — a non-blank invalid
+     * activated tool name in any record is an `AgentException` and
+     * nothing is submitted (conversion of the whole batch precedes the
+     * engine call, exactly as `create_session` collects strictly before
+     * constructing).
+     */
     fun `submitToolResults`(`session`: FfiSession, `results`: List<FfiToolResultRecord>)
     
     companion object
@@ -1808,12 +1733,13 @@ open class FfiAgentEngine: Disposable, AutoCloseable, FfiAgentEngineInterface
     
     
 
-    override fun `createSession`(`initialMessages`: List<FfiAgentMessage>, `config`: FfiAgentConfig, `capabilities`: FfiSessionCapabilities, `sessionContextJson`: kotlin.String, `io`: FfiSessionIoParams): FfiSession {
+    
+    @Throws(AgentException::class)override fun `createSession`(`initialMessages`: List<FfiAgentMessage>, `config`: FfiAgentConfig, `capabilities`: FfiSessionCapabilities, `sessionContext`: FfiSessionContext, `io`: FfiSessionIoParams): FfiSession {
             return FfiConverterTypeFfiSession.lift(
     callWithPointer {
-    uniffiRustCall() { _status ->
+    uniffiRustCallWithError(AgentException) { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_method_ffiagentengine_create_session(
-        it, FfiConverterSequenceTypeFfiAgentMessage.lower(`initialMessages`),FfiConverterTypeFfiAgentConfig.lower(`config`),FfiConverterTypeFfiSessionCapabilities.lower(`capabilities`),FfiConverterString.lower(`sessionContextJson`),FfiConverterTypeFfiSessionIoParams.lower(`io`),_status)
+        it, FfiConverterSequenceTypeFfiAgentMessage.lower(`initialMessages`),FfiConverterTypeFfiAgentConfig.lower(`config`),FfiConverterTypeFfiSessionCapabilities.lower(`capabilities`),FfiConverterTypeFfiSessionContext.lower(`sessionContext`),FfiConverterTypeFfiSessionIoParams.lower(`io`),_status)
 }
     }
     )
@@ -1826,6 +1752,46 @@ open class FfiAgentEngine: Disposable, AutoCloseable, FfiAgentEngineInterface
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_method_ffiagentengine_drain_events(
         it, FfiConverterTypeFfiSession.lower(`session`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Export the session's typed snapshot (ENC-305 D7) as its canonical
+     * serde JSON — the only bulk state crossing this FFI as serde text
+     * (the ratified conduit exception: the host stores the blob without
+     * reading it). Serialization of the typed struct is
+     * infallible in practice; a failure surfaces as a typed
+     * `AgentException::Internal`, never a fallback payload.
+     */
+    @Throws(AgentException::class)override fun `exportSnapshot`(`session`: FfiSession): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(AgentException) { _status ->
+    UniffiLib.INSTANCE.uniffi_agent_core_fn_method_ffiagentengine_export_snapshot(
+        it, FfiConverterTypeFfiSession.lower(`session`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Import a snapshot JSON produced by [`FfiAgentEngine::export_snapshot`]
+     * (ENC-305 D7). Bad JSON is an `AgentException::Internal` naming the
+     * parse failure (no silent default); an engine-level rejection maps
+     * exactly as `create_session` maps `ToolSemanticsError`.
+     */
+    @Throws(AgentException::class)override fun `importSnapshot`(`snapshotJson`: kotlin.String): FfiSession {
+            return FfiConverterTypeFfiSession.lift(
+    callWithPointer {
+    uniffiRustCallWithError(AgentException) { _status ->
+    UniffiLib.INSTANCE.uniffi_agent_core_fn_method_ffiagentengine_import_snapshot(
+        it, FfiConverterString.lower(`snapshotJson`),_status)
 }
     }
     )
@@ -1926,10 +1892,18 @@ open class FfiAgentEngine: Disposable, AutoCloseable, FfiAgentEngineInterface
     
     
 
-    override fun `submitToolResults`(`session`: FfiSession, `results`: List<FfiToolResultRecord>)
+    
+    /**
+     * ENC-308 item 11: the conversion is fallible — a non-blank invalid
+     * activated tool name in any record is an `AgentException` and
+     * nothing is submitted (conversion of the whole batch precedes the
+     * engine call, exactly as `create_session` collects strictly before
+     * constructing).
+     */
+    @Throws(AgentException::class)override fun `submitToolResults`(`session`: FfiSession, `results`: List<FfiToolResultRecord>)
         = 
     callWithPointer {
-    uniffiRustCall() { _status ->
+    uniffiRustCallWithError(AgentException) { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_method_ffiagentengine_submit_tool_results(
         it, FfiConverterTypeFfiSession.lower(`session`),FfiConverterSequenceTypeFfiToolResultRecord.lower(`results`),_status)
 }
@@ -2496,9 +2470,24 @@ data class FfiAgentConfig (
     var `modelApiRetryLimit`: kotlin.UInt, 
     var `modelApiRetryBaseDelayMs`: kotlin.ULong, 
     /**
-     * JSON-serialized [`crate::tool_semantics::ToolSemanticsConfig`]; catalog tools may be empty and merged from session IO.
+     * Typed tool semantics (ENC-297 D1–D2): `None` is host-declared
+     * agnostic — the default when the host supplies no semantics record,
+     * not a parse fallback.
      */
-    var `toolSemanticsJson`: kotlin.String, 
+    var `toolSemantics`: FfiToolSemantics?, 
+    /**
+     * Policy catalog specs, sibling of the semantics tree (ENC-297 D1):
+     * assigned into `semantics.catalog.tools` at conversion, then validated
+     * by the single fallible core constructor.
+     */
+    var `toolSpecs`: List<FfiToolSpec>, 
+    /**
+     * Host-declared tool-call format (ENC-300 D2): `Structured` (default)
+     * mines no text; each envelope shape parses only its own markers.
+     * Migration: unset means `Structured` (text mining stops); declare the
+     * shape to keep parsing text envelopes.
+     */
+    var `toolCallFormat`: FfiToolCallFormat, 
     var `toolResultBudgetCloudBytes`: kotlin.ULong, 
     var `toolResultBudgetRelaxedBytes`: kotlin.ULong, 
     var `toolResultTruncationPressureRatio`: kotlin.Float, 
@@ -2548,7 +2537,9 @@ public object FfiConverterTypeFfiAgentConfig: FfiConverterRustBuffer<FfiAgentCon
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterULong.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeFfiToolSemantics.read(buf),
+            FfiConverterSequenceTypeFfiToolSpec.read(buf),
+            FfiConverterTypeFfiToolCallFormat.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterFloat.read(buf),
@@ -2591,7 +2582,9 @@ public object FfiConverterTypeFfiAgentConfig: FfiConverterRustBuffer<FfiAgentCon
             FfiConverterUInt.allocationSize(value.`toolRetryLimit`) +
             FfiConverterUInt.allocationSize(value.`modelApiRetryLimit`) +
             FfiConverterULong.allocationSize(value.`modelApiRetryBaseDelayMs`) +
-            FfiConverterString.allocationSize(value.`toolSemanticsJson`) +
+            FfiConverterOptionalTypeFfiToolSemantics.allocationSize(value.`toolSemantics`) +
+            FfiConverterSequenceTypeFfiToolSpec.allocationSize(value.`toolSpecs`) +
+            FfiConverterTypeFfiToolCallFormat.allocationSize(value.`toolCallFormat`) +
             FfiConverterULong.allocationSize(value.`toolResultBudgetCloudBytes`) +
             FfiConverterULong.allocationSize(value.`toolResultBudgetRelaxedBytes`) +
             FfiConverterFloat.allocationSize(value.`toolResultTruncationPressureRatio`) +
@@ -2633,7 +2626,9 @@ public object FfiConverterTypeFfiAgentConfig: FfiConverterRustBuffer<FfiAgentCon
             FfiConverterUInt.write(value.`toolRetryLimit`, buf)
             FfiConverterUInt.write(value.`modelApiRetryLimit`, buf)
             FfiConverterULong.write(value.`modelApiRetryBaseDelayMs`, buf)
-            FfiConverterString.write(value.`toolSemanticsJson`, buf)
+            FfiConverterOptionalTypeFfiToolSemantics.write(value.`toolSemantics`, buf)
+            FfiConverterSequenceTypeFfiToolSpec.write(value.`toolSpecs`, buf)
+            FfiConverterTypeFfiToolCallFormat.write(value.`toolCallFormat`, buf)
             FfiConverterULong.write(value.`toolResultBudgetCloudBytes`, buf)
             FfiConverterULong.write(value.`toolResultBudgetRelaxedBytes`, buf)
             FfiConverterFloat.write(value.`toolResultTruncationPressureRatio`, buf)
@@ -2709,6 +2704,178 @@ public object FfiConverterTypeFfiAgentMessage: FfiConverterRustBuffer<FfiAgentMe
             FfiConverterTypeFfiAgentRole.write(value.`role`, buf)
             FfiConverterString.write(value.`content`, buf)
             FfiConverterString.write(value.`metadataJson`, buf)
+    }
+}
+
+
+
+data class FfiArtifactSquashSemantics (
+    var `appendToolName`: kotlin.String, 
+    var `idField`: kotlin.String, 
+    var `blocksField`: kotlin.String, 
+    var `totalBlocksResultField`: kotlin.String, 
+    var `statusField`: kotlin.String, 
+    var `successStatusValue`: kotlin.String, 
+    var `summaryTemplate`: kotlin.String, 
+    var `continuationInstruction`: kotlin.String, 
+    var `snippetMaxChars`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiArtifactSquashSemantics: FfiConverterRustBuffer<FfiArtifactSquashSemantics> {
+    override fun read(buf: ByteBuffer): FfiArtifactSquashSemantics {
+        return FfiArtifactSquashSemantics(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiArtifactSquashSemantics) = (
+            FfiConverterString.allocationSize(value.`appendToolName`) +
+            FfiConverterString.allocationSize(value.`idField`) +
+            FfiConverterString.allocationSize(value.`blocksField`) +
+            FfiConverterString.allocationSize(value.`totalBlocksResultField`) +
+            FfiConverterString.allocationSize(value.`statusField`) +
+            FfiConverterString.allocationSize(value.`successStatusValue`) +
+            FfiConverterString.allocationSize(value.`summaryTemplate`) +
+            FfiConverterString.allocationSize(value.`continuationInstruction`) +
+            FfiConverterULong.allocationSize(value.`snippetMaxChars`)
+    )
+
+    override fun write(value: FfiArtifactSquashSemantics, buf: ByteBuffer) {
+            FfiConverterString.write(value.`appendToolName`, buf)
+            FfiConverterString.write(value.`idField`, buf)
+            FfiConverterString.write(value.`blocksField`, buf)
+            FfiConverterString.write(value.`totalBlocksResultField`, buf)
+            FfiConverterString.write(value.`statusField`, buf)
+            FfiConverterString.write(value.`successStatusValue`, buf)
+            FfiConverterString.write(value.`summaryTemplate`, buf)
+            FfiConverterString.write(value.`continuationInstruction`, buf)
+            FfiConverterULong.write(value.`snippetMaxChars`, buf)
+    }
+}
+
+
+
+/**
+ * One artifact continuation anchor, mirroring
+ * [`crate::state_ledger::ArtifactStateAnchor`] field-for-field
+ * (ENC-308 item 9).
+ */
+data class FfiArtifactStateAnchor (
+    var `artifactId`: kotlin.String, 
+    var `observedTotalBlocks`: kotlin.UInt?, 
+    var `lastBlockPreview`: kotlin.String, 
+    var `continuationInstruction`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiArtifactStateAnchor: FfiConverterRustBuffer<FfiArtifactStateAnchor> {
+    override fun read(buf: ByteBuffer): FfiArtifactStateAnchor {
+        return FfiArtifactStateAnchor(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiArtifactStateAnchor) = (
+            FfiConverterString.allocationSize(value.`artifactId`) +
+            FfiConverterOptionalUInt.allocationSize(value.`observedTotalBlocks`) +
+            FfiConverterString.allocationSize(value.`lastBlockPreview`) +
+            FfiConverterString.allocationSize(value.`continuationInstruction`)
+    )
+
+    override fun write(value: FfiArtifactStateAnchor, buf: ByteBuffer) {
+            FfiConverterString.write(value.`artifactId`, buf)
+            FfiConverterOptionalUInt.write(value.`observedTotalBlocks`, buf)
+            FfiConverterString.write(value.`lastBlockPreview`, buf)
+            FfiConverterString.write(value.`continuationInstruction`, buf)
+    }
+}
+
+
+
+data class FfiArtifactToolSemantics (
+    var `startToolName`: kotlin.String, 
+    var `appendToolName`: kotlin.String, 
+    var `idField`: kotlin.String, 
+    var `appendBlocksField`: kotlin.String, 
+    var `completionField`: kotlin.String, 
+    var `statusField`: kotlin.String, 
+    var `successStatusValue`: kotlin.String, 
+    var `syntheticCallIdPrefix`: kotlin.String, 
+    /**
+     * JSON payload for `empty_append_payload_value` (ENC-297 D3): parsed
+     * once at conversion. `None` maps to JSON null, which is also the core
+     * serde default for the field, so `None` round-trips symmetrically with
+     * a JSON-null payload. Malformed input is an `AgentException` naming
+     * this field.
+     */
+    var `emptyAppendPayloadValueJson`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiArtifactToolSemantics: FfiConverterRustBuffer<FfiArtifactToolSemantics> {
+    override fun read(buf: ByteBuffer): FfiArtifactToolSemantics {
+        return FfiArtifactToolSemantics(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiArtifactToolSemantics) = (
+            FfiConverterString.allocationSize(value.`startToolName`) +
+            FfiConverterString.allocationSize(value.`appendToolName`) +
+            FfiConverterString.allocationSize(value.`idField`) +
+            FfiConverterString.allocationSize(value.`appendBlocksField`) +
+            FfiConverterString.allocationSize(value.`completionField`) +
+            FfiConverterString.allocationSize(value.`statusField`) +
+            FfiConverterString.allocationSize(value.`successStatusValue`) +
+            FfiConverterString.allocationSize(value.`syntheticCallIdPrefix`) +
+            FfiConverterOptionalString.allocationSize(value.`emptyAppendPayloadValueJson`)
+    )
+
+    override fun write(value: FfiArtifactToolSemantics, buf: ByteBuffer) {
+            FfiConverterString.write(value.`startToolName`, buf)
+            FfiConverterString.write(value.`appendToolName`, buf)
+            FfiConverterString.write(value.`idField`, buf)
+            FfiConverterString.write(value.`appendBlocksField`, buf)
+            FfiConverterString.write(value.`completionField`, buf)
+            FfiConverterString.write(value.`statusField`, buf)
+            FfiConverterString.write(value.`successStatusValue`, buf)
+            FfiConverterString.write(value.`syntheticCallIdPrefix`, buf)
+            FfiConverterOptionalString.write(value.`emptyAppendPayloadValueJson`, buf)
     }
 }
 
@@ -2865,6 +3032,150 @@ public object FfiConverterTypeFfiContextReference: FfiConverterRustBuffer<FfiCon
 
 
 
+data class FfiDefaultValue (
+    var `key`: kotlin.String, 
+    var `valueJson`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiDefaultValue: FfiConverterRustBuffer<FfiDefaultValue> {
+    override fun read(buf: ByteBuffer): FfiDefaultValue {
+        return FfiDefaultValue(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiDefaultValue) = (
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterString.allocationSize(value.`valueJson`)
+    )
+
+    override fun write(value: FfiDefaultValue, buf: ByteBuffer) {
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterString.write(value.`valueJson`, buf)
+    }
+}
+
+
+
+data class FfiDiscoveryGateExemption (
+    var `toolName`: kotlin.String, 
+    var `activates`: kotlin.Boolean, 
+    var `reason`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiDiscoveryGateExemption: FfiConverterRustBuffer<FfiDiscoveryGateExemption> {
+    override fun read(buf: ByteBuffer): FfiDiscoveryGateExemption {
+        return FfiDiscoveryGateExemption(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiDiscoveryGateExemption) = (
+            FfiConverterString.allocationSize(value.`toolName`) +
+            FfiConverterBoolean.allocationSize(value.`activates`) +
+            FfiConverterString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: FfiDiscoveryGateExemption, buf: ByteBuffer) {
+            FfiConverterString.write(value.`toolName`, buf)
+            FfiConverterBoolean.write(value.`activates`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+    }
+}
+
+
+
+data class FfiFieldHint (
+    var `name`: kotlin.String, 
+    var `ty`: kotlin.String, 
+    var `description`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiFieldHint: FfiConverterRustBuffer<FfiFieldHint> {
+    override fun read(buf: ByteBuffer): FfiFieldHint {
+        return FfiFieldHint(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiFieldHint) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`ty`) +
+            FfiConverterString.allocationSize(value.`description`)
+    )
+
+    override fun write(value: FfiFieldHint, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`ty`, buf)
+            FfiConverterString.write(value.`description`, buf)
+    }
+}
+
+
+
+/**
+ * FFI twin of [`IncludedFile`] (ENC-308 B1): one host-supplied file in
+ * the session context's `included_files` list.
+ */
+data class FfiIncludedFile (
+    var `path`: kotlin.String, 
+    var `tokenEstimate`: kotlin.UInt, 
+    var `content`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiIncludedFile: FfiConverterRustBuffer<FfiIncludedFile> {
+    override fun read(buf: ByteBuffer): FfiIncludedFile {
+        return FfiIncludedFile(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiIncludedFile) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterUInt.allocationSize(value.`tokenEstimate`) +
+            FfiConverterString.allocationSize(value.`content`)
+    )
+
+    override fun write(value: FfiIncludedFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterUInt.write(value.`tokenEstimate`, buf)
+            FfiConverterString.write(value.`content`, buf)
+    }
+}
+
+
+
 data class FfiLongLoopPolicy (
     var `maxToolTurns`: kotlin.UInt, 
     var `sidecarByteBudgetPerCall`: kotlin.ULong, 
@@ -2984,17 +3295,20 @@ public object FfiConverterTypeFfiManualCompactResult: FfiConverterRustBuffer<Ffi
 data class FfiModelRequest (
     var `sessionMessages`: List<FfiAgentMessage>, 
     var `systemPrompt`: kotlin.String, 
-    var `toolsSchemaJson`: kotlin.String, 
+    /**
+     * Active tools by name (ENC-305 D1): `ToolName` references into the
+     * session's `ToolUniverse`, resolved fallibly by
+     * [`FfiModelRequest::into_core`]. No JSON state crosses on the request.
+     */
+    var `activeTools`: List<kotlin.String>, 
     var `allowToolCall`: kotlin.Boolean, 
-    var `contextReferences`: List<FfiContextReference>, 
-    var `stateLedgerJson`: kotlin.String?, 
-    var `toolContextIndexJson`: kotlin.String?, 
-    var `fileContextIndexJson`: kotlin.String?, 
+    /**
+     * Context references by ID (ENC-305 D1): resolved against the
+     * session's `ContextStore` by [`FfiModelRequest::into_core`].
+     */
+    var `contextReferenceIds`: List<kotlin.String>, 
     var `cacheHints`: List<kotlin.String>, 
     var `providerContext`: FfiProviderContextSnapshot, 
-    var `stateLedgerDeltaJson`: kotlin.String?, 
-    var `toolContextIndexDeltaJson`: kotlin.String?, 
-    var `fileContextIndexDeltaJson`: kotlin.String?, 
     var `retryAfterMs`: kotlin.ULong?, 
     var `modelRetryAttempt`: kotlin.UInt?
 ) {
@@ -3010,17 +3324,11 @@ public object FfiConverterTypeFfiModelRequest: FfiConverterRustBuffer<FfiModelRe
         return FfiModelRequest(
             FfiConverterSequenceTypeFfiAgentMessage.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterBoolean.read(buf),
-            FfiConverterSequenceTypeFfiContextReference.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterTypeFfiProviderContextSnapshot.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
             FfiConverterOptionalULong.read(buf),
             FfiConverterOptionalUInt.read(buf),
         )
@@ -3029,17 +3337,11 @@ public object FfiConverterTypeFfiModelRequest: FfiConverterRustBuffer<FfiModelRe
     override fun allocationSize(value: FfiModelRequest) = (
             FfiConverterSequenceTypeFfiAgentMessage.allocationSize(value.`sessionMessages`) +
             FfiConverterString.allocationSize(value.`systemPrompt`) +
-            FfiConverterString.allocationSize(value.`toolsSchemaJson`) +
+            FfiConverterSequenceString.allocationSize(value.`activeTools`) +
             FfiConverterBoolean.allocationSize(value.`allowToolCall`) +
-            FfiConverterSequenceTypeFfiContextReference.allocationSize(value.`contextReferences`) +
-            FfiConverterOptionalString.allocationSize(value.`stateLedgerJson`) +
-            FfiConverterOptionalString.allocationSize(value.`toolContextIndexJson`) +
-            FfiConverterOptionalString.allocationSize(value.`fileContextIndexJson`) +
+            FfiConverterSequenceString.allocationSize(value.`contextReferenceIds`) +
             FfiConverterSequenceString.allocationSize(value.`cacheHints`) +
             FfiConverterTypeFfiProviderContextSnapshot.allocationSize(value.`providerContext`) +
-            FfiConverterOptionalString.allocationSize(value.`stateLedgerDeltaJson`) +
-            FfiConverterOptionalString.allocationSize(value.`toolContextIndexDeltaJson`) +
-            FfiConverterOptionalString.allocationSize(value.`fileContextIndexDeltaJson`) +
             FfiConverterOptionalULong.allocationSize(value.`retryAfterMs`) +
             FfiConverterOptionalUInt.allocationSize(value.`modelRetryAttempt`)
     )
@@ -3047,17 +3349,11 @@ public object FfiConverterTypeFfiModelRequest: FfiConverterRustBuffer<FfiModelRe
     override fun write(value: FfiModelRequest, buf: ByteBuffer) {
             FfiConverterSequenceTypeFfiAgentMessage.write(value.`sessionMessages`, buf)
             FfiConverterString.write(value.`systemPrompt`, buf)
-            FfiConverterString.write(value.`toolsSchemaJson`, buf)
+            FfiConverterSequenceString.write(value.`activeTools`, buf)
             FfiConverterBoolean.write(value.`allowToolCall`, buf)
-            FfiConverterSequenceTypeFfiContextReference.write(value.`contextReferences`, buf)
-            FfiConverterOptionalString.write(value.`stateLedgerJson`, buf)
-            FfiConverterOptionalString.write(value.`toolContextIndexJson`, buf)
-            FfiConverterOptionalString.write(value.`fileContextIndexJson`, buf)
+            FfiConverterSequenceString.write(value.`contextReferenceIds`, buf)
             FfiConverterSequenceString.write(value.`cacheHints`, buf)
             FfiConverterTypeFfiProviderContextSnapshot.write(value.`providerContext`, buf)
-            FfiConverterOptionalString.write(value.`stateLedgerDeltaJson`, buf)
-            FfiConverterOptionalString.write(value.`toolContextIndexDeltaJson`, buf)
-            FfiConverterOptionalString.write(value.`fileContextIndexDeltaJson`, buf)
             FfiConverterOptionalULong.write(value.`retryAfterMs`, buf)
             FfiConverterOptionalUInt.write(value.`modelRetryAttempt`, buf)
     }
@@ -3152,6 +3448,38 @@ public object FfiConverterTypeFfiModelTurnFailureReport: FfiConverterRustBuffer<
             FfiConverterBoolean.write(value.`hadPartialOutput`, buf)
             FfiConverterUInt.write(value.`partialOutputChars`, buf)
             FfiConverterOptionalULong.write(value.`retryAfterMs`, buf)
+    }
+}
+
+
+
+data class FfiParameterAlias (
+    var `alias`: kotlin.String, 
+    var `canonical`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiParameterAlias: FfiConverterRustBuffer<FfiParameterAlias> {
+    override fun read(buf: ByteBuffer): FfiParameterAlias {
+        return FfiParameterAlias(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiParameterAlias) = (
+            FfiConverterString.allocationSize(value.`alias`) +
+            FfiConverterString.allocationSize(value.`canonical`)
+    )
+
+    override fun write(value: FfiParameterAlias, buf: ByteBuffer) {
+            FfiConverterString.write(value.`alias`, buf)
+            FfiConverterString.write(value.`canonical`, buf)
     }
 }
 
@@ -3337,12 +3665,69 @@ public object FfiConverterTypeFfiSessionCapabilities: FfiConverterRustBuffer<Ffi
 
 
 
+/**
+ * Typed session context at the FFI (ENC-308 item 8): mirrors
+ * [`SessionContext`]'s closed schema field-for-field, replacing the
+ * `session_context_json: String` parameter `create_session` used to
+ * parse leniently. The conversion is total — every field maps
+ * directly, there is no parse and no fallback.
+ */
+data class FfiSessionContext (
+    var `chatId`: kotlin.String?, 
+    var `userMessageId`: kotlin.String?, 
+    var `assistantMessageId`: kotlin.String?, 
+    var `historySnapshotIds`: List<kotlin.String>, 
+    var `pendingWork`: List<kotlin.String>, 
+    var `forceFinishBlocked`: kotlin.Boolean, 
+    var `includedFiles`: List<FfiIncludedFile>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiSessionContext: FfiConverterRustBuffer<FfiSessionContext> {
+    override fun read(buf: ByteBuffer): FfiSessionContext {
+        return FfiSessionContext(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeFfiIncludedFile.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiSessionContext) = (
+            FfiConverterOptionalString.allocationSize(value.`chatId`) +
+            FfiConverterOptionalString.allocationSize(value.`userMessageId`) +
+            FfiConverterOptionalString.allocationSize(value.`assistantMessageId`) +
+            FfiConverterSequenceString.allocationSize(value.`historySnapshotIds`) +
+            FfiConverterSequenceString.allocationSize(value.`pendingWork`) +
+            FfiConverterBoolean.allocationSize(value.`forceFinishBlocked`) +
+            FfiConverterSequenceTypeFfiIncludedFile.allocationSize(value.`includedFiles`)
+    )
+
+    override fun write(value: FfiSessionContext, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`chatId`, buf)
+            FfiConverterOptionalString.write(value.`userMessageId`, buf)
+            FfiConverterOptionalString.write(value.`assistantMessageId`, buf)
+            FfiConverterSequenceString.write(value.`historySnapshotIds`, buf)
+            FfiConverterSequenceString.write(value.`pendingWork`, buf)
+            FfiConverterBoolean.write(value.`forceFinishBlocked`, buf)
+            FfiConverterSequenceTypeFfiIncludedFile.write(value.`includedFiles`, buf)
+    }
+}
+
+
+
 data class FfiSessionIoParams (
     var `provider`: kotlin.String, 
     var `contextWindowTokens`: kotlin.UInt, 
-    var `toolCatalogJson`: kotlin.String, 
-    var `toolSchemaRegistryJson`: kotlin.String, 
-    var `toolsSchemaJson`: kotlin.String, 
+    var `toolSchemas`: List<FfiToolSchemaEntry>, 
     var `systemPrompt`: kotlin.String
 ) {
     
@@ -3357,9 +3742,7 @@ public object FfiConverterTypeFfiSessionIoParams: FfiConverterRustBuffer<FfiSess
         return FfiSessionIoParams(
             FfiConverterString.read(buf),
             FfiConverterUInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeFfiToolSchemaEntry.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -3367,19 +3750,91 @@ public object FfiConverterTypeFfiSessionIoParams: FfiConverterRustBuffer<FfiSess
     override fun allocationSize(value: FfiSessionIoParams) = (
             FfiConverterString.allocationSize(value.`provider`) +
             FfiConverterUInt.allocationSize(value.`contextWindowTokens`) +
-            FfiConverterString.allocationSize(value.`toolCatalogJson`) +
-            FfiConverterString.allocationSize(value.`toolSchemaRegistryJson`) +
-            FfiConverterString.allocationSize(value.`toolsSchemaJson`) +
+            FfiConverterSequenceTypeFfiToolSchemaEntry.allocationSize(value.`toolSchemas`) +
             FfiConverterString.allocationSize(value.`systemPrompt`)
     )
 
     override fun write(value: FfiSessionIoParams, buf: ByteBuffer) {
             FfiConverterString.write(value.`provider`, buf)
             FfiConverterUInt.write(value.`contextWindowTokens`, buf)
-            FfiConverterString.write(value.`toolCatalogJson`, buf)
-            FfiConverterString.write(value.`toolSchemaRegistryJson`, buf)
-            FfiConverterString.write(value.`toolsSchemaJson`, buf)
+            FfiConverterSequenceTypeFfiToolSchemaEntry.write(value.`toolSchemas`, buf)
             FfiConverterString.write(value.`systemPrompt`, buf)
+    }
+}
+
+
+
+/**
+ * The state ledger as a typed record (ENC-308 item 9), mirroring
+ * [`crate::state_ledger::StateLedger`] field-for-field. Every field is
+ * a UniFFI-native shape (strings, string lists, one nested record
+ * list), so the ledger crosses the boundary as data — the
+ * `state_ledger_snapshot_json` string and its two silent `.ok()`
+ * conversions are gone.
+ */
+data class FfiStateLedger (
+    var `objective`: kotlin.String?, 
+    var `constraints`: List<kotlin.String>, 
+    var `decisions`: List<kotlin.String>, 
+    var `openQuestions`: List<kotlin.String>, 
+    var `touchedFiles`: List<kotlin.String>, 
+    var `toolDecisions`: List<kotlin.String>, 
+    var `artifactStates`: List<FfiArtifactStateAnchor>, 
+    var `summaryRefs`: List<kotlin.String>, 
+    var `historyRefs`: List<kotlin.String>, 
+    var `retired`: List<kotlin.String>, 
+    var `retirementArtifacts`: List<kotlin.String>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiStateLedger: FfiConverterRustBuffer<FfiStateLedger> {
+    override fun read(buf: ByteBuffer): FfiStateLedger {
+        return FfiStateLedger(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeFfiArtifactStateAnchor.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiStateLedger) = (
+            FfiConverterOptionalString.allocationSize(value.`objective`) +
+            FfiConverterSequenceString.allocationSize(value.`constraints`) +
+            FfiConverterSequenceString.allocationSize(value.`decisions`) +
+            FfiConverterSequenceString.allocationSize(value.`openQuestions`) +
+            FfiConverterSequenceString.allocationSize(value.`touchedFiles`) +
+            FfiConverterSequenceString.allocationSize(value.`toolDecisions`) +
+            FfiConverterSequenceTypeFfiArtifactStateAnchor.allocationSize(value.`artifactStates`) +
+            FfiConverterSequenceString.allocationSize(value.`summaryRefs`) +
+            FfiConverterSequenceString.allocationSize(value.`historyRefs`) +
+            FfiConverterSequenceString.allocationSize(value.`retired`) +
+            FfiConverterSequenceString.allocationSize(value.`retirementArtifacts`)
+    )
+
+    override fun write(value: FfiStateLedger, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`objective`, buf)
+            FfiConverterSequenceString.write(value.`constraints`, buf)
+            FfiConverterSequenceString.write(value.`decisions`, buf)
+            FfiConverterSequenceString.write(value.`openQuestions`, buf)
+            FfiConverterSequenceString.write(value.`touchedFiles`, buf)
+            FfiConverterSequenceString.write(value.`toolDecisions`, buf)
+            FfiConverterSequenceTypeFfiArtifactStateAnchor.write(value.`artifactStates`, buf)
+            FfiConverterSequenceString.write(value.`summaryRefs`, buf)
+            FfiConverterSequenceString.write(value.`historyRefs`, buf)
+            FfiConverterSequenceString.write(value.`retired`, buf)
+            FfiConverterSequenceString.write(value.`retirementArtifacts`, buf)
     }
 }
 
@@ -3452,7 +3907,12 @@ data class FfiSummaryRequest (
     var `trigger`: FfiCompactionTrigger, 
     var `focusInstruction`: kotlin.String?, 
     var `historyRef`: kotlin.String?, 
-    var `stateLedgerSnapshotJson`: kotlin.String?
+    /**
+     * The ledger as a typed record (ENC-308 item 9) — the JSON-string
+     * snapshot and its silent `.ok()` parse/serialize are gone; this
+     * conversion is total in both directions.
+     */
+    var `stateLedgerSnapshot`: FfiStateLedger?
 ) {
     
     companion object
@@ -3470,7 +3930,7 @@ public object FfiConverterTypeFfiSummaryRequest: FfiConverterRustBuffer<FfiSumma
             FfiConverterTypeFfiCompactionTrigger.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeFfiStateLedger.read(buf),
         )
     }
 
@@ -3481,7 +3941,7 @@ public object FfiConverterTypeFfiSummaryRequest: FfiConverterRustBuffer<FfiSumma
             FfiConverterTypeFfiCompactionTrigger.allocationSize(value.`trigger`) +
             FfiConverterOptionalString.allocationSize(value.`focusInstruction`) +
             FfiConverterOptionalString.allocationSize(value.`historyRef`) +
-            FfiConverterOptionalString.allocationSize(value.`stateLedgerSnapshotJson`)
+            FfiConverterOptionalTypeFfiStateLedger.allocationSize(value.`stateLedgerSnapshot`)
     )
 
     override fun write(value: FfiSummaryRequest, buf: ByteBuffer) {
@@ -3491,7 +3951,7 @@ public object FfiConverterTypeFfiSummaryRequest: FfiConverterRustBuffer<FfiSumma
             FfiConverterTypeFfiCompactionTrigger.write(value.`trigger`, buf)
             FfiConverterOptionalString.write(value.`focusInstruction`, buf)
             FfiConverterOptionalString.write(value.`historyRef`, buf)
-            FfiConverterOptionalString.write(value.`stateLedgerSnapshotJson`, buf)
+            FfiConverterOptionalTypeFfiStateLedger.write(value.`stateLedgerSnapshot`, buf)
     }
 }
 
@@ -3524,6 +3984,42 @@ public object FfiConverterTypeFfiSummaryResult: FfiConverterRustBuffer<FfiSummar
     override fun write(value: FfiSummaryResult, buf: ByteBuffer) {
             FfiConverterString.write(value.`summaryText`, buf)
             FfiConverterString.write(value.`lastMessageId`, buf)
+    }
+}
+
+
+
+data class FfiToolArgumentRepairRule (
+    var `toolName`: kotlin.String, 
+    var `aliases`: List<FfiParameterAlias>, 
+    var `specialValues`: List<FfiSpecialValueRepair>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolArgumentRepairRule: FfiConverterRustBuffer<FfiToolArgumentRepairRule> {
+    override fun read(buf: ByteBuffer): FfiToolArgumentRepairRule {
+        return FfiToolArgumentRepairRule(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeFfiParameterAlias.read(buf),
+            FfiConverterSequenceTypeFfiSpecialValueRepair.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolArgumentRepairRule) = (
+            FfiConverterString.allocationSize(value.`toolName`) +
+            FfiConverterSequenceTypeFfiParameterAlias.allocationSize(value.`aliases`) +
+            FfiConverterSequenceTypeFfiSpecialValueRepair.allocationSize(value.`specialValues`)
+    )
+
+    override fun write(value: FfiToolArgumentRepairRule, buf: ByteBuffer) {
+            FfiConverterString.write(value.`toolName`, buf)
+            FfiConverterSequenceTypeFfiParameterAlias.write(value.`aliases`, buf)
+            FfiConverterSequenceTypeFfiSpecialValueRepair.write(value.`specialValues`, buf)
     }
 }
 
@@ -3564,6 +4060,134 @@ public object FfiConverterTypeFfiToolCallRecord: FfiConverterRustBuffer<FfiToolC
             FfiConverterString.write(value.`name`, buf)
             FfiConverterString.write(value.`argumentsJson`, buf)
             FfiConverterOptionalTypeFfiRepairRecord.write(value.`repairMetadata`, buf)
+    }
+}
+
+
+
+data class FfiToolCanonicalShape (
+    var `toolName`: kotlin.String, 
+    var `orderedFields`: List<kotlin.String>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolCanonicalShape: FfiConverterRustBuffer<FfiToolCanonicalShape> {
+    override fun read(buf: ByteBuffer): FfiToolCanonicalShape {
+        return FfiToolCanonicalShape(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolCanonicalShape) = (
+            FfiConverterString.allocationSize(value.`toolName`) +
+            FfiConverterSequenceString.allocationSize(value.`orderedFields`)
+    )
+
+    override fun write(value: FfiToolCanonicalShape, buf: ByteBuffer) {
+            FfiConverterString.write(value.`toolName`, buf)
+            FfiConverterSequenceString.write(value.`orderedFields`, buf)
+    }
+}
+
+
+
+data class FfiToolCompactionSemantics (
+    var `artifactSquash`: FfiArtifactSquashSemantics?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolCompactionSemantics: FfiConverterRustBuffer<FfiToolCompactionSemantics> {
+    override fun read(buf: ByteBuffer): FfiToolCompactionSemantics {
+        return FfiToolCompactionSemantics(
+            FfiConverterOptionalTypeFfiArtifactSquashSemantics.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolCompactionSemantics) = (
+            FfiConverterOptionalTypeFfiArtifactSquashSemantics.allocationSize(value.`artifactSquash`)
+    )
+
+    override fun write(value: FfiToolCompactionSemantics, buf: ByteBuffer) {
+            FfiConverterOptionalTypeFfiArtifactSquashSemantics.write(value.`artifactSquash`, buf)
+    }
+}
+
+
+
+data class FfiToolDiscoverySemantics (
+    var `toolName`: kotlin.String, 
+    var `requestFieldName`: kotlin.String, 
+    var `gateExemptions`: List<FfiDiscoveryGateExemption>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolDiscoverySemantics: FfiConverterRustBuffer<FfiToolDiscoverySemantics> {
+    override fun read(buf: ByteBuffer): FfiToolDiscoverySemantics {
+        return FfiToolDiscoverySemantics(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeFfiDiscoveryGateExemption.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolDiscoverySemantics) = (
+            FfiConverterString.allocationSize(value.`toolName`) +
+            FfiConverterString.allocationSize(value.`requestFieldName`) +
+            FfiConverterSequenceTypeFfiDiscoveryGateExemption.allocationSize(value.`gateExemptions`)
+    )
+
+    override fun write(value: FfiToolDiscoverySemantics, buf: ByteBuffer) {
+            FfiConverterString.write(value.`toolName`, buf)
+            FfiConverterString.write(value.`requestFieldName`, buf)
+            FfiConverterSequenceTypeFfiDiscoveryGateExemption.write(value.`gateExemptions`, buf)
+    }
+}
+
+
+
+data class FfiToolGreedyExtensionSemantics (
+    var `toolName`: kotlin.String, 
+    var `extraTurns`: kotlin.UInt
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolGreedyExtensionSemantics: FfiConverterRustBuffer<FfiToolGreedyExtensionSemantics> {
+    override fun read(buf: ByteBuffer): FfiToolGreedyExtensionSemantics {
+        return FfiToolGreedyExtensionSemantics(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolGreedyExtensionSemantics) = (
+            FfiConverterString.allocationSize(value.`toolName`) +
+            FfiConverterUInt.allocationSize(value.`extraTurns`)
+    )
+
+    override fun write(value: FfiToolGreedyExtensionSemantics, buf: ByteBuffer) {
+            FfiConverterString.write(value.`toolName`, buf)
+            FfiConverterUInt.write(value.`extraTurns`, buf)
     }
 }
 
@@ -3685,6 +4309,46 @@ public object FfiConverterTypeFfiToolParseField: FfiConverterRustBuffer<FfiToolP
 
 
 
+data class FfiToolResultPolicy (
+    var `toolName`: kotlin.String, 
+    var `spillStoredCopyOnly`: kotlin.Boolean, 
+    var `skipResultTruncation`: kotlin.Boolean, 
+    var `preserveInMicroCompaction`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolResultPolicy: FfiConverterRustBuffer<FfiToolResultPolicy> {
+    override fun read(buf: ByteBuffer): FfiToolResultPolicy {
+        return FfiToolResultPolicy(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolResultPolicy) = (
+            FfiConverterString.allocationSize(value.`toolName`) +
+            FfiConverterBoolean.allocationSize(value.`spillStoredCopyOnly`) +
+            FfiConverterBoolean.allocationSize(value.`skipResultTruncation`) +
+            FfiConverterBoolean.allocationSize(value.`preserveInMicroCompaction`)
+    )
+
+    override fun write(value: FfiToolResultPolicy, buf: ByteBuffer) {
+            FfiConverterString.write(value.`toolName`, buf)
+            FfiConverterBoolean.write(value.`spillStoredCopyOnly`, buf)
+            FfiConverterBoolean.write(value.`skipResultTruncation`, buf)
+            FfiConverterBoolean.write(value.`preserveInMicroCompaction`, buf)
+    }
+}
+
+
+
 data class FfiToolResultRecord (
     var `callId`: kotlin.String, 
     var `resultJson`: kotlin.String, 
@@ -3724,6 +4388,192 @@ public object FfiConverterTypeFfiToolResultRecord: FfiConverterRustBuffer<FfiToo
             FfiConverterBoolean.write(value.`truncated`, buf)
             FfiConverterBoolean.write(value.`softFailure`, buf)
             FfiConverterSequenceString.write(value.`activatedToolNames`, buf)
+    }
+}
+
+
+
+/**
+ * One tool-schema entry at the FFI session boundary (ENC-295, registry
+ * removed ENC-296).
+ *
+ * The five typed fields ARE the contract: the host builds these records in
+ * its own language, so a malformed entry (missing/duplicate name) is
+ * rejected at conversion — unlike the legacy raw JSON strings, whose shape
+ * was only assumed. Keys outside these fields are not carried across the
+ * boundary. Only the engine-consumed fields travel here (name, description,
+ * reproducible, deferrable, max_result_bytes); the host keeps full
+ * parameter schemas in its own registry.
+ */
+data class FfiToolSchemaEntry (
+    var `name`: kotlin.String, 
+    var `description`: kotlin.String?, 
+    var `reproducible`: kotlin.Boolean?, 
+    var `deferrable`: kotlin.Boolean?, 
+    var `maxResultBytes`: kotlin.ULong?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolSchemaEntry: FfiConverterRustBuffer<FfiToolSchemaEntry> {
+    override fun read(buf: ByteBuffer): FfiToolSchemaEntry {
+        return FfiToolSchemaEntry(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolSchemaEntry) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`description`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`reproducible`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`deferrable`) +
+            FfiConverterOptionalULong.allocationSize(value.`maxResultBytes`)
+    )
+
+    override fun write(value: FfiToolSchemaEntry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`description`, buf)
+            FfiConverterOptionalBoolean.write(value.`reproducible`, buf)
+            FfiConverterOptionalBoolean.write(value.`deferrable`, buf)
+            FfiConverterOptionalULong.write(value.`maxResultBytes`, buf)
+    }
+}
+
+
+
+data class FfiToolSchemaHint (
+    var `requiredFields`: List<FfiFieldHint>, 
+    var `defaults`: List<FfiDefaultValue>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolSchemaHint: FfiConverterRustBuffer<FfiToolSchemaHint> {
+    override fun read(buf: ByteBuffer): FfiToolSchemaHint {
+        return FfiToolSchemaHint(
+            FfiConverterSequenceTypeFfiFieldHint.read(buf),
+            FfiConverterSequenceTypeFfiDefaultValue.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolSchemaHint) = (
+            FfiConverterSequenceTypeFfiFieldHint.allocationSize(value.`requiredFields`) +
+            FfiConverterSequenceTypeFfiDefaultValue.allocationSize(value.`defaults`)
+    )
+
+    override fun write(value: FfiToolSchemaHint, buf: ByteBuffer) {
+            FfiConverterSequenceTypeFfiFieldHint.write(value.`requiredFields`, buf)
+            FfiConverterSequenceTypeFfiDefaultValue.write(value.`defaults`, buf)
+    }
+}
+
+
+
+/**
+ * Typed mirror of [`ToolSemanticsConfig`] minus the catalog (ENC-297 D1):
+ * the catalog tools travel as a sibling `Vec<FfiToolSpec>` on
+ * `FfiAgentConfig`, so conversion leaves `catalog` empty and the agent
+ * config constructor assigns the sibling specs before validating.
+ */
+data class FfiToolSemantics (
+    var `discovery`: FfiToolDiscoverySemantics?, 
+    var `artifact`: FfiArtifactToolSemantics?, 
+    var `argumentRepairs`: List<FfiToolArgumentRepairRule>, 
+    var `canonicalShapes`: List<FfiToolCanonicalShape>, 
+    var `resultPolicies`: List<FfiToolResultPolicy>, 
+    var `compaction`: FfiToolCompactionSemantics, 
+    var `greedyExtensionTools`: List<FfiToolGreedyExtensionSemantics>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolSemantics: FfiConverterRustBuffer<FfiToolSemantics> {
+    override fun read(buf: ByteBuffer): FfiToolSemantics {
+        return FfiToolSemantics(
+            FfiConverterOptionalTypeFfiToolDiscoverySemantics.read(buf),
+            FfiConverterOptionalTypeFfiArtifactToolSemantics.read(buf),
+            FfiConverterSequenceTypeFfiToolArgumentRepairRule.read(buf),
+            FfiConverterSequenceTypeFfiToolCanonicalShape.read(buf),
+            FfiConverterSequenceTypeFfiToolResultPolicy.read(buf),
+            FfiConverterTypeFfiToolCompactionSemantics.read(buf),
+            FfiConverterSequenceTypeFfiToolGreedyExtensionSemantics.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolSemantics) = (
+            FfiConverterOptionalTypeFfiToolDiscoverySemantics.allocationSize(value.`discovery`) +
+            FfiConverterOptionalTypeFfiArtifactToolSemantics.allocationSize(value.`artifact`) +
+            FfiConverterSequenceTypeFfiToolArgumentRepairRule.allocationSize(value.`argumentRepairs`) +
+            FfiConverterSequenceTypeFfiToolCanonicalShape.allocationSize(value.`canonicalShapes`) +
+            FfiConverterSequenceTypeFfiToolResultPolicy.allocationSize(value.`resultPolicies`) +
+            FfiConverterTypeFfiToolCompactionSemantics.allocationSize(value.`compaction`) +
+            FfiConverterSequenceTypeFfiToolGreedyExtensionSemantics.allocationSize(value.`greedyExtensionTools`)
+    )
+
+    override fun write(value: FfiToolSemantics, buf: ByteBuffer) {
+            FfiConverterOptionalTypeFfiToolDiscoverySemantics.write(value.`discovery`, buf)
+            FfiConverterOptionalTypeFfiArtifactToolSemantics.write(value.`artifact`, buf)
+            FfiConverterSequenceTypeFfiToolArgumentRepairRule.write(value.`argumentRepairs`, buf)
+            FfiConverterSequenceTypeFfiToolCanonicalShape.write(value.`canonicalShapes`, buf)
+            FfiConverterSequenceTypeFfiToolResultPolicy.write(value.`resultPolicies`, buf)
+            FfiConverterTypeFfiToolCompactionSemantics.write(value.`compaction`, buf)
+            FfiConverterSequenceTypeFfiToolGreedyExtensionSemantics.write(value.`greedyExtensionTools`, buf)
+    }
+}
+
+
+
+data class FfiToolSpec (
+    var `name`: kotlin.String, 
+    var `aliases`: List<kotlin.String>, 
+    var `reproducible`: kotlin.Boolean, 
+    var `schemaHint`: FfiToolSchemaHint?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolSpec: FfiConverterRustBuffer<FfiToolSpec> {
+    override fun read(buf: ByteBuffer): FfiToolSpec {
+        return FfiToolSpec(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeFfiToolSchemaHint.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolSpec) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterSequenceString.allocationSize(value.`aliases`) +
+            FfiConverterBoolean.allocationSize(value.`reproducible`) +
+            FfiConverterOptionalTypeFfiToolSchemaHint.allocationSize(value.`schemaHint`)
+    )
+
+    override fun write(value: FfiToolSpec, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterSequenceString.write(value.`aliases`, buf)
+            FfiConverterBoolean.write(value.`reproducible`, buf)
+            FfiConverterOptionalTypeFfiToolSchemaHint.write(value.`schemaHint`, buf)
     }
 }
 
@@ -4672,10 +5522,9 @@ enum class FfiContextReferenceKind {
     TERMINAL_OUTPUT,
     HISTORY_SNAPSHOT,
     ARTIFACT_SNAPSHOT,
+    TOOL_INDEX,
     FILE_OUTLINE,
-    FILE_CHUNK,
-    TOOL_SCHEMA,
-    TOOL_CATALOG_INDEX;
+    FILE_CHUNK;
     companion object
 }
 
@@ -4815,6 +5664,145 @@ public object FfiConverterTypeFfiModelApiErrorClass: FfiConverterRustBuffer<FfiM
     override fun allocationSize(value: FfiModelApiErrorClass) = 4UL
 
     override fun write(value: FfiModelApiErrorClass, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class FfiSpecialValueRepair {
+    
+    data class ScalarToArray(
+        val `source`: kotlin.String, 
+        val `target`: kotlin.String) : FfiSpecialValueRepair() {
+        companion object
+    }
+    
+    data class StripLeadingBracketFromArrayStrings(
+        val `field`: kotlin.String) : FfiSpecialValueRepair() {
+        companion object
+    }
+    
+    data class ValidateStringifiedJsonArray(
+        val `field`: kotlin.String) : FfiSpecialValueRepair() {
+        companion object
+    }
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiSpecialValueRepair : FfiConverterRustBuffer<FfiSpecialValueRepair>{
+    override fun read(buf: ByteBuffer): FfiSpecialValueRepair {
+        return when(buf.getInt()) {
+            1 -> FfiSpecialValueRepair.ScalarToArray(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            2 -> FfiSpecialValueRepair.StripLeadingBracketFromArrayStrings(
+                FfiConverterString.read(buf),
+                )
+            3 -> FfiSpecialValueRepair.ValidateStringifiedJsonArray(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiSpecialValueRepair) = when(value) {
+        is FfiSpecialValueRepair.ScalarToArray -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`source`)
+                + FfiConverterString.allocationSize(value.`target`)
+            )
+        }
+        is FfiSpecialValueRepair.StripLeadingBracketFromArrayStrings -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`field`)
+            )
+        }
+        is FfiSpecialValueRepair.ValidateStringifiedJsonArray -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`field`)
+            )
+        }
+    }
+
+    override fun write(value: FfiSpecialValueRepair, buf: ByteBuffer) {
+        when(value) {
+            is FfiSpecialValueRepair.ScalarToArray -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`source`, buf)
+                FfiConverterString.write(value.`target`, buf)
+                Unit
+            }
+            is FfiSpecialValueRepair.StripLeadingBracketFromArrayStrings -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`field`, buf)
+                Unit
+            }
+            is FfiSpecialValueRepair.ValidateStringifiedJsonArray -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`field`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Host-declared tool-call format (ENC-300 D2): the FFI mirror of
+ * [`crate::tool_call_format::ToolCallFormat`]. NOT inside `tool_semantics`;
+ * the provider string is untouched.
+ *
+ * Host migration note (ENC-300, intended per ratified design — not a
+ * defect): hosts that never set this field get `Structured` and stop mining
+ * body text; text-envelope hosts must declare their shape. The FFI surface
+ * is breaking on purpose (new field/params).
+ */
+
+enum class FfiToolCallFormat {
+    
+    STRUCTURED,
+    DSML,
+    CDATA,
+    BRACKET_ARRAY,
+    XML_TOOL_CALL,
+    RAW_JSON,
+    CALL_BRACE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolCallFormat: FfiConverterRustBuffer<FfiToolCallFormat> {
+    override fun read(buf: ByteBuffer) = try {
+        FfiToolCallFormat.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiToolCallFormat) = 4UL
+
+    override fun write(value: FfiToolCallFormat, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -5008,168 +5996,6 @@ public object FfiConverterTypeFfiToolParseFailureReason : FfiConverterRustBuffer
 
 
 
-
-public interface AgentSummarizerCallback {
-    
-    fun `summarize`(`request`: FfiSummaryRequest): FfiSummaryResult
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceAgentSummarizerCallback {
-    internal object `summarize`: UniffiCallbackInterfaceAgentSummarizerCallbackMethod0 {
-        override fun callback(`uniffiHandle`: Long,`request`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeAgentSummarizerCallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`summarize`(
-                    FfiConverterTypeFfiSummaryRequest.lift(`request`),
-                )
-            }
-            val writeReturn = { value: FfiSummaryResult -> uniffiOutReturn.setValue(FfiConverterTypeFfiSummaryResult.lower(value)) }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeAgentSummarizerCallback.handleMap.remove(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceAgentSummarizerCallback.UniffiByValue(
-        `summarize`,
-        uniffiFree,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_agent_core_fn_init_callback_vtable_agentsummarizercallback(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeAgentSummarizerCallback: FfiConverterCallbackInterface<AgentSummarizerCallback>()
-
-
-
-
-
-public interface AgentToolExecutorCallback {
-    
-    fun `executeTools`(`calls`: List<FfiToolCallRecord>): List<FfiToolResultRecord>
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceAgentToolExecutorCallback {
-    internal object `executeTools`: UniffiCallbackInterfaceAgentToolExecutorCallbackMethod0 {
-        override fun callback(`uniffiHandle`: Long,`calls`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeAgentToolExecutorCallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`executeTools`(
-                    FfiConverterSequenceTypeFfiToolCallRecord.lift(`calls`),
-                )
-            }
-            val writeReturn = { value: List<FfiToolResultRecord> -> uniffiOutReturn.setValue(FfiConverterSequenceTypeFfiToolResultRecord.lower(value)) }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeAgentToolExecutorCallback.handleMap.remove(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceAgentToolExecutorCallback.UniffiByValue(
-        `executeTools`,
-        uniffiFree,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_agent_core_fn_init_callback_vtable_agenttoolexecutorcallback(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeAgentToolExecutorCallback: FfiConverterCallbackInterface<AgentToolExecutorCallback>()
-
-
-
-
-
-/**
- * Kotlin / host transport — UniFFI callback (crate root required for UniFFI metadata).
- */
-public interface AgentTransportCallback {
-    
-    fun `completeModelTurn`(`request`: FfiModelRequest): FfiModelResponse
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceAgentTransportCallback {
-    internal object `completeModelTurn`: UniffiCallbackInterfaceAgentTransportCallbackMethod0 {
-        override fun callback(`uniffiHandle`: Long,`request`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeAgentTransportCallback.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`completeModelTurn`(
-                    FfiConverterTypeFfiModelRequest.lift(`request`),
-                )
-            }
-            val writeReturn = { value: FfiModelResponse -> uniffiOutReturn.setValue(FfiConverterTypeFfiModelResponse.lower(value)) }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeAgentTransportCallback.handleMap.remove(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceAgentTransportCallback.UniffiByValue(
-        `completeModelTurn`,
-        uniffiFree,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_agent_core_fn_init_callback_vtable_agenttransportcallback(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeAgentTransportCallback: FfiConverterCallbackInterface<AgentTransportCallback>()
-
-
-
-
 /**
  * @suppress
  */
@@ -5269,6 +6095,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -5291,6 +6149,70 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiArtifactSquashSemantics: FfiConverterRustBuffer<FfiArtifactSquashSemantics?> {
+    override fun read(buf: ByteBuffer): FfiArtifactSquashSemantics? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiArtifactSquashSemantics.read(buf)
+    }
+
+    override fun allocationSize(value: FfiArtifactSquashSemantics?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiArtifactSquashSemantics.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiArtifactSquashSemantics?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiArtifactSquashSemantics.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiArtifactToolSemantics: FfiConverterRustBuffer<FfiArtifactToolSemantics?> {
+    override fun read(buf: ByteBuffer): FfiArtifactToolSemantics? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiArtifactToolSemantics.read(buf)
+    }
+
+    override fun allocationSize(value: FfiArtifactToolSemantics?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiArtifactToolSemantics.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiArtifactToolSemantics?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiArtifactToolSemantics.write(value, buf)
         }
     }
 }
@@ -5333,28 +6255,124 @@ public object FfiConverterOptionalTypeFfiRepairRecord: FfiConverterRustBuffer<Ff
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeAgentSummarizerCallback: FfiConverterRustBuffer<AgentSummarizerCallback?> {
-    override fun read(buf: ByteBuffer): AgentSummarizerCallback? {
+public object FfiConverterOptionalTypeFfiStateLedger: FfiConverterRustBuffer<FfiStateLedger?> {
+    override fun read(buf: ByteBuffer): FfiStateLedger? {
         if (buf.get().toInt() == 0) {
             return null
         }
-        return FfiConverterTypeAgentSummarizerCallback.read(buf)
+        return FfiConverterTypeFfiStateLedger.read(buf)
     }
 
-    override fun allocationSize(value: AgentSummarizerCallback?): ULong {
+    override fun allocationSize(value: FfiStateLedger?): ULong {
         if (value == null) {
             return 1UL
         } else {
-            return 1UL + FfiConverterTypeAgentSummarizerCallback.allocationSize(value)
+            return 1UL + FfiConverterTypeFfiStateLedger.allocationSize(value)
         }
     }
 
-    override fun write(value: AgentSummarizerCallback?, buf: ByteBuffer) {
+    override fun write(value: FfiStateLedger?, buf: ByteBuffer) {
         if (value == null) {
             buf.put(0)
         } else {
             buf.put(1)
-            FfiConverterTypeAgentSummarizerCallback.write(value, buf)
+            FfiConverterTypeFfiStateLedger.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiToolDiscoverySemantics: FfiConverterRustBuffer<FfiToolDiscoverySemantics?> {
+    override fun read(buf: ByteBuffer): FfiToolDiscoverySemantics? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiToolDiscoverySemantics.read(buf)
+    }
+
+    override fun allocationSize(value: FfiToolDiscoverySemantics?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiToolDiscoverySemantics.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiToolDiscoverySemantics?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiToolDiscoverySemantics.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiToolSchemaHint: FfiConverterRustBuffer<FfiToolSchemaHint?> {
+    override fun read(buf: ByteBuffer): FfiToolSchemaHint? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiToolSchemaHint.read(buf)
+    }
+
+    override fun allocationSize(value: FfiToolSchemaHint?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiToolSchemaHint.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiToolSchemaHint?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiToolSchemaHint.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiToolSemantics: FfiConverterRustBuffer<FfiToolSemantics?> {
+    override fun read(buf: ByteBuffer): FfiToolSemantics? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiToolSemantics.read(buf)
+    }
+
+    override fun allocationSize(value: FfiToolSemantics?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiToolSemantics.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiToolSemantics?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiToolSemantics.write(value, buf)
         }
     }
 }
@@ -5421,6 +6439,34 @@ public object FfiConverterSequenceTypeFfiAgentMessage: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFfiArtifactStateAnchor: FfiConverterRustBuffer<List<FfiArtifactStateAnchor>> {
+    override fun read(buf: ByteBuffer): List<FfiArtifactStateAnchor> {
+        val len = buf.getInt()
+        return List<FfiArtifactStateAnchor>(len) {
+            FfiConverterTypeFfiArtifactStateAnchor.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiArtifactStateAnchor>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiArtifactStateAnchor.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiArtifactStateAnchor>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiArtifactStateAnchor.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFfiContextReference: FfiConverterRustBuffer<List<FfiContextReference>> {
     override fun read(buf: ByteBuffer): List<FfiContextReference> {
         val len = buf.getInt()
@@ -5439,6 +6485,146 @@ public object FfiConverterSequenceTypeFfiContextReference: FfiConverterRustBuffe
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiContextReference.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiDefaultValue: FfiConverterRustBuffer<List<FfiDefaultValue>> {
+    override fun read(buf: ByteBuffer): List<FfiDefaultValue> {
+        val len = buf.getInt()
+        return List<FfiDefaultValue>(len) {
+            FfiConverterTypeFfiDefaultValue.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiDefaultValue>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiDefaultValue.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiDefaultValue>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiDefaultValue.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiDiscoveryGateExemption: FfiConverterRustBuffer<List<FfiDiscoveryGateExemption>> {
+    override fun read(buf: ByteBuffer): List<FfiDiscoveryGateExemption> {
+        val len = buf.getInt()
+        return List<FfiDiscoveryGateExemption>(len) {
+            FfiConverterTypeFfiDiscoveryGateExemption.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiDiscoveryGateExemption>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiDiscoveryGateExemption.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiDiscoveryGateExemption>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiDiscoveryGateExemption.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiFieldHint: FfiConverterRustBuffer<List<FfiFieldHint>> {
+    override fun read(buf: ByteBuffer): List<FfiFieldHint> {
+        val len = buf.getInt()
+        return List<FfiFieldHint>(len) {
+            FfiConverterTypeFfiFieldHint.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiFieldHint>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiFieldHint.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiFieldHint>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiFieldHint.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiIncludedFile: FfiConverterRustBuffer<List<FfiIncludedFile>> {
+    override fun read(buf: ByteBuffer): List<FfiIncludedFile> {
+        val len = buf.getInt()
+        return List<FfiIncludedFile>(len) {
+            FfiConverterTypeFfiIncludedFile.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiIncludedFile>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiIncludedFile.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiIncludedFile>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiIncludedFile.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiParameterAlias: FfiConverterRustBuffer<List<FfiParameterAlias>> {
+    override fun read(buf: ByteBuffer): List<FfiParameterAlias> {
+        val len = buf.getInt()
+        return List<FfiParameterAlias>(len) {
+            FfiConverterTypeFfiParameterAlias.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiParameterAlias>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiParameterAlias.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiParameterAlias>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiParameterAlias.write(it, buf)
         }
     }
 }
@@ -5477,6 +6663,34 @@ public object FfiConverterSequenceTypeFfiRawToolCall: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFfiToolArgumentRepairRule: FfiConverterRustBuffer<List<FfiToolArgumentRepairRule>> {
+    override fun read(buf: ByteBuffer): List<FfiToolArgumentRepairRule> {
+        val len = buf.getInt()
+        return List<FfiToolArgumentRepairRule>(len) {
+            FfiConverterTypeFfiToolArgumentRepairRule.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiToolArgumentRepairRule>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiToolArgumentRepairRule.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiToolArgumentRepairRule>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiToolArgumentRepairRule.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFfiToolCallRecord: FfiConverterRustBuffer<List<FfiToolCallRecord>> {
     override fun read(buf: ByteBuffer): List<FfiToolCallRecord> {
         val len = buf.getInt()
@@ -5495,6 +6709,62 @@ public object FfiConverterSequenceTypeFfiToolCallRecord: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiToolCallRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiToolCanonicalShape: FfiConverterRustBuffer<List<FfiToolCanonicalShape>> {
+    override fun read(buf: ByteBuffer): List<FfiToolCanonicalShape> {
+        val len = buf.getInt()
+        return List<FfiToolCanonicalShape>(len) {
+            FfiConverterTypeFfiToolCanonicalShape.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiToolCanonicalShape>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiToolCanonicalShape.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiToolCanonicalShape>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiToolCanonicalShape.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiToolGreedyExtensionSemantics: FfiConverterRustBuffer<List<FfiToolGreedyExtensionSemantics>> {
+    override fun read(buf: ByteBuffer): List<FfiToolGreedyExtensionSemantics> {
+        val len = buf.getInt()
+        return List<FfiToolGreedyExtensionSemantics>(len) {
+            FfiConverterTypeFfiToolGreedyExtensionSemantics.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiToolGreedyExtensionSemantics>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiToolGreedyExtensionSemantics.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiToolGreedyExtensionSemantics>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiToolGreedyExtensionSemantics.write(it, buf)
         }
     }
 }
@@ -5561,6 +6831,34 @@ public object FfiConverterSequenceTypeFfiToolParseField: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFfiToolResultPolicy: FfiConverterRustBuffer<List<FfiToolResultPolicy>> {
+    override fun read(buf: ByteBuffer): List<FfiToolResultPolicy> {
+        val len = buf.getInt()
+        return List<FfiToolResultPolicy>(len) {
+            FfiConverterTypeFfiToolResultPolicy.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiToolResultPolicy>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiToolResultPolicy.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiToolResultPolicy>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiToolResultPolicy.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFfiToolResultRecord: FfiConverterRustBuffer<List<FfiToolResultRecord>> {
     override fun read(buf: ByteBuffer): List<FfiToolResultRecord> {
         val len = buf.getInt()
@@ -5579,6 +6877,62 @@ public object FfiConverterSequenceTypeFfiToolResultRecord: FfiConverterRustBuffe
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiToolResultRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiToolSchemaEntry: FfiConverterRustBuffer<List<FfiToolSchemaEntry>> {
+    override fun read(buf: ByteBuffer): List<FfiToolSchemaEntry> {
+        val len = buf.getInt()
+        return List<FfiToolSchemaEntry>(len) {
+            FfiConverterTypeFfiToolSchemaEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiToolSchemaEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiToolSchemaEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiToolSchemaEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiToolSchemaEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiToolSpec: FfiConverterRustBuffer<List<FfiToolSpec>> {
+    override fun read(buf: ByteBuffer): List<FfiToolSpec> {
+        val len = buf.getInt()
+        return List<FfiToolSpec>(len) {
+            FfiConverterTypeFfiToolSpec.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiToolSpec>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiToolSpec.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiToolSpec>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiToolSpec.write(it, buf)
         }
     }
 }
@@ -5637,62 +6991,102 @@ public object FfiConverterSequenceTypeFfiCompactionTier: FfiConverterRustBuffer<
             FfiConverterTypeFfiCompactionTier.write(it, buf)
         }
     }
-} fun `coerceProviderArguments`(`toolName`: kotlin.String, `argsJson`: kotlin.String, `toolSemanticsJson`: kotlin.String, `toolCatalogJson`: kotlin.String): FfiToolParseField {
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiSpecialValueRepair: FfiConverterRustBuffer<List<FfiSpecialValueRepair>> {
+    override fun read(buf: ByteBuffer): List<FfiSpecialValueRepair> {
+        val len = buf.getInt()
+        return List<FfiSpecialValueRepair>(len) {
+            FfiConverterTypeFfiSpecialValueRepair.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiSpecialValueRepair>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiSpecialValueRepair.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiSpecialValueRepair>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiSpecialValueRepair.write(it, buf)
+        }
+    }
+} fun `coerceProviderArguments`(`toolName`: kotlin.String, `argsJson`: kotlin.String, `toolSemantics`: FfiToolSemantics?, `toolSpecs`: List<FfiToolSpec>): FfiToolParseField {
             return FfiConverterTypeFfiToolParseField.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_func_coerce_provider_arguments(
-        FfiConverterString.lower(`toolName`),FfiConverterString.lower(`argsJson`),FfiConverterString.lower(`toolSemanticsJson`),FfiConverterString.lower(`toolCatalogJson`),_status)
+        FfiConverterString.lower(`toolName`),FfiConverterString.lower(`argsJson`),FfiConverterOptionalTypeFfiToolSemantics.lower(`toolSemantics`),FfiConverterSequenceTypeFfiToolSpec.lower(`toolSpecs`),_status)
 }
     )
     }
     
 
         /**
-         * Construct an [`AgentEngine`] wired to Kotlin callback implementations.
+         * Construct an [`AgentEngine`].
          *
-         * Callbacks are invoked on the **caller thread** (often a JNI worker thread). Kotlin must
-         * dispatch heavy work to `Dispatchers.IO` and never block the Android main thread.
-         */ fun `createAgentEngine`(`transport`: AgentTransportCallback, `executor`: AgentToolExecutorCallback, `summarizer`: AgentSummarizerCallback?): FfiAgentEngine {
+         * ENC-285: construction takes no host callbacks. The engine is driven exclusively
+         * through the polling surface (`create_session` / `next_action` / `submit_*`);
+         * the former `transport` / `executor` / `summarizer` callback parameters were
+         * decorative DI — stored but never invoked — and were removed with the
+         * `AgentEngine<T, E, S>` generics.
+         */ fun `createAgentEngine`(): FfiAgentEngine {
             return FfiConverterTypeFfiAgentEngine.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_func_create_agent_engine(
-        FfiConverterTypeAgentTransportCallback.lower(`transport`),FfiConverterTypeAgentToolExecutorCallback.lower(`executor`),FfiConverterOptionalTypeAgentSummarizerCallback.lower(`summarizer`),_status)
+        _status)
 }
     )
     }
     
- fun `createToolStreamGate`(`allowToolCall`: kotlin.Boolean): FfiToolStreamGate {
+ fun `createToolStreamGate`(`allowToolCall`: kotlin.Boolean, `toolCallFormat`: FfiToolCallFormat): FfiToolStreamGate {
             return FfiConverterTypeFfiToolStreamGate.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_func_create_tool_stream_gate(
-        FfiConverterBoolean.lower(`allowToolCall`),_status)
+        FfiConverterBoolean.lower(`allowToolCall`),FfiConverterTypeFfiToolCallFormat.lower(`toolCallFormat`),_status)
 }
     )
     }
     
- fun `hasLocalToolContract`(`systemPrompt`: kotlin.String, `toolCatalogJson`: kotlin.String): kotlin.Boolean {
+ fun `hasLocalToolContract`(`systemPrompt`: kotlin.String, `toolCallFormat`: FfiToolCallFormat, `toolSemantics`: FfiToolSemantics?, `toolSpecs`: List<FfiToolSpec>): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_func_has_local_tool_contract(
-        FfiConverterString.lower(`systemPrompt`),FfiConverterString.lower(`toolCatalogJson`),_status)
+        FfiConverterString.lower(`systemPrompt`),FfiConverterTypeFfiToolCallFormat.lower(`toolCallFormat`),FfiConverterOptionalTypeFfiToolSemantics.lower(`toolSemantics`),FfiConverterSequenceTypeFfiToolSpec.lower(`toolSpecs`),_status)
 }
     )
     }
     
- fun `parseToolCalls`(`raw`: kotlin.String, `toolSemanticsJson`: kotlin.String, `toolCatalogJson`: kotlin.String): FfiToolParseBatch {
+
+        /**
+         * Markerless-failure contract (ENC-300 m7, loud by design): only the
+         * declared `tool_call_format`'s parser runs on `raw`. Markerless text (no
+         * markers of the declared shape) is NOT silent success — it fails with a
+         * `MalformedEnvelope` failure naming the declared shape, and text in
+         * another shape's syntax fails the same way (no cross-shape fallback).
+         * [`ToolCallFormat::Structured`](crate::tool_call_format::ToolCallFormat::Structured)
+         * never mines text: it always returns an empty batch.
+         */ fun `parseToolCalls`(`raw`: kotlin.String, `toolCallFormat`: FfiToolCallFormat, `toolSemantics`: FfiToolSemantics?, `toolSpecs`: List<FfiToolSpec>): FfiToolParseBatch {
             return FfiConverterTypeFfiToolParseBatch.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_func_parse_tool_calls(
-        FfiConverterString.lower(`raw`),FfiConverterString.lower(`toolSemanticsJson`),FfiConverterString.lower(`toolCatalogJson`),_status)
+        FfiConverterString.lower(`raw`),FfiConverterTypeFfiToolCallFormat.lower(`toolCallFormat`),FfiConverterOptionalTypeFfiToolSemantics.lower(`toolSemantics`),FfiConverterSequenceTypeFfiToolSpec.lower(`toolSpecs`),_status)
 }
     )
     }
     
- fun `repairTool`(`name`: kotlin.String, `argsJson`: kotlin.String, `toolSemanticsJson`: kotlin.String, `toolCatalogJson`: kotlin.String): RepairResult {
+ fun `repairTool`(`name`: kotlin.String, `argsJson`: kotlin.String, `toolSemantics`: FfiToolSemantics?, `toolSpecs`: List<FfiToolSpec>): RepairResult {
             return FfiConverterTypeRepairResult.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_func_repair_tool(
-        FfiConverterString.lower(`name`),FfiConverterString.lower(`argsJson`),FfiConverterString.lower(`toolSemanticsJson`),FfiConverterString.lower(`toolCatalogJson`),_status)
+        FfiConverterString.lower(`name`),FfiConverterString.lower(`argsJson`),FfiConverterOptionalTypeFfiToolSemantics.lower(`toolSemantics`),FfiConverterSequenceTypeFfiToolSpec.lower(`toolSpecs`),_status)
 }
     )
     }

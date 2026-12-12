@@ -162,8 +162,7 @@ class CompleteSingleTurnRawSubmitTest {
 
         override fun parse(
             raw: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): ToolEnvelopeBatch {
             parseCalls.add(raw)
             error("MD-01/K-03: parse must not run in completeSingleTurn")
@@ -172,20 +171,18 @@ class CompleteSingleTurnRawSubmitTest {
         override fun coerceProviderArguments(
             toolName: String,
             argsJson: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ) = ToolEnvelopeField(toolName, argsJson, false, emptyList())
 
         override fun coerceProviderArguments(
             toolName: String,
             arguments: Map<String, *>,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ) = ToolEnvelopeField(toolName, "{}", false, emptyList())
 
         override fun hasLocalToolContract(
             systemPrompt: String?,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ) = false
 
         override fun buildToolResultMessage(resultJson: String) = resultJson

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -118,7 +119,7 @@ class ToolSearchWireDiscoveryTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = serializeToolNames(listOf("tool_discovery_tool", "web_search", "web_extract")),
+                        activeToolNames = listOf("tool_discovery_tool", "web_search", "web_extract"),
                         allowToolCall = true,
                     )
                     send(AgentLoopEvent.Finished)
@@ -162,14 +163,12 @@ class ToolSearchWireDiscoveryTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson =
-                            serializeToolNames(
-                                listOf(
+                        activeToolNames =
+                            listOf(
                                     "tool_discovery_tool",
                                     "web_search",
                                     "web_extract",
                                 ),
-                            ),
                         allowToolCall = true,
                     )
                     host
@@ -185,15 +184,13 @@ class ToolSearchWireDiscoveryTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson =
-                            serializeToolNames(
-                                listOf(
+                        activeToolNames =
+                            listOf(
                                     "tool_discovery_tool",
                                     "web_search",
                                     "web_extract",
                                     "append_blocks",
                                 ),
-                            ),
                         allowToolCall = true,
                     )
                     nextTurnCompleted.complete(Unit)
@@ -265,7 +262,7 @@ class ToolSearchWireDiscoveryTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = serializeToolNames(listOf("tool_discovery_tool")),
+                        activeToolNames = listOf("tool_discovery_tool"),
                         allowToolCall = true,
                     )
                     send(AgentLoopEvent.Finished)
@@ -327,7 +324,7 @@ class ToolSearchWireDiscoveryTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = serializeToolNames(listOf("tool_discovery_tool", "web_search")),
+                        activeToolNames = listOf("tool_discovery_tool", "web_search"),
                         allowToolCall = true,
                     )
                     send(AgentLoopEvent.Finished)
@@ -427,16 +424,13 @@ class ToolSearchWireDiscoveryTest {
             disclosureMode = disclosureMode,
         )
 
-    private fun serializeToolNames(names: List<String>): String =
-        names.joinToString(prefix = "[", postfix = "]") { name -> """{"name":"$name"}""" }
-
     private class CapturingAgentLoopPort(
         private val behavior: suspend ProducerScope<AgentLoopEvent>.(AgentLoopHostCallbacks) -> Unit,
     ) : AgentLoopPort {
         override fun execute(
             initialMessages: List<ChatMessage>,
             config: AgentLoopConfig,
-            sessionContext: Map<String, String>,
+            sessionContext: AgentLoopSessionContext,
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> =
             channelFlow {

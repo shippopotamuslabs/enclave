@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -28,7 +29,7 @@ class RustToolStreamGateContractTest {
 
     @Test
     fun k01ChunkedDsmlNeverEmittedViaPort() {
-        val handle = gatePort.create(allowToolCall = true)
+        val handle = gatePort.create(allowToolCall = true, toolCallFormat = AgentLoopToolCallFormat.DSML)
         var emitted = ""
         dsmlSample.chunked(17).forEach { chunk ->
             emitted += gatePort.push(handle, chunk).emittedPrefix
@@ -41,14 +42,14 @@ class RustToolStreamGateContractTest {
 
     @Test
     fun k03HasToolMarkupReflectsBufferedEnvelopeWithoutFinishing() {
-        val handle = gatePort.create(allowToolCall = true)
+        val handle = gatePort.create(allowToolCall = true, toolCallFormat = AgentLoopToolCallFormat.DSML)
         gatePort.push(handle, dsmlSample)
         assertTrue(gatePort.hasToolMarkup(handle), "K-03 hasToolMarkup")
     }
 
     @Test
     fun k02BufferedTextRetainsFullDsmlSample() {
-        val handle = gatePort.create(allowToolCall = true)
+        val handle = gatePort.create(allowToolCall = true, toolCallFormat = AgentLoopToolCallFormat.DSML)
         gatePort.push(handle, dsmlSample)
         assertEquals(dsmlSample, gatePort.bufferedText(handle), "K-02 bufferedText")
     }

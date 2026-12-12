@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.port.inference
 
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateFinish
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateHandle
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGatePushResult
 
 /**
@@ -9,7 +10,10 @@ import com.browntowndev.enclave.domain.model.inference.ToolStreamGatePushResult
  * Holds back partial tool markers during streaming; does not parse envelopes.
  */
 interface ToolStreamGatePort {
-    fun create(allowToolCall: Boolean): ToolStreamGateHandle
+    fun create(
+        allowToolCall: Boolean,
+        toolCallFormat: AgentLoopToolCallFormat = AgentLoopToolCallFormat.XML_TOOL_CALL,
+    ): ToolStreamGateHandle
 
     fun reset(handle: ToolStreamGateHandle)
 
