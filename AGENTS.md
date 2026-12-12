@@ -81,21 +81,6 @@ Canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §0 and §12.4 — dependencies
 
 **Violation response:** Stop and tell the user, in plain words, which contract the code would violate and where. Do not generate the violating code.
 
-### 3.2 Android Code — AndroJack Level 3 Protocol (Android Only)
-
-For every Kotlin, XML, or Gradle code block generated:
-
-1. **Pre-generation:** Call the appropriate `androjack` tool to ground the solution before writing code:
-   - Compose UI tasks → `mcp_androjack_material3_expressive`
-   - Dependency changes → `mcp_androjack_gradle_dependency_checker`
-   - API-level questions → `mcp_androjack_android_api_level_check`
-   - New components/APIs → `mcp_androjack_android_component_status`
-   - Architecture questions → `mcp_androjack_architecture_reference`
-
-2. **Post-generation:** Pass every generated code block through `mcp_androjack_android_code_validator` (minSdk 34, targetSdk 36).
-
-3. **FAIL verdict:** Fix internally and re-run validator. Never output code that fails validation.
-
 ### 3.3 Test Coverage — Mandatory
 
 Whenever production code is added or modified (new classes, public functions, logic in `:core:domain`, `:core:infrastructure:data`, `:core:infrastructure:inference`, ViewModels, repositories, mappers, use cases, or desktop screens and native crates):
@@ -211,7 +196,6 @@ commands are available.
 
 | MCP Server | When to use |
 |------------|-------------|
-| `androjack` | All Android/Kotlin validation, API research, dependency checks — **mandatory for all code generation** (Android only) |
 | `mobile-mcp` | Install APKs, interact with a running emulator/device, take screenshots (Android only) |
 | `google-developer-knowledge` / `firebase-mcp-server` | Official Android/Firebase/Google API documentation lookup |
 | `github-mcp-server` | PR creation, branch management, code search across the repo |
@@ -239,8 +223,7 @@ For Desktop tasks, use Cargo, Clippy, and Rustfmt CLI commands directly.
 `:app:assembleDebug`). Release artifacts do not satisfy preview rendering. If
 `Missing ComposeViewAdapter` appears, open the preview in Studio once and rebuild debug.
 
-**AndroJack vs Android CLI:** AndroJack validates **generated** code (§3.2). Android CLI
-queries the **running IDE** and devices. Use both; neither replaces the other.
+**Android CLI** queries the **running IDE** and devices.
 
 **Agent rule and recipes:** `docs/tools/android-studio-cli.md`,
 `docs/tools/pocket-crew-studio-bridge.md`.
@@ -266,7 +249,6 @@ Use scripts or hooks for deterministic behavior. Existing deterministic checks
 are Gradle tasks, npm scripts, Cargo tests, and scripts under `scripts/`. Do not
 invent hook config unless the repo adds checked-in hook infrastructure.
 
-Existing MCP config is `.cursor/mcp.json`, which configures `androjack`.
 The **Linear MCP is available to agents in-session** (`mcp__linear.*` tools listed in §7) for the Enclave team `ENC` — use it for ticket-first workflow (§3.7); it is not configured in `.cursor/mcp.json`.
 Android CLI is shell-based (not MCP); Studio bridge requires Quail + Gemini signed in.
 Candidate future integrations, if maintainers choose to add them: Firebase project operations and deeper emulator automation beyond `android emulator` / `mobile-mcp`.
