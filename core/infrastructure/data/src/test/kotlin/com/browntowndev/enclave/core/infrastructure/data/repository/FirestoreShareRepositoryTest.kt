@@ -13,6 +13,10 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.share.SharedChat
+import com.browntowndev.enclave.domain.model.share.SharedFileAttachment
+import com.browntowndev.enclave.domain.model.share.SharedMedia
+import com.browntowndev.enclave.domain.model.share.SharedMessage
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
@@ -25,11 +29,20 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verifyOrder
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.nio.charset.StandardCharsets
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 class FirestoreShareRepositoryTest {
     private val firestore = mockk<FirebaseFirestore>(relaxed = true)
@@ -273,6 +286,13 @@ class FirestoreShareRepositoryTest {
 
             assertNotNull(decrypted)
             assertEquals("Encrypted hello", decrypted?.messages?.single()?.content)
+
+            val payloadDto =
+                Json.decodeFromString<SharedChatDto>(
+                    decryptPayloadJson(uploadPayload.captured, oneTimeKey),
+                )
+            assertEquals("Encrypted hello", payloadDto.messages.single().content)
+            assertEquals("Encrypted hello", payloadDto.toDomain().messages.single().content)
         }
 
     @Test
@@ -345,6 +365,13 @@ class FirestoreShareRepositoryTest {
             val decrypted = repository.getSharedChat("share123", oneTimeKey)
 
             assertEquals(sourceChatId.value, decrypted?.sourceChatId)
+
+            val payloadDto =
+                Json.decodeFromString<SharedChatDto>(
+                    decryptPayloadJson(uploadPayload.captured, oneTimeKey),
+                )
+            assertEquals(sourceChatId.value, payloadDto.sourceChatId)
+            assertEquals(sourceChatId.value, payloadDto.toDomain().sourceChatId)
         }
 
     @Test
@@ -434,6 +461,116 @@ class FirestoreShareRepositoryTest {
                     .name,
             )
         }
+
+    @Test
+    fun `legacy payload without optional fields decodes through DTO to domain defaults`() {
+        val legacyJson =
+            """
+            {
+                "id": "legacy-share",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "hello",
+                        "timestamp": 1000
+                    }
+                ],
+                "media": [
+                    {
+                        "id": "media-1",
+                        "mediaType": "IMAGE",
+                        "originalMime": "image/jpeg"
+                    }
+                ],
+                "createdAt": 1000,
+                "expiresAt": 2000,
+                "shareUrl": ""
+            }
+            """.trimIndent()
+
+        val decoded = Json.decodeFromString<SharedChatDto>(legacyJson).toDomain()
+
+        assertEquals("legacy-share", decoded.id)
+        assertEquals(null, decoded.sourceChatId)
+        val message = decoded.messages.single()
+        assertEquals("", message.modelDisplayName)
+        assertTrue(message.attachedImageMediaIds.isEmpty())
+        assertTrue(message.generatedMediaIds.isEmpty())
+        assertTrue(message.fileAttachments.isEmpty())
+        val media = decoded.media.single()
+        assertEquals(null, media.encryptedBytes)
+        assertEquals(null, media.storagePath)
+
+        val withoutMediaJson =
+            """{"id":"legacy2","messages":[],"createdAt":1,"expiresAt":2,"shareUrl":""}"""
+        assertTrue(Json.decodeFromString<SharedChatDto>(withoutMediaJson).toDomain().media.isEmpty())
+    }
+
+    @Test
+    fun `DTO encoding omits default values like the pre-refactor payload`() {
+        val domain =
+            SharedChat(
+                id = "share-1",
+                messages =
+                    listOf(
+                        SharedMessage(
+                            role = "user",
+                            content = "hello",
+                            timestamp = 1000L,
+                            fileAttachments =
+                                listOf(
+                                    SharedFileAttachment(name = "a.txt", content = "hi"),
+                                ),
+                        ),
+                    ),
+                media =
+                    listOf(
+                        SharedMedia(
+                            id = "media-1",
+                            mediaType = "IMAGE",
+                            storagePath = "shared_chat_media/share-1/media-1",
+                            originalMime = "image/jpeg",
+                        ),
+                    ),
+                createdAt = 1000L,
+                expiresAt = 2000L,
+                shareUrl = "",
+                sourceChatId = "chat-1",
+            )
+
+        val json = Json.encodeToString(domain.toDto())
+
+        assertTrue(json.contains("\"sourceChatId\":\"chat-1\""))
+        assertTrue(
+            json.contains("\"storagePath\":\"shared_chat_media/share-1/media-1\""),
+        )
+        assertFalse(json.contains("\"modelDisplayName\""))
+        assertFalse(json.contains("\"attachedImageMediaIds\""))
+        assertFalse(json.contains("\"generatedMediaIds\""))
+        assertFalse(json.contains("\"encryptedBytes\""))
+        assertEquals(domain, Json.decodeFromString<SharedChatDto>(json).toDomain())
+    }
+
+    private fun decryptPayloadJson(
+        uploadPayload: Map<String, Any>,
+        oneTimeKey: String,
+    ): String {
+        val keyBytes = Base64.getUrlDecoder().decode(oneTimeKey)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            SecretKeySpec(keyBytes, "AES"),
+            GCMParameterSpec(
+                128,
+                Base64.getDecoder().decode(uploadPayload.getValue("iv") as String),
+            ),
+        )
+        val plaintext =
+            cipher.doFinal(
+                Base64.getDecoder().decode(uploadPayload.getValue("encryptedPayload") as String),
+            )
+        return String(plaintext, StandardCharsets.UTF_8)
+    }
 
     private fun serverResultData(): Map<String, String> =
         mapOf(
