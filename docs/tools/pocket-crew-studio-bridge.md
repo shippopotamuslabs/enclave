@@ -17,7 +17,7 @@ description: >-
 
 ```bash
 android studio check
-# Expect: READY  Enclave  /home/sean/Code/pocket-crew
+# Expect: READY  Enclave  <path-to-enclave-checkout>
 ```
 
 ## Compose preview workflow (debug)

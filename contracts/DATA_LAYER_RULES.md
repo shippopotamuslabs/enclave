@@ -1,93 +1,47 @@
 # DATA_LAYER_RULES.md
-**Enclave – Data Layer Contract v2.4**
 
-Rules for the `:core:infrastructure:data` module: Room database, repositories, entities, mappers, Firebase/network integration, WorkManager, and persistence.
+Scope: `:core:infrastructure:data` — Room, entities/DAOs, repositories,
+mapping, Firebase/network persistence, WorkManager. Enforce with
+`ARCHITECTURE_RULES.md`; port ownership canon is the architecture gospel §4.
 
-Always enforce together with `ARCHITECTURE_RULES.md`.
+## Schema truth
 
----
+The exported Room schema is the only schema reference. `@Database` version and
+entity list live in `EnclaveDatabase.kt`; generated JSON lives under
+`core/infrastructure/data/schemas/com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase/`
+(`room.schemaLocation` in the data module's build file). Read the JSON matching
+the current version — never copy illustrative tables into code or docs, and
+never infer tables from older schema files in that directory.
 
-## Strict Boundaries
+**Schema lock:** schema changes need explicit developer authorization. Never
+add tables/columns for transient UI state (`is_typing`, `is_loading`) —
+that state belongs in the UI layer.
 
-| Always | Never |
-|--------|-------|
-| Return `Flow<List<Entity>>` for observable queries. | Modify the database schema for transient UI state (e.g., `is_typing`). |
-| Map Entity ↔ Domain strictly inside the `:core:infrastructure:data` module. | Expose Room `@Entity` classes or Room annotations to `:app`, feature modules, or `:core:domain`. |
-| Use `@Transaction` for multi-table operations. | Return domain models directly from DAOs. |
-| Use `withContext(Dispatchers.IO)` for heavy file/hash ops. | Wrap Room DAO calls in manual `withContext(Dispatchers.IO)`. |
-| Store timestamps as `Long` (epoch millis). | Use `List`, `Map`, or complex objects as columns without `@TypeConverter`. |
-| Implement Logical or Vector Clocks for CRDT columns. | Rely purely on server timestamps for conflict resolution in offline-first mode. |
+## Invariants
 
-## 1. Room Database & Anti-Hallucination Lock
+- Entities live only in `:core:infrastructure:data`; never expose Room types
+  or annotations to `:app`, features, domain, or UI. One `@Entity` per table
+  with explicit `tableName`; UUID string PKs for sync-ready data; fields
+  non-null unless genuinely optional; timestamps are `Long` epoch millis
+  (formatting happens above the data layer). Prefer normalized tables over
+  `@TypeConverter`. CRDT/sync columns carry logical/vector clocks — never
+  rely on server timestamps alone for conflict resolution.
+- DAOs: one per entity/group; `Flow<List<Entity>>` for observable queries,
+  `suspend` for one-shot writes; entities only out of DAOs (never domain
+  models). Prefer explicit `@Query` SQL when conflict behavior matters.
+  Multi-table writes use `@Transaction`.
+- Mapping boundaries: entity ↔ domain mapping is pure functions inside this
+  module only; domain → presentation mapping happens in ViewModels.
+  Infrastructure classes implement application `*Port` interfaces
+  (`*Repository` survives only as an implementation-class name).
+- Threading: Room calls are `suspend`/`Flow` — Room owns its dispatcher; do
+  not wrap DAO calls in `withContext(Dispatchers.IO)`. Heavy file/hash/bulk
+  work does use `Dispatchers.IO` in the repository.
 
+## Verification
 
-- Single `EnclaveDatabase` class annotated `@Database`.
-- Database instance provided via Hilt `@Singleton` module.
-- **SCHEMA LOCK:** Never invent new tables or columns (e.g., `is_typing`, `is_thinking`, `is_loading`) for transient presentation state. Transient state belongs in the UI layer. Database schema changes require explicit developer authorization.
-
-## 2. Entity Rules
-
-- Entities live in `:core:infrastructure:data` only. Never exposed to `:app`, feature modules, or UI.
-- One entity per logical data table, annotated `@Entity` with explicit `tableName`.
-- **Primary key:** Prefer explicit UUID string for sync-ready data.
-- **CRDT Support:** Incorporate logical clocks or vector clock columns into entity schemas to support robust offline-first sync operations.
-- All fields non-null unless genuinely optional. Use Kotlin defaults where sensible.
-- **Timestamps:** Stored as `Long` (epoch millis). Formatting happens exclusively in the `:app` layer.
-- Prefer normalized tables over `@TypeConverter`.
-
-## 3. DAO Rules
-
-- One DAO per entity or closely related entity group, annotated `@Dao`.
-- Return `Flow<List<Entity>>` for observable queries (chat messages, history).
-- Return `suspend fun` for single-shot operations (insert, delete, update).
-- Never return domain models from DAOs — return entities only.
-- Queries: Prefer `@Query` with explicit SQL over `@Insert`/`@Update` when behavior matters (e.g., `ON CONFLICT` strategy).
-
-## 4. Repository Pattern, Mapping & Threading
-
-Canon: `contracts/gospel/ARCHITECTURE-GOSPEL.md` §4 (Port Ownership) — Application defines `*Port` interfaces; infrastructure classes implement them.
-
-- Infrastructure classes in `:core:infrastructure:data` implement the application `*Port` interfaces. `Repository` survives only as an infrastructure implementation-class name (e.g. a `Room*Repository` implementing a `*Port`).
-- Data sources (DAOs, DataStore) injected via constructor.
-- **Mapping Boundaries:**
-  - Entity ↔ Domain mapping happens entirely in `:core:infrastructure:data` (repository or dedicated mapper functions). Mappers are pure functions.
-  - Domain → Presentation mapping happens in feature/app ViewModels.
-  - Presentation models must never reference Entity types or Room annotations.
-- **Threading Boundaries:**
-  - All DAO calls are `suspend` or return `Flow`. Room handles the dispatcher internally. Do **not** use manual `withContext(Dispatchers.IO)` for Room DAO calls.
-  - Background work (e.g., model file hash verification, bulk imports) MUST use `withContext(Dispatchers.IO)` in the repository.
-
-## 5. Chat Session Data Model (Reference Schema)
-
-Minimum required tables for v1:
-
-**`chat_sessions`**
-- `id` (PK, Long, auto-generate)
-- `title` (String)
-- `mode` (String/Enum)
-- `created_at` (Long)
-- `updated_at` (Long)
-
-**`chat_messages`**
-- `id` (PK, Long, auto-generate)
-- `session_id` (FK to chat_sessions)
-- `role` (String: user/assistant)
-- `content` (String)
-- `timestamp` (Long)
-- `is_blocked` (Boolean)
-
-**`shield_events`** (optional v1.1)
-- `id` (PK)
-- `message_id` (FK to chat_messages)
-- `reason` (String)
-- `timestamp` (Long)
-
-**Indexes:** `session_id` on `chat_messages`, `created_at` on `chat_sessions`.
-
----
-
-## 6. Executable Validation (Agent MUST run before declaring a task complete)
-
-1. **Verify Isolation:** Run `./gradlew :core:infrastructure:data:assembleDebug`. Ensure no compilation errors from bleeding Compose dependencies.
-2. **Compile Schema:** Run `./gradlew :app:kspDebugKotlin` to ensure the Room compiler generates schemas without errors or missing TypeConverters.
-3. **Check Style:** Run `./gradlew :core:infrastructure:data:ktlintCheck`.
+`./gradlew :core:infrastructure:data:kspDebugKotlin` (Room compiles in the
+data module — the app module's KSP is empty for Room) plus
+`:core:infrastructure:data:assembleDebug`. Any schema/migration change must
+ship migration tests (`EnclaveDatabaseMigrationTest` is the precedent) and
+the regenerated exported schema JSON in the same change.
