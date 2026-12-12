@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
@@ -57,6 +58,7 @@ class ConversationManagerImplToolsTest {
                 loggingPort = loggingPort,
                 toolExecutor = toolExecutor,
                 embeddingEnginePort = Bm25OnlyEmbeddingEnginePort,
+                toolSearchResolverPort = FakeToolSearchResolverPort(),
             )
 
         signatureCache = ConversationSignatureCache()
@@ -76,6 +78,7 @@ class ConversationManagerImplToolsTest {
                 searchToolsHostCoordinator =
                     SearchToolsHostCoordinator(
                         embeddingEngine = Bm25OnlyEmbeddingEnginePort,
+                        toolSearchResolver = FakeToolSearchResolverPort(),
                     ),
             )
     }

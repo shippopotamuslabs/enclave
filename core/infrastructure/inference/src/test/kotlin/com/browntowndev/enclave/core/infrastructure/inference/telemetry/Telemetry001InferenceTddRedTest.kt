@@ -34,6 +34,7 @@ import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
@@ -505,7 +506,11 @@ class Telemetry001InferenceTddRedTest {
             resolveCompactionSummaryModel =
                 ResolveCompactionSummaryModelUseCase(FakeActiveModelProvider(), JTokkitTokenCounter),
             telemetryEventPort = telemetryPort,
-            embeddingEnginePort = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
+            searchToolsHostCoordinator =
+                com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
+                    embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
+                    toolSearchResolver = FakeToolSearchResolverPort(),
+                ),
         )
     }
 

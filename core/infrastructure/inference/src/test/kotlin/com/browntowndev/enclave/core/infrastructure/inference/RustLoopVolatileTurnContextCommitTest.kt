@@ -29,6 +29,7 @@ import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.core.infrastructure.inference.openai.StreamedOpenAiResponse
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.openai.client.okhttp.OpenAIOkHttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -588,7 +589,11 @@ class RustLoopVolatileTurnContextCommitTest {
             rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
             committedInferencePrompts = committedInferencePrompts,
-            embeddingEnginePort = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
+            searchToolsHostCoordinator =
+                com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
+                    embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
+                    toolSearchResolver = FakeToolSearchResolverPort(),
+                ),
         )
     }
 

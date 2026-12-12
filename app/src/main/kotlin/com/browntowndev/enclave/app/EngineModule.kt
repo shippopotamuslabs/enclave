@@ -15,6 +15,7 @@ import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmat
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
@@ -94,6 +95,7 @@ abstract class EngineModule {
             embeddingEnginePort: EmbeddingEnginePort,
             monotonicToolActivation: MonotonicToolActivationPort,
             toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,
+            toolSearchResolverPort: ToolSearchResolverPort,
             modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
             outboundToolConfirmationPort: OutboundToolConfirmationPort,
             cryptoManager: CryptoManagerPort,
@@ -109,6 +111,7 @@ abstract class EngineModule {
                 toolArgumentsCodecPort = toolArgumentsCodecPort,
                 monotonicToolActivation = monotonicToolActivation,
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
+                toolSearchResolverPort = toolSearchResolverPort,
                 outboundToolConfirmationPort = outboundToolConfirmationPort,
                 modelIntegrityVerifier = modelIntegrityVerifier,
                 imageToPngBytes = { uri ->

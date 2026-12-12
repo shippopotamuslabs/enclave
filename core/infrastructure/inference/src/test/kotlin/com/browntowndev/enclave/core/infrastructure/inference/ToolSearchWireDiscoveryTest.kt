@@ -33,6 +33,7 @@ import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionS
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
@@ -400,7 +401,11 @@ class ToolSearchWireDiscoveryTest {
                 ),
             committedInferenceTranscripts = InMemoryCommittedInferenceTranscriptStore(),
             deviceEnvironmentRepository = NoopDeviceEnvironmentRepository,
-            embeddingEnginePort = embeddingEnginePort,
+            searchToolsHostCoordinator =
+                com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
+                    embeddingEngine = embeddingEnginePort,
+                    toolSearchResolver = FakeToolSearchResolverPort(),
+                ),
             monotonicToolActivation = monotonicToolActivation,
         )
 
