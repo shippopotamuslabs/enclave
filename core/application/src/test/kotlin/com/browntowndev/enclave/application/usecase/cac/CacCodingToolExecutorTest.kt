@@ -6,13 +6,21 @@ import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
+import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.CacTodoItem
+import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
+import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
+import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
+import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -20,12 +28,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WriteFileParams
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -90,13 +92,17 @@ class CacCodingToolExecutorTest {
             parameters = params,
         )
 
-    private fun jsonOf(resultJson: String): JsonObject = Json.parseToJsonElement(resultJson).jsonObject
+    private fun CacToolOutcome.failure(): CacToolSoftFailure = (this as CacToolOutcome.SoftFailure).failure
 
-    private fun JsonObject.string(name: String): String? = this[name]?.jsonPrimitive?.contentOrNull
+    private fun CacToolOutcome.failureCode(): String = failure().code.code
 
-    private fun JsonObject.int(name: String): Int? = this[name]?.jsonPrimitive?.intOrNull
+    private fun CacToolOutcome.completed(): CacToolOutcome.CommandCompleted = this as CacToolOutcome.CommandCompleted
 
-    private fun JsonObject.bool(name: String): Boolean? = this[name]?.jsonPrimitive?.contentOrNull?.toBoolean()
+    private fun CacToolOutcome.fileRead(): CacToolOutcome.FileRead = this as CacToolOutcome.FileRead
+
+    private fun CacToolOutcome.backgroundProcessId(): String = (this as CacToolOutcome.CommandBackground).processId
+
+    private fun CacToolOutcome.processList(): List<CacProcessInfo> = (this as CacToolOutcome.ProcessList).processes
 
     @Test
     fun `run_command completed shapes exit code and streams`() =
@@ -105,12 +111,12 @@ class CacCodingToolExecutorTest {
             bindActive()
             sessionPort.execOutcomes.addLast(CacExecOutcome.Completed(stdout = "hello\n", stderr = "", exitCode = 0))
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
-            val json = jsonOf(result.resultJson)
-            assertEquals(0, json.int("exit_code"))
-            assertEquals("hello\n", json.string("stdout"))
-            assertEquals(false, json.bool("truncated"))
-            assertEquals(0, json.int("omitted_chars"))
-            assertFalse(result.resultJson.contains(SESSION_ID), result.resultJson)
+            val completed = result.completed()
+            assertEquals(0, completed.exitCode)
+            assertEquals("hello\n", completed.stdout)
+            assertEquals(false, completed.truncated)
+            assertEquals(0, completed.omittedChars)
+            assertFalse(result.toString().contains(SESSION_ID), result.toString())
         }
 
     @Test
@@ -120,10 +126,10 @@ class CacCodingToolExecutorTest {
             bindActive()
             sessionPort.execOutcomes.addLast(CacExecOutcome.Completed(stdout = "", stderr = "boom", exitCode = 3))
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "false")))
-            val json = jsonOf(result.resultJson)
-            assertEquals(3, json.int("exit_code"))
-            assertEquals("boom", json.string("stderr"))
-            assertEquals(null, json.string("error"))
+            val completed = result.completed()
+            assertEquals(3, completed.exitCode)
+            assertEquals("boom", completed.stderr)
+            assertTrue(result is CacToolOutcome.CommandCompleted)
         }
 
     @Test
@@ -135,10 +141,8 @@ class CacCodingToolExecutorTest {
                 executor.execute(
                     request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "sleep 5", background = true)),
                 )
-            val json = jsonOf(result.resultJson)
-            assertEquals(true, json.bool("background"))
-            assertTrue(json.string("process_id")?.startsWith("fake-process") == true, result.resultJson)
-            assertFalse(result.resultJson.contains(SESSION_ID), result.resultJson)
+            assertTrue(result.backgroundProcessId().startsWith("fake-process"), result.toString())
+            assertFalse(result.toString().contains(SESSION_ID), result.toString())
         }
 
     @Test
@@ -150,10 +154,10 @@ class CacCodingToolExecutorTest {
                 CacExecOutcome.Completed(stdout = "a".repeat(4_000) + "b".repeat(4_000), stderr = "", exitCode = 0),
             )
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "big")))
-            val json = jsonOf(result.resultJson)
-            val stdout = json.string("stdout").orEmpty()
-            assertEquals(true, json.bool("truncated"))
-            assertEquals(2_000, json.int("omitted_chars"))
+            val completed = result.completed()
+            val stdout = completed.stdout
+            assertEquals(true, completed.truncated)
+            assertEquals(2_000, completed.omittedChars)
             assertTrue(stdout.contains("[... 2000 characters omitted ...]"), stdout.take(80))
             assertTrue(stdout.startsWith("aaaa"), stdout.take(80))
             assertTrue(stdout.endsWith("bbbb"), stdout.takeLast(80))
@@ -173,11 +177,11 @@ class CacCodingToolExecutorTest {
                         ReadFileParams(path = "f.txt", start_line = 3, max_lines = 2),
                     ),
                 )
-            val json = jsonOf(result.resultJson)
-            assertEquals("line3\nline4", json.string("content"))
-            assertEquals(3, json.int("start_line"))
-            assertEquals(10, json.int("total_lines"))
-            assertEquals(true, json.bool("truncated"))
+            val read = result.fileRead()
+            assertEquals("line3\nline4", read.content)
+            assertEquals(3, read.startLine)
+            assertEquals(10, read.totalLines)
+            assertEquals(true, read.truncated)
         }
 
     @Test
@@ -187,10 +191,10 @@ class CacCodingToolExecutorTest {
             bindActive()
             sessionPort.seedFile(SESSION_ID, "notes.txt", "a\nb")
             val result = executor.execute(request(ToolDefinition.READ_FILE.name, ReadFileParams(path = "notes.txt")))
-            val json = jsonOf(result.resultJson)
-            assertEquals("a\nb", json.string("content"))
-            assertEquals(2, json.int("total_lines"))
-            assertEquals(false, json.bool("truncated"))
+            val read = result.fileRead()
+            assertEquals("a\nb", read.content)
+            assertEquals(2, read.totalLines)
+            assertEquals(false, read.truncated)
         }
 
     @Test
@@ -205,9 +209,9 @@ class CacCodingToolExecutorTest {
                         WriteFileParams(path = "src/main.txt", content = "hello"),
                     ),
                 )
-            assertEquals(true, jsonOf(write.resultJson).bool("ok"))
+            assertEquals("src/main.txt", (write as CacToolOutcome.FileWritten).path)
             val read = executor.execute(request(ToolDefinition.READ_FILE.name, ReadFileParams(path = "src/main.txt")))
-            assertEquals("hello", jsonOf(read.resultJson).string("content"))
+            assertEquals("hello", read.fileRead().content)
             val edit =
                 executor.execute(
                     request(
@@ -215,14 +219,13 @@ class CacCodingToolExecutorTest {
                         EditFileParams(path = "src/main.txt", old_text = "hello", new_text = "world"),
                     ),
                 )
-            assertEquals(true, jsonOf(edit.resultJson).bool("ok"))
+            assertEquals("src/main.txt", (edit as CacToolOutcome.FileWritten).path)
             sessionPort.execOutcomes.addLast(CacExecOutcome.Completed(stdout = "world", stderr = "", exitCode = 0))
             val run =
                 executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "cat src/main.txt")))
-            val runJson = jsonOf(run.resultJson)
-            assertEquals("world", runJson.string("stdout"))
-            assertEquals(0, runJson.int("exit_code"))
-            assertFalse(run.resultJson.contains(SESSION_ID), run.resultJson)
+            assertEquals("world", run.completed().stdout)
+            assertEquals(0, run.completed().exitCode)
+            assertFalse(run.toString().contains(SESSION_ID), run.toString())
         }
 
     @Test
@@ -238,9 +241,8 @@ class CacCodingToolExecutorTest {
                         EditFileParams(path = "f.txt", old_text = "zzz", new_text = "q"),
                     ),
                 )
-            val json = jsonOf(result.resultJson)
-            assertEquals("coding_daemon_error", json.string("error"))
-            assertTrue(json.string("message")?.contains("Text not found") == true, result.resultJson)
+            assertEquals("coding_daemon_error", result.failureCode())
+            assertTrue(result.failure().message.contains("Text not found"), result.toString())
         }
 
     @Test
@@ -249,9 +251,8 @@ class CacCodingToolExecutorTest {
             configure()
             bindActive()
             val result = executor.execute(request(ToolDefinition.READ_FILE.name, ReadFileParams(path = "nope.txt")))
-            val json = jsonOf(result.resultJson)
-            assertEquals("coding_daemon_error", json.string("error"))
-            assertTrue(json.string("message")?.contains("No such file") == true, result.resultJson)
+            assertEquals("coding_daemon_error", result.failureCode())
+            assertTrue(result.failure().message.contains("No such file"), result.toString())
         }
 
     @Test
@@ -262,13 +263,13 @@ class CacCodingToolExecutorTest {
             val badPaths = listOf("/etc/passwd", "../secret", "a/../../b", "a\\..\\b", "C:\\win\\x", "")
             badPaths.forEach { path ->
                 val result = executor.execute(request(ToolDefinition.READ_FILE.name, ReadFileParams(path = path)))
-                assertEquals("invalid_path", jsonOf(result.resultJson).string("error"), "path: " + path)
+                assertEquals("invalid_path", result.failureCode(), "path: " + path)
             }
             val writeResult =
                 executor.execute(
                     request(ToolDefinition.WRITE_FILE.name, WriteFileParams(path = "../evil", content = "x")),
                 )
-            assertEquals("invalid_path", jsonOf(writeResult.resultJson).string("error"))
+            assertEquals("invalid_path", writeResult.failureCode())
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
         }
 
@@ -277,7 +278,7 @@ class CacCodingToolExecutorTest {
         runTest {
             configure()
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
-            assertEquals("no_active_coding_session", jsonOf(result.resultJson).string("error"))
+            assertEquals("no_active_coding_session", result.failureCode())
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
         }
 
@@ -287,7 +288,7 @@ class CacCodingToolExecutorTest {
             configure()
             bindActive(CacSessionStatus.PROVISIONING)
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
-            assertEquals("coding_session_provisioning", jsonOf(result.resultJson).string("error"))
+            assertEquals("coding_session_provisioning", result.failureCode())
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
         }
 
@@ -297,7 +298,7 @@ class CacCodingToolExecutorTest {
             configure()
             bindActive(CacSessionStatus.DONE)
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
-            assertEquals("no_active_coding_session", jsonOf(result.resultJson).string("error"))
+            assertEquals("no_active_coding_session", result.failureCode())
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
         }
 
@@ -308,10 +309,9 @@ class CacCodingToolExecutorTest {
             bindActive()
             sessionPort.executeFailure = CacRemoteException.SessionGone(SESSION_ID)
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
-            val json = jsonOf(result.resultJson)
-            assertEquals("no_active_coding_session", json.string("error"))
-            assertTrue(json.string("message")?.contains("no longer exists") == true, result.resultJson)
-            assertFalse(result.resultJson.contains(SESSION_ID), result.resultJson)
+            assertEquals("no_active_coding_session", result.failureCode())
+            assertTrue(result.failure().message.contains("no longer exists"), result.toString())
+            assertFalse(result.toString().contains(SESSION_ID), result.toString())
         }
 
     @Test
@@ -321,9 +321,8 @@ class CacCodingToolExecutorTest {
             bindActive()
             sessionPort.executeFailure = CacRemoteException.Unauthorized
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
-            val json = jsonOf(result.resultJson)
-            assertEquals("coding_daemon_error", json.string("error"))
-            assertTrue(json.string("message")?.contains("rejected") == true, result.resultJson)
+            assertEquals("coding_daemon_error", result.failureCode())
+            assertTrue(result.failure().message.contains("rejected"), result.toString())
         }
 
     @Test
@@ -331,9 +330,8 @@ class CacCodingToolExecutorTest {
         runTest {
             bindActive()
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
-            val json = jsonOf(result.resultJson)
-            assertEquals("cac_not_configured", json.string("error"))
-            assertTrue(json.string("message")?.contains("not configured") == true, result.resultJson)
+            assertEquals("cac_not_configured", result.failureCode())
+            assertTrue(result.failure().message.contains("not configured"), result.toString())
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
         }
 
@@ -343,9 +341,168 @@ class CacCodingToolExecutorTest {
             configure()
             bindActive()
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "  ")))
-            val json = jsonOf(result.resultJson)
-            assertEquals("invalid_argument", json.string("error"))
+            assertEquals("invalid_argument", result.failureCode())
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `list_processes returns empty array when nothing is running`() =
+        runTest {
+            configure()
+            bindActive()
+            val result = executor.execute(request(ToolDefinition.LIST_PROCESSES.name, ListProcessesParams()))
+            assertEquals(0, result.processList().size)
+            assertFalse(result.toString().contains(SESSION_ID), result.toString())
+        }
+
+    @Test
+    fun `list_processes projects the background process started by run_command`() =
+        runTest {
+            configure()
+            bindActive()
+            val started =
+                executor.execute(
+                    request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "sleep 5", background = true)),
+                )
+            val processId = started.backgroundProcessId()
+            val result = executor.execute(request(ToolDefinition.LIST_PROCESSES.name, ListProcessesParams()))
+            val processes = result.processList()
+            assertEquals(1, processes.size)
+            val process = processes.first()
+            assertEquals(processId, process.processId)
+            assertEquals("sleep 5", process.command)
+            assertEquals(true, process.isRunning)
+            assertFalse(result.toString().contains(SESSION_ID), result.toString())
+        }
+
+    @Test
+    fun `read_process_log tails the seeded log with the requested line count`() =
+        runTest {
+            configure()
+            bindActive()
+            val started =
+                executor.execute(
+                    request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "build", background = true)),
+                )
+            val processId = started.backgroundProcessId()
+            sessionPort.seedProcessLog(processId, "line1\nline2\nline3")
+            val result =
+                executor.execute(
+                    request(
+                        ToolDefinition.READ_PROCESS_LOG.name,
+                        ReadProcessLogParams(process_id = processId, lines = 2),
+                    ),
+                )
+            val log = result as CacToolOutcome.ProcessLog
+            assertEquals("line2\nline3", log.log)
+            assertEquals(processId, log.processId)
+            assertEquals(false, log.truncated)
+            assertTrue(sessionPort.toolCalls.contains("readProcessLog:$processId:2"), sessionPort.toolCalls.toString())
+            assertFalse(result.toString().contains(SESSION_ID), result.toString())
+        }
+
+    @Test
+    fun `read_process_log caps long logs with omitted marker`() =
+        runTest {
+            configure()
+            bindActive()
+            val started =
+                executor.execute(
+                    request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "build", background = true)),
+                )
+            val processId = started.backgroundProcessId()
+            sessionPort.seedProcessLog(processId, "a".repeat(4_000) + "b".repeat(4_000))
+            val result =
+                executor.execute(
+                    request(ToolDefinition.READ_PROCESS_LOG.name, ReadProcessLogParams(process_id = processId)),
+                )
+            val log = result as CacToolOutcome.ProcessLog
+            assertEquals(true, log.truncated)
+            assertEquals(2_000, log.omittedChars)
+            assertTrue(log.log.contains("[... 2000 characters omitted ...]"), log.log.take(120))
+        }
+
+    @Test
+    fun `read_process_log unknown process maps daemon error`() =
+        runTest {
+            configure()
+            bindActive()
+            val result =
+                executor.execute(
+                    request(ToolDefinition.READ_PROCESS_LOG.name, ReadProcessLogParams(process_id = "nope")),
+                )
+            assertEquals("coding_daemon_error", result.failureCode())
+            assertTrue(result.failure().message.contains("No such process"), result.toString())
+        }
+
+    @Test
+    fun `kill_process terminates the background process`() =
+        runTest {
+            configure()
+            bindActive()
+            val started =
+                executor.execute(
+                    request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "sleep 30", background = true)),
+                )
+            val processId = started.backgroundProcessId()
+            val result =
+                executor.execute(request(ToolDefinition.KILL_PROCESS.name, KillProcessParams(process_id = processId)))
+            val killed = result as CacToolOutcome.ProcessKilled
+            assertEquals(processId, killed.processId)
+            val listed = executor.execute(request(ToolDefinition.LIST_PROCESSES.name, ListProcessesParams()))
+            val process = listed.processList().first()
+            assertEquals(false, process.isRunning)
+            assertEquals(-1, process.exitCode)
+            assertFalse(result.toString().contains(SESSION_ID), result.toString())
+        }
+
+    @Test
+    fun `blank process id soft-fails as invalid argument without port calls`() =
+        runTest {
+            configure()
+            bindActive()
+            val logResult =
+                executor.execute(
+                    request(ToolDefinition.READ_PROCESS_LOG.name, ReadProcessLogParams(process_id = "  ")),
+                )
+            assertEquals("invalid_argument", logResult.failureCode())
+            val killResult =
+                executor.execute(request(ToolDefinition.KILL_PROCESS.name, KillProcessParams(process_id = "")))
+            assertEquals("invalid_argument", killResult.failureCode())
+            assertEquals(emptyList<String>(), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `coding_session_status projects folded state with binding workdir`() =
+        runTest {
+            configure()
+            bindActive()
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = SESSION_ID,
+                    status = CacSessionStatus.RUNNING,
+                    environment = "stratum",
+                    project = "enclave",
+                    provider = "local",
+                    createdAt = "2026-01-01T00:00:00Z",
+                    lastActivityAt = "2026-01-02T00:00:00Z",
+                    todos = listOf(CacTodoItem(text = "ship it", status = "done"), CacTodoItem(text = "test")),
+                ),
+            )
+            bindingStore.upsert(bindingStore.get(CHAT_ID)!!.copy(workdir = "/workspace/proj"))
+            val result =
+                executor.execute(request(ToolDefinition.CODING_SESSION_STATUS.name, CodingSessionStatusParams()))
+            val view = result as CacToolOutcome.SessionStatusView
+            assertEquals(CacSessionStatus.RUNNING, view.status)
+            assertEquals("stratum", view.environment)
+            assertEquals("enclave", view.project)
+            assertEquals("/workspace/proj", view.workdir)
+            assertEquals("2026-01-01T00:00:00Z", view.createdAt)
+            assertEquals("2026-01-02T00:00:00Z", view.lastActivityAt)
+            assertEquals(2, view.todos.size)
+            assertEquals("ship it", view.todos.first().text)
+            assertEquals("done", view.todos.first().status)
+            assertFalse(result.toString().contains(SESSION_ID), result.toString())
         }
 
     @Test

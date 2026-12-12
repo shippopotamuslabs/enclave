@@ -23,9 +23,9 @@ class FakeCacChatBindingStorePort : CacChatBindingStorePort {
     override fun observe(chatId: String): Flow<CacChatBinding?> = bindingsFlow.map { it[chatId] }
 
     override suspend fun upsert(binding: CacChatBinding) {
-        // Mirrors the real Room store: workdir is transient (ENC-394 persists it),
-        // so a store round-trip drops it exactly like the entity mapping does.
-        bindingsFlow.value = bindingsFlow.value + (binding.chatId to binding.copy(workdir = ""))
+        // Workdir persists with the binding since schema v7 (ENC-394),
+        // so the fake stores the binding as handed over.
+        bindingsFlow.value = bindingsFlow.value + (binding.chatId to binding)
     }
 
     override suspend fun delete(chatId: String) {

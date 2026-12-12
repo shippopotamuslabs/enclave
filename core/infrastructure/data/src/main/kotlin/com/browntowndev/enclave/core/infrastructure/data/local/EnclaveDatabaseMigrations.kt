@@ -124,9 +124,19 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    val MIGRATION_6_7 =
+        object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE cac_chat_bindings " +
+                        "ADD COLUMN workdir TEXT NOT NULL DEFAULT ''",
+                )
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
-        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */
     val CURRENT_VERSION: Int = ALL_MIGRATIONS.last().endVersion

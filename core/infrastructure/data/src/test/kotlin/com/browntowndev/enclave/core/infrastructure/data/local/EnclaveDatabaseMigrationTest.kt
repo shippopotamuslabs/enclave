@@ -322,6 +322,7 @@ class EnclaveDatabaseMigrationTest {
                     "updated_at",
                     "pending_stop",
                     "stop_requested_at",
+                    "workdir",
                 ),
                 columnNames,
             )
@@ -437,7 +438,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(6, db.openHelper.writableDatabase.version)
+            assertEquals(7, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -539,6 +540,40 @@ class EnclaveDatabaseMigrationTest {
             }
         }
         assertEquals("preserved", chatName)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-6-7-001")
+    fun scnMigration6To7001_databaseMigration6To7AddsWorkdirAndPreservesRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-6-7",
+                6,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_6_7),
+                targetVersion = 7,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO cac_chat_bindings (chat_id, session_id, daemon_url, environment, project, " +
+                            "status, created_at, updated_at, pending_stop, stop_requested_at) " +
+                            "VALUES ('chat-1', 'session-1', 'https://daemon.example.com/mcp', 'stratum', 'enclave', " +
+                            "'RUNNING', 1, 1, 0, NULL)",
+                    )
+                },
+            )
+
+        assertEquals(7, migratedDb.version)
+
+        var workdir: String? = null
+        var sessionId: String? = null
+        val cursor = migratedDb.query("SELECT session_id, workdir FROM cac_chat_bindings WHERE chat_id='chat-1'")
+        cursor.use {
+            if (it.moveToFirst()) {
+                sessionId = it.getString(0)
+                workdir = it.getString(1)
+            }
+        }
+        assertEquals("session-1", sessionId)
+        assertEquals("", workdir)
     }
 
     @Test

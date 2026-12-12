@@ -16,6 +16,7 @@ internal fun CacChatBindingEntity.toDomain(): CacChatBinding =
         createdAtEpochMs = createdAt,
         updatedAtEpochMs = updatedAt,
         pendingStop = pendingStop,
+        workdir = workdir,
     )
 
 /** Domain -> entity mapping; [stopRequestedAt] is persistence-side bookkeeping preserved by the store. */
@@ -34,6 +35,7 @@ internal fun CacChatBinding.toEntity(
         updatedAt = updatedAtEpochMs,
         pendingStop = pendingStop,
         stopRequestedAt = stopRequestedAt,
+        workdir = workdir,
     )
 
 private fun CacChatBindingEntity.storedStatus(): CacSessionStatus =

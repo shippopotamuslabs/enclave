@@ -44,6 +44,7 @@ import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
+import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -362,10 +363,6 @@ class CompositeToolExecutorTest {
             val codingToolNames =
                 setOf(
                     ToolDefinition.START_CODING_SESSION.name,
-                    ToolDefinition.LIST_PROCESSES.name,
-                    ToolDefinition.READ_PROCESS_LOG.name,
-                    ToolDefinition.KILL_PROCESS.name,
-                    ToolDefinition.CODING_SESSION_STATUS.name,
                     ToolDefinition.SET_CODING_TODOS.name,
                     ToolDefinition.STOP_CODING_SESSION.name,
                 )
@@ -376,6 +373,10 @@ class CompositeToolExecutorTest {
                     ToolDefinition.READ_FILE.name to "{\"path\": \"f.txt\"}",
                     ToolDefinition.WRITE_FILE.name to "{\"path\": \"f.txt\", \"content\": \"x\"}",
                     ToolDefinition.EDIT_FILE.name to "{\"path\": \"f.txt\", \"old_text\": \"a\", \"new_text\": \"b\"}",
+                    ToolDefinition.LIST_PROCESSES.name to "{}",
+                    ToolDefinition.READ_PROCESS_LOG.name to "{\"process_id\": \"fake-process-1\"}",
+                    ToolDefinition.KILL_PROCESS.name to "{\"process_id\": \"fake-process-1\"}",
+                    ToolDefinition.CODING_SESSION_STATUS.name to "{}",
                 )
 
             ToolDefinition.ALL_TOOLS.forEach { tool ->
@@ -400,21 +401,18 @@ class CompositeToolExecutorTest {
                         thrown.message,
                     )
                 } else if (tool.name in routedCodingArgs) {
-                    // Command/file tools decode at the composite boundary and delegate
-                    // to the CAC use case (ENC-393); here CAC is unconfigured, so the
-                    // use case fails loud instead of reaching the daemon session port.
-                    val thrown =
-                        org.junit.jupiter.api.assertThrows<IllegalStateException> {
-                            compositeToolExecutor.execute(request)
-                        }
+                    // Coding tools decode at the composite boundary and delegate to
+                    // the CAC use case (ENC-393/394); here CAC is unconfigured, so the
+                    // use case soft-fails cac_not_configured without reaching the daemon.
+                    val result = compositeToolExecutor.execute(request)
                     assertTrue(
-                        thrown.message?.contains("not configured") == true,
-                        "Tool ${tool.name} should reach the CAC use case: ${thrown.message}",
+                        result.resultJson.contains("cac_not_configured"),
+                        "Tool ${tool.name} should reach the CAC use case and soft-fail unconfigured: ${result.resultJson}",
                     )
                 } else if (tool.name in codingToolNames) {
                     // Remaining coding family soft-fails with no_active_coding_session
-                    // until ENC-394/395; command/file tools route to the CAC use
-                    // case (ENC-393) and are covered by dedicated tests below.
+                    // until ENC-395; command/file/process/status tools route to the CAC
+                    // use case (ENC-393/394) and are covered by dedicated tests below.
                     val result = compositeToolExecutor.execute(request)
                     assertTrue(
                         result.resultJson.contains("no_active_coding_session"),
@@ -473,8 +471,38 @@ class CompositeToolExecutorTest {
         }
 
     @Test
-    fun `list_processes still soft-fails without reaching cac session port`() =
+    fun `list_processes routes through codec to cac use case`() =
         runTest {
+            cacSettingsPort.seed(
+                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+            )
+            cacSessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    environment = "default",
+                    project = "default",
+                    provider = "local",
+                    processes =
+                        listOf(
+                            CacProcessInfo(
+                                processId = "fake-process-1",
+                                command = "sleep 5",
+                                startedAt = "2026-01-01T00:00:00Z",
+                            ),
+                        ),
+                ),
+            )
+            cacBindingStore.upsert(
+                CacChatBinding(
+                    chatId = "chat-1",
+                    sessionId = "session-1",
+                    daemonUrl = "https://daemon.example.com",
+                    environment = "default",
+                    project = "default",
+                    status = CacSessionStatus.RUNNING,
+                ),
+            )
             val request =
                 ToolCallRequest(
                     toolName = ToolDefinition.LIST_PROCESSES.name,
@@ -484,8 +512,10 @@ class CompositeToolExecutorTest {
                     chatId = ChatId("chat-1"),
                 )
             val result = compositeToolExecutor.execute(request)
-            assertTrue(result.resultJson.contains("no_active_coding_session"), result.resultJson)
-            assertEquals(emptyList<String>(), cacSessionPort.toolCalls)
+            assertTrue(result.resultJson.contains("fake-process-1"), result.resultJson)
+            assertTrue(result.resultJson.contains("\"running\":true"), result.resultJson)
+            assertTrue(!result.resultJson.contains("session-1"), result.resultJson)
+            assertEquals(listOf("listProcesses"), cacSessionPort.toolCalls)
         }
 
     @Test
