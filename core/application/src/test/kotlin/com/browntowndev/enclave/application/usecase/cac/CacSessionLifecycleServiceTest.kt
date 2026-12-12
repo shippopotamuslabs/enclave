@@ -93,6 +93,7 @@ class CacSessionLifecycleServiceTest {
 
             assertEquals(CacSessionStatus.RUNNING, binding.status)
             assertEquals(NORMALIZED_DAEMON_URL, binding.daemonUrl)
+            assertEquals("/workspace", binding.workdir)
             val stored = store.stored("chat-1")!!
             assertEquals(binding.sessionId, stored.sessionId)
             assertEquals(CacSessionStatus.RUNNING, stored.status)

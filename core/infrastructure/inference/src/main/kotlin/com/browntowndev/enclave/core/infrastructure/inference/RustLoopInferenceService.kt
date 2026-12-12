@@ -41,6 +41,8 @@ import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
@@ -152,10 +154,13 @@ class RustLoopInferenceService(
     private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
     private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+    private val cacSessionLifecycle: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
         get() = inner.baseUrl
 
+    private val cacCodingToolGate = CacCodingToolGate(cacSessionLifecycle, outboundToolConfirmationPort, loggingPort)
+    private var activeChatId: ChatId? = null
     private val conversationHistory = mutableListOf<ChatMessage>()
     private val toolActivationRegistry = ToolSessionActivationRegistry(monotonicToolActivation)
     private var lastSeenRevision = 0L
@@ -176,6 +181,7 @@ class RustLoopInferenceService(
             val startedAtMs = System.currentTimeMillis()
             try {
                 inner.resetAppendOnlyForNewPrompt(options.chatId)
+                activeChatId = options.chatId
                 toolActivationRegistry.seedTurn(options.activeTools.map { it.name })
                 val taintTracker = AgentTurnTaintTracker()
                 if (options.hasUntrustedContext || options.includedFiles.isNotEmpty() || prompt.contains("File attached:")) {
@@ -444,6 +450,7 @@ class RustLoopInferenceService(
                 send(InferenceEvent.Finished(modelType))
                 throw e
             } catch (e: Exception) {
+                activeChatId?.let { cacCodingToolGate.onTerminalError(it) }
                 send(InferenceEvent.Error(e, modelType))
             }
         }.flowOn(Dispatchers.IO)
@@ -481,6 +488,8 @@ class RustLoopInferenceService(
     }
 
     override suspend fun closeSession() {
+        activeChatId?.let { cacCodingToolGate.onChatEnd(it) }
+        activeChatId = null
         conversationHistory.clear()
         latestProviderTranscript = emptyList()
         lastSeenRevision = 0L
@@ -761,6 +770,32 @@ class RustLoopInferenceService(
         return results
     }
 
+    private suspend fun codingGateResult(
+        call: AgentToolCall,
+        options: GenerationOptions,
+    ): AgentToolResult? =
+        when (
+            val decision =
+                options.chatId?.let { cacCodingToolGate.intercept(call, it) } ?: CacCodingToolGate.Decision.PassThrough
+        ) {
+            CacCodingToolGate.Decision.PassThrough -> null
+            is CacCodingToolGate.Decision.SoftFail ->
+                AgentToolResult(
+                    callId = call.callId,
+                    resultJson = decision.resultJson,
+                    truncated = false,
+                    softFailure = true,
+                )
+            is CacCodingToolGate.Decision.Handled ->
+                AgentToolResult(
+                    callId = call.callId,
+                    resultJson = decision.resultJson,
+                    truncated = false,
+                    softFailure = false,
+                    activatedToolNames = CacCodingToolGate.CODING_COMPANION_NAMES,
+                )
+        }
+
     private suspend fun executeOneTool(
         call: AgentToolCall,
         options: GenerationOptions,
@@ -785,6 +820,7 @@ class RustLoopInferenceService(
                 softFailure = true,
             )
         }
+        codingGateResult(call, options)?.let { return it }
         return try {
             val request =
                 ToolCallRequest(

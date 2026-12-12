@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
+import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
+import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
@@ -11,6 +13,8 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -182,7 +186,7 @@ class CompositeToolExecutor
                 ToolDefinition.CODING_SESSION_STATUS.name,
                 ToolDefinition.SET_CODING_TODOS.name,
                 ToolDefinition.STOP_CODING_SESSION.name,
-                -> ToolExecutionResult(request.toolName, NO_ACTIVE_CODING_SESSION_JSON)
+                -> ToolExecutionResult(request.toolName, noActiveCodingSessionJson())
                 // Intercepted by RustLoopInferenceService / LiteRtToolCallLoop before reaching this executor.
                 ToolDefinition.SEARCH_TOOLS.name ->
                     throw IllegalStateException(
@@ -195,8 +199,11 @@ class CompositeToolExecutor
 
         private fun shouldEmitCompositeToolTelemetry(toolName: String): Boolean = toolName != ToolDefinition.WEB_SEARCH.name
 
-        private companion object {
-            const val NO_ACTIVE_CODING_SESSION_JSON =
-                """{"error":"no_active_coding_session","message":"No active coding session for this chat."}"""
+        private fun noActiveCodingSessionJson(): String {
+            val failure = CacToolSoftFailure(CacToolErrorCode.NO_ACTIVE_CODING_SESSION)
+            return buildJsonObject {
+                put("error", failure.code.code)
+                put("message", failure.message)
+            }.toString()
         }
     }

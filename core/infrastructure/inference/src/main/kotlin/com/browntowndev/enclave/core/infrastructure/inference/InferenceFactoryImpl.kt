@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
@@ -103,6 +105,7 @@ class InferenceFactoryImpl
         private val compactionSummarizer: CompactionSummarizerPort,
         private val deviceMemoryProbe: DeviceMemoryProbePort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+        private val cacSessionLifecyclePort: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
         private val cryptoManager: CryptoManagerPort? = null,
     ) : InferenceFactoryPort {
@@ -715,6 +718,7 @@ class InferenceFactoryImpl
                     compactionSummarizer = compactionSummarizer,
                     deviceMemoryProbe = deviceMemoryProbe,
                     outboundToolConfirmationPort = outboundToolConfirmationPort,
+                    cacSessionLifecycle = cacSessionLifecyclePort,
                 )
             } else {
                 service
