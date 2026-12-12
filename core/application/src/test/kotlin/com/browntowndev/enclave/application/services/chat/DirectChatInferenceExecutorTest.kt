@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -71,6 +72,7 @@ class DirectChatInferenceExecutorTest {
 
         executor =
             DirectChatInferenceExecutor(
+                monotonicToolActivation = FakeMonotonicToolActivationPort(),
                 toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                 inferenceFactory = inferenceFactory,
                 activeModelProvider = activeModelProvider,
@@ -96,6 +98,7 @@ class DirectChatInferenceExecutorTest {
         settingsRepository: SettingsPort = fakeSettingsRepository(),
     ): DirectChatInferenceExecutor =
         DirectChatInferenceExecutor(
+            monotonicToolActivation = FakeMonotonicToolActivationPort(),
             toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             inferenceFactory = inferenceFactory,
             activeModelProvider = activeModelProvider,
@@ -130,6 +133,7 @@ class DirectChatInferenceExecutorTest {
 
             val executor =
                 DirectChatInferenceExecutor(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     inferenceFactory = factory,
                     activeModelProvider = activeModelProvider,

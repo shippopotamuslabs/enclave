@@ -41,7 +41,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferenceTranscriptStore
+import com.browntowndev.enclave.core.infrastructure.inference.InMemoryCommittedInferenceTranscriptStore
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter

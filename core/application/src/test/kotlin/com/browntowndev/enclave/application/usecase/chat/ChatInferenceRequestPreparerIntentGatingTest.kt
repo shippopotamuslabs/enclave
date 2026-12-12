@@ -27,6 +27,7 @@ import com.browntowndev.enclave.application.port.inference.SearchIntentClassifie
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -450,6 +451,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
         fastConfig: ActiveModelConfiguration = fastTextConfig(),
     ): ChatInferenceRequestPreparer =
         ChatInferenceRequestPreparer(
+            monotonicToolActivation = FakeMonotonicToolActivationPort(),
             toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             activeModelProvider =
                 FakeActiveModelProvider(configuration = fastConfig).apply {

@@ -185,6 +185,7 @@ class ModelLoadIntegrityVerificationTest {
         val context = contextWithExternalDir(externalDir)
         val manager =
             ConversationManagerImpl(
+                monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
                 toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                 externalFilesDir = { context.getExternalFilesDir(null) },
                 imageToPngBytes = { error("No image expected") },

@@ -18,7 +18,6 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
@@ -63,7 +62,7 @@ class ConversationManagerImpl
         private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
         private val imageToPngBytes: suspend (String) -> ByteArray,
         nativeHeapAllocatedBytes: () -> Long = { 0L },
-        private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
+        private val monotonicToolActivation: MonotonicToolActivationPort,
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,

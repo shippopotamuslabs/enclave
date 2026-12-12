@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import org.junit.jupiter.api.Assertions.assertEquals

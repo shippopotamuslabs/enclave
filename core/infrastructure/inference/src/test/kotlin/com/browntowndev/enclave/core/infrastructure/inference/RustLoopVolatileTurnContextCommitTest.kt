@@ -22,7 +22,7 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferencePromptStore
+import com.browntowndev.enclave.core.testing.FakeCommittedInferencePromptPort
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
@@ -48,7 +48,7 @@ class RustLoopVolatileTurnContextCommitTest {
     @Test
     fun committed_inference_prompt_store_receives_bare_user_content_on_finished() =
         runTest {
-            val committedPrompts = InMemoryCommittedInferencePromptStore()
+            val committedPrompts = FakeCommittedInferencePromptPort()
             val userMessageId = MessageId("u1")
             val volatilePrefix = "# RELEVANT WEB SEARCH RESULTS:\nresult-text-abc"
             val expectedContent = "search query"

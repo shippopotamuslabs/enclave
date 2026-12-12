@@ -13,7 +13,7 @@ import com.browntowndev.enclave.application.port.inference.NoopOnDeviceInference
 import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
-import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
@@ -114,7 +114,7 @@ class ChatInferenceServiceTest {
             embeddingEngine = embeddingEnginePort,
             extractedUrlTracker = extractedUrlTracker,
         )
-    private val monotonicToolActivation = InMemoryMonotonicToolActivationStore()
+    private val monotonicToolActivation = FakeMonotonicToolActivationPort()
     private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort
     private val inferenceLockManager = InferenceLockManagerImpl()
 

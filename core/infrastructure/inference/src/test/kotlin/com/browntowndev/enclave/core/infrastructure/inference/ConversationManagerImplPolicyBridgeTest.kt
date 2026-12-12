@@ -57,6 +57,7 @@ class ConversationManagerImplPolicyBridgeTest {
 
     private fun createManager(policy: AgentPolicyPort): ConversationManagerImpl =
         ConversationManagerImpl(
+            monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
             toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             externalFilesDir = { null },
             imageToPngBytes = { error("No image expected") },

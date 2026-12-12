@@ -8,7 +8,7 @@ import com.browntowndev.enclave.application.port.inference.CompactionSummarizerP
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.core.infrastructure.inference.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort

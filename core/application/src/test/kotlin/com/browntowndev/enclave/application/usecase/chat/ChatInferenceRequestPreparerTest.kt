@@ -27,6 +27,7 @@ import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -40,6 +41,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -124,6 +126,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -173,6 +176,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -223,6 +227,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -261,6 +266,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -302,6 +308,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -346,6 +353,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -388,6 +396,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -429,6 +438,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -476,6 +486,7 @@ class ChatInferenceRequestPreparerTest {
                 )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -525,6 +536,7 @@ class ChatInferenceRequestPreparerTest {
                 )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -672,6 +684,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -706,6 +719,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -740,6 +754,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -790,6 +805,7 @@ class ChatInferenceRequestPreparerTest {
 
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -842,6 +858,7 @@ class ChatInferenceRequestPreparerTest {
 
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
@@ -884,6 +901,7 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(

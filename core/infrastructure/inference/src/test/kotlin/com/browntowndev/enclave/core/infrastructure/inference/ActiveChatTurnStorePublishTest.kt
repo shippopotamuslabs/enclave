@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.core.infrastructure.inference
 
 
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest

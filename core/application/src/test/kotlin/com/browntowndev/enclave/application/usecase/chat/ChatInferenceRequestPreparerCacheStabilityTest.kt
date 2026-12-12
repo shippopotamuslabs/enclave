@@ -25,6 +25,7 @@ import com.browntowndev.enclave.application.port.inference.SearchIntentClassifie
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -154,7 +155,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     @Test
     fun CSPC_04a_deferred_tool_no_activation_catalog_bytes_identical_across_turns() =
         runTest {
-            val store = InMemoryMonotonicToolActivationStore()
+            val store = FakeMonotonicToolActivationPort()
             val preparer =
                 buildPreparer(
                     settings = SettingsData(searchEnabled = true, tavilyKeyPresent = true),
@@ -193,7 +194,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     @Test
     fun CSPC_04b_deferred_tool_flips_to_intent_activated_turn2_catalog_stable_monotonic_union() =
         runTest {
-            val store = InMemoryMonotonicToolActivationStore()
+            val store = FakeMonotonicToolActivationPort()
             val preparer =
                 buildPreparer(
                     settings =
@@ -257,7 +258,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     @Test
     fun CSPC_04c_runtime_search_tools_does_not_mutate_preparer_catalog_next_turn() =
         runTest {
-            val store = InMemoryMonotonicToolActivationStore()
+            val store = FakeMonotonicToolActivationPort()
             val preparer =
                 buildPreparer(
                     // webSearchConfigured=false so start_artifact is deferred

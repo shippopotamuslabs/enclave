@@ -66,7 +66,7 @@ class ChatInferenceRequestPreparer(
     private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
     private val toolExecutor: ToolExecutorPort = DummyToolExecutor,
-    private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
+    private val monotonicToolActivation: MonotonicToolActivationPort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
     private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
 ) {

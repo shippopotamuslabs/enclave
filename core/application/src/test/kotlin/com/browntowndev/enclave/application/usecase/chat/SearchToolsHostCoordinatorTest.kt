@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
@@ -46,7 +47,7 @@ class SearchToolsHostCoordinatorTest {
     fun execute_persists_activations_to_monotonic_when_chat_id_set() =
         runTest {
             val embeddingEngine = FakeEmbeddingEngine()
-            val monotonic = InMemoryMonotonicToolActivationStore()
+            val monotonic = FakeMonotonicToolActivationPort()
             val registry =
                 ToolSessionActivationRegistry(monotonicToolActivation = monotonic)
             registry.seedTurn(listOf(ToolDefinition.SEARCH_TOOLS.name))

@@ -22,7 +22,7 @@ import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTele
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.feature.chat.stats.ChatTelemetryUiMapper
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
-import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -67,7 +67,7 @@ class ChatViewModelTelemetryTest {
             val clickedMessageId = TelemetryTestFixtures.mLegacy1
             val turnKey = ActiveChatTurnKey(chatId, assistantMessageId)
             val messagesFlow = MutableStateFlow<List<Message>>(emptyList())
-            val turnStore = ActiveChatTurnStore()
+            val turnStore = FakeActiveChatTurnSnapshotPort()
 
             val settingsUseCases = FakeChatSettingsUseCases()
             val chatUseCases = FakeChatUseCases()

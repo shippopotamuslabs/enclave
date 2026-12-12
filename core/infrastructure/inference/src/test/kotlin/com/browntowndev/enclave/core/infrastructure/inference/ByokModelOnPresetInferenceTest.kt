@@ -79,8 +79,7 @@ class ByokModelOnPresetInferenceTest {
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
                 monotonicToolActivation =
-                    com.browntowndev.enclave.application.usecase.chat
-                        .InMemoryMonotonicToolActivationStore(),
+                    InMemoryMonotonicToolActivationStore(),
                 toolSearchEmbeddingCache =
                     com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort,
                 compactionSummarizer =

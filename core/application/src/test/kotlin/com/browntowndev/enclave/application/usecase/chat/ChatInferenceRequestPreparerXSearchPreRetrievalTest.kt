@@ -24,6 +24,7 @@ import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
 import com.browntowndev.enclave.domain.model.inference.XSearchParams
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -98,6 +99,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
 
     private fun buildPreparer(): ChatInferenceRequestPreparer =
         ChatInferenceRequestPreparer(
+            monotonicToolActivation = FakeMonotonicToolActivationPort(),
             activeModelProvider = activeModelProvider,
             settingsRepository = settingsRepository,
             messageRepository = messageRepository,

@@ -23,6 +23,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertAll
@@ -261,7 +262,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
     @Test
     fun `TSD-29 preparer rehydrates search_tools activations from monotonic store on next turn`() =
         runTest {
-            val monotonicStore = InMemoryMonotonicToolActivationStore()
+            val monotonicStore = FakeMonotonicToolActivationPort()
             monotonicStore.recordActivation(ChatId("chat-search-rehydrate"), setOf("append_blocks"))
             val preparer =
                 preparer(
@@ -355,7 +356,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
         imageTarget: ResolvedImageTarget?,
         cacConfigured: Boolean = false,
         visionConfig: ActiveModelConfiguration? = null,
-        monotonicToolActivation: InMemoryMonotonicToolActivationStore = InMemoryMonotonicToolActivationStore(),
+        monotonicToolActivation: FakeMonotonicToolActivationPort = FakeMonotonicToolActivationPort(),
     ): ChatInferenceRequestPreparer {
         val fastConfig =
             ActiveModelConfiguration(

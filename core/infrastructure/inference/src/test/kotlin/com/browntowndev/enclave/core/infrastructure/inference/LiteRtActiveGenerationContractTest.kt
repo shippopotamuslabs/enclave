@@ -31,6 +31,7 @@ class LiteRtActiveGenerationContractTest {
 
     private fun manager(policy: AgentPolicyPort = NoopAgentPolicyPort): ConversationManagerImpl =
         ConversationManagerImpl(
+            monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
             toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             externalFilesDir = { null },
             imageToPngBytes = { error("No image expected") },

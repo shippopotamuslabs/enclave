@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
@@ -32,6 +33,7 @@ class EngineModuleTest {
             // FakeActiveModelProvider has no configuration, so lookups return null.
             val manager =
                 ConversationManagerImpl(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     externalFilesDir = { null },
                     localModelRepository = FakeLocalModelPort(),
                     activeModelProvider = FakeActiveModelProvider(),

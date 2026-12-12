@@ -43,6 +43,7 @@ class ConversationManagerImplLifecycleTest {
     fun setUp() {
         manager =
             ConversationManagerImpl(
+                monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
                 toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                 externalFilesDir = { null },
                 imageToPngBytes = { error("No image expected") },

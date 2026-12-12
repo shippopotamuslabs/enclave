@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.search
+package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.usecase.chat.ToolSearchCatalogBuilder
 import com.browntowndev.enclave.application.usecase.chat.ToolSearchTestFixtures
