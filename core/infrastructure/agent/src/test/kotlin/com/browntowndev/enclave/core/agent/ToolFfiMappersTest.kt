@@ -1,13 +1,21 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.domain.model.inference.AgentLoopToolSemanticsConfig
+import com.browntowndev.enclave.domain.model.inference.SearchToolsParams
 import com.browntowndev.enclave.domain.model.inference.ToolArgumentRepairs
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolParameterAlias
+import com.browntowndev.enclave.domain.model.inference.ToolSchema
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -295,6 +303,46 @@ class ToolFfiMappersTest {
         assertTrue(generated.greedyExtensionTools.isEmpty())
         // Per-tool repairs/policies still derive from definitions in scope.
         assertTrue(generated.canonicalShapes.any { it.toolName == "web_search" })
+    }
+
+    @Test
+    fun requiredFieldType_usesSharedHelperAndDefaultsWhenTypeIsAbsent() {
+        val previousProvider = ToolDefinition.schemaProvider
+        ToolDefinition.schemaProvider = null
+        try {
+            val tool =
+                ToolDefinition(
+                    name = "type_probe",
+                    description = "probe",
+                    parametersClass = SearchToolsParams::class,
+                    schemaOverride =
+                        ToolSchema(
+                            properties =
+                                buildJsonObject {
+                                    putJsonObject("author") {
+                                        putJsonArray("type") {
+                                            add(JsonPrimitive("null"))
+                                            add(JsonPrimitive("string"))
+                                        }
+                                    }
+                                    putJsonObject("title") {
+                                        put("description", "A title")
+                                    }
+                                },
+                            required = listOf("author", "title"),
+                        ),
+                )
+
+            val hints =
+                ToolCatalogFfiMapper.specFor(tool).schemaHint!!
+                    .requiredFields
+                    .associate { it.name to (it.ty to it.description) }
+
+            assertEquals("string" to "author", hints["author"])
+            assertEquals("string" to "A title", hints["title"])
+        } finally {
+            ToolDefinition.schemaProvider = previousProvider
+        }
     }
 
     private companion object {

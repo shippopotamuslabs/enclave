@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -115,6 +117,37 @@ data class ToolSchema(
         }
     }
 }
+
+/**
+ * Declared JSON Schema type of a property object.
+ *
+ * Reads `type` (a string, or a nullable union such as `["string", "null"]`),
+ * then `oneOf` / `anyOf`. A branch that declares no type is skipped. Returns
+ * null when nothing declares a type, including a JSON null `type`. Callers
+ * that need a wire default apply `?: "string"`.
+ */
+fun JsonObject.resolveSchemaPropertyType(): String? {
+    val typeElement = this["type"]
+    return when (typeElement) {
+        is JsonPrimitive -> typeElement.contentOrNull
+        is JsonArray -> typeElement.firstNonNullSchemaType()
+        else ->
+            this["oneOf"]?.jsonArray?.firstCompositeSchemaType()
+                ?: this["anyOf"]?.jsonArray?.firstCompositeSchemaType()
+    }
+}
+
+private fun JsonArray.firstNonNullSchemaType(): String? =
+    mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.firstOrNull { it != "null" }
+
+private fun JsonArray.firstCompositeSchemaType(): String? =
+    firstNotNullOfOrNull { candidate ->
+        when (candidate) {
+            is JsonObject -> candidate.resolveSchemaPropertyType()
+            is JsonPrimitive -> candidate.contentOrNull?.takeIf { it != "null" }
+            else -> null
+        }
+    }
 
 object ToolSchemaGenerator {
     fun <T : ToolParameters> generateSchema(klass: KClass<T>): ToolSchema =

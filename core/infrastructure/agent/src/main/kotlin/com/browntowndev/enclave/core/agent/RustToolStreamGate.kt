@@ -52,14 +52,3 @@ class RustToolStreamGate
 
         private fun ffi(handle: ToolStreamGateHandle): FfiToolStreamGate = handle.nativeHandle as FfiToolStreamGate
     }
-
-internal fun AgentLoopToolCallFormat.toFfi(): FfiToolCallFormat =
-    when (this) {
-        AgentLoopToolCallFormat.STRUCTURED -> FfiToolCallFormat.STRUCTURED
-        AgentLoopToolCallFormat.DSML -> FfiToolCallFormat.DSML
-        AgentLoopToolCallFormat.CDATA -> FfiToolCallFormat.CDATA
-        AgentLoopToolCallFormat.BRACKET_ARRAY -> FfiToolCallFormat.BRACKET_ARRAY
-        AgentLoopToolCallFormat.XML_TOOL_CALL -> FfiToolCallFormat.XML_TOOL_CALL
-        AgentLoopToolCallFormat.RAW_JSON -> FfiToolCallFormat.RAW_JSON
-        AgentLoopToolCallFormat.CALL_BRACE -> FfiToolCallFormat.CALL_BRACE
-    }
