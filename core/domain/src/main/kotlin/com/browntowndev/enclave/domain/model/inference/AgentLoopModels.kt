@@ -87,16 +87,24 @@ data class AgentLoopToolSemanticsConfig(
             )
 
         fun enclaveDefault(): AgentLoopToolSemanticsConfig {
-            val appendProps = ToolDefinition.APPEND_BLOCKS.schema.properties.keys.toList()
-            require(appendProps.size >= 3) {
-                "append_blocks schema must declare id/blocks/completion fields, got $appendProps"
+            // Literal AppendBlocksParams/SearchToolsParams field names, verified
+            // against the generated schemas so a rename fails here naming the
+            // tool+field instead of silently rebinding semantics by position.
+            val appendProps = ToolDefinition.APPEND_BLOCKS.schema.properties.keys
+            listOf("artifactId", "blocks", "isComplete").forEach { field ->
+                require(field in appendProps) {
+                    "Tool '${ToolDefinition.APPEND_BLOCKS.name}' artifact field '$field' " +
+                        "is not a schema property (properties: ${appendProps.joinToString()})"
+                }
             }
-            val idField = appendProps[0]
-            val appendBlocksField = appendProps[1]
-            val completionField = appendProps[2]
-            val discoveryRequestField =
-                ToolDefinition.SEARCH_TOOLS.schema.required.firstOrNull()
-                    ?: ToolDefinition.SEARCH_TOOLS.schema.properties.keys.first()
+            val idField = "artifactId"
+            val appendBlocksField = "blocks"
+            val completionField = "isComplete"
+            val discoveryRequestField = "capability"
+            require(discoveryRequestField in ToolDefinition.SEARCH_TOOLS.schema.properties) {
+                "Tool '${ToolDefinition.SEARCH_TOOLS.name}' discovery request field " +
+                    "'$discoveryRequestField' is not a schema property"
+            }
             return AgentLoopToolSemanticsConfig(
                 discovery =
                     AgentLoopToolDiscoverySemantics(

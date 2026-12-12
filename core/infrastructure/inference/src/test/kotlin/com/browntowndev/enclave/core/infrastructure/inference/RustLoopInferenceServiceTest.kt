@@ -507,7 +507,7 @@ class RustLoopInferenceServiceTest {
         }
 
     @Test
-    fun completeModelTurn_restoresToolsFromActiveToolNames() =
+    fun completeModelTurn_wireToolsFromRegistrySeed() =
         runTest {
             val inner = RecordingRustCompatibleService()
             val port =

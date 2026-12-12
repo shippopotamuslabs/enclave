@@ -655,7 +655,7 @@ class RustLoopInferenceService(
                     contextWindowTokens = (options.contextWindow ?: DEFAULT_CONTEXT_WINDOW).toUInt(),
                     toolSchemas =
                         options.activeTools.map { tool ->
-                            AgentLoopToolSchemaEntry(name = tool.name, description = tool.description)
+                            AgentLoopToolSchemaEntry(name = tool.name, description = tool.description, reproducible = tool.reproducible)
                         },
                     toolCatalogNames = options.toolCatalog.map { it.name },
                     systemPrompt = options.systemPrompt ?: "",

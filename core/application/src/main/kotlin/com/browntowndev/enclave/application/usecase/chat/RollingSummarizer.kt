@@ -100,8 +100,13 @@ class RollingSummarizer(
                     ledger.touchedFiles.forEach { appendLine("- touched file: $it") }
                     ledger.toolDecisions.forEach { appendLine("- tool decision: $it") }
                     ledger.artifactStates.forEach { anchor ->
-                        appendLine("- artifact ${anchor.artifactId}: ${anchor.lastBlockPreview}")
+                        appendLine(
+                            "- artifact ${anchor.artifactId}: ${anchor.lastBlockPreview} " +
+                                "(totalBlocks=${anchor.observedTotalBlocks}, ${anchor.continuationInstruction})",
+                        )
                     }
+                    ledger.retired.forEach { appendLine("- retired: $it") }
+                    ledger.retirementArtifacts.forEach { appendLine("- retirement artifact: $it") }
                     ledger.summaryRefs.forEach { appendLine("- summary ref: $it") }
                     ledger.historyRefs.forEach { appendLine("- history ref: $it") }
                 }

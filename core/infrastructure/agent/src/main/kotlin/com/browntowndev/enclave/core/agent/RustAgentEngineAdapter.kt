@@ -80,8 +80,8 @@ class RustAgentEngineAdapter
                             initialMessages = messages.map { it.toFfi() },
                             config =
                                 config.agent.toFfi(
-                                    toolSemantics = ToolSemanticsFfiMapper.semanticsFor(toolNames),
-                                    toolSpecs = ToolCatalogFfiMapper.specsFor(toolNames),
+                                    toolSemantics = ToolSemanticsFfiMapper.semanticsForExact(toolNames),
+                                    toolSpecs = ToolCatalogFfiMapper.specsForExact(toolNames),
                                 ),
                             capabilities = config.capabilities.toFfi(),
                             sessionContext = sessionContext.toFfi(),
@@ -106,6 +106,9 @@ class RustAgentEngineAdapter
                 activeHost = host
 
                 try {
+                    // Uniform engine-failure policy (thermos): any AgentException
+                    // from an engine call in this loop surfaces as a Failed event.
+                    try {
                     while (true) {
                         for (ev in engine.drainEvents(session)) {
                             AgentEventMapper.log(ev, loggingPort)
@@ -244,6 +247,9 @@ class RustAgentEngineAdapter
                                 drainEvents(engine, session)
                             }
                         }
+                    }
+                    } catch (e: AgentException) {
+                        send(AgentLoopEvent.Failed("Agent engine failed: ${e.message ?: e.toString()}"))
                     }
                 } finally {
                     // A newer execute() may have replaced the active references while this
@@ -529,29 +535,6 @@ internal fun FfiStateLedger.toDomain(): AgentLoopStateLedger =
         artifactStates =
             artifactStates.map { anchor ->
                 AgentArtifactStateAnchor(
-                    artifactId = anchor.artifactId,
-                    observedTotalBlocks = anchor.observedTotalBlocks,
-                    lastBlockPreview = anchor.lastBlockPreview,
-                    continuationInstruction = anchor.continuationInstruction,
-                )
-            },
-        summaryRefs = summaryRefs,
-        historyRefs = historyRefs,
-        retired = retired,
-        retirementArtifacts = retirementArtifacts,
-    )
-
-internal fun AgentLoopStateLedger.toFfi(): FfiStateLedger =
-    FfiStateLedger(
-        objective = objective,
-        constraints = constraints,
-        decisions = decisions,
-        openQuestions = openQuestions,
-        touchedFiles = touchedFiles,
-        toolDecisions = toolDecisions,
-        artifactStates =
-            artifactStates.map { anchor ->
-                FfiArtifactStateAnchor(
                     artifactId = anchor.artifactId,
                     observedTotalBlocks = anchor.observedTotalBlocks,
                     lastBlockPreview = anchor.lastBlockPreview,

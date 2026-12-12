@@ -56,15 +56,41 @@ class ToolFfiMappersTest {
                 rule.aliases.map { it.alias to it.canonical }.toSet(),
                 "$toolName aliases",
             )
-            assertEquals(
-                golden.getValue("special_values").jsonArray.size,
-                rule.specialValues.size,
-                "$toolName special_values count",
-            )
+            val goldenSpecials =
+                golden.getValue("special_values").jsonArray.map { entry ->
+                    val obj = entry.jsonObject
+                    when (obj.getValue("type").jsonPrimitive.content) {
+                        "scalar_to_array" ->
+                            "scalar_to_array:" + obj.getValue("source").jsonPrimitive.content +
+                                ">" + obj.getValue("target").jsonPrimitive.content
+                        "strip_leading_bracket_from_array_strings" ->
+                            "strip_leading_bracket_from_array_strings:" +
+                                obj.getValue("field").jsonPrimitive.content
+                        else ->
+                            "validate_stringified_json_array:" + obj.getValue("field").jsonPrimitive.content
+                    }
+                }
+            val generatedSpecials =
+                rule.specialValues.map { special ->
+                    when (special) {
+                        is FfiSpecialValueRepair.ScalarToArray ->
+                            "scalar_to_array:${special.source}>${special.target}"
+                        is FfiSpecialValueRepair.StripLeadingBracketFromArrayStrings ->
+                            "strip_leading_bracket_from_array_strings:${special.field}"
+                        is FfiSpecialValueRepair.ValidateStringifiedJsonArray ->
+                            "validate_stringified_json_array:${special.field}"
+                    }
+                }
+            assertEquals(goldenSpecials, generatedSpecials, "$toolName special_values")
         }
 
-        // canonical_shapes: every golden shape equals the derived shape.
+        // canonical_shapes: every golden shape equals the derived shape, and
+        // full-scope generation covers exactly the generation registries.
         val generatedShapes = generated.canonicalShapes.associateBy { it.toolName }
+        assertEquals(
+            ToolDefinition.ALL_GENERATED_TOOLS.map { it.name }.toSet(),
+            generatedShapes.keys,
+        )
         semanticsGolden.getValue("canonical_shapes").jsonArray.forEach { entry ->
             val obj = entry.jsonObject
             val toolName = obj.getValue("tool_name").jsonPrimitive.content
@@ -110,11 +136,21 @@ class ToolFfiMappersTest {
         assertEquals("start_artifact", artifact.startToolName)
         assertEquals("append_blocks", artifact.appendToolName)
         assertEquals("artifactId", artifact.idField)
+        assertEquals("blocks", artifact.appendBlocksField)
+        assertEquals("isComplete", artifact.completionField)
         assertEquals("status", artifact.statusField)
+        assertEquals("success", artifact.successStatusValue)
+        assertEquals("auto-finalize-", artifact.syntheticCallIdPrefix)
         assertEquals("[]", artifact.emptyAppendPayloadValueJson)
         val squash = generated.compaction.artifactSquash!!
         assertEquals("append_blocks", squash.appendToolName)
+        assertEquals("artifactId", squash.idField)
+        assertEquals("blocks", squash.blocksField)
         assertEquals("totalBlocks", squash.totalBlocksResultField)
+        assertEquals("status", squash.statusField)
+        assertEquals("success", squash.successStatusValue)
+        assertTrue(squash.summaryTemplate.contains("{total}"))
+        assertEquals("Continue appending.", squash.continuationInstruction)
         assertEquals(200uL, squash.snippetMaxChars)
     }
 
@@ -124,6 +160,7 @@ class ToolFfiMappersTest {
             catalogGolden.getValue("tools").jsonArray.map { it.jsonObject }
         val goldenNames = goldenTools.map { it.getValue("name").jsonPrimitive.content }
         val generated = ToolCatalogFfiMapper.specsFor(goldenNames).associateBy { it.name }
+        assertEquals(goldenNames.toSet(), generated.keys)
 
         goldenTools.forEach { golden ->
             val name = golden.getValue("name").jsonPrimitive.content
@@ -150,6 +187,10 @@ class ToolFfiMappersTest {
                         generatedField.ty,
                         "$name required field $fieldName type",
                     )
+                    val schemaDescription =
+                        ToolDefinition.fromNameInGenerationScope(name)!!.schema.properties[fieldName]
+                            ?.jsonObject?.get("description")?.jsonPrimitive?.content
+                    assertEquals(schemaDescription, generatedField.description, "$name required field $fieldName description")
                 }
                 val generatedDefaults = generatedHint.defaults.associate { it.key to it.valueJson }
                 hintObj["defaults"]?.jsonObject.orEmpty().forEach { (key, value) ->

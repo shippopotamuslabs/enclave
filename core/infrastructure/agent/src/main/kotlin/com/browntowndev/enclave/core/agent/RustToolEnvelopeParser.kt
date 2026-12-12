@@ -76,11 +76,13 @@ class RustToolEnvelopeParser
         override fun parse(
             raw: String,
             toolNames: Collection<String>,
-        ): ToolEnvelopeBatch {
-            val semantics = ToolSemanticsFfiMapper.semanticsFor(toolNames)
-            val specs = ToolCatalogFfiMapper.specsFor(toolNames)
-            val format = detectFormat(raw, semantics, specs) ?: FfiToolCallFormat.XML_TOOL_CALL
-            return runCatching { parseToolCallsDelegate(raw, format, semantics, specs).toDomain() }
+        ): ToolEnvelopeBatch =
+            runCatching {
+                val semantics = ToolSemanticsFfiMapper.semanticsFor(toolNames)
+                val specs = ToolCatalogFfiMapper.specsFor(toolNames)
+                val format = detectFormat(raw, semantics, specs) ?: FfiToolCallFormat.XML_TOOL_CALL
+                parseToolCallsDelegate(raw, format, semantics, specs).toDomain()
+            }
                 .onSuccess { batch ->
                     if (batch.failures.isNotEmpty()) {
                         batch.failures.forEach { failure ->
@@ -94,7 +96,6 @@ class RustToolEnvelopeParser
                     loggingPort.error("RustToolEnvelopeParser", "Failed to parse tool calls. raw=$raw", error)
                     throw IllegalStateException("Rust tool parser unavailable", error)
                 }
-        }
 
         override fun coerceProviderArguments(
             toolName: String,
@@ -132,8 +133,18 @@ class RustToolEnvelopeParser
             systemPrompt: String?,
             toolNames: Collection<String>,
         ): Boolean {
-            val semantics = ToolSemanticsFfiMapper.semanticsFor(toolNames)
-            val specs = ToolCatalogFfiMapper.specsFor(toolNames)
+            val semantics =
+                try {
+                    ToolSemanticsFfiMapper.semanticsFor(toolNames)
+                } catch (e: IllegalArgumentException) {
+                    throw IllegalStateException("Rust tool parser unavailable", e)
+                }
+            val specs =
+                try {
+                    ToolCatalogFfiMapper.specsFor(toolNames)
+                } catch (e: IllegalArgumentException) {
+                    throw IllegalStateException("Rust tool parser unavailable", e)
+                }
             var firstFailure: Throwable? = null
             KNOWN_FORMATS.forEach { format ->
                 val result =
@@ -170,11 +181,12 @@ class RustToolEnvelopeParser
          */
         private fun sniffFormat(raw: String): FfiToolCallFormat? =
             when {
-                raw.contains("DSML") -> FfiToolCallFormat.DSML
+                raw.contains("DSML", ignoreCase = true) -> FfiToolCallFormat.DSML
                 raw.contains("[TOOL_CALLS]") -> FfiToolCallFormat.BRACKET_ARRAY
-                raw.contains("<tool_call") -> FfiToolCallFormat.XML_TOOL_CALL
                 raw.contains("<![CDATA[") -> FfiToolCallFormat.CDATA
-                raw.trimStart().startsWith("call:") || raw.contains("\ncall:") -> FfiToolCallFormat.CALL_BRACE
+                raw.contains("<tool_call") -> FfiToolCallFormat.XML_TOOL_CALL
+                CALL_BRACE_MARKER.containsMatchIn(raw) -> FfiToolCallFormat.CALL_BRACE
+                raw.trimStart().startsWith("{") && raw.contains("\"name\"") -> FfiToolCallFormat.RAW_JSON
                 else -> null
             }
 
@@ -220,6 +232,9 @@ class RustToolEnvelopeParser
             }
 
         companion object {
+            // Mirrors agent_core's call-brace marker (`\bcall\s*:\s*[a-zA-Z_]\w*\s*\{`).
+            private val CALL_BRACE_MARKER = Regex("""\bcall\s*:\s*[a-zA-Z_]\w*\s*\{""", RegexOption.IGNORE_CASE)
+
             private val KNOWN_FORMATS =
                 listOf(
                     FfiToolCallFormat.XML_TOOL_CALL,

@@ -45,10 +45,29 @@ object ToolCatalogFfiMapper {
     }
 
     fun specsFor(toolNames: Collection<String>): List<FfiToolSpec> {
-        val scope = resolveScope(toolNames)
-        val specs = scope.map { specFor(it) }
+        if (toolNames.isEmpty()) return fullSpecs
+        val specs = resolveScope(toolNames).map { specFor(it) }
         validateAliasCollisions(specs)
         return specs
+    }
+
+    /**
+     * Exact session scope: an empty [toolNames] means no catalog tools (the
+     * pre-generation `jsonForCatalog(empty) == "[]"` contract). Session
+     * creation uses this; policy ports use [specsFor] where empty means the
+     * full generated catalog.
+     */
+    fun specsForExact(toolNames: Collection<String>): List<FfiToolSpec> {
+        if (toolNames.isEmpty()) return emptyList()
+        val specs = resolveScope(toolNames).map { specFor(it) }
+        validateAliasCollisions(specs)
+        return specs
+    }
+
+    private val fullSpecs: List<FfiToolSpec> by lazy {
+        val specs = fullScope.map { specFor(it) }
+        validateAliasCollisions(specs)
+        specs
     }
 
     fun specFor(definition: ToolDefinition): FfiToolSpec {
@@ -58,6 +77,12 @@ object ToolCatalogFfiMapper {
             require(key in properties) {
                 "Tool '${definition.name}' schemaDefaults field '$key' is not a schema property " +
                     "(properties: ${properties.joinToString()})"
+            }
+        }
+        schema.required.forEach { fieldName ->
+            require(fieldName in properties) {
+                "Tool '${definition.name}' schema required field '$fieldName' is not a schema " +
+                    "property (properties: ${properties.joinToString()})"
             }
         }
         val requiredFields =
@@ -109,7 +134,27 @@ object ToolSemanticsFfiMapper {
     fun semanticsFor(
         toolNames: Collection<String>,
         config: AgentLoopToolSemanticsConfig = AgentLoopToolSemanticsConfig.enclaveDefault(),
-    ): FfiToolSemantics = semanticsForDefinitions(ToolCatalogFfiMapper.resolveScope(toolNames), config)
+    ): FfiToolSemantics =
+        if (toolNames.isEmpty() && config == AgentLoopToolSemanticsConfig.enclaveDefault()) {
+            fullSemantics
+        } else {
+            semanticsForDefinitions(ToolCatalogFfiMapper.resolveScope(toolNames), config)
+        }
+
+    /** Exact session scope (see [ToolCatalogFfiMapper.specsForExact]). */
+    fun semanticsForExact(
+        toolNames: Collection<String>,
+        config: AgentLoopToolSemanticsConfig = AgentLoopToolSemanticsConfig.enclaveDefault(),
+    ): FfiToolSemantics =
+        if (toolNames.isEmpty()) {
+            semanticsForDefinitions(emptyList(), config)
+        } else {
+            semanticsForDefinitions(ToolCatalogFfiMapper.resolveScope(toolNames), config)
+        }
+
+    private val fullSemantics: FfiToolSemantics by lazy {
+        semanticsForDefinitions(ToolCatalogFfiMapper.fullScope)
+    }
 
     fun semanticsForDefinitions(
         definitions: List<ToolDefinition>,
