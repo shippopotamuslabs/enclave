@@ -19,6 +19,7 @@ import com.anthropic.models.messages.TextDelta
 import com.anthropic.services.blocking.MessageService
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
@@ -34,6 +35,7 @@ import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
@@ -505,7 +507,11 @@ class Telemetry001InferenceTddRedTest {
             resolveCompactionSummaryModel =
                 ResolveCompactionSummaryModelUseCase(FakeActiveModelProvider(), JTokkitTokenCounter),
             telemetryEventPort = telemetryPort,
-            embeddingEnginePort = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
+            searchToolsHostCoordinator =
+                com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
+                    embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,
+                    toolSearchResolver = FakeToolSearchResolverPort(),
+                ),
         )
     }
 
@@ -567,7 +573,7 @@ class Telemetry001InferenceTddRedTest {
         override fun execute(
             initialMessages: List<ChatMessage>,
             config: AgentLoopConfig,
-            sessionContext: Map<String, String>,
+            sessionContext: AgentLoopSessionContext,
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> =
             channelFlow {

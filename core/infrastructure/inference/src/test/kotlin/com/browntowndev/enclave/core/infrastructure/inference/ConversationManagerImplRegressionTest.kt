@@ -7,7 +7,9 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
@@ -28,6 +30,8 @@ class ConversationManagerImplRegressionTest {
 
     private fun createManager(policy: AgentPolicyPort? = null): ConversationManagerImpl =
         ConversationManagerImpl(
+            monotonicToolActivation = InMemoryMonotonicToolActivationStore(),
+            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             externalFilesDir = { null },
             imageToPngBytes = { error("No image expected") },
             localModelRepository = localModelRepository,
@@ -35,6 +39,7 @@ class ConversationManagerImplRegressionTest {
             loggingPort = loggingPort,
             toolExecutor = toolExecutor,
             embeddingEnginePort = FakeEmbeddingEngine(),
+            toolSearchResolverPort = FakeToolSearchResolverPort(),
             agentPolicyPort = policy ?: com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort,
         )
 
@@ -145,8 +150,7 @@ class ConversationManagerImplRegressionTest {
         override fun repairTool(
             name: String,
             argsJson: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+        toolNames: Collection<String>,
         ): AgentPolicyRepairResult = AgentPolicyRepairResult(resolvedName = name, argumentsJson = argsJson, confidence = 0.0f)
 
         override fun truncateResult(

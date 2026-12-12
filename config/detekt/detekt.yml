@@ -36,6 +36,8 @@ enclave:
     active: true
   ForbiddenDomainLogging:
     active: true
+  ForbiddenJsonEncodingInApplication:
+    active: true
 
 potential-bugs:
   active: true

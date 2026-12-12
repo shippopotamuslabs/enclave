@@ -2,15 +2,20 @@ package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
+import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
 import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
 import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
+import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
+import com.browntowndev.enclave.domain.model.inference.SearchChatParams
+import com.browntowndev.enclave.domain.model.inference.SearchToolsParams
 import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import com.browntowndev.enclave.domain.model.inference.WebExtractParams
+import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
 import com.google.ai.edge.litertlm.ToolParam
 import com.google.ai.edge.litertlm.ToolSet
@@ -19,17 +24,13 @@ import java.util.concurrent.CancellationException as JavaCancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json as KJson
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Native LiteRT [ToolSet] providers for high-frequency and artifact tools.
  *
- * Argument JSON is synthesized with JsonObject builders (ENC-686): field order
- * and defaults mirror the former domain argument-encoding shape exactly.
+ * Argument JSON is encoded through the [LiteRtToolContext] codec port
+ * (ENC-686): the infrastructure codec owns the wire shape.
  * Tools discovered via `tool_discovery_tool` that are not listed here (X APIs, media generation, etc.)
  * remain callable through the envelope [ToolExecutorPort] path when the model uses text/JSON tools.
  */
@@ -95,10 +96,9 @@ internal object LiteRtNativeToolsets {
             runBlocking(Dispatchers.IO) {
                 val parsedLimit = limit?.toIntOrNull() ?: ToolSearchThresholds.DEFAULT_SEARCH_LIMIT
                 val argumentsJson =
-                    buildJsonObject {
-                        put("capability", capability)
-                        put("limit", parsedLimit.toString())
-                    }.toString()
+                    context.toolArgumentsCodecPort.encode(
+                        SearchToolsParams(capability = capability, limit = parsedLimit),
+                    )
                 context.toolLoop.handleToolSearch(
                     argumentsJson = argumentsJson,
                     chatId = context.chatId,
@@ -122,7 +122,7 @@ internal object LiteRtNativeToolsets {
             dispatchTool(context, ToolDefinition.WEB_SEARCH) {
                 ToolCallRequest(
                     toolName = ToolDefinition.WEB_SEARCH.name,
-                    argumentsJson = buildJsonObject { put("query", query) }.toString(),
+                    argumentsJson = context.toolArgumentsCodecPort.encode(WebSearchParams(query)),
                     provider = "LITERT",
                     modelType = context.modelType,
                     chatId = context.chatId,
@@ -153,11 +153,7 @@ internal object LiteRtNativeToolsets {
                     )
                 ToolCallRequest(
                     toolName = ToolDefinition.WEB_EXTRACT.name,
-                    argumentsJson = buildJsonObject {
-                        putJsonArray("urls") { params.urls.forEach { add(JsonPrimitive(it)) } }
-                        put("extract_depth", params.extract_depth.name)
-                        put("format", params.format.name)
-                    }.toString(),
+                    argumentsJson = context.toolArgumentsCodecPort.encode(params),
                     provider = "LITERT",
                     modelType = context.modelType,
                     chatId = context.chatId,
@@ -177,7 +173,7 @@ internal object LiteRtNativeToolsets {
             dispatchTool(context, ToolDefinition.ATTACHED_IMAGE_INSPECT) {
                 ToolCallRequest(
                     toolName = ToolDefinition.ATTACHED_IMAGE_INSPECT.name,
-                    argumentsJson = buildJsonObject { put("question", question) }.toString(),
+                    argumentsJson = context.toolArgumentsCodecPort.encode(AttachedImageInspectParams(question)),
                     provider = "LITERT",
                     modelType = context.modelType,
                     chatId = context.chatId,
@@ -203,9 +199,7 @@ internal object LiteRtNativeToolsets {
                 ToolCallRequest(
                     toolName = ToolDefinition.SEARCH_CHAT_HISTORY.name,
                     argumentsJson =
-                        buildJsonObject {
-                            putJsonArray("queries") { queryList.forEach { add(JsonPrimitive(it)) } }
-                        }.toString(),
+                        context.toolArgumentsCodecPort.encode(SearchChatHistoryParams(queries = queryList)),
                     provider = "LITERT",
                     modelType = context.modelType,
                     chatId = context.chatId,
@@ -227,10 +221,7 @@ internal object LiteRtNativeToolsets {
                 ToolCallRequest(
                     toolName = ToolDefinition.SEARCH_CHAT.name,
                     argumentsJson =
-                        buildJsonObject {
-                            put("chat_id", chat_id)
-                            put("query", query)
-                        }.toString(),
+                        context.toolArgumentsCodecPort.encode(SearchChatParams(chat_id = chat_id, query = query)),
                     provider = "LITERT",
                     modelType = context.modelType,
                     chatId = context.chatId,
@@ -253,11 +244,7 @@ internal object LiteRtNativeToolsets {
                 val params = GetMessageContextParams(message_id, before, after)
                 ToolCallRequest(
                     toolName = ToolDefinition.GET_MESSAGE_CONTEXT.name,
-                    argumentsJson = buildJsonObject {
-                        put("message_id", params.message_id)
-                        put("before", params.before)
-                        put("after", params.after)
-                    }.toString(),
+                    argumentsJson = context.toolArgumentsCodecPort.encode(params),
                     provider = "LITERT",
                     modelType = context.modelType,
                     chatId = context.chatId,
@@ -287,10 +274,7 @@ internal object LiteRtNativeToolsets {
                     )
                 ToolCallRequest(
                     toolName = ToolDefinition.START_ARTIFACT.name,
-                    argumentsJson = buildJsonObject {
-                        put("title", params.title)
-                        params.author?.let { put("author", it) }
-                    }.toString(),
+                    argumentsJson = context.toolArgumentsCodecPort.encode(params),
                     provider = "LITERT",
                     modelType = context.modelType,
                     chatId = context.chatId,
@@ -326,11 +310,7 @@ internal object LiteRtNativeToolsets {
                     )
                 ToolCallRequest(
                     toolName = ToolDefinition.APPEND_BLOCKS.name,
-                    argumentsJson = buildJsonObject {
-                        put("artifactId", params.artifactId)
-                        putJsonArray("blocks") { params.blocks.forEach { add(it) } }
-                        put("isComplete", params.isComplete)
-                    }.toString(),
+                    argumentsJson = context.toolArgumentsCodecPort.encode(params),
                     provider = "LITERT",
                     modelType = context.modelType,
                     chatId = context.chatId,
@@ -360,10 +340,7 @@ internal object LiteRtNativeToolsets {
                     )
                 ToolCallRequest(
                     toolName = ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
-                    argumentsJson = buildJsonObject {
-                        put("artifactId", params.artifactId)
-                        put("query", params.query)
-                    }.toString(),
+                    argumentsJson = context.toolArgumentsCodecPort.encode(params),
                     provider = "LITERT",
                     modelType = context.modelType,
                     chatId = context.chatId,

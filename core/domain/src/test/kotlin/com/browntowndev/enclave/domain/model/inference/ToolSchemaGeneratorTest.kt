@@ -77,6 +77,20 @@ class ToolSchemaGeneratorTest {
         val query: String,
     ) : ToolParameters
 
+    @Serializable
+    data class OutOfAlphabeticalOrderParams(
+        val zebra: String,
+        val alpha: Int = 1,
+        val middle: Boolean = false,
+    ) : ToolParameters
+
+    @Test
+    fun `generateSchema preserves declaration order in properties and required`() {
+        val schema = ToolSchemaGenerator.generateSchema(OutOfAlphabeticalOrderParams::class).toJsonObject()
+        val properties = schema["properties"]?.jsonObject!!
+        assertEquals(listOf("zebra", "alpha", "middle"), properties.keys.toList())
+    }
+
     @Test
     fun `generateSchema handles data class without annotations`() {
         val schema = ToolSchemaGenerator.generateSchema(SimpleParams::class).toJsonObject()

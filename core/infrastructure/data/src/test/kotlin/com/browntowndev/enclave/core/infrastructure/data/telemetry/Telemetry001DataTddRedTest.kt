@@ -80,6 +80,9 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
+import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
+import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -1083,6 +1086,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 MediaToolExecutor(
                     generateMediaUseCase = deps.generateMediaUseCase,
                     loggingPort = deps.loggingPort,
+                ),
+            cacCodingToolExecutor =
+                CacCodingToolExecutor(
+                    cacSessionPort = FakeCacSessionPort(),
+                    bindingStore = FakeCacChatBindingStorePort(),
+                    settingsPort = deps.settingsRepository,
                 ),
             eventBus = ToolExecutionEventBus(),
             telemetryEventPort = telemetryPort,

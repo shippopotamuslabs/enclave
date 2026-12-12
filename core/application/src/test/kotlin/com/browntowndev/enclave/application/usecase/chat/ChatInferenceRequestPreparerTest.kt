@@ -1,15 +1,16 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -25,6 +26,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -38,6 +41,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -53,7 +58,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -121,6 +126,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastVisionConfig(),
@@ -140,7 +147,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -169,6 +176,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -191,7 +200,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -218,6 +227,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -233,7 +244,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -255,6 +266,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig =
@@ -273,7 +286,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -295,6 +308,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = apiVisionConfig(), // API model
@@ -310,7 +325,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -338,6 +353,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig =
@@ -356,7 +373,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -379,6 +396,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -391,7 +410,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -419,6 +438,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -431,7 +452,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -465,6 +486,8 @@ class ChatInferenceRequestPreparerTest {
                 )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -480,7 +503,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -513,6 +536,8 @@ class ChatInferenceRequestPreparerTest {
                 )
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -528,7 +553,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -659,6 +684,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = litertThinkingConfig(),
@@ -671,7 +698,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -692,6 +719,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = ggufThinkingConfig(),
@@ -704,7 +733,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -725,6 +754,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(), // thinkingEnabled = false
@@ -737,7 +768,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 
@@ -774,6 +805,8 @@ class ChatInferenceRequestPreparerTest {
 
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -789,7 +822,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     searchIntentClassifier = classifier,
                     toolExecutor = executor,
@@ -825,6 +858,8 @@ class ChatInferenceRequestPreparerTest {
 
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -840,7 +875,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                     searchIntentClassifier = classifier,
                     toolExecutor = executor,
@@ -866,6 +901,8 @@ class ChatInferenceRequestPreparerTest {
         runTest {
             val preparer =
                 ChatInferenceRequestPreparer(
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     activeModelProvider =
                         fakeActiveModelProvider(
                             fastConfig = fastTextConfig(),
@@ -881,7 +918,7 @@ class ChatInferenceRequestPreparerTest {
                     promptComposer = SearchToolPromptComposer(),
                     defaultModelRepository = FakeDefaultModelPort(),
                     mediaProviderRepository = FakeMediaProviderPort(),
-                    mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                    mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                     getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 )
 

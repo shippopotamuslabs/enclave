@@ -4,8 +4,8 @@ description: >-
   2g-metaspace daemon JVM args (ENC-519 R8 OOM fix) and, by default,
   the Crashlytics mapping-upload exclusion the ephemeral gate
   environment requires. Single home for the invocation shared by
-  ci.yml assemble-release-gate / nightly-soak and release.yml
-  certification-assemble; the signed release job keeps its own
+  ci.yml assemble-release-gate / nightly-soak; the signed
+  release job in release.yml keeps its own
   full-task invocation (with the same JVM args).
 inputs:
   gradle_target:

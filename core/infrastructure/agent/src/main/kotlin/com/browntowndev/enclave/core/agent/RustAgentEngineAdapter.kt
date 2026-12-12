@@ -3,21 +3,13 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
-import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
-import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
-import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
-import com.browntowndev.enclave.domain.model.inference.AgentLoopCompactionTrigger
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
-import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTier
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
-import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
-import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
-import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
-import com.browntowndev.enclave.domain.model.inference.AgentToolResult
+import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.toAgentLoopMessages
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
@@ -31,9 +23,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -67,39 +56,33 @@ class RustAgentEngineAdapter
         override fun execute(
             initialMessages: List<ChatMessage>,
             config: AgentLoopConfig,
-            sessionContext: Map<String, String>,
+            sessionContext: AgentLoopSessionContext,
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> =
             channelFlow {
-                val unusedTransport =
-                    object : AgentTransportCallback {
-                        override fun completeModelTurn(request: FfiModelRequest): FfiModelResponse {
-                            error(
-                                "UniFFI transport callback must not be used in submit-style mode " +
-                                    "(got request with ${request.sessionMessages.size} messages)",
-                            )
-                        }
-                    }
-                val unusedExecutor =
-                    object : AgentToolExecutorCallback {
-                        override fun executeTools(calls: List<FfiToolCallRecord>): List<FfiToolResultRecord> {
-                            error(
-                                "UniFFI executor callback must not be used in submit-style mode " +
-                                    "(got ${calls.size} calls)",
-                            )
-                        }
-                    }
-
-                val engine = createAgentEngine(unusedTransport, unusedExecutor, summarizer = null)
+                val engine = createAgentEngine()
                 val messages = initialMessages.toAgentLoopMessages()
                 val session =
-                    engine.createSession(
-                        initialMessages = messages.map { it.toFfi() },
-                        config = config.agent.toFfi(),
-                        capabilities = config.capabilities.toFfi(),
-                        sessionContextJson = sessionContextJson(sessionContext),
-                        io = config.io.toFfi(),
-                    )
+                    try {
+                        val toolNames = config.io.toolCatalogNames
+                        engine.createSession(
+                            initialMessages = messages.map { it.toFfi() },
+                            config =
+                                config.agent.toFfi(
+                                    toolSemantics = ToolSemanticsFfiMapper.semanticsForExact(toolNames),
+                                    toolSpecs = ToolCatalogFfiMapper.specsForExact(toolNames),
+                                ),
+                            capabilities = config.capabilities.toFfi(),
+                            sessionContext = sessionContext.toFfi(),
+                            io = config.io.toFfi(),
+                        )
+                    } catch (e: AgentException) {
+                        send(AgentLoopEvent.Failed("Failed to create agent session: ${e.message ?: e.toString()}"))
+                        return@channelFlow
+                    } catch (e: IllegalArgumentException) {
+                        send(AgentLoopEvent.Failed("Invalid agent tool configuration: ${e.message}"))
+                        return@channelFlow
+                    }
                 if (activeSession != null) {
                     loggingPort.warning(
                         TAG,
@@ -112,6 +95,9 @@ class RustAgentEngineAdapter
                 activeHost = host
 
                 try {
+                    // Uniform engine-failure policy (thermos): any AgentException
+                    // from an engine call in this loop surfaces as a Failed event.
+                    try {
                     while (true) {
                         for (ev in engine.drainEvents(session)) {
                             AgentEventMapper.log(ev, loggingPort)
@@ -131,6 +117,7 @@ class RustAgentEngineAdapter
                                     ModelTurnStreamGate(
                                         toolStreamGatePort,
                                         action.request.allowToolCall,
+                                        config.agent.toolCallFormat,
                                     )
                                 val resp =
                                     try {
@@ -139,12 +126,9 @@ class RustAgentEngineAdapter
                                                 sessionMessages =
                                                     action.request.sessionMessages.map { it.toDomain() },
                                                 systemPrompt = action.request.systemPrompt,
-                                                toolsSchemaJson = action.request.toolsSchemaJson,
+                                                activeToolNames = action.request.activeTools,
                                                 allowToolCall = action.request.allowToolCall,
-                                                contextReferences = action.request.contextReferences.map { it.toDomain() },
-                                                stateLedgerJson = action.request.stateLedgerJson,
-                                                toolContextIndexJson = action.request.toolContextIndexJson,
-                                                fileContextIndexJson = action.request.fileContextIndexJson,
+                                                contextReferenceIds = action.request.contextReferenceIds,
                                                 cacheHints = action.request.cacheHints,
                                                 transcriptRevision =
                                                     action.request.providerContext.transcriptRevision
@@ -213,7 +197,12 @@ class RustAgentEngineAdapter
                                         ),
                                     )
                                 }
-                                engine.submitToolResults(session, results.map { it.toFfi() })
+                                try {
+                                    engine.submitToolResults(session, results.map { it.toFfi() })
+                                } catch (e: AgentException) {
+                                    send(AgentLoopEvent.Failed("Failed to submit tool results: ${e.message ?: e.toString()}"))
+                                    return@channelFlow
+                                }
                             }
                             is FfiAgentAction.RequestSummary -> {
                                 val summary =
@@ -227,7 +216,7 @@ class RustAgentEngineAdapter
                                                 trigger = action.request.trigger.toDomain(),
                                                 focusInstruction = action.request.focusInstruction,
                                                 historyRef = action.request.historyRef,
-                                                stateLedgerSnapshotJson = action.request.stateLedgerSnapshotJson,
+                                                stateLedger = action.request.stateLedgerSnapshot?.toDomain(),
                                             ),
                                         )
                                     }
@@ -247,6 +236,9 @@ class RustAgentEngineAdapter
                                 drainEvents(engine, session)
                             }
                         }
+                    }
+                    } catch (e: AgentException) {
+                        send(AgentLoopEvent.Failed("Agent engine failed: ${e.message ?: e.toString()}"))
                     }
                 } finally {
                     // A newer execute() may have replaced the active references while this
@@ -286,7 +278,7 @@ class RustAgentEngineAdapter
                                 trigger = action.request.trigger.toDomain(),
                                 focusInstruction = action.request.focusInstruction,
                                 historyRef = action.request.historyRef,
-                                stateLedgerSnapshotJson = action.request.stateLedgerSnapshotJson,
+                                stateLedger = action.request.stateLedgerSnapshot?.toDomain(),
                             ),
                         )
                     engine.submitSummary(session, summary.toFfi())
@@ -345,206 +337,7 @@ class RustAgentEngineAdapter
                 AgentEventMapper.toDomain(event)
             }
 
-        private fun sessionContextJson(map: Map<String, String>): String {
-            val obj =
-                buildJsonObject {
-                    map.forEach { (key, value) ->
-                        if (key == "included_files") {
-                            runCatching { Json.parseToJsonElement(value) }
-                                .getOrNull()
-                                ?.let { put(key, it) }
-                                ?: put(key, value)
-                        } else {
-                            put(key, value)
-                        }
-                    }
-                }
-            return obj.toString()
-        }
     }
 
 internal fun safeBufferedTextLength(textGate: ModelTurnStreamGate): Int =
     runCatching { textGate.bufferedText().length }.getOrElse { 0 }
-
-private fun Role.toFfi(): FfiAgentRole =
-    when (this) {
-        Role.USER -> FfiAgentRole.USER
-        Role.ASSISTANT -> FfiAgentRole.ASSISTANT
-        Role.SYSTEM -> FfiAgentRole.SYSTEM
-    }
-
-internal fun FfiAgentRole.toDomainRole(): Role =
-    when (this) {
-        FfiAgentRole.USER -> Role.USER
-        FfiAgentRole.ASSISTANT -> Role.ASSISTANT
-        FfiAgentRole.SYSTEM -> Role.SYSTEM
-        FfiAgentRole.TOOL -> Role.ASSISTANT
-        FfiAgentRole.COMPACT_SUMMARY -> Role.USER
-    }
-
-private fun AgentLoopMessage.toFfi(): FfiAgentMessage =
-    FfiAgentMessage(
-        id = id,
-        role = role.toFfi(),
-        content = content,
-        metadataJson = metadataJson,
-    )
-
-private fun FfiAgentMessage.toDomain(): AgentLoopMessage =
-    AgentLoopMessage(
-        id = id,
-        role = role.toDomainRole(),
-        content = content,
-        metadataJson = metadataJson,
-    )
-
-private fun FfiContextReference.toDomain(): AgentContextReference =
-    AgentContextReference(
-        id = id,
-        kind = kind.name,
-        title = title,
-        byteLen = byteLen,
-        tokenEstimate = tokenEstimate,
-        preview = preview,
-        retrievalHint = retrievalHint,
-    )
-
-private fun FfiManualCompactResult.toDomain(events: List<AgentLoopEvent> = emptyList()): AgentManualCompactResult =
-    AgentManualCompactResult(
-        summaryRef = summaryRef,
-        historyRef = historyRef,
-        tokensBefore = tokensBefore.toInt(),
-        tokensAfter = tokensAfter.toInt(),
-        events = events,
-    )
-
-internal fun com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfig.toFfi(): FfiAgentConfig =
-    FfiAgentConfig(
-        maxTurns = maxTurns,
-        thresholdRatio = thresholdRatio,
-        microKeepRecent = microKeepRecent,
-        toolRetryLimit = toolRetryLimit,
-        modelApiRetryLimit = modelApiRetryLimit,
-        modelApiRetryBaseDelayMs = modelApiRetryBaseDelayMs,
-        toolSemanticsJson = toolSemanticsJson,
-        toolResultBudgetCloudBytes = toolResultBudgetCloudBytes,
-        toolResultBudgetRelaxedBytes = toolResultBudgetRelaxedBytes,
-        toolResultTruncationPressureRatio = toolResultTruncationPressureRatio,
-        midTurnThresholdRatio = midTurnThresholdRatio,
-        postToolResultThresholdRatio = postToolResultThresholdRatio,
-        manualCompactThresholdRatio = manualCompactThresholdRatio,
-        allowFifoOnPreflight = allowFifoOnPreflight,
-        allowFifoOnMidTurn = allowFifoOnMidTurn,
-        allowFifoOnPostToolResult = allowFifoOnPostToolResult,
-        requireSnapshotBeforeFifo = requireSnapshotBeforeFifo,
-        enableContextStore = enableContextStore,
-        enableStateLedger = enableStateLedger,
-        enableToolSchemaDeferral = enableToolSchemaDeferral,
-        enableFileCondensation = enableFileCondensation,
-        enableManualCompact = enableManualCompact,
-        toolSpillThresholdBytes = toolSpillThresholdBytes,
-        terminalSpillThresholdBytes = terminalSpillThresholdBytes,
-        historySnapshotThresholdTokens = historySnapshotThresholdTokens,
-        fileOutlineThresholdTokens = fileOutlineThresholdTokens,
-        promptCacheAnchorThresholdTokens = promptCacheAnchorThresholdTokens,
-        outputReserveRatio = outputReserveRatio,
-        outputReserveFloorTokens = outputReserveFloorTokens,
-        outputReserveMaxTokens = outputReserveMaxTokens,
-        preflightTokenThreshold = preflightTokenThreshold,
-        midTurnTokenThreshold = midTurnTokenThreshold,
-        postToolResultTokenThreshold = postToolResultTokenThreshold,
-        messageThreshold = messageThreshold,
-        retentionWindowTokens = retentionWindowTokens,
-        maxModelRequestsPerTurn = maxModelRequestsPerTurn,
-        enableLoopHooks = enableLoopHooks,
-        enablePendingWorkGuard = enablePendingWorkGuard,
-        longLoop = longLoop.toFfi(),
-    )
-
-private fun com.browntowndev.enclave.domain.model.inference.AgentLoopLongLoopPolicy.toFfi(): FfiLongLoopPolicy =
-    FfiLongLoopPolicy(
-        maxToolTurns = maxToolTurns,
-        sidecarByteBudgetPerCall = sidecarByteBudgetPerCall,
-        sidecarTotalByteBudget = sidecarTotalByteBudget,
-        summarizeAfterToolTurns = summarizeAfterToolTurns,
-        compactEveryNToolTurns = compactEveryNToolTurns,
-    )
-
-private fun com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilities.toFfi(): FfiSessionCapabilities =
-    FfiSessionCapabilities(
-        summarizationAllowed = summarizationAllowed,
-        kvFixed = kvFixed,
-        toolResultBudgetTokens = toolResultBudgetTokens,
-        contextPolicyTier = contextPolicyTier.toFfi(),
-        toolSchemaDeferralSupported = toolSchemaDeferralSupported,
-        fileBackedContextSupported = fileBackedContextSupported,
-        promptCacheSupported = promptCacheSupported,
-        historyRewriteSupported = historyRewriteSupported,
-        lifecycleHooksSupported = lifecycleHooksSupported,
-    )
-
-private fun AgentLoopContextPolicyTier.toFfi(): FfiContextPolicyTier =
-    when (this) {
-        AgentLoopContextPolicyTier.HOSTED_MUTABLE -> FfiContextPolicyTier.HOSTED_MUTABLE
-        AgentLoopContextPolicyTier.HOSTED_PROXY -> FfiContextPolicyTier.HOSTED_PROXY
-        AgentLoopContextPolicyTier.LOCAL_MUTABLE -> FfiContextPolicyTier.LOCAL_MUTABLE
-        AgentLoopContextPolicyTier.FIXED_KV -> FfiContextPolicyTier.FIXED_KV
-        AgentLoopContextPolicyTier.HIGH_CONTEXT -> FfiContextPolicyTier.HIGH_CONTEXT
-        AgentLoopContextPolicyTier.SMALL_CONTEXT -> FfiContextPolicyTier.SMALL_CONTEXT
-    }
-
-private fun FfiCompactionTrigger.toDomain(): AgentLoopCompactionTrigger =
-    when (this) {
-        FfiCompactionTrigger.PREFLIGHT -> AgentLoopCompactionTrigger.PREFLIGHT
-        FfiCompactionTrigger.MID_TURN -> AgentLoopCompactionTrigger.MID_TURN
-        FfiCompactionTrigger.POST_TOOL_RESULT -> AgentLoopCompactionTrigger.POST_TOOL_RESULT
-        FfiCompactionTrigger.MANUAL -> AgentLoopCompactionTrigger.MANUAL
-    }
-
-private fun com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams.toFfi(): FfiSessionIoParams =
-    FfiSessionIoParams(
-        provider = provider,
-        contextWindowTokens = contextWindowTokens,
-        toolCatalogJson = toolCatalogJson,
-        toolSchemaRegistryJson = toolSchemaRegistryJson,
-        toolsSchemaJson = toolsSchemaJson,
-        systemPrompt = systemPrompt,
-    )
-
-private fun AgentModelTurnResult.toFfi(loggingPort: LoggingPort? = null): FfiModelResponse =
-    FfiModelResponse(
-        assistantText = FfiPayloadGuard.capAssistantText(assistantText, loggingPort),
-        toolCalls = toolCalls.map { it.toFfi(loggingPort) },
-        finishReason = finishReason.toFfi(),
-        providerReasoningContent = providerReasoningContent,
-    )
-
-private fun AgentRawToolCall.toFfi(loggingPort: LoggingPort? = null): FfiRawToolCall =
-    FfiRawToolCall(
-        id = id,
-        name = name,
-        argumentsJson = FfiPayloadGuard.capToolArgs(argumentsJson, name, loggingPort),
-    )
-
-private fun AgentFinishReason.toFfi(): FfiFinishReason =
-    when (this) {
-        AgentFinishReason.ToolUse -> FfiFinishReason.ToolUse
-        AgentFinishReason.Stop -> FfiFinishReason.Stop
-        AgentFinishReason.MaxTokens -> FfiFinishReason.MaxTokens
-        is AgentFinishReason.Other -> FfiFinishReason.Other(reason)
-    }
-
-private fun AgentToolResult.toFfi(): FfiToolResultRecord =
-    FfiToolResultRecord(
-        callId = callId,
-        resultJson = resultJson,
-        truncated = truncated,
-        softFailure = softFailure,
-        activatedToolNames = activatedToolNames,
-    )
-
-private fun AgentSummaryResult.toFfi(): FfiSummaryResult =
-    FfiSummaryResult(
-        summaryText = summaryText,
-        lastMessageId = lastMessageId,
-    )

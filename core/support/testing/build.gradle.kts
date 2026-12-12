@@ -37,6 +37,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
     implementation(project(":core:presentation:ui"))
+    implementation(libs.kotlinx.serialization.json)
     api(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     api(libs.kotlinx.coroutines.test)

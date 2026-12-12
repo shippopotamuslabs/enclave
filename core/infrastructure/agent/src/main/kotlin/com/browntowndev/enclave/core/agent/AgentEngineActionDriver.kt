@@ -45,13 +45,11 @@ class AgentEngineActionDriver {
                                     .map { it.toDomainMessage() }
                                     .ifEmpty { loopMessages },
                             systemPrompt = action.request.systemPrompt,
-                            toolsSchemaJson = action.request.toolsSchemaJson,
+                            activeToolNames = action.request.activeTools,
                             allowToolCall = action.request.allowToolCall,
-                            contextReferences = emptyList(),
-                            stateLedgerJson = action.request.stateLedgerJson,
-                            toolContextIndexJson = action.request.toolContextIndexJson,
-                            fileContextIndexJson = action.request.fileContextIndexJson,
+                            contextReferenceIds = action.request.contextReferenceIds,
                             cacheHints = action.request.cacheHints,
+                            transcriptRevision = action.request.providerContext.transcriptRevision.toLong(),
                             onTextToken = { emit(AgentLoopEvent.TextToken(it)) },
                             onThinkingToken = { emit(AgentLoopEvent.ThinkingToken(it)) },
                         )

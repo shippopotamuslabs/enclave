@@ -29,7 +29,15 @@ data class SettingsData(
     val automaticErrorTrackingEnabled: Boolean = false,
     val cacConfig: CacConfig = CacConfig(),
     val cacPasswordPresent: Boolean = false,
-)
+) {
+    /**
+     * CAC remote coding is usable only with both a daemon URL configured and
+     * an MCP password stored (ENC-391). Single definition of the configured
+     * rule; call sites must not re-derive the conjunction.
+     */
+    val isCacConfigured: Boolean
+        get() = cacConfig.isConfigured && cacPasswordPresent
+}
 
 /**
  * Port (interface) for settings persistence.

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
 import com.browntowndev.enclave.domain.qualifier.CacHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -13,8 +14,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,37 +27,11 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val HTTPS_SCHEME = "https"
-
-private const val MCP_PATH_SUFFIX = "/mcp"
-
 /** Resolved CAC daemon endpoint: normalized MCP URL plus the bearer password. */
 internal data class CacEndpoint(
     val mcpUrl: String,
     val password: String,
 )
-
-/**
- * Normalizes a user-configured CAC daemon base URL into the MCP endpoint URL.
- *
- * Requires HTTPS (the bearer password must never cross plaintext HTTP), a
- * non-blank host, and no userinfo, query, or fragment. A trailing `/mcp` path
- * segment is appended when the configured URL does not already end with one.
- *
- * @throws CacRemoteException.InvalidUrl when the URL fails validation.
- */
-internal fun normalizeCacMcpUrl(rawUrl: String): String {
-    val parsed =
-        rawUrl.trim().toHttpUrlOrNull()
-            ?: throw CacRemoteException.InvalidUrl
-    if (parsed.scheme != HTTPS_SCHEME || parsed.hasForbiddenCacUrlParts()) {
-        throw CacRemoteException.InvalidUrl
-    }
-    val canonical = parsed.toString().trimEnd('/')
-    return if (canonical.endsWith(MCP_PATH_SUFFIX)) canonical else canonical + MCP_PATH_SUFFIX
-}
-
-private fun HttpUrl.hasForbiddenCacUrlParts(): Boolean = username.isNotEmpty() || password.isNotEmpty() || query != null || fragment != null
 
 /**
  * Minimal MCP Streamable HTTP client for the CAC daemon (ENC-386).

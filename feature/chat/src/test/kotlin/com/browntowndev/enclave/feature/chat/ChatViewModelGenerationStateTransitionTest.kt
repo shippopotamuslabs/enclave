@@ -20,7 +20,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
-import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collect
@@ -54,7 +54,7 @@ class ChatViewModelGenerationStateTransitionTest {
     private val assistantMessageId = MessageId("assistant-new")
     private val turnKey = ActiveChatTurnKey(chatId, assistantMessageId)
 
-    private lateinit var turnStore: ActiveChatTurnStore
+    private lateinit var turnStore: FakeActiveChatTurnSnapshotPort
     private lateinit var viewModel: ChatViewModel
     private lateinit var inferenceOrchestrator: com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
     private lateinit var cancelInferenceUseCase: FakeCancelInferenceUseCase
@@ -62,7 +62,7 @@ class ChatViewModelGenerationStateTransitionTest {
 
     @BeforeEach
     fun setup() {
-        turnStore = ActiveChatTurnStore()
+        turnStore = FakeActiveChatTurnSnapshotPort()
         chatRepository = FakeChatPort()
         cancelInferenceUseCase = FakeCancelInferenceUseCase()
 
