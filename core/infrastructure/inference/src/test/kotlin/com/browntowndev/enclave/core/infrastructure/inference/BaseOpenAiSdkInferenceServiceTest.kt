@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -1433,7 +1434,7 @@ class BaseOpenAiSdkInferenceServiceTest {
     private class RecordingToolStreamGatePort : ToolStreamGatePort {
         val pushCalls = mutableListOf<Pair<ToolStreamGateHandle, String>>()
 
-        override fun create(allowToolCall: Boolean): ToolStreamGateHandle = ToolStreamGateHandle(nativeHandle = Unit)
+        override fun create(allowToolCall: Boolean, toolCallFormat: AgentLoopToolCallFormat): ToolStreamGateHandle = ToolStreamGateHandle(nativeHandle = Unit)
 
         override fun reset(handle: ToolStreamGateHandle) {}
 

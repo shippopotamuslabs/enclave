@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentLoopCompactionTrigger
+import com.browntowndev.enclave.domain.model.inference.AgentLoopStateLedger
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.domain.util.TokenCounter
@@ -18,7 +19,7 @@ class RollingSummarizer(
         instruction: String = "Please provide a comprehensive but concise summary of the conversation history.",
         focusInstruction: String? = null,
         historyRef: String? = null,
-        stateLedgerSnapshotJson: String? = null,
+        stateLedger: AgentLoopStateLedger? = null,
     ): String? {
         if (messages.size < 4) return null // Need enough context to summarize
 
@@ -46,7 +47,7 @@ class RollingSummarizer(
                 instruction = instruction,
                 focusInstruction = focusInstruction,
                 historyRef = historyRef,
-                stateLedgerSnapshotJson = stateLedgerSnapshotJson,
+                stateLedger = stateLedger,
                 trigger = AgentLoopCompactionTrigger.PREFLIGHT,
             )
 
@@ -59,7 +60,7 @@ class RollingSummarizer(
         instruction: String,
         focusInstruction: String?,
         historyRef: String?,
-        stateLedgerSnapshotJson: String?,
+        stateLedger: AgentLoopStateLedger?,
         trigger: AgentLoopCompactionTrigger,
     ): String? {
         if (messages.isEmpty()) return null
@@ -69,7 +70,7 @@ class RollingSummarizer(
                 instruction = instruction,
                 focusInstruction = focusInstruction,
                 historyRef = historyRef,
-                stateLedgerSnapshotJson = stateLedgerSnapshotJson,
+                stateLedger = stateLedger,
                 trigger = trigger,
             ),
             service,
@@ -81,7 +82,7 @@ class RollingSummarizer(
         instruction: String,
         focusInstruction: String?,
         historyRef: String?,
-        stateLedgerSnapshotJson: String?,
+        stateLedger: AgentLoopStateLedger?,
         trigger: AgentLoopCompactionTrigger,
     ): String {
         val summaryGuidance =
@@ -90,7 +91,20 @@ class RollingSummarizer(
                 appendLine("Compaction trigger: ${trigger.name}")
                 focusInstruction?.let { appendLine("Focus instruction: $it") }
                 historyRef?.let { appendLine("History reference: $it") }
-                stateLedgerSnapshotJson?.let { appendLine("State ledger snapshot: $it") }
+                stateLedger?.let { ledger ->
+                    appendLine("State ledger snapshot:")
+                    ledger.objective?.let { appendLine("- objective: $it") }
+                    ledger.constraints.forEach { appendLine("- constraint: $it") }
+                    ledger.decisions.forEach { appendLine("- decision: $it") }
+                    ledger.openQuestions.forEach { appendLine("- open question: $it") }
+                    ledger.touchedFiles.forEach { appendLine("- touched file: $it") }
+                    ledger.toolDecisions.forEach { appendLine("- tool decision: $it") }
+                    ledger.artifactStates.forEach { anchor ->
+                        appendLine("- artifact ${anchor.artifactId}: ${anchor.lastBlockPreview}")
+                    }
+                    ledger.summaryRefs.forEach { appendLine("- summary ref: $it") }
+                    ledger.historyRefs.forEach { appendLine("- history ref: $it") }
+                }
             }.trim()
 
         return """

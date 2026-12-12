@@ -10,7 +10,6 @@ import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTrac
 import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultPolicy
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCatalogJson
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
@@ -197,7 +196,7 @@ internal class LiteRtToolCallLoop(
                 agentPolicyPort.repairTool(
                     name = request.toolName,
                     argsJson = request.argumentsJson,
-                    toolCatalogJson = AgentLoopToolCatalogJson.jsonForCatalog(toolCatalog),
+                    toolNames = toolCatalog.map { it.name },
                 )
             request.copy(toolName = repaired.resolvedName, argumentsJson = repaired.argumentsJson)
         } catch (t: Throwable) {

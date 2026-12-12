@@ -10,6 +10,7 @@ import javax.inject.Singleton
  *
  * All heavy logic lives in `agent_core`; this object is a stable call site so
  * callers do not import the UniFFI-generated free functions directly.
+ * Semantics/catalog specs are generated from tool definitions (ENC-701).
  */
 @Singleton
 class LiteRtAgentPolicyBridge
@@ -18,11 +19,15 @@ class LiteRtAgentPolicyBridge
         override fun repairTool(
             name: String,
             argsJson: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): AgentPolicyRepairResult =
             com.browntowndev.enclave.core.agent
-                .repairTool(name, argsJson, toolSemanticsJson, toolCatalogJson)
+                .repairTool(
+                    name,
+                    argsJson,
+                    ToolSemanticsFfiMapper.semanticsFor(toolNames),
+                    ToolCatalogFfiMapper.specsFor(toolNames),
+                )
                 .let { result ->
                     AgentPolicyRepairResult(
                         resolvedName = result.resolvedName,

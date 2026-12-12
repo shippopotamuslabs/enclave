@@ -18,25 +18,35 @@ import javax.inject.Singleton
 
 private fun rustParseToolCalls(
     raw: String,
-    toolSemanticsJson: String,
-    toolCatalogJson: String,
-): FfiToolParseBatch = parseToolCalls(raw, toolSemanticsJson, toolCatalogJson)
+    toolCallFormat: FfiToolCallFormat,
+    toolSemantics: FfiToolSemantics?,
+    toolSpecs: List<FfiToolSpec>,
+): FfiToolParseBatch = parseToolCalls(raw, toolCallFormat, toolSemantics, toolSpecs)
 
 private fun rustCoerceProviderArguments(
     toolName: String,
     argsJson: String,
-    toolSemanticsJson: String,
-    toolCatalogJson: String,
-): FfiToolParseField = coerceProviderArguments(toolName, argsJson, toolSemanticsJson, toolCatalogJson)
+    toolSemantics: FfiToolSemantics?,
+    toolSpecs: List<FfiToolSpec>,
+): FfiToolParseField = coerceProviderArguments(toolName, argsJson, toolSemantics, toolSpecs)
 
 private fun rustHasLocalToolContract(
     systemPrompt: String,
-    toolCatalogJson: String,
-): Boolean = hasLocalToolContract(systemPrompt, toolCatalogJson)
+    toolCallFormat: FfiToolCallFormat,
+    toolSemantics: FfiToolSemantics?,
+    toolSpecs: List<FfiToolSpec>,
+): Boolean = hasLocalToolContract(systemPrompt, toolCallFormat, toolSemantics, toolSpecs)
 
 /**
  * Hilt-injected adapter wiring [ToolEnvelopeParserPort] to the UniFFI-exported
  * Rust `tool_parse` pipeline in `agent_core`.
+ *
+ * Semantics/catalog specs are generated from tool definitions by
+ * [ToolSemanticsFfiMapper]/[ToolCatalogFfiMapper] (ENC-701). The Rust parser
+ * mines exactly one declared envelope format per call (ENC-300), so `parse`
+ * detects which of Enclave's known shapes the raw text carries (via the Rust
+ * contract detector) and declares that shape; undetected text falls back to
+ * the primary XML tool-call shape and fails loud there.
  */
 @Singleton
 class RustToolEnvelopeParser
@@ -44,17 +54,33 @@ class RustToolEnvelopeParser
     constructor(
         private val loggingPort: LoggingPort,
     ) : ToolEnvelopeParserPort {
-        internal var parseToolCallsDelegate: (String, String, String) -> FfiToolParseBatch = ::rustParseToolCalls
-        internal var coerceProviderArgumentsDelegate: (String, String, String, String) -> FfiToolParseField =
-            ::rustCoerceProviderArguments
-        internal var hasLocalToolContractDelegate: (String, String) -> Boolean = ::rustHasLocalToolContract
+        internal var parseToolCallsDelegate: (
+            String,
+            FfiToolCallFormat,
+            FfiToolSemantics?,
+            List<FfiToolSpec>,
+        ) -> FfiToolParseBatch = ::rustParseToolCalls
+        internal var coerceProviderArgumentsDelegate: (
+            String,
+            String,
+            FfiToolSemantics?,
+            List<FfiToolSpec>,
+        ) -> FfiToolParseField = ::rustCoerceProviderArguments
+        internal var hasLocalToolContractDelegate: (
+            String,
+            FfiToolCallFormat,
+            FfiToolSemantics?,
+            List<FfiToolSpec>,
+        ) -> Boolean = ::rustHasLocalToolContract
 
         override fun parse(
             raw: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
-        ): ToolEnvelopeBatch =
-            runCatching { parseToolCallsDelegate(raw, toolSemanticsJson, toolCatalogJson).toDomain() }
+            toolNames: Collection<String>,
+        ): ToolEnvelopeBatch {
+            val semantics = ToolSemanticsFfiMapper.semanticsFor(toolNames)
+            val specs = ToolCatalogFfiMapper.specsFor(toolNames)
+            val format = detectFormat(raw, semantics, specs) ?: FfiToolCallFormat.XML_TOOL_CALL
+            return runCatching { parseToolCallsDelegate(raw, format, semantics, specs).toDomain() }
                 .onSuccess { batch ->
                     if (batch.failures.isNotEmpty()) {
                         batch.failures.forEach { failure ->
@@ -68,15 +94,20 @@ class RustToolEnvelopeParser
                     loggingPort.error("RustToolEnvelopeParser", "Failed to parse tool calls. raw=$raw", error)
                     throw IllegalStateException("Rust tool parser unavailable", error)
                 }
+        }
 
         override fun coerceProviderArguments(
             toolName: String,
             argsJson: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): ToolEnvelopeField =
             runCatching {
-                coerceProviderArgumentsDelegate(toolName, argsJson, toolSemanticsJson, toolCatalogJson).toDomain()
+                coerceProviderArgumentsDelegate(
+                    toolName,
+                    argsJson,
+                    ToolSemanticsFfiMapper.semanticsFor(toolNames),
+                    ToolCatalogFfiMapper.specsFor(toolNames),
+                ).toDomain()
             }.getOrElse { error ->
                 loggingPort.error(
                     "RustToolEnvelopeParser",
@@ -89,24 +120,63 @@ class RustToolEnvelopeParser
         override fun coerceProviderArguments(
             toolName: String,
             arguments: Map<String, *>,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): ToolEnvelopeField =
             coerceProviderArguments(
                 toolName,
                 buildJsonObjectFromMap(arguments).toString(),
-                toolSemanticsJson,
-                toolCatalogJson,
+                toolNames,
             )
 
         override fun hasLocalToolContract(
             systemPrompt: String?,
-            toolCatalogJson: String,
-        ): Boolean =
-            runCatching { hasLocalToolContractDelegate(systemPrompt.orEmpty(), toolCatalogJson) }
-                .getOrElse { throw IllegalStateException("Rust tool parser unavailable", it) }
+            toolNames: Collection<String>,
+        ): Boolean {
+            val semantics = ToolSemanticsFfiMapper.semanticsFor(toolNames)
+            val specs = ToolCatalogFfiMapper.specsFor(toolNames)
+            var firstFailure: Throwable? = null
+            KNOWN_FORMATS.forEach { format ->
+                val result =
+                    runCatching {
+                        hasLocalToolContractDelegate(systemPrompt.orEmpty(), format, semantics, specs)
+                    }
+                if (result.getOrNull() == true) return true
+                result.exceptionOrNull()?.let { firstFailure = firstFailure ?: it }
+            }
+            if (firstFailure != null) {
+                throw IllegalStateException("Rust tool parser unavailable", firstFailure)
+            }
+            return false
+        }
 
         override fun buildToolResultMessage(resultJson: String): String = "<tool_result>$resultJson</tool_result>"
+
+        private fun detectFormat(
+            raw: String,
+            semantics: FfiToolSemantics,
+            specs: List<FfiToolSpec>,
+        ): FfiToolCallFormat? =
+            sniffFormat(raw)
+                ?: KNOWN_FORMATS.firstOrNull { format ->
+                    runCatching { hasLocalToolContractDelegate(raw, format, semantics, specs) }.getOrNull() == true
+                }
+
+        /**
+         * Host-side shape declaration (ENC-300): the Rust parser mines exactly
+         * the declared shape, so Enclave declares by inspecting the known
+         * markers first. Catalog-aware contract detection alone misses
+         * envelopes naming unknown tools, which must still parse (and fail)
+         * in their own shape.
+         */
+        private fun sniffFormat(raw: String): FfiToolCallFormat? =
+            when {
+                raw.contains("DSML") -> FfiToolCallFormat.DSML
+                raw.contains("[TOOL_CALLS]") -> FfiToolCallFormat.BRACKET_ARRAY
+                raw.contains("<tool_call") -> FfiToolCallFormat.XML_TOOL_CALL
+                raw.contains("<![CDATA[") -> FfiToolCallFormat.CDATA
+                raw.trimStart().startsWith("call:") || raw.contains("\ncall:") -> FfiToolCallFormat.CALL_BRACE
+                else -> null
+            }
 
         private fun FfiToolParseBatch.toDomain(): ToolEnvelopeBatch =
             ToolEnvelopeBatch(
@@ -148,6 +218,18 @@ class RustToolEnvelopeParser
                 is FfiToolParseFailureReason.SchemaCoercionFailed ->
                     ToolEnvelopeFailureReason.SchemaCoercionFailed(tool = tool, param = param, expected = expected)
             }
+
+        companion object {
+            private val KNOWN_FORMATS =
+                listOf(
+                    FfiToolCallFormat.XML_TOOL_CALL,
+                    FfiToolCallFormat.DSML,
+                    FfiToolCallFormat.BRACKET_ARRAY,
+                    FfiToolCallFormat.CALL_BRACE,
+                    FfiToolCallFormat.CDATA,
+                    FfiToolCallFormat.RAW_JSON,
+                )
+        }
     }
 
 // Map-to-wire-JSON conversion for provider arguments, moved verbatim from

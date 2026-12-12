@@ -9,6 +9,8 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
+import com.browntowndev.enclave.domain.model.inference.AgentLoopStateLedger
 import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentIncludedFile
@@ -102,15 +104,13 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "",
-                        toolsSchemaJson =
-                            serializeToolNames(
-                                listOf(
+                        activeToolNames =
+                            listOf(
                                     "tool_discovery_tool",
                                     "web_search",
                                     "web_extract",
                                     "append_blocks",
                                 ),
-                            ),
                         allowToolCall = true,
                     )
                     nextTurnCompleted.complete(Unit)
@@ -294,9 +294,8 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "",
-                        toolsSchemaJson =
-                            serializeToolNames(
-                                listOf(
+                        activeToolNames =
+                            listOf(
                                     "tool_discovery_tool",
                                     "web_search",
                                     "web_extract",
@@ -304,7 +303,6 @@ class RustLoopInferenceServiceTest {
                                     "append_blocks",
                                     "search_current_artifact",
                                 ),
-                            ),
                         allowToolCall = true,
                     )
                     nextTurnCompleted.complete(Unit)
@@ -398,21 +396,6 @@ class RustLoopInferenceServiceTest {
             disclosureMode = disclosureMode,
         )
 
-    private fun serializeToolNames(names: List<String>): String =
-        Json.encodeToString(
-            JsonArray.serializer(),
-            buildJsonArray {
-                names.forEach { name ->
-                    add(
-                        buildJsonObject {
-                            put("name", name)
-                            put("description", "$name description")
-                        },
-                    )
-                }
-            },
-        )
-
     @Test
     fun sendPrompt_populatesSessionContextAndLlamaCapabilities() =
         runTest {
@@ -445,10 +428,10 @@ class RustLoopInferenceServiceTest {
             assertEquals(AgentLoopContextPolicyTier.SMALL_CONTEXT, config.capabilities.contextPolicyTier)
             assertTrue(config.capabilities.lifecycleHooksSupported)
             assertEquals(
-                mapOf(
-                    "chat_id" to "chat-1",
-                    "user_message_id" to "user-1",
-                    "assistant_message_id" to "assistant-1",
+                AgentLoopSessionContext(
+                    chatId = "chat-1",
+                    userMessageId = "user-1",
+                    assistantMessageId = "assistant-1",
                 ),
                 port.capturedSessionContext,
             )
@@ -504,7 +487,7 @@ class RustLoopInferenceServiceTest {
             assertTrue(config.capabilities.fileBackedContextSupported)
             assertTrue(config.capabilities.promptCacheSupported)
             assertTrue(config.capabilities.lifecycleHooksSupported)
-            assertTrue(requireNotNull(port.capturedSessionContext["included_files"]).contains("src/Main.kt"))
+            assertTrue(port.capturedSessionContext.includedFiles.any { it.path == "src/Main.kt" })
         }
 
     @Test
@@ -524,7 +507,7 @@ class RustLoopInferenceServiceTest {
         }
 
     @Test
-    fun completeModelTurn_restoresToolsFromDeferredContextIndex() =
+    fun completeModelTurn_restoresToolsFromActiveToolNames() =
         runTest {
             val inner = RecordingRustCompatibleService()
             val port =
@@ -532,10 +515,8 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = listOf("web_search", "web_extract"),
                         allowToolCall = true,
-                        toolContextIndexJson =
-                            """{"advertised_tools":[{"name":"web_search"},{"name":"web_extract"}]}""",
                     )
                     send(AgentLoopEvent.Finished)
                 }
@@ -558,7 +539,7 @@ class RustLoopInferenceServiceTest {
         }
 
     @Test
-    fun completeModelTurn_malformedDeferredContextIndexFailsClosed() =
+    fun completeModelTurn_unknownActiveToolNamesDoNotLeakToWire() =
         runTest {
             val inner = RecordingRustCompatibleService()
             val port =
@@ -566,9 +547,8 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = listOf("no_such_tool_xyz"),
                         allowToolCall = true,
-                        toolContextIndexJson = """{"advertised_tools":""",
                     )
                     send(AgentLoopEvent.Finished)
                 }
@@ -584,11 +564,11 @@ class RustLoopInferenceServiceTest {
                         ),
                 ).toList()
 
-            assertTrue(inner.lastAvailableTools.isEmpty())
+            assertEquals(listOf("web_search"), inner.lastAvailableTools.map { it.name })
         }
 
     @Test
-    fun wireTools_stable_when_rust_toolsSchemaJson_grows_across_model_turns() =
+    fun wireTools_stable_when_rust_activeToolNames_grows_across_model_turns() =
         runTest {
             val inner = RecordingRustCompatibleService()
             val port =
@@ -596,14 +576,14 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = serializeToolNames(listOf("web_search")),
+                        activeToolNames = listOf("web_search"),
                         allowToolCall = true,
                     )
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson =
-                            serializeToolNames(listOf("web_search", "append_blocks", "web_extract")),
+                        activeToolNames =
+                            listOf("web_search", "append_blocks", "web_extract"),
                         allowToolCall = true,
                     )
                     send(AgentLoopEvent.Finished)
@@ -644,7 +624,7 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = serializeToolNames(listOf("web_search", "append_blocks")),
+                        activeToolNames = listOf("web_search", "append_blocks"),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -676,7 +656,7 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = serializeToolNames(listOf("web_search", "append_blocks")),
+                        activeToolNames = listOf("web_search", "append_blocks"),
                         allowToolCall = true,
                     )
                     send(AgentLoopEvent.Finished)
@@ -722,21 +702,9 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "base system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
-                        contextReferences =
-                            listOf(
-                                AgentContextReference(
-                                    id = "file-outline-src/Main.kt",
-                                    kind = "FILE_OUTLINE",
-                                    title = "outline:src/Main.kt @turn:1",
-                                    byteLen = 10u,
-                                    tokenEstimate = 2u,
-                                    preview = "fun main",
-                                    retrievalHint = "read_context_reference(\"file-outline-src/Main.kt\")",
-                                ),
-                            ),
-                        fileContextIndexJson = """{"root_ref":"file-context-root"}""",
+                        contextReferenceIds = listOf("file-outline-src/Main.kt"),
                     )
                     send(AgentLoopEvent.Finished)
                 }
@@ -762,17 +730,12 @@ class RustLoopInferenceServiceTest {
                 {
                     assertTrue(
                         sidecars.contains(
-                            "[FILE_OUTLINE] file-outline-src/Main.kt (10b): outline:src/Main.kt @turn:1",
+                            "- file-outline-src/Main.kt (fetch exact content with read_context_reference)",
                         ),
                     )
                 },
-                { assertTrue(sidecars.contains("""preview: "fun main"""")) },
-                {
-                    assertTrue(
-                        sidecars.contains("read_context_reference(\"file-outline-src/Main.kt\")"),
-                    )
-                },
-                { assertTrue(sidecars.contains("File context index JSON:")) },
+                { assertFalse(sidecars.contains("File context index JSON:")) },
+                { assertFalse(sidecars.contains("State ledger JSON:")) },
                 { assertFalse(sidecars.contains("Context management sidecars:")) },
                 { assertFalse(sidecars.contains("Cache hints:")) },
                 { assertFalse(sidecars.contains("|fresh|")) },
@@ -792,20 +755,9 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "base system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
-                        contextReferences =
-                            listOf(
-                                AgentContextReference(
-                                    id = "tool-output-call-1",
-                                    kind = "TOOL_OUTPUT",
-                                    title = "tool_output:call-1 @turn:2",
-                                    byteLen = 200u,
-                                    tokenEstimate = 50u,
-                                    preview = "BEGIN_RAW",
-                                    retrievalHint = "read_context_reference(\"tool-output-call-1\")",
-                                ),
-                            ),
+                        contextReferenceIds = listOf("tool-output-call-1"),
                     )
                     send(AgentLoopEvent.Finished)
                 }
@@ -816,7 +768,7 @@ class RustLoopInferenceServiceTest {
             val sidecars = requireNotNull(inner.lastContextSidecars)
             assertTrue(
                 sidecars.contains(
-                    "[TOOL_OUTPUT] tool-output-call-1 (200b): tool_output:call-1 @turn:2",
+                    "- tool-output-call-1 (fetch exact content with read_context_reference)",
                 ),
             )
             assertFalse(sidecars.contains("[TOOL_OUTPUT|turn:2|stale]"))
@@ -835,7 +787,7 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "base system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                         cacheHints = listOf("breakpoint:system"),
                     )
@@ -859,7 +811,7 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "base system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                         cacheHints = listOf("breakpoint:system", "reuse:prefix"),
                     )
@@ -888,7 +840,7 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "base system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -907,9 +859,8 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "base system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
-                        stateLedgerJson = "{}",
                     )
                     send(AgentLoopEvent.Finished)
                 }
@@ -931,21 +882,9 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "base system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
-                        contextReferences =
-                            listOf(
-                                AgentContextReference(
-                                    id = "file-outline-src/Main.kt",
-                                    kind = "FILE_OUTLINE",
-                                    title = "outline:src/Main.kt @turn:1",
-                                    byteLen = 10u,
-                                    tokenEstimate = 2u,
-                                    preview = "fun main",
-                                    retrievalHint = "read_context_reference(\"file-outline-src/Main.kt\")",
-                                ),
-                            ),
-                        fileContextIndexJson = """{"root_ref":"file-context-root"}""",
+                        contextReferenceIds = listOf("file-outline-src/Main.kt"),
                     )
                     send(AgentLoopEvent.Finished)
                 }
@@ -973,20 +912,9 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = true,
-                        contextReferences =
-                            listOf(
-                                AgentContextReference(
-                                    id = "tool-output-call-1",
-                                    kind = "TOOL_OUTPUT",
-                                    title = "tool_output:call-1 @turn:0",
-                                    byteLen = 200u,
-                                    tokenEstimate = 50u,
-                                    preview = "payload",
-                                    retrievalHint = "read_context_reference(\"tool-output-call-1\")",
-                                ),
-                            ),
+                        contextReferenceIds = listOf("tool-output-call-1"),
                     )
                     send(AgentLoopEvent.Finished)
                 }
@@ -1122,7 +1050,7 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                         onTextToken = { streamedTokens.add(it) },
                     )
@@ -1401,7 +1329,7 @@ class RustLoopInferenceServiceTest {
                                 lastMessageId = "a2",
                                 focusInstruction = "focus on tools",
                                 historyRef = "history-u1-a2",
-                                stateLedgerSnapshotJson = """{"objective":"ship"}""",
+                                stateLedger = AgentLoopStateLedger(objective = "ship"),
                             ),
                         )
                     send(AgentLoopEvent.Finished)
@@ -1558,9 +1486,9 @@ class RustLoopInferenceServiceTest {
                                 AgentLoopMessage(id = "u1", role = Role.USER, content = "Search for cats"),
                             ),
                         systemPrompt = "You are a helpful assistant.",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = true,
-                        stateLedgerJson = """{"turn":1}""",
+                        contextReferenceIds = listOf("history-u1-a2"),
                     )
                     host.completeModelTurn(
                         sessionMessages =
@@ -1575,9 +1503,9 @@ class RustLoopInferenceServiceTest {
                                 ),
                             ),
                         systemPrompt = "You are a helpful assistant.",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
-                        stateLedgerJson = """{"turn":2}""",
+                        contextReferenceIds = listOf("history-u1-a2"),
                     )
                     send(AgentLoopEvent.Finished)
                 }
@@ -1586,7 +1514,7 @@ class RustLoopInferenceServiceTest {
             service.sendPrompt("run tool loop", options = GenerationOptions(reasoningBudget = 0)).toList()
 
             assertEquals(2, inner.completeSingleTurnCallCount)
-            assertEquals(true, inner.lastContextSidecars.orEmpty().contains("State ledger"))
+            assertEquals(true, inner.lastContextSidecars.orEmpty().contains("history-u1-a2"))
             assertEquals(
                 Role.USER,
                 inner.sessionMessagesByCall
@@ -1605,13 +1533,13 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = true,
                     )
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -1639,13 +1567,13 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = true,
                     )
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = true,
                     )
                     send(AgentLoopEvent.Finished)
@@ -1740,7 +1668,7 @@ class RustLoopInferenceServiceTest {
                                 ),
                             ),
                         systemPrompt = "system",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -1844,7 +1772,7 @@ class RustLoopInferenceServiceTest {
                                 ),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -1892,7 +1820,7 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = true,
                     )
 
@@ -1983,21 +1911,21 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = true,
                     )
 
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = true,
                     )
 
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = true,
                     )
 
@@ -2093,13 +2021,13 @@ class RustLoopInferenceServiceTest {
         private val behavior: suspend ProducerScope<AgentLoopEvent>.(AgentLoopHostCallbacks) -> Unit,
     ) : AgentLoopPort {
         var capturedConfig: AgentLoopConfig? = null
-        var capturedSessionContext: Map<String, String> = emptyMap()
+        var capturedSessionContext: AgentLoopSessionContext = AgentLoopSessionContext()
         var capturedInitialMessages: List<ChatMessage>? = null
 
         override fun execute(
             initialMessages: List<ChatMessage>,
             config: AgentLoopConfig,
-            sessionContext: Map<String, String>,
+            sessionContext: AgentLoopSessionContext,
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> =
             channelFlow {
@@ -2227,7 +2155,7 @@ class RustLoopInferenceServiceTest {
         override fun execute(
             initialMessages: List<ChatMessage>,
             config: AgentLoopConfig,
-            sessionContext: Map<String, String>,
+            sessionContext: AgentLoopSessionContext,
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> = delegate.execute(initialMessages, config, sessionContext, host)
 

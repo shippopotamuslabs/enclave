@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.application.port.inference
 
-import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCatalogJson
-import com.browntowndev.enclave.domain.model.inference.AgentLoopToolSemanticsResources
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
 
@@ -9,19 +7,21 @@ import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
  * Pure-domain port exposing the canonical tool-call parser implemented in
  * Rust `agent_core`. The `:core:infrastructure:agent` module provides the UniFFI-backed
  * adapter; tests provide a Fake.
+ *
+ * Semantics and catalog specs are generated from tool definitions by the
+ * infrastructure implementation (ENC-701); callers pass the in-scope tool
+ * names, with an empty list meaning the full generated catalog.
  */
 interface ToolEnvelopeParserPort {
     fun parse(
         raw: String,
-        toolSemanticsJson: String = AgentLoopToolSemanticsResources.enclaveDefaultJson,
-        toolCatalogJson: String = AgentLoopToolCatalogJson.fullCatalogFileJson,
+        toolNames: Collection<String> = emptyList(),
     ): ToolEnvelopeBatch
 
     fun coerceProviderArguments(
         toolName: String,
         argsJson: String,
-        toolSemanticsJson: String = AgentLoopToolSemanticsResources.enclaveDefaultJson,
-        toolCatalogJson: String = AgentLoopToolCatalogJson.fullCatalogFileJson,
+        toolNames: Collection<String> = emptyList(),
     ): ToolEnvelopeField
 
     /**
@@ -35,13 +35,12 @@ interface ToolEnvelopeParserPort {
     fun coerceProviderArguments(
         toolName: String,
         arguments: Map<String, *>,
-        toolSemanticsJson: String = AgentLoopToolSemanticsResources.enclaveDefaultJson,
-        toolCatalogJson: String = AgentLoopToolCatalogJson.fullCatalogFileJson,
+        toolNames: Collection<String> = emptyList(),
     ): ToolEnvelopeField
 
     fun hasLocalToolContract(
         systemPrompt: String?,
-        toolCatalogJson: String = AgentLoopToolCatalogJson.fullCatalogFileJson,
+        toolNames: Collection<String> = emptyList(),
     ): Boolean
 
     fun buildToolResultMessage(resultJson: String): String

@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.telemetry.Provider
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.SavedApiModelPricingEstimator
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TelemetryClientBuildProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
@@ -554,7 +555,7 @@ class FakeAgentLoopPort : com.browntowndev.enclave.application.port.inference.Ag
     override fun execute(
         initialMessages: List<com.browntowndev.enclave.domain.model.chat.ChatMessage>,
         config: com.browntowndev.enclave.domain.model.inference.AgentLoopConfig,
-        sessionContext: Map<String, String>,
+        sessionContext: AgentLoopSessionContext,
         host: com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks,
     ): kotlinx.coroutines.flow.Flow<com.browntowndev.enclave.application.port.inference.AgentLoopEvent> {
         executeCalls += initialMessages

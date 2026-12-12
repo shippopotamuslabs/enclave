@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -93,7 +94,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u1", role = Role.USER, content = "Hello"),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -120,7 +121,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u2", role = Role.USER, content = "Hello"),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -179,7 +180,7 @@ class RustLoopVolatileTurnContextCommitTest {
                     host.completeModelTurn(
                         sessionMessages = turn2SessionMessages,
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -230,7 +231,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u1", role = Role.USER, content = barePrompt),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -263,7 +264,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u2", role = Role.USER, content = "follow up"),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -303,7 +304,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u1", role = Role.USER, content = barePrompt),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -326,7 +327,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u2", role = Role.USER, content = "follow up"),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -364,7 +365,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u1", role = Role.USER, content = barePrompt),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -387,7 +388,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u2", role = Role.USER, content = "follow up"),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -426,7 +427,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u1", role = Role.USER, content = barePrompt),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -449,7 +450,7 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u2", role = Role.USER, content = "more help"),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -476,8 +477,8 @@ class RustLoopVolatileTurnContextCommitTest {
     fun CSPC_06_compaction_boundary_clears_append_only_log_prior_sidecar_absent_from_wire() =
         runTest {
             val providerCapture = captureOpenAiParams()
-            val turn1Needle = """"turn":1"""
-            val turn2Needle = """"turn":2"""
+            val turn1Needle = "ref-turn-1"
+            val turn2Needle = "ref-turn-2"
             val port =
                 SequentialAgentLoopPort { host ->
                     host.completeModelTurn(
@@ -486,9 +487,9 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u1", role = Role.USER, content = "First"),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
-                        stateLedgerJson = """{"turn":1}""",
+                        contextReferenceIds = listOf("ref-turn-1"),
                     )
                     assertTrue(
                         requireNotNull(providerCapture.service.appendOnlyContextForTests())
@@ -514,9 +515,9 @@ class RustLoopVolatileTurnContextCommitTest {
                                 AgentLoopMessage(id = "u2", role = Role.USER, content = "Second"),
                             ),
                         systemPrompt = "",
-                        toolsSchemaJson = "[]",
+                        activeToolNames = emptyList(),
                         allowToolCall = false,
-                        stateLedgerJson = """{"turn":2}""",
+                        contextReferenceIds = listOf("ref-turn-2"),
                     )
                     emit(AgentLoopEvent.Finished)
                 }
@@ -613,7 +614,7 @@ class RustLoopVolatileTurnContextCommitTest {
         override fun execute(
             initialMessages: List<ChatMessage>,
             config: AgentLoopConfig,
-            sessionContext: Map<String, String>,
+            sessionContext: AgentLoopSessionContext,
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> =
             kotlinx.coroutines.flow.channelFlow {
@@ -628,7 +629,7 @@ class RustLoopVolatileTurnContextCommitTest {
         override fun execute(
             initialMessages: List<ChatMessage>,
             config: AgentLoopConfig,
-            sessionContext: Map<String, String>,
+            sessionContext: AgentLoopSessionContext,
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> =
             kotlinx.coroutines.flow.flow {
