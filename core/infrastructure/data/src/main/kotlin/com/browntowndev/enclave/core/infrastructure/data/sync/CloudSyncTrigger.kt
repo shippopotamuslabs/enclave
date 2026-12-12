@@ -147,23 +147,26 @@ open class CloudSyncTrigger
             }
         }
 
-        open fun triggerCloudChatsPurge() {
-            enqueuePurge(CloudPurgeWorker.TYPE_CHATS)
+        open fun triggerCloudChatsPurge(cutoffMillis: Long) {
+            enqueuePurge(CloudPurgeWorker.TYPE_CHATS, cutoffMillis)
         }
 
-        open fun triggerCloudMediaPurge() {
-            enqueuePurge(CloudPurgeWorker.TYPE_MEDIA)
+        open fun triggerCloudMediaPurge(cutoffMillis: Long) {
+            enqueuePurge(CloudPurgeWorker.TYPE_MEDIA, cutoffMillis)
         }
 
-        open fun triggerCloudMemoriesPurge() {
-            enqueuePurge(CloudPurgeWorker.TYPE_MEMORIES)
+        open fun triggerCloudMemoriesPurge(cutoffMillis: Long) {
+            enqueuePurge(CloudPurgeWorker.TYPE_MEMORIES, cutoffMillis)
         }
 
-        open fun triggerCloudArtifactsPurge() {
-            enqueuePurge(CloudPurgeWorker.TYPE_ARTIFACTS)
+        open fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
+            enqueuePurge(CloudPurgeWorker.TYPE_ARTIFACTS, cutoffMillis)
         }
 
-        private fun enqueuePurge(type: String) {
+        private fun enqueuePurge(
+            type: String,
+            cutoffMillis: Long,
+        ) {
             val originUid = requireOriginUid() ?: return
             loggingPort.debug(TAG, "Enqueuing cloud purge: $type")
             workManager.enqueueUniqueWork(
@@ -175,6 +178,7 @@ open class CloudSyncTrigger
                             .Builder()
                             .putString(CloudPurgeWorker.KEY_PURGE_TYPE, type)
                             .putString(KEY_ORIGIN_UID, originUid)
+                            .putLong(CloudPurgeWorker.KEY_PURGE_CUTOFF_MILLIS, cutoffMillis)
                             .build(),
                     ).setConstraints(
                         Constraints

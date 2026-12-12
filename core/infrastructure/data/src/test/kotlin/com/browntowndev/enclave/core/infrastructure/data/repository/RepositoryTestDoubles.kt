@@ -82,19 +82,19 @@ class RecordingCloudSyncTrigger(
         cancelAllSyncWorkCalls++
     }
 
-    override fun triggerCloudChatsPurge() {
+    override fun triggerCloudChatsPurge(cutoffMillis: Long) {
         triggerCloudChatsPurgeCalls++
     }
 
-    override fun triggerCloudMediaPurge() {
+    override fun triggerCloudMediaPurge(cutoffMillis: Long) {
         triggerCloudMediaPurgeCalls++
     }
 
-    override fun triggerCloudMemoriesPurge() {
+    override fun triggerCloudMemoriesPurge(cutoffMillis: Long) {
         triggerCloudMemoriesPurgeCalls++
     }
 
-    override fun triggerCloudArtifactsPurge() {
+    override fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
         triggerCloudArtifactsPurgeCalls++
     }
 }

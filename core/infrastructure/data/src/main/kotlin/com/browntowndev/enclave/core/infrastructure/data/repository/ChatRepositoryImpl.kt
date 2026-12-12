@@ -515,6 +515,9 @@ class ChatRepositoryImpl
         }
 
         override suspend fun deleteAllChats() {
+            // Deletion scope is frozen at confirmation time (ENC-632): cloud
+            // purge may only remove records at or before this instant.
+            val purgeCutoffMillis = System.currentTimeMillis()
             transactionProvider.runInTransaction {
                 cleanupDao.deleteChats()
                 cleanupDao.deleteMessages()
@@ -526,7 +529,7 @@ class ChatRepositoryImpl
                 cleanupDao.deleteWebSearchSources()
                 cleanupDao.deleteEmbeddings()
             }
-            syncTrigger.triggerCloudChatsPurge()
+            syncTrigger.triggerCloudChatsPurge(purgeCutoffMillis)
         }
 
         override suspend fun renameChat(
