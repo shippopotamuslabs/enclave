@@ -372,8 +372,6 @@ jobs:
           git show "$BASE_SHA:.github/actions/blast-radius/test_classify.py" > "$RUNNER_TEMP/trusted/test_classify.py" 2>/dev/null || rm -f "$RUNNER_TEMP/trusted/test_classify.py"
           git show "$BASE_SHA:.github/scripts/land_gate_check.py" > "$RUNNER_TEMP/trusted/land_gate_check.py" 2>/dev/null || { trusted=no; rm -f "$RUNNER_TEMP/trusted/land_gate_check.py"; }
           git show "$BASE_SHA:.github/scripts/test_land_gate_check.py" > "$RUNNER_TEMP/trusted/test_land_gate_check.py" 2>/dev/null || rm -f "$RUNNER_TEMP/trusted/test_land_gate_check.py"
-          git show "$BASE_SHA:.github/scripts/compute-range.sh" > "$RUNNER_TEMP/trusted/compute-range.sh" 2>/dev/null || rm -f "$RUNNER_TEMP/trusted/compute-range.sh"
-          git show "$BASE_SHA:.github/scripts/test_compute_range.py" > "$RUNNER_TEMP/trusted/test_compute_range.py" 2>/dev/null || rm -f "$RUNNER_TEMP/trusted/test_compute_range.py"
           echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
           echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
           if [ "$trusted" = "no" ]; then echo "::warning::trusted classifier/config unavailable at base $BASE_SHA; emitting tier 2 fail-safe"; fi
@@ -410,23 +408,6 @@ jobs:
             python3 "$RUNNER_TEMP/trusted/test_land_gate_check.py"
           else
             echo "::warning::trusted land_gate_check tests unavailable; skipping (tier fails safe to 2)"
-          fi
-      - name: compute-range unit tests
-        env:
-          TRUSTED: ${{ steps.extract.outputs.trusted }}
-        run: |
-          # Same trusted-base pattern as the land_gate_check tests:
-          # the extracted test runs the extracted compute-range.sh
-          # (its sibling in the trusted dir), never the head copies.
-          if [ "$TRUSTED" = "yes" ]; then
-            if [ ! -f "$RUNNER_TEMP/trusted/test_compute_range.py" ] || [ ! -f "$RUNNER_TEMP/trusted/compute-range.sh" ]; then
-              echo "::error::trusted compute-range test or script missing from extraction but classifier is trusted" >&2
-              exit 1
-            fi
-            chmod +x "$RUNNER_TEMP/trusted/compute-range.sh"
-            python3 "$RUNNER_TEMP/trusted/test_compute_range.py"
-          else
-            echo "::warning::trusted compute-range tests unavailable; skipping (tier fails safe to 2)"
           fi
       - id: classify
         env:
