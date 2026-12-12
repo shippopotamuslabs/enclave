@@ -31,6 +31,8 @@ internal object EnclavePathFilters {
 
     fun isDomainMain(path: String): Boolean = path.contains("/core/domain/src/main/", ignoreCase = true)
 
+    fun isApplicationMain(path: String): Boolean = path.contains("/core/application/src/main/", ignoreCase = true)
+
     fun isFeatureModule(path: String): Boolean {
         if (isExempt(path)) {
             return false
