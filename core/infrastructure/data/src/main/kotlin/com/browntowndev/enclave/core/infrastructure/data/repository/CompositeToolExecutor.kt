@@ -1,9 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
@@ -67,6 +69,7 @@ class CompositeToolExecutor
                     chatId = request.chatId,
                     userMessageId = request.userMessageId,
                     modelType = request.modelType,
+                    decodedParameters = decodedArtifactParametersOrNull(request),
                 ),
             )
 
@@ -133,6 +136,17 @@ class CompositeToolExecutor
                 throw e
             }
         }
+
+        // The chat banner needs decoded artifact params (title / parse check) on the
+        // Started event; other tools keep the raw request untouched for executors.
+        private fun decodedArtifactParametersOrNull(request: ToolCallRequest): ToolParameters? =
+            if (request.toolName == ToolDefinition.START_ARTIFACT.name ||
+                request.toolName == ToolDefinition.APPEND_BLOCKS.name
+            ) {
+                request.parameters ?: runCatching { ToolArgumentsCodec.decode(request) }.getOrNull()
+            } else {
+                request.parameters
+            }
 
         private suspend fun routeToolExecution(request: ToolCallRequest): ToolExecutionResult =
             when (request.toolName) {

@@ -279,28 +279,8 @@ class ToolDefinitionTest {
         )
     }
 
-    @Test
-    fun `search_chat_history round-trip serialization`() {
-        val params = SearchChatHistoryParams(queries = listOf("android", "kotlin"))
-        val json = ToolDefinition.SEARCH_CHAT_HISTORY.encodeArguments(params)
-        val decoded: SearchChatHistoryParams = ToolDefinition.SEARCH_CHAT_HISTORY.decodeArguments(json)
-
-        assertEquals(params, decoded)
-    }
-
-    @Test
-    fun `web_extract round-trip serialization`() {
-        val params =
-            WebExtractParams(
-                urls = listOf("https://example.com"),
-                extract_depth = ExtractDepth.advanced,
-                format = ExtractFormat.markdown,
-            )
-        val json = ToolDefinition.WEB_EXTRACT.encodeArguments(params)
-        val decoded: WebExtractParams = ToolDefinition.WEB_EXTRACT.decodeArguments(json)
-
-        assertEquals(params, decoded)
-    }
+    // Argument encode/decode round-trips moved to the infrastructure codec
+    // tests (ToolArgumentsCodecTest, ENC-686); domain keeps schema tests.
 
     private inline fun <T> withSchemaProviderCleared(block: () -> T): T {
         val previousProvider = ToolDefinition.schemaProvider

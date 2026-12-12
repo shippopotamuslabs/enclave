@@ -1,16 +1,11 @@
 package com.browntowndev.enclave.application.util
 
-import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
-import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
-import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailure
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailureReason
-import com.browntowndev.enclave.domain.model.inference.WebExtractParams
-import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -23,6 +18,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /**
  * Thin domain facade for the canonical Rust-backed tool envelope parser.
@@ -49,7 +45,12 @@ object ToolEnvelopeParser {
         }
     }
 
-    fun buildArgumentsJson(query: String): String = ToolDefinition.WEB_SEARCH.encodeArguments(WebSearchParams(query))
+    // Application synthesizes argument JSON with JsonObject builders only:
+    // domain params are plain Kotlin and are never serializer-encoded here
+    // (ENC-686). Field order/defaults mirror the former domain argument encoding
+    // shape (encodeDefaults=true, explicitNulls=false) exactly.
+    fun buildArgumentsJson(query: String): String =
+        buildJsonObject { put("query", query) }.toString()
 
     fun buildArgumentsJson(
         toolName: String,
@@ -96,20 +97,18 @@ object ToolEnvelopeParser {
     }
 
     fun buildImageInspectArgumentsJson(question: String): String =
-        ToolDefinition.ATTACHED_IMAGE_INSPECT.encodeArguments(AttachedImageInspectParams(question))
+        buildJsonObject { put("question", question) }.toString()
 
     fun buildExtractArgumentsJson(
         urls: List<String>,
         extractDepth: String? = null,
         format: String? = null,
     ): String =
-        ToolDefinition.WEB_EXTRACT.encodeArguments(
-            WebExtractParams(
-                urls = urls,
-                extract_depth = extractDepth?.let { ExtractDepth.valueOf(it) } ?: ExtractDepth.basic,
-                format = format?.let { ExtractFormat.valueOf(it) } ?: ExtractFormat.markdown,
-            ),
-        )
+        buildJsonObject {
+            putJsonArray("urls") { urls.forEach { add(JsonPrimitive(it)) } }
+            put("extract_depth", extractDepth?.let { ExtractDepth.valueOf(it).name } ?: ExtractDepth.basic.name)
+            put("format", format?.let { ExtractFormat.valueOf(it).name } ?: ExtractFormat.markdown.name)
+        }.toString()
 
     fun extractRequiredQuery(argumentsJson: String): String = extractRequiredString(argumentsJson, "query")
 
@@ -120,20 +119,22 @@ object ToolEnvelopeParser {
     fun buildSearchChatArgumentsJson(
         chatId: String,
         query: String,
-    ): String = ToolDefinition.SEARCH_CHAT.encodeArguments(SearchChatParams(chatId, query))
+    ): String =
+        buildJsonObject {
+            put("chat_id", chatId)
+            put("query", query)
+        }.toString()
 
     fun buildGetMessageContextArgumentsJson(
         messageId: String,
         before: Int? = null,
         after: Int? = null,
     ): String =
-        ToolDefinition.GET_MESSAGE_CONTEXT.encodeArguments(
-            GetMessageContextParams(
-                message_id = messageId,
-                before = before ?: 5,
-                after = after ?: 5,
-            ),
-        )
+        buildJsonObject {
+            put("message_id", messageId)
+            put("before", before ?: 5)
+            put("after", after ?: 5)
+        }.toString()
 
     fun extractRequiredMessageId(argumentsJson: String): String = extractRequiredString(argumentsJson, "message_id")
 

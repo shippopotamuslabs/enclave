@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
@@ -28,7 +29,9 @@ open class MediaToolExecutor
                 ToolDefinition.GENERATE_MUSIC.name,
                 -> {
                     try {
-                        val mediaRequest = MediaGenerationRequestMapper.fromToolCall(request)
+                        val decodedRequest =
+                            request.copy(parameters = ToolArgumentsCodec.decode(request))
+                        val mediaRequest = MediaGenerationRequestMapper.fromToolCall(decodedRequest)
                         loggingPort.debug(TAG, "Executing ${request.toolName}: promptChars=${mediaRequest.prompt.length}")
                         generateMediaUseCase(mediaRequest).fold(
                             onSuccess = { assets ->

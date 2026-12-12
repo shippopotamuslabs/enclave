@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -77,7 +78,7 @@ open class SearchChatHistoryToolExecutor
         }
 
         private suspend fun executeInternal(request: ToolCallRequest): ToolExecutionResult {
-            val params = request.parameters as SearchChatHistoryParams
+            val params = ToolArgumentsCodec.decode(request) as SearchChatHistoryParams
             val queries =
                 params.queries
                     .filter { it.isNotBlank() }

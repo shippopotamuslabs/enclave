@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -69,7 +70,7 @@ open class SearchChatToolExecutor
         }
 
         private suspend fun executeInternal(request: ToolCallRequest): ToolExecutionResult {
-            val params = request.parameters as SearchChatParams
+            val params = ToolArgumentsCodec.decode(request) as SearchChatParams
             val chatId = params.chat_id
             val query = params.query
 

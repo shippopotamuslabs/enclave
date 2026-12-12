@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
@@ -49,7 +50,7 @@ open class ImageInspectToolExecutor
 
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
             requireSupportedTool(request.toolName)
-            val params = request.parameters as AttachedImageInspectParams
+            val params = ToolArgumentsCodec.decode(request) as AttachedImageInspectParams
             val question = params.question
 
             loggingPort.info(

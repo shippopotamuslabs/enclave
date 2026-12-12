@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -35,7 +36,7 @@ open class XMentionSearchToolExecutor
                 throw IllegalStateException("X Search is disabled in settings")
             }
 
-            val params = request.parameters as XMentionSearchParams
+            val params = ToolArgumentsCodec.decode(request) as XMentionSearchParams
             val cleanUser = params.username.removePrefix("@").trim()
             val query = "@$cleanUser ${params.search_text.trim()}"
 

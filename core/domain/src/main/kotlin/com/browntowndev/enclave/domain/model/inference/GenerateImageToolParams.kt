@@ -1,8 +1,5 @@
 package com.browntowndev.enclave.domain.model.inference
 
-import kotlinx.serialization.Serializable
-
-@Serializable
 data class GenerateImageToolParams(
     @property:ToolParam(description = "A detailed description of the image to generate.")
     val prompt: String,

@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.domain.model.inference
 
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -13,7 +11,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import kotlinx.serialization.serializer
 import kotlin.reflect.KClass
 
 data class ToolDefinition(
@@ -151,29 +148,8 @@ data class ToolDefinition(
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
-    fun <T : ToolParameters> decodeArguments(argumentsJson: String): T {
-        val normalized = ToolArgumentsJsonNormalizer.normalize(schema, argumentsJson)
-        val serializer = json.serializersModule.serializer(parametersClass.java) as KSerializer<T>
-        return json.decodeFromString(serializer, normalized)
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    fun <T : ToolParameters> encodeArguments(params: T): String {
-        val serializer = json.serializersModule.serializer(parametersClass.java) as KSerializer<T>
-        return json.encodeToString(serializer, params)
-    }
-
     companion object {
         var schemaProvider: DynamicToolSchemaProvider? = null
-
-        private val json =
-            Json {
-                ignoreUnknownKeys = true
-                encodeDefaults = true
-                explicitNulls = false
-                coerceInputValues = true
-            }
 
         val WEB_SEARCH =
             ToolDefinition(

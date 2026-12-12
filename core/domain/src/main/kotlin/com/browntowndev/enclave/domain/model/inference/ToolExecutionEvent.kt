@@ -19,6 +19,8 @@ sealed class ToolExecutionEvent {
         override val chatId: ChatId?,
         override val userMessageId: MessageId?,
         val modelType: ModelType,
+        /** Plain decoded domain parameters when the emitter could decode them (e.g. artifact tools for UI). */
+        val decodedParameters: ToolParameters? = null,
     ) : ToolExecutionEvent()
 
     data class Finished(

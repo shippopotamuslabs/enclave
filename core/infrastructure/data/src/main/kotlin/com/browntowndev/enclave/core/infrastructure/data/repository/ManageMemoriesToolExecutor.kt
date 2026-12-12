@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.inference.ManageMemoriesParams
 import com.browntowndev.enclave.domain.model.inference.MemoryAction
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -45,7 +46,7 @@ open class ManageMemoriesToolExecutor
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
             require(request.toolName == ToolDefinition.MANAGE_MEMORIES.name) { "Unsupported tool" }
 
-            val params = request.parameters as ManageMemoriesParams
+            val params = ToolArgumentsCodec.decode(request) as ManageMemoriesParams
             val action = params.action
             val content = params.content ?: ""
             val categoryStr = params.category ?: "FACTS"

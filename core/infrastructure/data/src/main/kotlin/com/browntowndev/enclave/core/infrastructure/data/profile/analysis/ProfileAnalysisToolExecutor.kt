@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.profile.analysis
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.inference.ListConversationsParams
 import com.browntowndev.enclave.domain.model.inference.ProfileAnalysisTools
 import com.browntowndev.enclave.domain.model.inference.ReadConversationParams
@@ -118,10 +119,7 @@ class ProfileAnalysisToolExecutor(
         require(request.toolName in analysisToolNames) { "Unsupported tool: ${request.toolName}" }
         val resultJson =
             runCatching {
-                val definition =
-                    ProfileAnalysisTools.fromName(request.toolName)
-                        ?: throw IllegalArgumentException("Unknown tool: ${request.toolName}")
-                val params: ToolParameters = definition.decodeArguments(request.argumentsJson)
+                val params: ToolParameters = ToolArgumentsCodec.decode(request)
                 when (request.toolName) {
                     ProfileAnalysisTools.LIST_CONVERSATIONS.name -> listConversations(params as ListConversationsParams)
                     ProfileAnalysisTools.READ_CONVERSATION.name -> readConversation(params as ReadConversationParams)

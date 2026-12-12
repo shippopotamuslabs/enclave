@@ -1,20 +1,15 @@
 package com.browntowndev.enclave.domain.model.inference
 
-import kotlinx.serialization.Serializable
-
-@Serializable
 data class WebSearchParams(
     @ToolParam(description = "The search query to execute.")
     val query: String,
 ) : ToolParameters
 
-@Serializable
 enum class XSortOrder {
     relevancy,
     recency,
 }
 
-@Serializable
 data class XSearchParams(
     @ToolParam(description = "Primary keywords to search for. All keywords must be present (AND).", required = false)
     val keywords: List<String>? = null,
@@ -54,19 +49,16 @@ data class XSearchParams(
     val query: String? = null,
 ) : ToolParameters
 
-@Serializable
 enum class ExtractDepth {
     basic,
     advanced,
 }
 
-@Serializable
 enum class ExtractFormat {
     markdown,
     text,
 }
 
-@Serializable
 data class WebExtractParams(
     @ToolParam(description = "List of URLs to extract content from.")
     val urls: List<String>,
@@ -76,13 +68,11 @@ data class WebExtractParams(
     val format: ExtractFormat = ExtractFormat.markdown,
 ) : ToolParameters
 
-@Serializable
 data class AttachedImageInspectParams(
     @ToolParam(description = "The question about the image.")
     val question: String,
 ) : ToolParameters
 
-@Serializable
 data class SearchChatHistoryParams(
     @ToolParam(
         description =
@@ -95,7 +85,6 @@ data class SearchChatHistoryParams(
     val query: String? = null,
 ) : ToolParameters
 
-@Serializable
 data class SearchChatParams(
     @ToolParam(
         description =
@@ -107,7 +96,6 @@ data class SearchChatParams(
     val query: String,
 ) : ToolParameters
 
-@Serializable
 data class GetMessageContextParams(
     @ToolParam(description = "The ID of the anchor message to get context around.")
     val message_id: String,
@@ -117,7 +105,6 @@ data class GetMessageContextParams(
     val after: Int = 5,
 ) : ToolParameters
 
-@Serializable
 enum class MemoryAction {
     save,
     update,
@@ -125,7 +112,6 @@ enum class MemoryAction {
     search,
 }
 
-@Serializable
 data class ManageMemoriesParams(
     @ToolParam(description = "The action to perform: 'save', 'update', 'delete', or 'search'.")
     val action: MemoryAction,
@@ -140,7 +126,6 @@ data class ManageMemoriesParams(
     val id: String? = null,
 ) : ToolParameters
 
-@Serializable
 data class XGetThreadParams(
     @ToolParam(
         description =
@@ -150,7 +135,6 @@ data class XGetThreadParams(
     val tweet_url: String,
 ) : ToolParameters
 
-@Serializable
 data class XTrendingParams(
     @ToolParam(
         description = "The location to get trending topics for (e.g. 'worldwide', 'united states'). Defaults to 'worldwide'.",
@@ -159,7 +143,6 @@ data class XTrendingParams(
     val location: String = "worldwide",
 ) : ToolParameters
 
-@Serializable
 data class XUserTweetsParams(
     @ToolParam(description = "The user screen name (e.g. 'elonmusk' or '@elonmusk').")
     val username: String,
@@ -191,7 +174,6 @@ data class XUserTweetsParams(
     val max_results: Int = 10,
 ) : ToolParameters
 
-@Serializable
 data class XMentionSearchParams(
     @ToolParam(description = "The user screen name whose mentions to search (e.g. 'elonmusk' or '@elonmusk').")
     val username: String,
@@ -203,7 +185,6 @@ data class XMentionSearchParams(
 
 // ── Profile analysis tools (used only in the psychoanalysis session, never in chat) ──────────
 
-@Serializable
 data class ListConversationsParams(
     @ToolParam(description = "Page number (1-based).", required = false)
     val page: Int = 1,
@@ -213,7 +194,6 @@ data class ListConversationsParams(
     val min_score: Float? = null,
 ) : ToolParameters
 
-@Serializable
 data class ReadConversationParams(
     @ToolParam(description = "Internal conversation ID from list_conversations.")
     val conversation_id: String,
@@ -221,7 +201,6 @@ data class ReadConversationParams(
     val page: Int = 1,
 ) : ToolParameters
 
-@Serializable
 data class SearchConversationsParams(
     @ToolParam(description = "Keyword or phrase to search across conversation titles and user messages.")
     val query: String,
@@ -236,7 +215,6 @@ enum class FindingCategory {
     CRITIQUE,
 }
 
-@Serializable
 data class RecordFindingParams(
     @ToolParam(description = "The finding content to record.")
     val content: String,
@@ -244,7 +222,6 @@ data class RecordFindingParams(
     val category: FindingCategory = FindingCategory.EVIDENCE,
 ) : ToolParameters
 
-@Serializable
 data class ReadFindingsParams(
     @ToolParam(description = "Optional category filter: EVIDENCE, PATTERN, SYNTHESIS, or CRITIQUE.", required = false)
     val category: FindingCategory? = null,

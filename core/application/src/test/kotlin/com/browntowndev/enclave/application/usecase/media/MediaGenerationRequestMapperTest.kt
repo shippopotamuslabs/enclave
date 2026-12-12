@@ -3,6 +3,12 @@ package com.browntowndev.enclave.application.usecase.media
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams
+
+import com.browntowndev.enclave.domain.model.inference.GenerateMusicToolParams
+
+import com.browntowndev.enclave.domain.model.inference.GenerateVideoToolParams
+
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -24,6 +30,13 @@ class MediaGenerationRequestMapperTest {
             ToolCallRequest(
                 toolName = ToolDefinition.GENERATE_IMAGE.name,
                 argumentsJson = """{"prompt":"a sunset","aspect_ratio":"16:9","quality":"hd","count":2}""",
+                parameters =
+                    GenerateImageToolParams(
+                        prompt = "a sunset",
+                        aspect_ratio = "16:9",
+                        quality = "hd",
+                        count = 2,
+                    ),
                 provider = "replicate",
                 modelType = ModelType.FAST,
                 chatId = ChatId("chat-1"),
@@ -47,6 +60,7 @@ class MediaGenerationRequestMapperTest {
             ToolCallRequest(
                 toolName = ToolDefinition.GENERATE_IMAGE.name,
                 argumentsJson = """{"prompt":"x","aspect_ratio":"99:99","count":1}""",
+                parameters = GenerateImageToolParams(prompt = "x", aspect_ratio = "99:99", count = 1),
                 provider = "replicate",
                 modelType = ModelType.FAST,
             )
@@ -63,6 +77,7 @@ class MediaGenerationRequestMapperTest {
             ToolCallRequest(
                 toolName = ToolDefinition.GENERATE_IMAGE.name,
                 argumentsJson = """{"prompt":"x","count":99}""",
+                parameters = GenerateImageToolParams(prompt = "x", count = 99),
                 provider = "replicate",
                 modelType = ModelType.FAST,
             )
@@ -79,6 +94,7 @@ class MediaGenerationRequestMapperTest {
             ToolCallRequest(
                 toolName = ToolDefinition.GENERATE_VIDEO.name,
                 argumentsJson = """{"prompt":"waves","duration":8,"resolution":"720p"}""",
+                parameters = GenerateVideoToolParams(prompt = "waves", duration = 8, resolution = "720p"),
                 provider = "replicate",
                 modelType = ModelType.FAST,
             )
@@ -97,6 +113,7 @@ class MediaGenerationRequestMapperTest {
             ToolCallRequest(
                 toolName = ToolDefinition.GENERATE_MUSIC.name,
                 argumentsJson = """{"prompt":"lofi beat","duration":45}""",
+                parameters = GenerateMusicToolParams(prompt = "lofi beat", duration = 45),
                 provider = "replicate",
                 modelType = ModelType.FAST,
             )
@@ -154,6 +171,7 @@ class MediaGenerationRequestMapperTest {
             ToolCallRequest(
                 toolName = ToolDefinition.GENERATE_IMAGE.name,
                 argumentsJson = """{"prompt":"x","count":0}""",
+                parameters = GenerateImageToolParams(prompt = "x", count = 0),
                 provider = "replicate",
                 modelType = ModelType.FAST,
             )

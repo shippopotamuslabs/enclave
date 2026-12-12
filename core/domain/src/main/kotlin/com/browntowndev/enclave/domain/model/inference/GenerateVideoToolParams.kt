@@ -1,8 +1,5 @@
 package com.browntowndev.enclave.domain.model.inference
 
-import kotlinx.serialization.Serializable
-
-@Serializable
 data class GenerateVideoToolParams(
     @property:ToolParam(description = "A detailed description of the video to generate.")
     val prompt: String,

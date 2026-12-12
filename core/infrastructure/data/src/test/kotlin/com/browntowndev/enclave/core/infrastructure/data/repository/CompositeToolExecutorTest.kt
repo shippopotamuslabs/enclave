@@ -28,6 +28,7 @@ import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -184,6 +185,30 @@ class CompositeToolExecutorTest {
             assertEquals(listOf(request), searchToolExecutor.script.calls)
             val finished = events[1] as ToolExecutionEvent.Finished
             assertEquals(errorMessage, finished.error)
+        }
+
+    @Test
+    fun `execute emits decoded start artifact parameters on Started event`() =
+        runTest {
+            // ENC-686: the banner consumes decoded params from the event, never raw JSON.
+            val request =
+                ToolCallRequest(
+                    chatId = ChatId("chat-123"),
+                    userMessageId = MessageId("msg-123"),
+                    toolName = ToolDefinition.START_ARTIFACT.name,
+                    argumentsJson = """{"title":"My Doc","author":"Ann"}""",
+                    provider = "test",
+                    modelType = ModelType.FAST,
+                )
+            artifactToolExecutor.script.nextResult = ToolExecutionResult(toolName = request.toolName, resultJson = "{}")
+
+            val eventsDeferred = async(start = CoroutineStart.UNDISPATCHED) { eventBus.events.take(2).toList() }
+            compositeToolExecutor.execute(request)
+            val events = eventsDeferred.await()
+
+            val started = events[0] as ToolExecutionEvent.Started
+            assertEquals(StartArtifactParams(title = "My Doc", author = "Ann"), started.decodedParameters)
+            assertEquals(listOf(request), artifactToolExecutor.script.calls)
         }
 
     @Test

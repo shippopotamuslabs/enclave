@@ -21,13 +21,13 @@
 )
 
 package com.browntowndev.enclave.core.infrastructure.data.artifact
-
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
@@ -79,7 +79,7 @@ open class ArtifactToolExecutor
                             cause = cause,
                         )
                     }
-                    val params = request.parameters as StartArtifactParams
+                    val params = ToolArgumentsCodec.decode(request) as StartArtifactParams
                     startArtifact(params, request.assistantMessageId)
                 }
                 ToolDefinition.APPEND_BLOCKS.name -> {
@@ -90,7 +90,7 @@ open class ArtifactToolExecutor
                             cause = cause,
                         )
                     }
-                    val params = request.parameters as AppendBlocksParams
+                    val params = ToolArgumentsCodec.decode(request) as AppendBlocksParams
                     appendBlocks(params, request.assistantMessageId)
                 }
                 else -> throw IllegalArgumentException("Unsupported tool: ${request.toolName}")

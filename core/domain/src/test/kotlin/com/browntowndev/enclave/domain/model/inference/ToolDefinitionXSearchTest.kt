@@ -27,12 +27,5 @@ class ToolDefinitionXSearchTest {
         assertTrue(required == null || required.none { it.jsonPrimitive.content == "query" }, "Query should be an optional property")
     }
 
-    @Test
-    fun `X_SEARCH parameters encode and decode round-trip`() {
-        val params = XSearchParams(query = "test query")
-        val json = ToolDefinition.X_SEARCH.encodeArguments(params)
-        val decoded: XSearchParams = ToolDefinition.X_SEARCH.decodeArguments(json)
-
-        assertEquals(params, decoded)
-    }
+    // X_SEARCH encode/decode round-trip moved to ToolArgumentsCodecTest (ENC-686).
 }

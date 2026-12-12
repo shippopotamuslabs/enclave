@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoAtRestEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
@@ -49,7 +50,7 @@ class SearchArtifactToolExecutorTest {
                     ToolCallRequest(
                         toolName = ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
                         argumentsJson =
-                            ToolDefinition.SEARCH_CURRENT_ARTIFACT.encodeArguments<SearchArtifactParams>(
+                            ToolArgumentsCodec.encode(
                                 SearchArtifactParams(
                                     artifactId = "artifact-1",
                                     query = "find greeting",
@@ -76,7 +77,7 @@ class SearchArtifactToolExecutorTest {
                     ToolCallRequest(
                         toolName = ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
                         argumentsJson =
-                            ToolDefinition.SEARCH_CURRENT_ARTIFACT.encodeArguments<SearchArtifactParams>(
+                            ToolArgumentsCodec.encode(
                                 SearchArtifactParams(
                                     artifactId = "' OR '1'='1",
                                     query = "needle",
@@ -103,7 +104,7 @@ class SearchArtifactToolExecutorTest {
                 ToolCallRequest(
                     toolName = ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
                     argumentsJson =
-                        ToolDefinition.SEARCH_CURRENT_ARTIFACT.encodeArguments<SearchArtifactParams>(
+                        ToolArgumentsCodec.encode(
                             SearchArtifactParams(
                                 artifactId = "artifact-1",
                                 query = "find greeting",
