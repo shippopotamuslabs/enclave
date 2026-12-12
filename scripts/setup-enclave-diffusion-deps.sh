@@ -36,14 +36,20 @@ mkdir -p "$DEPS"
 MNN_COMMIT="3db3cc904dfea55286972b472b040ad5525aa083"
 clone_if_missing https://github.com/alibaba/MNN.git "$DEPS/MNN"
 pin_commit "$DEPS/MNN" "$MNN_COMMIT"
-clone_if_missing https://github.com/mlc-ai/tokenizers-cpp.git "$DEPS/tokenizers-cpp"
-if [[ -d "$DEPS/tokenizers-cpp/.git" ]]; then
-  git -C "$DEPS/tokenizers-cpp" submodule update --init --depth 1 msgpack sentencepiece 2>/dev/null || true
+# --mnn-only (release, ENC-639): provision just the pinned MNN backend.
+# tokenizers-cpp/xtensor are skipped: the tokenizer runner intentionally
+# falls back to hash tokenization, and its Rust build collides with the
+# Enclave cargo workspace when nested in this tree.
+if [[ "${1:-}" != "--mnn-only" ]]; then
+  clone_if_missing https://github.com/mlc-ai/tokenizers-cpp.git "$DEPS/tokenizers-cpp"
+  if [[ -d "$DEPS/tokenizers-cpp/.git" ]]; then
+    git -C "$DEPS/tokenizers-cpp" submodule update --init --depth 1 msgpack sentencepiece 2>/dev/null || true
+  fi
+  clone_if_missing https://github.com/xtensor-stack/xtl.git "$DEPS/xtl" "0.7.7"
+  clone_if_missing https://github.com/xtensor-stack/xtensor.git "$DEPS/xtensor" "0.25.0"
 fi
-clone_if_missing https://github.com/xtensor-stack/xtl.git "$DEPS/xtl" "0.7.7"
-clone_if_missing https://github.com/xtensor-stack/xtensor.git "$DEPS/xtensor" "0.25.0"
 
-if [[ ! -f "$DEPS/stb/stb_image.h" ]]; then
+if [[ "${1:-}" != "--mnn-only" && ! -f "$DEPS/stb/stb_image.h" ]]; then
   mkdir -p "$DEPS/stb"
   curl -fsSL "https://raw.githubusercontent.com/nothings/stb/master/stb_image.h" \
     -o "$DEPS/stb/stb_image.h"
