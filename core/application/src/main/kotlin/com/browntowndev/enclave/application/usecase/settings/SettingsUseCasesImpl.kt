@@ -63,6 +63,10 @@ class SettingsPreferencesUseCasesImpl
         override val updateShowSearchProviderSwitchAlert: UpdateShowSearchProviderSwitchAlertUseCase,
         override val updateBackgroundInferenceEnabled: UpdateBackgroundInferenceEnabledUseCase,
         override val updateAutomaticErrorTrackingEnabled: UpdateAutomaticErrorTrackingEnabledUseCase,
+        override val saveCacMcpPassword: SaveCacMcpPasswordUseCase,
+        override val clearCacMcpPassword: ClearCacMcpPasswordUseCase,
+        override val saveCacConfig: SaveCacConfigUseCase,
+        override val clearCacConfig: ClearCacConfigUseCase,
     ) : SettingsPreferencesUseCases
 
 class SettingsLocalModelUseCasesImpl

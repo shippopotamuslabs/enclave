@@ -195,6 +195,10 @@ class SettingsViewModelTest {
                         updateShowSearchProviderSwitchAlert = updateShowSearchProviderSwitchAlertUseCase,
                         updateBackgroundInferenceEnabled = updateBackgroundInferenceEnabledUseCase,
                         updateAutomaticErrorTrackingEnabled = updateAutomaticErrorTrackingEnabledUseCase,
+                        saveCacMcpPassword = FakeSaveCacMcpPasswordUseCase(),
+                        clearCacMcpPassword = FakeClearCacMcpPasswordUseCase(),
+                        saveCacConfig = FakeSaveCacConfigUseCase(),
+                        clearCacConfig = FakeClearCacConfigUseCase(),
                     ),
                 localModels =
                     SettingsLocalModelUseCasesImpl(

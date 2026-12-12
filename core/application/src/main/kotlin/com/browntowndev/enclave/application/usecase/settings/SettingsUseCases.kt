@@ -59,6 +59,10 @@ interface SettingsPreferencesUseCases {
     val updateShowSearchProviderSwitchAlert: UpdateShowSearchProviderSwitchAlertUseCase
     val updateBackgroundInferenceEnabled: UpdateBackgroundInferenceEnabledUseCase
     val updateAutomaticErrorTrackingEnabled: UpdateAutomaticErrorTrackingEnabledUseCase
+    val saveCacMcpPassword: SaveCacMcpPasswordUseCase
+    val clearCacMcpPassword: ClearCacMcpPasswordUseCase
+    val saveCacConfig: SaveCacConfigUseCase
+    val clearCacConfig: ClearCacConfigUseCase
 }
 
 interface SettingsLocalModelUseCases {

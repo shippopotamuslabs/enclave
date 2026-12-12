@@ -22,6 +22,7 @@ import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeModelPackVerifierPort
+import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
@@ -49,6 +50,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.settings.AppTheme
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
@@ -97,6 +99,8 @@ import com.browntowndev.enclave.application.usecase.settings.SaveLiveVoiceProvid
 import com.browntowndev.enclave.application.usecase.settings.SaveLocalModelPresetUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
+import com.browntowndev.enclave.application.usecase.settings.ClearCacConfigUseCase
+import com.browntowndev.enclave.application.usecase.settings.ClearCacMcpPasswordUseCase
 import com.browntowndev.enclave.application.usecase.settings.ClearExaApiKeyUseCase
 import com.browntowndev.enclave.application.usecase.settings.ClearTavilyApiKeyUseCase
 import com.browntowndev.enclave.application.usecase.settings.ClearXApiKeyUseCase
@@ -115,6 +119,8 @@ import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedMode
 import com.browntowndev.enclave.application.usecase.settings.ResolvedAssignedModelSelection
 import com.browntowndev.enclave.application.usecase.settings.SaveApiPresetUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveApiProviderDraftUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveCacConfigUseCase
+import com.browntowndev.enclave.application.usecase.settings.SaveCacMcpPasswordUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveExaApiKeyUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTavilyApiKeyUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveXApiKeyUseCase
@@ -424,6 +430,42 @@ class FakeUpdateAutomaticErrorTrackingEnabledUseCase : UpdateAutomaticErrorTrack
 
     override suspend fun invoke(enabled: Boolean) {
         calls += enabled
+    }
+}
+
+/** Recording [SaveCacMcpPasswordUseCase] fake (ENC-380). */
+class FakeSaveCacMcpPasswordUseCase : SaveCacMcpPasswordUseCase(FakeCacCredentialPort()) {
+    val calls = mutableListOf<String>()
+
+    override suspend fun invoke(password: String) {
+        calls += password
+    }
+}
+
+/** Recording [ClearCacMcpPasswordUseCase] fake (ENC-380). */
+class FakeClearCacMcpPasswordUseCase : ClearCacMcpPasswordUseCase(FakeCacCredentialPort()) {
+    var callCount = 0
+
+    override suspend fun invoke() {
+        callCount++
+    }
+}
+
+/** Recording [SaveCacConfigUseCase] fake (ENC-380). */
+class FakeSaveCacConfigUseCase : SaveCacConfigUseCase(FakeSettingsPort()) {
+    val calls = mutableListOf<CacConfig>()
+
+    override suspend fun invoke(config: CacConfig) {
+        calls += config
+    }
+}
+
+/** Recording [ClearCacConfigUseCase] fake (ENC-380). */
+class FakeClearCacConfigUseCase : ClearCacConfigUseCase(FakeSettingsPort()) {
+    var callCount = 0
+
+    override suspend fun invoke() {
+        callCount++
     }
 }
 
@@ -1076,6 +1118,10 @@ class FakeSettingsPreferencesUseCases(
     override val updateShowSearchProviderSwitchAlert: FakeUpdateShowSearchProviderSwitchAlertUseCase = FakeUpdateShowSearchProviderSwitchAlertUseCase(),
     override val updateBackgroundInferenceEnabled: FakeUpdateBackgroundInferenceEnabledUseCase = FakeUpdateBackgroundInferenceEnabledUseCase(),
     override val updateAutomaticErrorTrackingEnabled: FakeUpdateAutomaticErrorTrackingEnabledUseCase = FakeUpdateAutomaticErrorTrackingEnabledUseCase(),
+    override val saveCacMcpPassword: FakeSaveCacMcpPasswordUseCase = FakeSaveCacMcpPasswordUseCase(),
+    override val clearCacMcpPassword: FakeClearCacMcpPasswordUseCase = FakeClearCacMcpPasswordUseCase(),
+    override val saveCacConfig: FakeSaveCacConfigUseCase = FakeSaveCacConfigUseCase(),
+    override val clearCacConfig: FakeClearCacConfigUseCase = FakeClearCacConfigUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases] bundle (ENC-28). */

@@ -419,6 +419,10 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     updateShowSearchProviderSwitchAlert = updateShowSearchProviderSwitchAlertUseCase,
                     updateBackgroundInferenceEnabled = FakeUpdateBackgroundInferenceEnabledUseCase(),
                     updateAutomaticErrorTrackingEnabled = FakeUpdateAutomaticErrorTrackingEnabledUseCase(),
+                    saveCacMcpPassword = FakeSaveCacMcpPasswordUseCase(),
+                    clearCacMcpPassword = FakeClearCacMcpPasswordUseCase(),
+                    saveCacConfig = FakeSaveCacConfigUseCase(),
+                    clearCacConfig = FakeClearCacConfigUseCase(),
                 ),
             localModels =
                 SettingsLocalModelUseCasesImpl(

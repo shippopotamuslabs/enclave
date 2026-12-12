@@ -5,7 +5,9 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -82,6 +84,65 @@ class SettingsRepositoryImplTest {
             assertEquals("plaintext prompt", repository.settingsFlow.first().customPromptText)
 
             assertEquals("PCENC:v1:aes-gcm:plaintext prompt", dataStore.data.first()[customPromptTextKey])
+        }
+
+    @Test
+    fun `settingsFlow defaults CAC config empty and password absent on a fresh store`() =
+        runTest {
+            val repository = createRepository(backgroundScope)
+
+            val settings = repository.settingsFlow.first()
+
+            assertEquals(CacConfig(), settings.cacConfig)
+            assertFalse(settings.cacConfig.isConfigured)
+            assertFalse(settings.cacPasswordPresent)
+        }
+
+    @Test
+    fun `saveCacConfig persists trimmed config and clearCacConfig removes it`() =
+        runTest {
+            val repository = createRepository(backgroundScope)
+
+            repository.saveCacConfig(
+                CacConfig(
+                    daemonUrl = "  https://daemon.example.com  ",
+                    defaultEnvironment = " stratum ",
+                    defaultProject = " cac-live-test ",
+                ),
+            )
+
+            assertEquals(
+                CacConfig(
+                    daemonUrl = "https://daemon.example.com",
+                    defaultEnvironment = "stratum",
+                    defaultProject = "cac-live-test",
+                ),
+                repository.settingsFlow.first().cacConfig,
+            )
+
+            repository.clearCacConfig()
+
+            assertEquals(CacConfig(), repository.settingsFlow.first().cacConfig)
+        }
+
+    @Test
+    fun `cacPasswordPresent falls back to the credential store when the flag preference is absent`() =
+        runTest {
+            val scope = backgroundScope
+            val dataStore = createDataStore(scope)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val apiKeyManager = testApiKeyManager(context, scope, "settings_impl_cac_test_prefs")
+            val repository =
+                SettingsRepositoryImpl(
+                    dataStore = dataStore,
+                    apiKeyManager = apiKeyManager,
+                )
+
+            assertFalse(repository.settingsFlow.first().cacPasswordPresent)
+
+            apiKeyManager.save(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS, "cac-secret")
+
+            assertTrue(repository.settingsFlow.first().cacPasswordPresent)
         }
 
     private fun createRepository(scope: CoroutineScope): SettingsRepositoryImpl {
