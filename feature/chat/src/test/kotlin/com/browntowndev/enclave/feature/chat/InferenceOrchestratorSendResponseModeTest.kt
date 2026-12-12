@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.application.usecase.chat.ChatTurnTiming
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
-import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,7 +57,7 @@ class InferenceOrchestratorSendResponseModeTest {
                 chatUseCases = chatUseCases,
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = FakeCancelInferenceUseCase(),
-                activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(ActiveChatTurnStore()),
+                activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
                 updateChatMessageUseCase = com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase(FakeChatPort()),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.usecase.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import kotlinx.coroutines.test.runTest
@@ -55,6 +56,20 @@ class DeleteAllChatsUseCaseTest {
                 useCase()
 
                 assertEquals(setOf("chat-1", "chat-2", "chat-3"), chatRepository.deletedChatIds)
+            }
+
+        @Test
+        @DisplayName("S3 — bound CAC sessions are tombstoned for deferred stop (ENC-388)")
+        fun `S3 stopAllBoundSessions is called after delete`() =
+            runTest {
+                val lifecycle = FakeCacSessionLifecyclePort()
+                val useCaseWithLifecycle = DeleteAllChatsUseCase(chatRepository, lifecycle)
+                chatRepository.setChats(listOf(chat("chat-1")))
+
+                useCaseWithLifecycle()
+
+                assertEquals(setOf("chat-1"), chatRepository.deletedChatIds)
+                assertEquals(listOf("stopAllBoundSessions"), lifecycle.calls)
             }
 
         @Test

@@ -132,7 +132,7 @@ class MediaTaskPersistenceRedTest {
 
     @Test
     fun `DB-01 EnclaveDatabase version matches current schema`() {
-        assertEquals(5, databaseAnnotationVersion())
+        assertEquals(7, databaseAnnotationVersion())
     }
 
     @Test

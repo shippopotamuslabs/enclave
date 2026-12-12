@@ -19,7 +19,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +45,7 @@ class ChatViewModelStopHappyPathTest {
 
     private lateinit var messagesFlow: MutableStateFlow<List<Message>>
     private lateinit var toolEvents: MutableSharedFlow<ToolExecutionEvent>
-    private lateinit var turnStore: ActiveChatTurnStore
+    private lateinit var turnStore: FakeActiveChatTurnSnapshotPort
     private lateinit var cancelInferenceUseCase: FakeCancelInferenceUseCase
     private lateinit var chatRepository: FakeChatPort
     private lateinit var viewModel: ChatViewModel
@@ -54,7 +54,7 @@ class ChatViewModelStopHappyPathTest {
     @BeforeEach
     fun setUp() {
         messagesFlow = MutableStateFlow(emptyList())
-        turnStore = ActiveChatTurnStore()
+        turnStore = FakeActiveChatTurnSnapshotPort()
         cancelInferenceUseCase = FakeCancelInferenceUseCase()
         chatRepository = FakeChatPort()
 

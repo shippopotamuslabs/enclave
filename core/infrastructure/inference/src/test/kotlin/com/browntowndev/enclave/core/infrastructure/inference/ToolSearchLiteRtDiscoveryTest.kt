@@ -3,6 +3,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -12,6 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
@@ -73,6 +75,7 @@ class ToolSearchLiteRtDiscoveryTest {
                 searchToolsHostCoordinator =
                     SearchToolsHostCoordinator(
                         embeddingEngine = Bm25OnlyEmbeddingEnginePort,
+                        toolSearchResolver = FakeToolSearchResolverPort(),
                     ),
             )
     }
@@ -202,6 +205,7 @@ class ToolSearchLiteRtDiscoveryTest {
 
     private fun createToolContext(): LiteRtToolContext =
         LiteRtToolContext(
+            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             modelType = ModelType.FAST,
             chatId = null,
             userMessageId = null,

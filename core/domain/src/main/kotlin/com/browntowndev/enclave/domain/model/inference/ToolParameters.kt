@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -116,6 +118,37 @@ data class ToolSchema(
     }
 }
 
+/**
+ * Declared JSON Schema type of a property object.
+ *
+ * Reads `type` (a string, or a nullable union such as `["string", "null"]`),
+ * then `oneOf` / `anyOf`. A branch that declares no type is skipped. Returns
+ * null when nothing declares a type, including a JSON null `type`. Callers
+ * that need a wire default apply `?: "string"`.
+ */
+fun JsonObject.resolveSchemaPropertyType(): String? {
+    val typeElement = this["type"]
+    return when (typeElement) {
+        is JsonPrimitive -> typeElement.contentOrNull
+        is JsonArray -> typeElement.firstNonNullSchemaType()
+        else ->
+            this["oneOf"]?.jsonArray?.firstCompositeSchemaType()
+                ?: this["anyOf"]?.jsonArray?.firstCompositeSchemaType()
+    }
+}
+
+private fun JsonArray.firstNonNullSchemaType(): String? =
+    mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.firstOrNull { it != "null" }
+
+private fun JsonArray.firstCompositeSchemaType(): String? =
+    firstNotNullOfOrNull { candidate ->
+        when (candidate) {
+            is JsonObject -> candidate.resolveSchemaPropertyType()
+            is JsonPrimitive -> candidate.contentOrNull?.takeIf { it != "null" }
+            else -> null
+        }
+    }
+
 object ToolSchemaGenerator {
     fun <T : ToolParameters> generateSchema(klass: KClass<T>): ToolSchema =
         ToolSchema(JsonObject(generateProperties(klass)), getRequired(klass))
@@ -131,9 +164,28 @@ object ToolSchemaGenerator {
                 ?.firstOrNull { it.name == prop.name }
                 ?.findAnnotation<ToolParam>()
 
+    /**
+     * Properties in primary-constructor declaration order (ENC-701: canonical
+     * tool shapes are derived from generated schema property order, so the
+     * order must be declaration order, not reflection iteration order).
+     * Body properties not backed by a constructor parameter follow in
+     * reflection order.
+     */
+    internal fun propertiesInDeclarationOrder(klass: KClass<*>): List<KProperty<*>> {
+        val byName = klass.memberProperties.associateBy { it.name }
+        val ordered = mutableListOf<KProperty<*>>()
+        klass.primaryConstructor?.parameters?.forEach { param ->
+            byName[param.name]?.let { ordered.add(it) }
+        }
+        klass.memberProperties.forEach { prop ->
+            if (prop !in ordered) ordered.add(prop)
+        }
+        return ordered
+    }
+
     private fun generateProperties(klass: KClass<*>): Map<String, JsonElement> {
         val properties = mutableMapOf<String, JsonElement>()
-        klass.memberProperties.forEach { prop ->
+        propertiesInDeclarationOrder(klass).forEach { prop ->
             val toolParam = toolParamFor(klass, prop)
             val name =
                 prop.findAnnotation<SerialName>()?.value
@@ -254,7 +306,7 @@ object ToolSchemaGenerator {
     }
 
     private fun getRequired(klass: KClass<*>): List<String> =
-        klass.memberProperties
+        propertiesInDeclarationOrder(klass)
             .filter { prop ->
                 val toolParam = toolParamFor(klass, prop)
                 toolParam?.required != false

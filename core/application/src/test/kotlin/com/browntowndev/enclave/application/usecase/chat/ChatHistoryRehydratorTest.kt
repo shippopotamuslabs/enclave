@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
+import com.browntowndev.enclave.core.testing.FakeCommittedInferencePromptPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -51,7 +52,7 @@ class ChatHistoryRehydratorTest {
             val committedPrompt =
                 "# RELEVANT WEB SEARCH RESULTS:\nresult-text-abc\n\n" +
                     "search query\n\n[Metadata: Sent at Tuesday, May 26, 2026 at 3:44 PM]"
-            val committedPrompts = InMemoryCommittedInferencePromptStore()
+            val committedPrompts = FakeCommittedInferencePromptPort()
             committedPrompts.commit(
                 userMessageId = priorUser.id,
                 content = committedPrompt,

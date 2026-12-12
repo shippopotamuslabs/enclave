@@ -11,6 +11,10 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.auth.AuthManager
+import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
@@ -30,11 +34,14 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort
 import com.browntowndev.enclave.application.port.inference.PipelineStateSerializer
+import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.media.AudioCapturePort
 import com.browntowndev.enclave.application.port.media.AudioPlayerPort
 import com.browntowndev.enclave.application.port.media.ImageAttachmentStoragePort
+import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
@@ -76,7 +83,9 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuthManager
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
 import com.browntowndev.enclave.core.infrastructure.data.device.AndroidDeviceMemoryProbePort
 import com.browntowndev.enclave.core.infrastructure.data.device.SnapdragonTierPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.download.AndroidExternalFilesDirectory
@@ -103,6 +112,7 @@ import com.browntowndev.enclave.core.infrastructure.data.inference.MiniLMEmbeddi
 import com.browntowndev.enclave.core.infrastructure.data.inference.RoomCommittedInferencePromptStore
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
@@ -166,6 +176,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.InferenceTel
 import com.browntowndev.enclave.core.infrastructure.data.repository.LiveVoiceProviderRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.LocalModelRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.MediaProviderRepositoryImpl
+import com.browntowndev.enclave.core.infrastructure.data.repository.MediaToolDefinitionFactoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.MemoriesRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.MessageRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.ModelConfigProviderImpl
@@ -198,6 +209,8 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.FirebaseCloudStora
 import com.browntowndev.enclave.core.infrastructure.data.sync.MessageFileCloudSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.StudioMediaCloudSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncOrchestratorImpl
+import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodecPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.toolsearch.ToolSearchResolverImpl
 import com.browntowndev.enclave.core.infrastructure.data.update.DataStoreUpdateCheckPreferences
 import com.browntowndev.enclave.core.infrastructure.data.update.GitHubLatestReleaseClient
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
@@ -409,6 +422,9 @@ object DataModule {
 
     @Provides
     fun provideCleanupDao(database: EnclaveDatabase): CleanupDao = database.cleanupDao()
+
+    @Provides
+    fun provideCacChatBindingDao(database: EnclaveDatabase): CacChatBindingDao = database.cacChatBindingDao()
 
     @Provides
     fun provideMessageCommittedInferencePromptDao(
@@ -742,6 +758,18 @@ abstract class DataRepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindToolArgumentsCodecPort(impl: ToolArgumentsCodecPortImpl): ToolArgumentsCodecPort
+
+    @Binds
+    @Singleton
+    abstract fun bindMediaToolDefinitionFactoryPort(impl: MediaToolDefinitionFactoryImpl): MediaToolDefinitionFactoryPort
+
+    @Binds
+    @Singleton
+    abstract fun bindToolSearchResolverPort(impl: ToolSearchResolverImpl): ToolSearchResolverPort
+
+    @Binds
+    @Singleton
     abstract fun bindTransactionProvider(impl: RoomTransactionProvider): TransactionProvider
 
     @Binds
@@ -831,6 +859,18 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacSessionPort(impl: CacSessionPortImpl): CacSessionPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacSessionLifecyclePort(impl: CacSessionLifecycleService): CacSessionLifecyclePort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacChatBindingStorePort(impl: CacChatBindingStore): CacChatBindingStorePort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacPendingStopScheduler(impl: WorkManagerCacPendingStopScheduler): CacPendingStopSchedulerPort
 
     @Binds
     @Singleton

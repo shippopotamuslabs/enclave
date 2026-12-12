@@ -17,6 +17,19 @@ data class CacChatBinding(
     val status: CacSessionStatus,
     val createdAtEpochMs: Long = 0L,
     val updatedAtEpochMs: Long = 0L,
+    /**
+     * Tombstone flag: a stop for this binding could not be delivered (chat
+     * deleted or terminal marking while the daemon was unreachable) and a
+     * deferred stop retry is outstanding (ENC-388).
+     */
+    val pendingStop: Boolean = false,
+    /**
+     * Workspace path returned by session.create, persisted with the
+     * binding (ENC-394): folded daemon state has no workdir, so this
+     * host-side record is the durable source. Empty for bindings created
+     * before schema v7 until their next session create.
+     */
+    val workdir: String = "",
 ) {
     companion object {
         fun fromState(

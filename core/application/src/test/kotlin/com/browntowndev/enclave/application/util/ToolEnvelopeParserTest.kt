@@ -1,6 +1,11 @@
 package com.browntowndev.enclave.application.util
 
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
+import com.browntowndev.enclave.domain.model.inference.ExtractDepth
+import com.browntowndev.enclave.domain.model.inference.ExtractFormat
+import com.browntowndev.enclave.domain.model.inference.WebExtractParams
+import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailure
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailureReason
@@ -14,16 +19,20 @@ import kotlin.test.assertNotNull
 
 class ToolEnvelopeParserTest {
     private lateinit var fakePort: FakeToolEnvelopeParserPort
+    private lateinit var fakeCodecPort: FakeToolArgumentsCodecPort
 
     @BeforeEach
     fun installFakeToolEnvelopeParserPort() {
         fakePort = FakeToolEnvelopeParserPort()
+        fakeCodecPort = FakeToolArgumentsCodecPort()
         ToolEnvelopeParser.portProvider = { fakePort }
+        ToolEnvelopeParser.codecPortProvider = { fakeCodecPort }
     }
 
     @AfterEach
     fun resetToolEnvelopeParserPort() {
         ToolEnvelopeParser.portProvider = null
+        ToolEnvelopeParser.codecPortProvider = null
     }
 
     @Test
@@ -162,8 +171,11 @@ class ToolEnvelopeParserTest {
 
     @Test
     fun buildArgumentsJson_delegatesToPortCoercion() {
-        fakePort.coerceProviderArgumentsResponses[
-            "web_search" to """{"query":"weather in London"}""",
+        // The facade hands the plain map to the installed port (ENC-695);
+        // map-to-wire-JSON conversion and coercion are owned by the
+        // infrastructure implementation and pinned in its module tests.
+        fakePort.coerceProviderArgumentsMapResponses[
+            "web_search" to mapOf("query" to "weather in London"),
         ] = ToolEnvelopeField("web_search", """{"query":"weather in London"}""", false, emptyList())
 
         val json =
@@ -174,9 +186,10 @@ class ToolEnvelopeParserTest {
 
         assertEquals("""{"query":"weather in London"}""", json)
         assertEquals(
-            listOf("web_search" to """{"query":"weather in London"}"""),
-            fakePort.coerceProviderArgumentsCalls,
+            listOf<Pair<String, Map<String, *>>>("web_search" to mapOf("query" to "weather in London")),
+            fakePort.coerceProviderArgumentsMapCalls,
         )
+        assertEquals(emptyList<Pair<String, String>>(), fakePort.coerceProviderArgumentsCalls)
     }
 
     @Test
@@ -218,10 +231,21 @@ class ToolEnvelopeParserTest {
 
     @Test
     fun directHelpers_preserveSourceCompatibility() {
-        assertEquals("""{"query":"hello"}""", ToolEnvelopeParser.buildArgumentsJson("hello"))
+        // Wire JSON is owned by the infrastructure codec (ENC-686); the facade
+        // delegates params encoding to the installed codec port.
+        assertEquals(fakeCodecPort.encodeResult, ToolEnvelopeParser.buildArgumentsJson("hello"))
+        assertEquals<List<com.browntowndev.enclave.domain.model.inference.ToolParameters>>(listOf(WebSearchParams(query = "hello")), fakeCodecPort.encodedParams)
         assertEquals(
-            """{"urls":["https://example.com"],"extract_depth":"basic","format":"markdown"}""",
+            fakeCodecPort.encodeResult,
             ToolEnvelopeParser.buildExtractArgumentsJson(listOf("https://example.com")),
+        )
+        assertEquals(
+            fakeCodecPort.encodedParams[1],
+            WebExtractParams(
+                urls = listOf("https://example.com"),
+                extract_depth = ExtractDepth.basic,
+                format = ExtractFormat.markdown,
+            ),
         )
         assertEquals(listOf("url1", "url2"), ToolEnvelopeParser.extractRequiredUrls("""{"urls":["url1","url2"]}"""))
     }

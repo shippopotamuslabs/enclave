@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
@@ -76,9 +77,9 @@ class ByokModelOnPresetInferenceTest {
                 telemetrySupport = testInferenceTelemetrySupport(),
                 telemetryEventPort = FakeTelemetryEventPort(),
                 embeddingEnginePort = FakeEmbeddingEngine(),
+                toolSearchResolverPort = FakeToolSearchResolverPort(),
                 monotonicToolActivation =
-                    com.browntowndev.enclave.application.usecase.chat
-                        .InMemoryMonotonicToolActivationStore(),
+                    InMemoryMonotonicToolActivationStore(),
                 toolSearchEmbeddingCache =
                     com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort,
                 compactionSummarizer =

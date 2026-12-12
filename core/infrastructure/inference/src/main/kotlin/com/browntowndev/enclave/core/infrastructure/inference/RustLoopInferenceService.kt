@@ -14,7 +14,9 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentLoopWireKeys
 import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilities
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolSchemaEntry
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
@@ -39,6 +41,8 @@ import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
@@ -48,10 +52,7 @@ import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import com.browntowndev.enclave.application.usecase.chat.InferencePromptContentBuilder
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
 import com.browntowndev.enclave.application.usecase.chat.RetrievalHintActivation
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
@@ -61,7 +62,6 @@ import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionS
 import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.MediaResultParser
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
-import com.browntowndev.enclave.core.infrastructure.inference.appendonly.ContextSidecarCompaction
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.resetAppendOnlyForNewPrompt
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
@@ -114,6 +114,17 @@ private val INTERNET_DEPENDENT_TOOL_NAMES =
         ToolDefinition.X_TRENDING.name,
         ToolDefinition.X_USER_TWEETS.name,
         ToolDefinition.X_MENTION_SEARCH.name,
+        ToolDefinition.START_CODING_SESSION.name,
+        ToolDefinition.RUN_COMMAND.name,
+        ToolDefinition.READ_FILE.name,
+        ToolDefinition.WRITE_FILE.name,
+        ToolDefinition.EDIT_FILE.name,
+        ToolDefinition.LIST_PROCESSES.name,
+        ToolDefinition.READ_PROCESS_LOG.name,
+        ToolDefinition.KILL_PROCESS.name,
+        ToolDefinition.CODING_SESSION_STATUS.name,
+        ToolDefinition.SET_CODING_TODOS.name,
+        ToolDefinition.STOP_CODING_SESSION.name,
     )
 
 /**
@@ -140,21 +151,18 @@ class RustLoopInferenceService(
     private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
     private val telemetryEventPort: TelemetryEventPort? = null,
     private val deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
-    private val embeddingEnginePort: EmbeddingEnginePort,
+    private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
     private val monotonicToolActivation: MonotonicToolActivationPort = NoopMonotonicToolActivationPort,
-    private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+    private val cacSessionLifecycle: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
         get() = inner.baseUrl
 
+    private val cacCodingToolGate = CacCodingToolGate(cacSessionLifecycle, outboundToolConfirmationPort, loggingPort)
+    private var activeChatId: ChatId? = null
     private val conversationHistory = mutableListOf<ChatMessage>()
     private val toolActivationRegistry = ToolSessionActivationRegistry(monotonicToolActivation)
-    private val searchToolsHostCoordinator =
-        SearchToolsHostCoordinator(
-            embeddingEngine = embeddingEnginePort,
-            embeddingCache = toolSearchEmbeddingCache,
-        )
     private var lastSeenRevision = 0L
     private var latestProviderTranscript: List<ChatMessage> = emptyList()
     private var hasBeenOfflineInSession = false
@@ -173,6 +181,7 @@ class RustLoopInferenceService(
             val startedAtMs = System.currentTimeMillis()
             try {
                 inner.resetAppendOnlyForNewPrompt(options.chatId)
+                activeChatId = options.chatId
                 toolActivationRegistry.seedTurn(options.activeTools.map { it.name })
                 val taintTracker = AgentTurnTaintTracker()
                 if (options.hasUntrustedContext || options.includedFiles.isNotEmpty() || prompt.contains("File attached:")) {
@@ -193,12 +202,9 @@ class RustLoopInferenceService(
                         override suspend fun completeModelTurn(
                             sessionMessages: List<AgentLoopMessage>,
                             systemPrompt: String,
-                            toolsSchemaJson: String,
+                            activeToolNames: List<String>,
                             allowToolCall: Boolean,
-                            contextReferences: List<AgentContextReference>,
-                            stateLedgerJson: String?,
-                            toolContextIndexJson: String?,
-                            fileContextIndexJson: String?,
+                            contextReferenceIds: List<String>,
                             cacheHints: List<String>,
                             transcriptRevision: Long,
                             onTextToken: suspend (String) -> Unit,
@@ -224,16 +230,12 @@ class RustLoopInferenceService(
                                         systemPrompt = systemPrompt,
                                         contextSidecars =
                                             buildContextSidecars(
-                                                contextReferences = contextReferences,
-                                                stateLedgerJson = stateLedgerJson,
-                                                toolContextIndexJson = toolContextIndexJson,
-                                                fileContextIndexJson = fileContextIndexJson,
-                                                cacheHints = cacheHints,
+                                                contextReferenceIds = contextReferenceIds,
                                             ),
                                         availableTools =
                                             wireToolsForRequest(
                                                 options = options,
-                                                toolContextIndexJson = toolContextIndexJson,
+                                                activeToolNames = activeToolNames,
                                             ),
                                         allowToolCall = allowToolCall,
                                         onTextToken = { token ->
@@ -280,7 +282,7 @@ class RustLoopInferenceService(
                                     instruction = request.instruction,
                                     focusInstruction = request.focusInstruction,
                                     historyRef = request.historyRef,
-                                    stateLedgerSnapshotJson = request.stateLedgerSnapshotJson,
+                                    stateLedger = request.stateLedger,
                                     trigger = request.trigger,
                                 )
                             val summaryText =
@@ -448,6 +450,7 @@ class RustLoopInferenceService(
                 send(InferenceEvent.Finished(modelType))
                 throw e
             } catch (e: Exception) {
+                activeChatId?.let { cacCodingToolGate.onTerminalError(it) }
                 send(InferenceEvent.Error(e, modelType))
             }
         }.flowOn(Dispatchers.IO)
@@ -485,6 +488,8 @@ class RustLoopInferenceService(
     }
 
     override suspend fun closeSession() {
+        activeChatId?.let { cacCodingToolGate.onChatEnd(it) }
+        activeChatId = null
         conversationHistory.clear()
         latestProviderTranscript = emptyList()
         lastSeenRevision = 0L
@@ -601,7 +606,7 @@ class RustLoopInferenceService(
                 instruction = request.instruction,
                 focusInstruction = request.focusInstruction,
                 historyRef = request.historyRef,
-                stateLedgerSnapshotJson = request.stateLedgerSnapshotJson,
+                stateLedger = request.stateLedger,
                 trigger = request.trigger,
             )
         }
@@ -657,58 +662,14 @@ class RustLoopInferenceService(
                 AgentLoopSessionIoParams(
                     provider = provider,
                     contextWindowTokens = (options.contextWindow ?: DEFAULT_CONTEXT_WINDOW).toUInt(),
-                    toolsSchemaJson = serializeToolsSchema(options.activeTools),
-                    toolCatalogJson =
-                        com.browntowndev.enclave.domain.model.inference.AgentLoopToolCatalogJson
-                            .jsonForCatalog(options.toolCatalog),
-                    toolSchemaRegistryJson = serializeFullRegistry(options.toolCatalog),
+                    toolSchemas =
+                        options.activeTools.map { tool ->
+                            AgentLoopToolSchemaEntry(name = tool.name, description = tool.description, reproducible = tool.reproducible)
+                        },
+                    toolCatalogNames = options.toolCatalog.map { it.name },
                     systemPrompt = options.systemPrompt ?: "",
                 ),
         )
-
-    private fun serializeFullRegistry(catalog: List<com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry>): String {
-        if (catalog.isEmpty()) return "[]"
-        val array =
-            buildJsonArray {
-                catalog.forEach { entry ->
-                    val def = ToolDefinition.fromName(entry.name)
-                    add(
-                        buildJsonObject {
-                            put("name", entry.name)
-                            put("description", entry.description)
-                            if (def != null) {
-                                put("parameters", def.schema.toJsonObject())
-                            }
-                        },
-                    )
-                }
-            }
-        return Json.encodeToString(
-            kotlinx.serialization.json.JsonArray
-                .serializer(),
-            array,
-        )
-    }
-
-    private fun serializeToolsSchema(tools: List<ToolDefinition>): String {
-        if (tools.isEmpty()) return "[]"
-        val array =
-            buildJsonArray {
-                tools.forEach { tool ->
-                    add(
-                        buildJsonObject {
-                            put("name", tool.name)
-                            put("description", tool.description)
-                        },
-                    )
-                }
-            }
-        return Json.encodeToString(
-            kotlinx.serialization.json.JsonArray
-                .serializer(),
-            array,
-        )
-    }
 
     /** Full eligible tool set for mapping Rust-emitted active names back to [ToolDefinition]. */
     private fun toolDefinitionLookupPool(options: GenerationOptions): List<ToolDefinition> {
@@ -725,28 +686,18 @@ class RustLoopInferenceService(
      */
     private fun wireToolsForRequest(
         options: GenerationOptions,
-        toolContextIndexJson: String?,
+        activeToolNames: List<String>,
     ): List<ToolDefinition> {
-        if (toolContextIndexJson != null && toolNamesFromContextIndex(toolContextIndexJson) == null) {
-            return emptyList()
-        }
         val poolByName = toolDefinitionLookupPool(options).associateBy { it.name }
-        return toolActivationRegistry.orderedActiveNames().sorted().mapNotNull { poolByName[it] }
+        // Wire tools are seeded once per prompt from the host activation
+        // registry (preparer preloads + search activations during the prompt)
+        // and sorted for prompt-cache stability across turns. Engine active
+        // names (ENC-305) only seed the wire list when the registry is empty
+        // (callers driving the callback without a seeded registry).
+        val registryNames = toolActivationRegistry.orderedActiveNames()
+        val names = if (registryNames.isNotEmpty()) registryNames else activeToolNames
+        return names.sorted().mapNotNull { poolByName[it] }
     }
-
-    private fun toolNamesFromContextIndex(toolContextIndexJson: String): List<String>? =
-        runCatching {
-            Json
-                .parseToJsonElement(toolContextIndexJson)
-                .jsonObject["advertised_tools"]
-                ?.jsonArray
-                ?.mapNotNull { element ->
-                    when {
-                        element is JsonPrimitive -> element.contentOrNull
-                        else -> element.jsonObject["name"]?.jsonPrimitive?.contentOrNull
-                    }
-                }
-        }.getOrNull()
 
     private suspend fun executeToolsWithTaintGuard(
         calls: List<AgentToolCall>,
@@ -819,6 +770,32 @@ class RustLoopInferenceService(
         return results
     }
 
+    private suspend fun codingGateResult(
+        call: AgentToolCall,
+        options: GenerationOptions,
+    ): AgentToolResult? =
+        when (
+            val decision =
+                options.chatId?.let { cacCodingToolGate.intercept(call, it) } ?: CacCodingToolGate.Decision.PassThrough
+        ) {
+            CacCodingToolGate.Decision.PassThrough -> null
+            is CacCodingToolGate.Decision.SoftFail ->
+                AgentToolResult(
+                    callId = call.callId,
+                    resultJson = decision.resultJson,
+                    truncated = false,
+                    softFailure = true,
+                )
+            is CacCodingToolGate.Decision.Handled ->
+                AgentToolResult(
+                    callId = call.callId,
+                    resultJson = decision.resultJson,
+                    truncated = false,
+                    softFailure = false,
+                    activatedToolNames = CacCodingToolGate.CODING_COMPANION_NAMES,
+                )
+        }
+
     private suspend fun executeOneTool(
         call: AgentToolCall,
         options: GenerationOptions,
@@ -843,6 +820,7 @@ class RustLoopInferenceService(
                 softFailure = true,
             )
         }
+        codingGateResult(call, options)?.let { return it }
         return try {
             val request =
                 ToolCallRequest(
@@ -988,44 +966,17 @@ class RustLoopInferenceService(
         }
     }
 
-    private fun buildSessionContext(options: GenerationOptions): Map<String, String> =
-        buildMap {
-            options.chatId?.value?.let { put("chat_id", it) }
-            options.userMessageId?.value?.let { put("user_message_id", it) }
-            options.assistantMessageId?.value?.let { put("assistant_message_id", it) }
-            if (options.includedFiles.isNotEmpty()) {
-                put(
-                    "included_files",
-                    buildJsonArray {
-                        options.includedFiles.forEach { file ->
-                            add(
-                                buildJsonObject {
-                                    put("path", file.path)
-                                    put("token_estimate", file.tokenEstimate.toInt())
-                                    put("content", file.content)
-                                },
-                            )
-                        }
-                    }.toString(),
-                )
-            }
-        }
+    private fun buildSessionContext(options: GenerationOptions): AgentLoopSessionContext =
+        AgentLoopSessionContext(
+            chatId = options.chatId?.value,
+            userMessageId = options.userMessageId?.value,
+            assistantMessageId = options.assistantMessageId?.value,
+            includedFiles = options.includedFiles,
+        )
 
     private suspend fun buildContextSidecars(
-        contextReferences: List<AgentContextReference>,
-        stateLedgerJson: String?,
-        toolContextIndexJson: String?,
-        fileContextIndexJson: String?,
-        @Suppress("UNUSED_PARAMETER") cacheHints: List<String>,
+        contextReferenceIds: List<String>,
     ): String? {
-        val compactLedger = stateLedgerJson?.let(ContextSidecarCompaction::compactStateLedgerJson)
-        val compactToolIndex =
-            toolContextIndexJson
-                ?.let(ContextSidecarCompaction::compactToolContextIndexJson)
-                ?.takeUnless { usesNativeToolCalling() && ContextSidecarCompaction.shouldOmitToolContextIndexFromWire(it) }
-        val compactFileIndex =
-            fileContextIndexJson?.let(ContextSidecarCompaction::compactFileContextIndexJson)
-
         val isNetworkAvailable = deviceEnvironmentRepository.isNetworkAvailable()
         val networkStatus =
             if (isNetworkAvailable) {
@@ -1041,11 +992,7 @@ class RustLoopInferenceService(
                     "x_user_tweets, x_mention_search. Do not attempt to use them."
             }
 
-        val jsonSidecars =
-            listOfNotNull(compactLedger, compactToolIndex, compactFileIndex)
-                .filterNot(::isEmptyJsonSidecarBlob)
-        val isAllEmpty = contextReferences.isEmpty() && jsonSidecars.isEmpty()
-        if (isAllEmpty && networkStatus.isBlank()) {
+        if (contextReferenceIds.isEmpty() && networkStatus.isBlank()) {
             return null
         }
 
@@ -1054,15 +1001,12 @@ class RustLoopInferenceService(
             if (networkStatus.isNotBlank()) {
                 appendLine(networkStatus)
             }
-            if (contextReferences.isNotEmpty()) {
+            if (contextReferenceIds.isNotEmpty()) {
                 appendLine("References:")
-                contextReferences.forEach { reference ->
-                    append(formatContextReferenceLine(reference))
+                contextReferenceIds.forEach { referenceId ->
+                    appendLine("- $referenceId (fetch exact content with read_context_reference)")
                 }
             }
-            compactLedger?.takeUnless(::isEmptyJsonSidecarBlob)?.let { appendLine("State ledger JSON: $it") }
-            compactToolIndex?.takeUnless(::isEmptyJsonSidecarBlob)?.let { appendLine("Tool context index JSON: $it") }
-            compactFileIndex?.takeUnless(::isEmptyJsonSidecarBlob)?.let { appendLine("File context index JSON: $it") }
         }.trimEnd()
     }
 
@@ -1073,17 +1017,6 @@ class RustLoopInferenceService(
             message = cacheHints.joinToString(),
         )
     }
-
-    private fun isEmptyJsonSidecarBlob(compacted: String): Boolean =
-        runCatching {
-            when (val element = Json.parseToJsonElement(compacted)) {
-                is JsonObject -> element.isEmpty()
-                is JsonArray -> element.isEmpty()
-                else -> false
-            }
-        }.getOrElse { false }
-
-    private fun usesNativeToolCalling(): Boolean = provider != "LLAMA"
 
     private fun buildUserContent(
         prompt: String,
@@ -1114,15 +1047,6 @@ class RustLoopInferenceService(
             content = content,
             metadataJson = metadataJson,
         )
-
-    private fun formatContextReferenceLine(reference: AgentContextReference): String =
-        buildString {
-            appendLine(
-                "- [${reference.kind}] ${reference.id} (${reference.byteLen}b): ${reference.title}",
-            )
-            appendLine("""  preview: "${reference.preview}"""")
-            appendLine("  ${reference.retrievalHint}")
-        }
 
     private fun errorJson(
         call: AgentToolCall,

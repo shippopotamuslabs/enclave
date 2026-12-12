@@ -1,20 +1,22 @@
 package com.browntowndev.enclave.application.port.inference
 
-import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCatalogJson
-import com.browntowndev.enclave.domain.model.inference.AgentLoopToolSemanticsResources
-
 data class AgentPolicyRepairResult(
     val resolvedName: String,
     val argumentsJson: String,
     val confidence: Float,
 )
 
+/**
+ * Policy helpers backed by the Rust agent engine. Semantics and catalog
+ * specs are generated from tool definitions by the infrastructure
+ * implementation (ENC-701); callers pass the in-scope tool names, with an
+ * empty list meaning the full generated catalog.
+ */
 interface AgentPolicyPort {
     fun repairTool(
         name: String,
         argsJson: String,
-        toolSemanticsJson: String = AgentLoopToolSemanticsResources.enclaveDefaultJson,
-        toolCatalogJson: String = AgentLoopToolCatalogJson.fullCatalogFileJson,
+        toolNames: Collection<String> = emptyList(),
     ): AgentPolicyRepairResult
 
     fun truncateResult(

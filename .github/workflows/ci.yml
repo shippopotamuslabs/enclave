@@ -165,8 +165,6 @@ jobs:
               - 'third_party/agent_core'
               - 'third_party/agent_core/**/*'
               - '.github/workflows/ci.yml'
-              - 'scripts/check-tool-catalog-sync.sh'
-              - 'scripts/check-catalog-schema-parity.py'
               - 'core/domain/src/main/kotlin/com/browntowndev/enclave/domain/model/inference/ToolDefinition.kt'
               - 'core/domain/src/main/kotlin/com/browntowndev/enclave/domain/model/inference/**/*Params*.kt'
             agent_assemble:
@@ -911,11 +909,9 @@ jobs:
           --test adaptive_thresholds_test
           --test pending_work_reminder_path_test
           --test long_agent_loop_test
-      - name: Tool catalog parity checks
-        run: |
-          chmod +x scripts/check-tool-catalog-sync.sh scripts/check-catalog-schema-parity.py
-          ./scripts/check-tool-catalog-sync.sh
-          python3 scripts/check-catalog-schema-parity.py
+      # ENC-701: tool catalog parity is enforced by generated specs +
+      # golden mapper tests in :core:infrastructure:agent; the former
+      # hand-synced catalog scripts are deleted with the bundled catalog.
 
   # core-agent-assemble (stage check) — NDK cross-compile of the
   # Rust agent core + :core:infrastructure:agent assemble smoke, changes-gated.

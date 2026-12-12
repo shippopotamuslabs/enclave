@@ -14,7 +14,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -78,7 +78,7 @@ class ChatViewModelNavigationHappyPathTest {
                 activeModelProvider = FakeActiveModelProvider(),
                 toolExecutionEventPort = toolExecutionEventPort,
                 errorHandler = FakeViewModelErrorHandler(),
-                activeChatTurnSnapshotPort = ActiveChatTurnStore(),
+                activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
                 playbackController = FakeTtsPlaybackController(),
                 studioRepository = FakeStudioPort(),
                 shareChatUseCase = FakeShareChatUseCase(),

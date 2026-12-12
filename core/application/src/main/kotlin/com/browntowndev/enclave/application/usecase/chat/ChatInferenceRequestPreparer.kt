@@ -5,8 +5,10 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
+import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.media.MediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
@@ -16,7 +18,6 @@ import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.application.util.isWebSearchSkillConfigured
 import com.browntowndev.enclave.application.util.isXSearchSkillConfigured
@@ -37,7 +38,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
-import com.browntowndev.enclave.domain.model.inference.XSearchParams
+import com.browntowndev.enclave.domain.model.inference.WebSearchParams
+import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
@@ -46,11 +48,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -64,11 +61,12 @@ class ChatInferenceRequestPreparer(
     private val promptComposer: PromptComposerPort,
     private val defaultModelRepository: DefaultModelPort,
     private val mediaProviderRepository: MediaProviderPort,
-    private val mediaToolDefinitionFactory: MediaToolDefinitionFactory,
+    private val mediaToolDefinitionFactoryPort: MediaToolDefinitionFactoryPort,
     private val getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase,
+    private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
     private val toolExecutor: ToolExecutorPort = DummyToolExecutor,
-    private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
+    private val monotonicToolActivation: MonotonicToolActivationPort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
     private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
 ) {
@@ -93,6 +91,7 @@ class ChatInferenceRequestPreparer(
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
         val webSearchConfigured = settings.isWebSearchSkillConfigured()
         val xSearchConfigured = settings.isXSearchSkillConfigured()
+        val cacConfigured = settings.isCacConfigured
         // Turn-local history snapshot (ENC-641): the executor loads the conversation
         // once and shares it with URL registration, image resolution, and
         // rehydration. Standalone callers load here only when web-search URL
@@ -174,11 +173,7 @@ class ChatInferenceRequestPreparer(
                             searchIntentClassifier.getSearchIntentProbability(embedding!!)
                             try {
                                 val argumentsJson =
-                                    Json.encodeToString(
-                                        buildJsonObject {
-                                            put("query", prompt)
-                                        },
-                                    )
+                                    toolArgumentsCodecPort.encode(WebSearchParams(prompt))
                                 val searchRequest =
                                     ToolCallRequest(
                                         toolName = ToolDefinition.WEB_SEARCH.name,
@@ -218,11 +213,7 @@ class ChatInferenceRequestPreparer(
                         if (matchedUrl != null) {
                             try {
                                 val argumentsJson =
-                                    Json.encodeToString(
-                                        buildJsonObject {
-                                            put("tweet_url", matchedUrl)
-                                        },
-                                    )
+                                    toolArgumentsCodecPort.encode(XGetThreadParams(matchedUrl))
                                 val threadRequest =
                                     ToolCallRequest(
                                         toolName = ToolDefinition.X_GET_THREAD.name,
@@ -248,7 +239,7 @@ class ChatInferenceRequestPreparer(
                                 val deriveResult = deriveUseCase(prompt)
                                 val params = deriveResult.params
                                 if (params != null) {
-                                    val argumentsJson = buildXSearchArgumentsJson(params)
+                                    val argumentsJson = toolArgumentsCodecPort.encode(params)
                                     val searchRequest =
                                         ToolCallRequest(
                                             toolName = ToolDefinition.X_SEARCH.name,
@@ -303,12 +294,12 @@ class ChatInferenceRequestPreparer(
             when {
                 imageAssignment?.mediaProviderId != null -> {
                     val provider = mediaProviderRepository.getMediaProvider(checkNotNull(imageAssignment.mediaProviderId))
-                    mediaToolDefinitionFactory.buildImageToolDefinition(provider?.provider?.name)
+                    mediaToolDefinitionFactoryPort.buildImageToolDefinition(provider?.provider?.name)
                 }
                 // Local on-device image generation (e.g. Bonsai) has no media provider; the
                 // generate_image tool stays available so chat can still trigger generation.
                 imageAssignment?.localConfigId != null ->
-                    mediaToolDefinitionFactory.buildImageToolDefinition(null)
+                    mediaToolDefinitionFactoryPort.buildImageToolDefinition(null)
                 else -> null
             }
 
@@ -317,7 +308,7 @@ class ChatInferenceRequestPreparer(
             if (videoAssignment?.mediaProviderId != null) {
                 val provider = mediaProviderRepository.getMediaProvider(checkNotNull(videoAssignment.mediaProviderId))
                 if (getProviderCapabilitiesUseCase(provider?.provider?.name).supportsVideo) {
-                    mediaToolDefinitionFactory.buildVideoToolDefinition(provider?.provider?.name)
+                    mediaToolDefinitionFactoryPort.buildVideoToolDefinition(provider?.provider?.name)
                 } else {
                     null
                 }
@@ -328,7 +319,7 @@ class ChatInferenceRequestPreparer(
         val musicAssignment = defaultModelRepository.getDefault(ModelType.MUSIC_GENERATION)
         val musicTool =
             if (musicAssignment?.mediaProviderId != null) {
-                mediaToolDefinitionFactory.buildMusicToolDefinition()
+                mediaToolDefinitionFactoryPort.buildMusicToolDefinition()
             } else {
                 null
             }
@@ -370,6 +361,19 @@ class ChatInferenceRequestPreparer(
                     add(ToolDefinition.X_TRENDING)
                     add(ToolDefinition.X_USER_TWEETS)
                     add(ToolDefinition.X_MENTION_SEARCH)
+                }
+                if (cacConfigured) {
+                    add(ToolDefinition.START_CODING_SESSION)
+                    add(ToolDefinition.RUN_COMMAND)
+                    add(ToolDefinition.READ_FILE)
+                    add(ToolDefinition.WRITE_FILE)
+                    add(ToolDefinition.EDIT_FILE)
+                    add(ToolDefinition.LIST_PROCESSES)
+                    add(ToolDefinition.READ_PROCESS_LOG)
+                    add(ToolDefinition.KILL_PROCESS)
+                    add(ToolDefinition.CODING_SESSION_STATUS)
+                    add(ToolDefinition.SET_CODING_TODOS)
+                    add(ToolDefinition.STOP_CODING_SESSION)
                 }
                 imageTool?.takeIf { it.name.isNotBlank() }?.let { add(it) }
                 videoTool?.takeIf { it.name.isNotBlank() }?.let { add(it) }
@@ -739,33 +743,6 @@ internal fun prepareChatPrompt(
         """.trimIndent()
     }
 }
-
-// Application synthesizes X-search argument JSON with a JsonObject builder
-// (ENC-686): non-null fields in declaration order, defaults included,
-// nulls omitted — the former domain argument-encoding shape.
-private fun buildXSearchArgumentsJson(params: XSearchParams): String =
-    buildJsonObject {
-        params.keywords?.let { put("keywords", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.any_keywords?.let { put("any_keywords", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.exclude_keywords?.let {
-            put("exclude_keywords", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } })
-        }
-        params.phrases?.let { put("phrases", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.hashtags?.let { put("hashtags", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.mentions?.let { put("mentions", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.from_user?.let { put("from_user", it) }
-        params.to_user?.let { put("to_user", it) }
-        put("has_geo", params.has_geo)
-        put("has_media", params.has_media)
-        params.place_country?.let { put("place_country", it) }
-        put("has_images", params.has_images)
-        put("has_videos", params.has_videos)
-        put("has_links", params.has_links)
-        params.language?.let { put("language", it) }
-        put("sort_order", params.sort_order.name)
-        put("include_replies", params.include_replies)
-        params.query?.let { put("query", it) }
-    }.toString()
 
 private object DummySearchIntentClassifier : SearchIntentClassifierPort {
     override fun requiresSearch(
