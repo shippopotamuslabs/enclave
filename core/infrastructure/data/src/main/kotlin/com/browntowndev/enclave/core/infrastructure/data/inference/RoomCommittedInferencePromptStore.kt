@@ -86,6 +86,44 @@ class RoomCommittedInferencePromptStore
             }
         }
 
+        override fun getAll(userMessageIds: List<MessageId>): Map<MessageId, String> {
+            if (!localEncryption.isUnlocked()) {
+                throwVaultLocked()
+            }
+            val result = mutableMapOf<MessageId, String>()
+            val missing = mutableListOf<MessageId>()
+            for (id in userMessageIds.distinct()) {
+                val cached = cache[id]
+                if (cached != null) {
+                    result[id] = cached
+                } else {
+                    missing += id
+                }
+            }
+            if (missing.isEmpty()) {
+                return result
+            }
+            try {
+                runBlocking(Dispatchers.IO) {
+                    dao.getByMessageIds(missing).forEach { entity ->
+                        cache[entity.messageId] = entity.inferenceContent
+                        result[entity.messageId] = entity.inferenceContent
+                    }
+                }
+            } catch (locked: SensitivePersistenceLockedException) {
+                throwVaultLocked(locked)
+            } catch (locked: EncryptionLockedException) {
+                throwVaultLocked(locked)
+            } catch (e: Exception) {
+                logger.error(
+                    "RoomCommittedInferencePromptStore",
+                    "Failed to get committed prompts for messages: $missing",
+                    e,
+                )
+            }
+            return result
+        }
+
         override fun clear(userMessageId: MessageId) {
             cache.remove(userMessageId)
             scope.launch(Dispatchers.IO) {

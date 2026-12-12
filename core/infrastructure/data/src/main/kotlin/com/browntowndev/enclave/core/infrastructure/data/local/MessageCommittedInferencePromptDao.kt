@@ -14,6 +14,9 @@ interface MessageCommittedInferencePromptDao {
     @Query("SELECT * FROM message_committed_inference_prompt WHERE message_id = :messageId")
     suspend fun getByMessageId(messageId: MessageId): MessageCommittedInferencePromptEntity?
 
+    @Query("SELECT * FROM message_committed_inference_prompt WHERE message_id IN (:messageIds)")
+    suspend fun getByMessageIds(messageIds: List<MessageId>): List<MessageCommittedInferencePromptEntity>
+
     @Query("DELETE FROM message_committed_inference_prompt WHERE message_id = :messageId")
     suspend fun deleteByMessageId(messageId: MessageId)
 }
