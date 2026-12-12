@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -118,6 +119,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(),
     ): ChatInferenceRequestPreparer =
         ChatInferenceRequestPreparer(
+            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             activeModelProvider = activeModelProvider,
             settingsRepository = fakeSettingsRepository(settings),
             messageRepository = fakeMessageRepository(),

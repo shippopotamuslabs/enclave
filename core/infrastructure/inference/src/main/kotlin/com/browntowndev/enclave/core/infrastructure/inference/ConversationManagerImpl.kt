@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
@@ -58,6 +59,7 @@ class ConversationManagerImpl
         private val loggingPort: LoggingPort,
         private val toolExecutor: ToolExecutorPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
+        private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
         private val imageToPngBytes: suspend (String) -> ByteArray,
         nativeHeapAllocatedBytes: () -> Long = { 0L },
         private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
@@ -123,6 +125,7 @@ class ConversationManagerImpl
                 loggingPort = loggingPort,
                 memoryDiagnostics = memoryDiagnostics,
                 imageToPngBytes = imageToPngBytes,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
             )
         }
         private val mutex = Mutex()
@@ -267,6 +270,7 @@ class ConversationManagerImpl
                 chatId = null,
                 userMessageId = null,
                 toolLoop = toolLoop,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
                 turn =
                     LiteRtTurnSnapshot(
                         requestId = requestId,

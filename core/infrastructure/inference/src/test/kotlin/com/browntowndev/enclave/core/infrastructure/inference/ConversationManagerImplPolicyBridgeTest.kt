@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -55,6 +56,7 @@ class ConversationManagerImplPolicyBridgeTest {
 
     private fun createManager(policy: AgentPolicyPort): ConversationManagerImpl =
         ConversationManagerImpl(
+            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             externalFilesDir = { null },
             imageToPngBytes = { error("No image expected") },
             localModelRepository = localModelRepository,

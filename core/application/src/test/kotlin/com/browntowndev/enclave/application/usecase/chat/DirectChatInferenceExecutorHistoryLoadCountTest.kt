@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -96,6 +97,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
             val capabilities = GetProviderCapabilitiesUseCase()
             val executor =
                 DirectChatInferenceExecutor(
+                    toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                     inferenceFactory = factory,
                     activeModelProvider = FakeActiveModelProvider(configuration = null),
                     messageRepository = counting,
@@ -167,6 +169,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
             )
             val capabilities = GetProviderCapabilitiesUseCase()
             val preparer = ChatInferenceRequestPreparer(
+                toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                 activeModelProvider = FakeActiveModelProvider(configuration = visionConfig),
                 settingsRepository = FakeSettingsPort(),
                 messageRepository = repository,

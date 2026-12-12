@@ -13,6 +13,7 @@ import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddi
 import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
+import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.flowOn
 import java.util.concurrent.CancellationException
 import javax.inject.Inject
 
+@Suppress("LongParameterList")
 /**
  * Executes single-model inference directly in the caller's coroutine scope.
  * This is the fallback implementation when background inference is disabled.
@@ -68,6 +70,7 @@ open class DirectChatInferenceExecutor
         private val onDeviceInferenceCancellation: OnDeviceInferenceCancellationPort =
             NoopOnDeviceInferenceCancellationPort,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
+        private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
     ) : ChatInferenceExecutorPort {
         private val historyRehydrator =
             ChatHistoryRehydrator(
@@ -86,6 +89,7 @@ open class DirectChatInferenceExecutor
                 mediaProviderRepository = mediaProviderRepository,
                 mediaToolDefinitionFactory = mediaToolDefinitionFactory,
                 getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
                 searchIntentClassifier = searchIntentClassifier,
                 toolExecutor = toolExecutor,
                 monotonicToolActivation = monotonicToolActivation,

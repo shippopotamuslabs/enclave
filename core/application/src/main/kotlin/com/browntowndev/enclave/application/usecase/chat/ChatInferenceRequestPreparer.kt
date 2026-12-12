@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
+import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
@@ -37,7 +38,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
-import com.browntowndev.enclave.domain.model.inference.XSearchParams
+import com.browntowndev.enclave.domain.model.inference.WebSearchParams
+import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.SearchIntentPolicy
@@ -46,11 +48,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -66,6 +63,7 @@ class ChatInferenceRequestPreparer(
     private val mediaProviderRepository: MediaProviderPort,
     private val mediaToolDefinitionFactory: MediaToolDefinitionFactory,
     private val getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase,
+    private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
     private val toolExecutor: ToolExecutorPort = DummyToolExecutor,
     private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
@@ -174,11 +172,7 @@ class ChatInferenceRequestPreparer(
                             searchIntentClassifier.getSearchIntentProbability(embedding!!)
                             try {
                                 val argumentsJson =
-                                    Json.encodeToString(
-                                        buildJsonObject {
-                                            put("query", prompt)
-                                        },
-                                    )
+                                    toolArgumentsCodecPort.encode(WebSearchParams(prompt))
                                 val searchRequest =
                                     ToolCallRequest(
                                         toolName = ToolDefinition.WEB_SEARCH.name,
@@ -218,11 +212,7 @@ class ChatInferenceRequestPreparer(
                         if (matchedUrl != null) {
                             try {
                                 val argumentsJson =
-                                    Json.encodeToString(
-                                        buildJsonObject {
-                                            put("tweet_url", matchedUrl)
-                                        },
-                                    )
+                                    toolArgumentsCodecPort.encode(XGetThreadParams(matchedUrl))
                                 val threadRequest =
                                     ToolCallRequest(
                                         toolName = ToolDefinition.X_GET_THREAD.name,
@@ -248,7 +238,7 @@ class ChatInferenceRequestPreparer(
                                 val deriveResult = deriveUseCase(prompt)
                                 val params = deriveResult.params
                                 if (params != null) {
-                                    val argumentsJson = buildXSearchArgumentsJson(params)
+                                    val argumentsJson = toolArgumentsCodecPort.encode(params)
                                     val searchRequest =
                                         ToolCallRequest(
                                             toolName = ToolDefinition.X_SEARCH.name,
@@ -739,33 +729,6 @@ internal fun prepareChatPrompt(
         """.trimIndent()
     }
 }
-
-// Application synthesizes X-search argument JSON with a JsonObject builder
-// (ENC-686): non-null fields in declaration order, defaults included,
-// nulls omitted — the former domain argument-encoding shape.
-private fun buildXSearchArgumentsJson(params: XSearchParams): String =
-    buildJsonObject {
-        params.keywords?.let { put("keywords", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.any_keywords?.let { put("any_keywords", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.exclude_keywords?.let {
-            put("exclude_keywords", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } })
-        }
-        params.phrases?.let { put("phrases", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.hashtags?.let { put("hashtags", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.mentions?.let { put("mentions", buildJsonArray { it.forEach { v -> add(JsonPrimitive(v)) } }) }
-        params.from_user?.let { put("from_user", it) }
-        params.to_user?.let { put("to_user", it) }
-        put("has_geo", params.has_geo)
-        put("has_media", params.has_media)
-        params.place_country?.let { put("place_country", it) }
-        put("has_images", params.has_images)
-        put("has_videos", params.has_videos)
-        put("has_links", params.has_links)
-        params.language?.let { put("language", it) }
-        put("sort_order", params.sort_order.name)
-        put("include_replies", params.include_replies)
-        params.query?.let { put("query", it) }
-    }.toString()
 
 private object DummySearchIntentClassifier : SearchIntentClassifierPort {
     override fun requiresSearch(

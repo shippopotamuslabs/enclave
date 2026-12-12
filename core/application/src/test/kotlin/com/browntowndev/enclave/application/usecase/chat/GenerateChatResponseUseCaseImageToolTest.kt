@@ -23,6 +23,7 @@ import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
@@ -431,6 +432,7 @@ class GenerateChatResponseUseCaseImageToolTest {
     ): GenerateChatResponseUseCase {
         val directExecutor =
             DirectChatInferenceExecutor(
+                toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                 inferenceFactory = inferenceFactory,
                 activeModelProvider = activeModelProvider,
                 messageRepository = messageRepository,

@@ -4,6 +4,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.application.usecase.inference.InstallToolEnvelopeParserUseCase
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
+import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.application.util.ToolEnvelopeParser
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -13,20 +15,26 @@ class ToolEnvelopeParserFacadeInstallerTest {
     @AfterEach
     fun resetToolEnvelopeParserPort() {
         ToolEnvelopeParser.portProvider = null
+        ToolEnvelopeParser.codecPortProvider = null
     }
 
     @Test
     fun install_wiresFacadeToInjectedPort() {
         val port = RecordingToolEnvelopeParserPort()
 
+        val codecPort = FakeToolArgumentsCodecPort()
         ToolEnvelopeParserFacadeInstaller(
-            InstallToolEnvelopeParserUseCase(port),
+            InstallToolEnvelopeParserUseCase(port, codecPort),
         ).install()
 
         val envelope = ToolEnvelopeParser.extractLocalToolEnvelope("raw")
 
         assertEquals(listOf("raw"), port.parseCalls)
         assertEquals("web_search", envelope?.toolName)
+
+        // The installer also wires the codec port the facade builders delegate to.
+        ToolEnvelopeParser.buildArgumentsJson("hello")
+        assertEquals(listOf<com.browntowndev.enclave.domain.model.inference.ToolParameters>(WebSearchParams(query = "hello")), codecPort.encodedParams)
     }
 
     private class RecordingToolEnvelopeParserPort : ToolEnvelopeParserPort {

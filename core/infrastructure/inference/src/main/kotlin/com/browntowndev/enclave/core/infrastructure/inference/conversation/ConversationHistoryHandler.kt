@@ -115,6 +115,7 @@ internal class LiteRtToolContext(
     val userMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
     val toolLoop: LiteRtToolCallLoop,
     val turn: LiteRtTurnSnapshot,
+    val toolArgumentsCodecPort: com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort,
 ) {
     val turnTransientToolResultTokens =
         java.util.concurrent.atomic.AtomicInteger(turn.transientToolResultTokens)
