@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
+import com.browntowndev.enclave.domain.model.inference.ReadFileParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
@@ -411,6 +412,24 @@ class ToolArgumentsCodecTest {
         assertEquals("a.kt", edit.path)
         assertEquals("x", edit.old_text)
         assertEquals("y", edit.new_text)
+
+        val read =
+            ToolArgumentsCodec.decode(
+                ToolDefinition.READ_FILE.name,
+                """{"path":"a.kt","start_line":5,"max_lines":20}""",
+            ) as ReadFileParams
+        assertEquals("a.kt", read.path)
+        assertEquals(5, read.start_line)
+        assertEquals(20, read.max_lines)
+        assertTrue(ToolArgumentsCodec.encode(read).contains("\"start_line\":5"))
+
+        val readDefaultWindow =
+            ToolArgumentsCodec.decode(
+                ToolDefinition.READ_FILE.name,
+                """{"path":"a.kt"}""",
+            ) as ReadFileParams
+        assertEquals(1, readDefaultWindow.start_line)
+        assertNull(readDefaultWindow.max_lines)
 
         val todos =
             ToolArgumentsCodec.decode(
