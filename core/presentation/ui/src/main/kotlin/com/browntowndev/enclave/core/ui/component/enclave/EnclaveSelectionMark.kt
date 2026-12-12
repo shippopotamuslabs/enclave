@@ -44,8 +44,6 @@ fun EnclaveSelectionMark(
                     backgroundColor = backgroundColor,
                     borderColor = borderColor,
                     withShadow = selected,
-                    shadowColor = enclaveShadowColor(),
-                    shadowOffset = enclaveButtonShadowOffset(),
                 ),
         contentAlignment = Alignment.Center,
     ) {
