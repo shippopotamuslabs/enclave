@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.application.services.chat
 
 import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutorPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
@@ -23,6 +23,9 @@ import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUr
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
+import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
+import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState

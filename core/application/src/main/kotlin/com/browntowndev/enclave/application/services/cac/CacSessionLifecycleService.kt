@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.cac
+package com.browntowndev.enclave.application.services.cac
 
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort

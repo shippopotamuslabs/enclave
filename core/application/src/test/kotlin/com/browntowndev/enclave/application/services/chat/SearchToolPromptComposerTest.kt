@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.application.services.chat
 
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry

@@ -14,7 +14,7 @@ import com.browntowndev.enclave.application.port.auth.AuthManager
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
-import com.browntowndev.enclave.application.usecase.cac.CacSessionLifecycleService
+import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort

@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.search.InMemoryToolSearchEmbeddingCache
 import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferenceTranscriptStore
 import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.application.usecase.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

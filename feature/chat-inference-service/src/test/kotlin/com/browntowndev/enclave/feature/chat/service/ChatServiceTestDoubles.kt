@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat.service
 
 import android.content.ContextWrapper
-import com.browntowndev.enclave.application.usecase.chat.DirectChatInferenceExecutor
+import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider

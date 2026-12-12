@@ -23,6 +23,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.XGetThreadParams
 import com.browntowndev.enclave.domain.model.inference.XSearchParams
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull

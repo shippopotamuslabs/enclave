@@ -12,7 +12,7 @@ import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenc
 import com.browntowndev.enclave.application.port.inference.NoopOnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.application.usecase.chat.DirectChatInferenceExecutor
+import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
