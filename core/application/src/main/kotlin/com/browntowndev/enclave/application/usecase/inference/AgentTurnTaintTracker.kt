@@ -7,6 +7,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Tracks per-turn/session exposure to untrusted external content and private local vault reads.
  * Once both conditions hold in the same context, outbound network tools require explicit user
  * confirmation to prevent prompt-injected data exfiltration.
+ *
+ * Read-side coding tools (run_command, read_file, read_process_log) also mark
+ * untrusted content: their results are daemon-sourced external data entering
+ * model context (ENC-395). The coding family is deliberately not an outbound
+ * (confirmation-requiring) set: the daemon is the user's own configured
+ * endpoint and session start is already explicitly confirmed by the gate.
  */
 class AgentTurnTaintTracker {
     private val untrustedExternalSeen = AtomicBoolean(false)
@@ -66,6 +72,10 @@ class AgentTurnTaintTracker {
                 ToolDefinition.X_USER_TWEETS.name,
                 ToolDefinition.X_MENTION_SEARCH.name,
                 ToolDefinition.READ_CONTEXT_REFERENCE.name,
+                // Daemon-sourced content entering model context (ENC-395).
+                ToolDefinition.RUN_COMMAND.name,
+                ToolDefinition.READ_FILE.name,
+                ToolDefinition.READ_PROCESS_LOG.name,
             )
 
         val OUTBOUND_NETWORK_TOOLS: Set<String> =

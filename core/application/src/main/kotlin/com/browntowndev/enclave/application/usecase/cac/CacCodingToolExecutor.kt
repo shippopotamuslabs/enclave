@@ -7,9 +7,11 @@ import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
+import com.browntowndev.enclave.domain.model.cac.cacSoftFailureFor
 import com.browntowndev.enclave.domain.model.cac.cacWorkspacePathRejectionReason
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
@@ -19,6 +21,7 @@ import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
+import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WriteFileParams
@@ -28,7 +31,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Use case executing CAC coding tools (ENC-393/394): one specific unit of
+ * Use case executing CAC coding tools (ENC-393/394/395): one specific unit of
  * orchestrated work — run a model-issued command/file/process/status tool
  * against the chat's bound daemon session. It consumes outbound ports only
  * ([CacSessionPort], [CacChatBindingStorePort], [SettingsPort]) and domain
@@ -107,10 +110,11 @@ class CacCodingToolExecutor
                         is ReadProcessLogParams -> readProcessLog(sessionId, params)
                         is KillProcessParams -> killProcess(sessionId, params)
                         is CodingSessionStatusParams -> codingSessionStatus(binding)
+                        is SetCodingTodosParams -> setTodos(sessionId, params)
                         else -> throw IllegalStateException("Unsupported coding tool parameters: ${params::class.simpleName}")
                     }
                 } catch (error: CacRemoteException) {
-                    CacToolOutcome.SoftFailure(mapFailure(error))
+                    CacToolOutcome.SoftFailure(cacSoftFailureFor(error))
                 }
             return outcome
         }
@@ -277,6 +281,23 @@ class CacCodingToolExecutor
             )
         }
 
+        private suspend fun setTodos(
+            sessionId: String,
+            params: SetCodingTodosParams,
+        ): CacToolOutcome {
+            val outcome =
+                if (params.todos.any { it.isBlank() }) {
+                    invalidArgumentOutcome("Tool argument 'todos' must not contain blank entries")
+                } else {
+                    cacSessionPort.setTodos(
+                        sessionId,
+                        params.todos.map { CacTodoItem.normalized(text = it) },
+                    )
+                    CacToolOutcome.TodosUpdated(count = params.todos.size)
+                }
+            return outcome
+        }
+
         private fun invalidArgumentOutcome(message: String): CacToolOutcome.SoftFailure =
             CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.INVALID_ARGUMENT, message))
 
@@ -293,22 +314,6 @@ class CacCodingToolExecutor
                 }
             return outcome
         }
-
-        private fun mapFailure(error: CacRemoteException): CacToolSoftFailure =
-            when (error) {
-                is CacRemoteException.SessionGone ->
-                    CacToolSoftFailure(
-                        CacToolErrorCode.NO_ACTIVE_CODING_SESSION,
-                        "The coding session no longer exists. Call start_coding_session to create a new one.",
-                    )
-                is CacRemoteException.DaemonError ->
-                    CacToolSoftFailure(CacToolErrorCode.CODING_DAEMON_ERROR, error.errorMessage)
-                else ->
-                    CacToolSoftFailure(
-                        CacToolErrorCode.CODING_DAEMON_ERROR,
-                        error.message ?: CacToolErrorCode.CODING_DAEMON_ERROR.defaultMessage,
-                    )
-            }
 
         private companion object {
             const val MAX_STREAM_CHARS = 6_000

@@ -45,6 +45,7 @@ import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -56,6 +57,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +68,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -94,6 +97,7 @@ class CompositeToolExecutorTest {
     private lateinit var cacSessionPort: FakeCacSessionPort
     private lateinit var cacBindingStore: FakeCacChatBindingStorePort
     private lateinit var cacSettingsPort: FakeSettingsPort
+    private lateinit var telemetryEventPort: FakeTelemetryEventPort
     private lateinit var eventBus: ToolExecutionEventBus
     private lateinit var compositeToolExecutor: CompositeToolExecutor
 
@@ -119,6 +123,7 @@ class CompositeToolExecutorTest {
         cacSessionPort = FakeCacSessionPort()
         cacBindingStore = FakeCacChatBindingStorePort()
         cacSettingsPort = FakeSettingsPort()
+        telemetryEventPort = FakeTelemetryEventPort()
         eventBus = ToolExecutionEventBus()
         compositeToolExecutor =
             CompositeToolExecutor(
@@ -144,7 +149,7 @@ class CompositeToolExecutorTest {
                         settingsPort = cacSettingsPort,
                     ),
                 eventBus = eventBus,
-                telemetryEventPort = FakeTelemetryEventPort(),
+                telemetryEventPort = telemetryEventPort,
             )
     }
 
@@ -363,7 +368,6 @@ class CompositeToolExecutorTest {
             val codingToolNames =
                 setOf(
                     ToolDefinition.START_CODING_SESSION.name,
-                    ToolDefinition.SET_CODING_TODOS.name,
                     ToolDefinition.STOP_CODING_SESSION.name,
                 )
 
@@ -377,6 +381,7 @@ class CompositeToolExecutorTest {
                     ToolDefinition.READ_PROCESS_LOG.name to "{\"process_id\": \"fake-process-1\"}",
                     ToolDefinition.KILL_PROCESS.name to "{\"process_id\": \"fake-process-1\"}",
                     ToolDefinition.CODING_SESSION_STATUS.name to "{}",
+                    ToolDefinition.SET_CODING_TODOS.name to "{\"todos\":[\"a\"]}",
                 )
 
             ToolDefinition.ALL_TOOLS.forEach { tool ->
@@ -410,9 +415,9 @@ class CompositeToolExecutorTest {
                         "Tool ${tool.name} should reach the CAC use case and soft-fail unconfigured: ${result.resultJson}",
                     )
                 } else if (tool.name in codingToolNames) {
-                    // Remaining coding family soft-fails with no_active_coding_session
-                    // until ENC-395; command/file/process/status tools route to the CAC
-                    // use case (ENC-393/394) and are covered by dedicated tests below.
+                    // Start/stop are gate-handled by the inference host (ENC-392/395);
+                    // without the gate they soft-fail here. Command/file/process/
+                    // status/todos tools route to the CAC use case (ENC-393/394/395).
                     val result = compositeToolExecutor.execute(request)
                     assertTrue(
                         result.resultJson.contains("no_active_coding_session"),
@@ -516,6 +521,101 @@ class CompositeToolExecutorTest {
             assertTrue(result.resultJson.contains("\"running\":true"), result.resultJson)
             assertTrue(!result.resultJson.contains("session-1"), result.resultJson)
             assertEquals(listOf("listProcesses"), cacSessionPort.toolCalls)
+        }
+
+    @Test
+    fun `set_coding_todos routes through codec to cac use case and emits telemetry success`() =
+        runTest {
+            cacSettingsPort.seed(
+                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+            )
+            cacSessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    environment = "default",
+                    project = "default",
+                    provider = "local",
+                ),
+            )
+            cacBindingStore.upsert(
+                CacChatBinding(
+                    chatId = "chat-1",
+                    sessionId = "session-1",
+                    daemonUrl = "https://daemon.example.com",
+                    environment = "default",
+                    project = "default",
+                    status = CacSessionStatus.RUNNING,
+                ),
+            )
+            val request =
+                ToolCallRequest(
+                    toolName = ToolDefinition.SET_CODING_TODOS.name,
+                    argumentsJson = "{\"todos\":[\"write tests\",\"ship it\"]}",
+                    provider = "test",
+                    modelType = ModelType.FAST,
+                    chatId = ChatId("chat-1"),
+                )
+            val result = compositeToolExecutor.execute(request)
+
+            assertTrue(result.resultJson.contains("\"ok\":true"), result.resultJson)
+            assertTrue(result.resultJson.contains("\"count\":2"), result.resultJson)
+            assertTrue(!result.resultJson.contains("session-1"), result.resultJson)
+            assertEquals(listOf("setTodos"), cacSessionPort.toolCalls)
+            assertEquals(
+                listOf("write tests", "ship it"),
+                cacSessionPort.getState("session-1").todos.map { it.text },
+            )
+            val outcome = telemetryEventPort.emittedToolOutcomes.single()
+            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName)
+            assertTrue(outcome.success)
+            assertNull(outcome.errorMessage)
+        }
+
+    @Test
+    fun `set_coding_todos soft failure emits warning telemetry with the failure code`() =
+        runTest {
+            cacSettingsPort.seed(
+                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+            )
+            cacSessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    environment = "default",
+                    project = "default",
+                    provider = "local",
+                ),
+            )
+            cacBindingStore.upsert(
+                CacChatBinding(
+                    chatId = "chat-1",
+                    sessionId = "session-1",
+                    daemonUrl = "https://daemon.example.com",
+                    environment = "default",
+                    project = "default",
+                    status = CacSessionStatus.RUNNING,
+                ),
+            )
+            cacSessionPort.setTodosFailure = CacRemoteException.Unauthorized
+            val request =
+                ToolCallRequest(
+                    toolName = ToolDefinition.SET_CODING_TODOS.name,
+                    argumentsJson = "{\"todos\":[\"write tests\"]}",
+                    provider = "test",
+                    modelType = ModelType.FAST,
+                    chatId = ChatId("chat-1"),
+                )
+            val result = compositeToolExecutor.execute(request)
+
+            assertTrue(result.resultJson.contains("cac_unauthorized"), result.resultJson)
+            assertFalse(result.resultJson.contains("session-1"), result.resultJson)
+            val outcome = telemetryEventPort.emittedToolOutcomes.single()
+            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName)
+            assertFalse(outcome.success)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
+            // Telemetry carries the failure code, never credential/session data.
+            assertEquals("cac_unauthorized", outcome.errorMessage)
         }
 
     @Test

@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmat
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
@@ -196,11 +197,37 @@ class CacCodingToolGateTest {
         }
 
     @Test
-    fun `stop is never gated`() =
+    fun `stop completes and stops the active session`() =
+        runTest {
+            seedBinding()
+
+            val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
+
+            val handled = decision as CacCodingToolGate.Decision.Handled
+            val result = Json.parseToJsonElement(handled.resultJson).jsonObject
+            assertEquals(true, result["ok"]?.jsonPrimitive?.contentOrNull?.toBoolean())
+            assertEquals(true, result["stopped"]?.jsonPrimitive?.contentOrNull?.toBoolean())
+            assertTrue(lifecycle.calls.contains("completeAndStop:chat-1"))
+        }
+
+    @Test
+    fun `stop without a binding soft-fails as no active session`() =
         runTest {
             val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
 
-            assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
+            assertEquals("no_active_coding_session", errorCodeOf(decision))
+            assertFalse(lifecycle.calls.contains("completeAndStop:chat-1"))
+        }
+
+    @Test
+    fun `stop failure surfaces the typed soft failure`() =
+        runTest {
+            seedBinding()
+            lifecycle.completeAndStopFailure = CacRemoteException.Unauthorized
+
+            val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
+
+            assertEquals("cac_unauthorized", errorCodeOf(decision))
         }
 
     @Test

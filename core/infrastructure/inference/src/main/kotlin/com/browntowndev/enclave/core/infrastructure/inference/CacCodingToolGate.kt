@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
+import com.browntowndev.enclave.domain.model.cac.cacSoftFailureFor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -30,8 +31,11 @@ import kotlinx.serialization.json.put
  * flow) before the lifecycle service creates the daemon session. Later starts
  * pass freely. Every other family tool requires an active binding: missing,
  * terminal, or tombstoned bindings soft-fail with no_active_coding_session,
- * provisioning bindings soft-fail retryably. stop_coding_session is never
- * gated. Successful starts are handled here (the gate owns creation) and the
+ * provisioning bindings soft-fail retryably. stop_coding_session is handled
+ * here too (ENC-395): it requires an active binding but no confirmation --
+ * teardown is not the spend-committing act -- records completion via the
+ * lifecycle service, and returns a handled result. Successful starts are
+ * handled here (the gate owns creation) and the
  * caller companion-activates the rest of the family.
  */
 internal class CacCodingToolGate(
@@ -59,7 +63,7 @@ internal class CacCodingToolGate(
     ): Decision {
         if (call.name !in CODING_TOOL_NAMES) return Decision.PassThrough
         if (call.name == ToolDefinition.START_CODING_SESSION.name) return interceptStart(call, chatId)
-        if (call.name == ToolDefinition.STOP_CODING_SESSION.name) return Decision.PassThrough
+        if (call.name == ToolDefinition.STOP_CODING_SESSION.name) return interceptStop(chatId)
         val binding = lifecycle.observeBinding(chatId.value).first()
         return interceptGatedTool(binding)
     }
@@ -99,6 +103,30 @@ internal class CacCodingToolGate(
             binding.status == CacSessionStatus.PROVISIONING ->
                 softFail(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_PROVISIONING))
             else -> Decision.PassThrough
+        }
+
+    private suspend fun interceptStop(chatId: ChatId): Decision {
+        val binding = lifecycle.observeBinding(chatId.value).first()
+        val decision =
+            when {
+                binding == null || binding.pendingStop || binding.status.isTerminal ->
+                    softFail(CacToolSoftFailure(CacToolErrorCode.NO_ACTIVE_CODING_SESSION))
+                else -> stopActive(chatId)
+            }
+        return decision
+    }
+
+    private suspend fun stopActive(chatId: ChatId): Decision =
+        try {
+            lifecycle.completeAndStop(chatId.value)
+            Decision.Handled(
+                buildJsonObject {
+                    put("ok", true)
+                    put("stopped", true)
+                }.toString(),
+            )
+        } catch (error: CacRemoteException) {
+            softFail(cacSoftFailureFor(error))
         }
 
     private suspend fun emitTerminal(

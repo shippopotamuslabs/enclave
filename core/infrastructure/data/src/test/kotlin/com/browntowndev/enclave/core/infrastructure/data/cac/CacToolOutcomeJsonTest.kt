@@ -122,6 +122,43 @@ class CacToolOutcomeJsonTest {
     }
 
     @Test
+    fun `todos updated encodes ok and count`() {
+        val json = encoded(CacToolOutcome.TodosUpdated(count = 3))
+
+        assertEquals(true, json["ok"]?.jsonPrimitive?.contentOrNull?.toBoolean())
+        assertEquals(3, json["count"]?.jsonPrimitive?.intOrNull)
+    }
+
+    @Test
+    fun `configuration failures encode exact codes and settings guidance`() {
+        val unauthorized =
+            encoded(CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_UNAUTHORIZED)))
+        assertEquals("cac_unauthorized", unauthorized["error"]?.jsonPrimitive?.contentOrNull)
+        assertTrue(
+            unauthorized["message"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                .orEmpty()
+                .contains("Settings"),
+        )
+
+        val unreachable =
+            encoded(CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_UNREACHABLE)))
+        assertEquals("cac_unreachable", unreachable["error"]?.jsonPrimitive?.contentOrNull)
+
+        val invalidConfig =
+            encoded(CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_INVALID_CONFIGURATION)))
+        assertEquals("cac_invalid_configuration", invalidConfig["error"]?.jsonPrimitive?.contentOrNull)
+        assertTrue(
+            invalidConfig["message"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                .orEmpty()
+                .contains("Settings"),
+        )
+    }
+
+    @Test
     fun `status view lowercases status and omits absent timestamps`() {
         val withoutTimestamps =
             encoded(

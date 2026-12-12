@@ -52,4 +52,22 @@ class AgentTurnTaintTrackerTest {
         assertFalse(tracker.hasPrivateVaultRead)
         assertFalse(tracker.requiresOutboundConfirmation(ToolDefinition.WEB_EXTRACT.name))
     }
+
+    @Test
+    fun `read-side coding tools mark untrusted content but the family stays out of the outbound set`() {
+        val tracker = AgentTurnTaintTracker()
+
+        tracker.recordToolCompleted(ToolDefinition.RUN_COMMAND.name)
+        assertTrue(tracker.hasUntrustedExternalContent)
+        tracker.recordToolCompleted(ToolDefinition.READ_FILE.name)
+        tracker.recordToolCompleted(ToolDefinition.READ_PROCESS_LOG.name)
+        assertTrue(tracker.hasUntrustedExternalContent)
+
+        // ENC-395 decision: coding tools are not confirmation-gated as outbound
+        // traffic (user's own daemon; session start is gate-confirmed).
+        assertFalse(tracker.isOutboundTool(ToolDefinition.RUN_COMMAND.name))
+        assertFalse(tracker.isOutboundTool(ToolDefinition.READ_FILE.name))
+        assertFalse(tracker.isOutboundTool(ToolDefinition.SET_CODING_TODOS.name))
+        assertFalse(tracker.isOutboundTool(ToolDefinition.START_CODING_SESSION.name))
+    }
 }

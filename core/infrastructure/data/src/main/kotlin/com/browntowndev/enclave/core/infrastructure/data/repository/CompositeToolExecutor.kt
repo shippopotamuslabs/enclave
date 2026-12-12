@@ -38,8 +38,8 @@ import javax.inject.Singleton
  * - [ToolDefinition.SEARCH_CURRENT_ARTIFACT] → [SearchArtifactToolExecutor]
  * - [ToolDefinition.X_SEARCH] → [XSearchToolExecutorImpl]
  * - [ToolDefinition.SEARCH_TOOLS] → no-op (handled by inference host)
- * - Coding command/file/process/status tools → CacCodingToolExecutor use case (ENC-393/394)
- * - Remaining coding family (start/todos/stop) → no_active_coding_session soft failure until ENC-395
+ * - Coding command/file/process/status/todos tools → CacCodingToolExecutor use case (ENC-393/394/395)
+ * - Remaining coding family (start/stop) → gate-handled in inference; soft-fail here without the gate
  */
 @Singleton
 class CompositeToolExecutor
@@ -187,6 +187,7 @@ class CompositeToolExecutor
                 ToolDefinition.READ_PROCESS_LOG.name,
                 ToolDefinition.KILL_PROCESS.name,
                 ToolDefinition.CODING_SESSION_STATUS.name,
+                ToolDefinition.SET_CODING_TODOS.name,
                 ->
                     ToolExecutionResult(
                         request.toolName,
@@ -194,10 +195,11 @@ class CompositeToolExecutor
                             .execute(request.copy(parameters = ToolArgumentsCodec.decode(request)))
                             .toResultJson(),
                     )
-                // Remaining coding family: host-managed sessions land in ENC-395;
-                // until then they soft-fail so registration in ALL_TOOLS stays supported.
+                // Remaining coding family: start and stop are handled by the
+                // inference host gate (ENC-392/395); sessions reaching this
+                // executor without the gate soft-fail so registration in
+                // ALL_TOOLS stays supported.
                 ToolDefinition.START_CODING_SESSION.name,
-                ToolDefinition.SET_CODING_TODOS.name,
                 ToolDefinition.STOP_CODING_SESSION.name,
                 -> ToolExecutionResult(request.toolName, noActiveCodingSessionJson())
                 // Intercepted by RustLoopInferenceService / LiteRtToolCallLoop before reaching this executor.
