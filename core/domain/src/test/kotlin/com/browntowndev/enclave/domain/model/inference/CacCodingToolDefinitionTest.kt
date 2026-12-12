@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.domain.model.inference
 
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -74,58 +72,39 @@ class CacCodingToolDefinitionTest {
     }
 
     @Test
-    fun `semantics json covers canonical shapes repairs and spill policies`() {
-        val semantics = loadSemanticsJson()
-        val codingNames = codingTools.map { it.name }.toSet()
+    fun `definitions carry repairs and spill policies formerly in semantics JSON`() {
+        fun aliasesOf(toolName: String): Map<String, String> =
+            ToolDefinition.fromName(toolName)!!.argumentRepairs.aliases.associate { it.alias to it.canonical }
 
-        val shapeNames =
-            semantics["canonical_shapes"]!!.jsonArray.map { it.jsonObject["tool_name"]!!.jsonPrimitive.contentOrNull }
-        assertTrue(shapeNames.containsAll(codingNames), "canonical_shapes should cover all coding tools: $shapeNames")
+        assertEquals("environment", aliasesOf("start_coding_session")["env"])
+        assertEquals("project", aliasesOf("start_coding_session")["repo"])
+        assertEquals("timeout_ms", aliasesOf("run_command")["timeout"])
+        assertEquals("path", aliasesOf("read_file")["file_path"])
+        assertEquals("path", aliasesOf("write_file")["file_path"])
+        assertEquals("path", aliasesOf("edit_file")["file_path"])
+        assertEquals("process_id", aliasesOf("read_process_log")["processId"])
+        assertEquals("process_id", aliasesOf("kill_process")["processId"])
 
-        val repairsByTool =
-            semantics["argument_repairs"]!!.jsonArray.associate { entry ->
-                val obj = entry.jsonObject
-                val toolName = obj["tool_name"]!!.jsonPrimitive.contentOrNull!!
-                val aliases =
-                    obj["aliases"]!!.jsonArray.map { alias ->
-                        val aliasObj = alias.jsonObject
-                        aliasObj["alias"]!!.jsonPrimitive.contentOrNull!! to
-                            aliasObj["canonical"]!!.jsonPrimitive.contentOrNull!!
-                    }
-                toolName to aliases.toMap()
-            }
-        assertEquals("environment", repairsByTool["start_coding_session"]!!["env"])
-        assertEquals("project", repairsByTool["start_coding_session"]!!["repo"])
-        assertEquals("timeout_ms", repairsByTool["run_command"]!!["timeout"])
-        assertEquals("path", repairsByTool["read_file"]!!["file_path"])
-        assertEquals("path", repairsByTool["write_file"]!!["file_path"])
-        assertEquals("path", repairsByTool["edit_file"]!!["file_path"])
-        assertEquals("process_id", repairsByTool["read_process_log"]!!["processId"])
-        assertEquals("process_id", repairsByTool["kill_process"]!!["processId"])
-
-        val policiesByTool =
-            semantics["result_policies"]!!.jsonArray.associate { entry ->
-                val obj = entry.jsonObject
-                obj["tool_name"]!!.jsonPrimitive.contentOrNull!! to obj
-            }
         listOf("run_command", "read_process_log", "read_file").forEach { toolName ->
-            val policy = policiesByTool[toolName]!!
-            assertEquals(true, policy["spill_stored_copy_only"]!!.jsonPrimitive.booleanOrNull, "$toolName spill")
-            assertEquals(false, policy["skip_result_truncation"]!!.jsonPrimitive.booleanOrNull, "$toolName truncation")
-            assertEquals(
-                false,
-                policy["preserve_in_micro_compaction"]!!.jsonPrimitive.booleanOrNull,
-                "$toolName compaction",
-            )
+            val policy = ToolDefinition.fromName(toolName)!!.resultPolicy!!
+            assertTrue(policy.spillStoredCopyOnly, "$toolName spill")
+            assertFalse(policy.skipResultTruncation, "$toolName truncation")
+            assertFalse(policy.preserveInMicroCompaction, "$toolName compaction")
         }
+
+        // Schema property order is declaration order (canonical shapes derive from it).
+        assertEquals(
+            listOf("command", "timeout_ms", "background"),
+            ToolDefinition.RUN_COMMAND.schema.properties.keys.toList(),
+        )
+        assertEquals(
+            listOf("path", "old_text", "new_text"),
+            ToolDefinition.EDIT_FILE.schema.properties.keys.toList(),
+        )
+        assertEquals(
+            emptyList<String>(),
+            ToolDefinition.LIST_PROCESSES.schema.properties.keys.toList(),
+        )
     }
 
-    private fun loadSemanticsJson(): JsonObject {
-        val stream =
-            javaClass.getResourceAsStream("/agent_loop_enclave_tool_semantics.json")
-                ?: java.io.File("src/main/resources/agent_loop_enclave_tool_semantics.json").inputStream()
-        return stream.bufferedReader().use { reader ->
-            Json.parseToJsonElement(reader.readText()).jsonObject
-        }
-    }
 }
