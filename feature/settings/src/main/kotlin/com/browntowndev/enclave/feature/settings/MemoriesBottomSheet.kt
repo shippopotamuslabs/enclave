@@ -55,7 +55,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 
 private const val MEMORY_TEXT_FIELD_MIN_LINES = 3
 
@@ -66,7 +65,7 @@ fun MemoriesBottomSheet(
     onDismiss: () -> Unit,
     onAddMemory: () -> Unit,
     onEditMemory: (StoredMemory) -> Unit,
-    onUpdateMemoryDraft: (String, MemoryCategory) -> Unit,
+    onUpdateMemoryDraft: (String, MemoryCategoryUi) -> Unit,
     onSaveMemory: () -> Unit,
     onCancelMemoryEdit: () -> Unit,
     onDeleteMemory: (String) -> Unit,
@@ -151,8 +150,8 @@ private fun MemoriesListView(
         } else {
             val groupedMemories = memories.groupBy { it.category }
             val orderedCategories =
-                listOf(MemoryCategory.PSYCH_PROFILE) +
-                    MemoryCategory.entries.filter { it != MemoryCategory.PSYCH_PROFILE }
+                listOf(MemoryCategoryUi.PSYCH_PROFILE) +
+                    MemoryCategoryUi.entries.filter { it != MemoryCategoryUi.PSYCH_PROFILE }
             LazyColumn(
                 modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
@@ -258,7 +257,7 @@ private fun MemoryItem(
 @Composable
 private fun MemoryEditView(
     draft: StoredMemory,
-    onUpdateDraft: (String, MemoryCategory) -> Unit,
+    onUpdateDraft: (String, MemoryCategoryUi) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -295,7 +294,7 @@ private fun MemoryEditView(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
             ) {
-                MemoryCategory.entries.forEach { category ->
+                MemoryCategoryUi.entries.forEach { category ->
                     DropdownMenuItem(
                         text = { Text(category.displayName) },
                         onClick = {
@@ -341,14 +340,14 @@ private fun MemoryEditView(
     }
 }
 
-private val MemoryCategory.displayName: String
+private val MemoryCategoryUi.displayName: String
     get() =
         when (this) {
-            MemoryCategory.CORE_IDENTITY -> "Core Identity"
-            MemoryCategory.PREFERENCES -> "Preferences"
-            MemoryCategory.FACTS -> "Facts"
-            MemoryCategory.PROJECT_CONTEXT -> "Project Context"
-            MemoryCategory.PSYCH_PROFILE -> "Psychological Profile"
+            MemoryCategoryUi.CORE_IDENTITY -> "Core Identity"
+            MemoryCategoryUi.PREFERENCES -> "Preferences"
+            MemoryCategoryUi.FACTS -> "Facts"
+            MemoryCategoryUi.PROJECT_CONTEXT -> "Project Context"
+            MemoryCategoryUi.PSYCH_PROFILE -> "Psychological Profile"
         }
 
 @Preview(showBackground = true)

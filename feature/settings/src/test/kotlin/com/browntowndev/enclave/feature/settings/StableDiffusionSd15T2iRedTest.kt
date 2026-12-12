@@ -28,7 +28,7 @@ class StableDiffusionSd15T2iRedTest {
                 providerName = "On-Device",
             )
         val ui = assignment.toUi(isMultimodal = false)
-        assertEquals(ModelSource.ON_DEVICE, ui.source)
+        assertEquals(ModelSourceUi.ON_DEVICE, ui.source)
         assertEquals("Stable Diffusion 1.5", ui.currentModelName)
     }
 
@@ -40,7 +40,7 @@ class StableDiffusionSd15T2iRedTest {
 
         val selectable =
             selectableLocalAssetsForSlot(
-                modelType = ModelType.IMAGE_GENERATION,
+                modelType = ModelTypeUi.IMAGE_GENERATION,
                 assets = listOf(chatModel, bonsai),
             )
 
@@ -61,7 +61,7 @@ class StableDiffusionSd15T2iRedTest {
 
         val selectable =
             selectableLocalAssetsForSlot(
-                modelType = ModelType.IMAGE_GENERATION,
+                modelType = ModelTypeUi.IMAGE_GENERATION,
                 assets = listOf(sd15),
             )
         assertEquals(listOf(sd15), selectable)
@@ -75,11 +75,11 @@ class StableDiffusionSd15T2iRedTest {
 
         assertEquals(
             listOf(juggernaut),
-            selectableLocalAssetsForSlot(modelType = ModelType.IMAGE_EDIT, assets = listOf(juggernaut)),
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_EDIT, assets = listOf(juggernaut)),
         )
         assertEquals(
             listOf(juggernaut),
-            selectableLocalAssetsForSlot(modelType = ModelType.IMAGE_GENERATION, assets = listOf(juggernaut)),
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_GENERATION, assets = listOf(juggernaut)),
         )
     }
 
@@ -91,11 +91,11 @@ class StableDiffusionSd15T2iRedTest {
 
         assertEquals(
             listOf(sdxl),
-            selectableLocalAssetsForSlot(modelType = ModelType.IMAGE_GENERATION, assets = listOf(sdxl)),
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_GENERATION, assets = listOf(sdxl)),
         )
         assertEquals(
             listOf(sdxl),
-            selectableLocalAssetsForSlot(modelType = ModelType.IMAGE_EDIT, assets = listOf(sdxl)),
+            selectableLocalAssetsForSlot(modelType = ModelTypeUi.IMAGE_EDIT, assets = listOf(sdxl)),
         )
     }
 
@@ -109,12 +109,12 @@ class StableDiffusionSd15T2iRedTest {
         val assets = listOf(juggernaut, bonsai, chatModel)
 
         listOf(
-            ModelType.FAST,
-            ModelType.THINKING,
-            ModelType.MAIN,
-            ModelType.DRAFT_ONE,
-            ModelType.DRAFT_TWO,
-            ModelType.FINAL_SYNTHESIS,
+            ModelTypeUi.FAST,
+            ModelTypeUi.THINKING,
+            ModelTypeUi.MAIN,
+            ModelTypeUi.DRAFT_ONE,
+            ModelTypeUi.DRAFT_TWO,
+            ModelTypeUi.FINAL_SYNTHESIS,
         ).forEach { modelType ->
             val selectable = selectableLocalAssetsForSlot(modelType = modelType, assets = assets)
             assertEquals(
@@ -163,7 +163,7 @@ class StableDiffusionSd15T2iRedTest {
             )
         val selectable =
             selectableLocalAssetsForSlot(
-                modelType = ModelType.IMAGE_GENERATION,
+                modelType = ModelTypeUi.IMAGE_GENERATION,
                 assets = filtered,
                 modelPacks = blockedPacks,
             )

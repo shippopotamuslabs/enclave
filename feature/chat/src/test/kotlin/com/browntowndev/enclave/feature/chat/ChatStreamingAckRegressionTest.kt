@@ -83,7 +83,7 @@ class ChatStreamingAckRegressionTest {
         fun assistantIndicator(messageId: MessageId = newAssistantId): IndicatorState? =
             reduceAndMaybeAck()
                 .uiState.messages
-                .last { message -> message.id == messageId }
+                .last { message -> message.id == messageId.value }
                 .indicatorState
 
         // sendMessage: un-ack and request the new turn before Room has caught up.

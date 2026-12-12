@@ -47,7 +47,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.toMediaTaskOrNull
-import com.browntowndev.enclave.domain.model.inference.ModelType
 
 @Composable
 internal fun ModelConfigurationRoute(
@@ -59,8 +58,17 @@ internal fun ModelConfigurationRoute(
     ModelConfigurationScreen(
         uiState = uiState,
         onNavigateBack = onNavigateBack,
-        onSetDefaultModel = viewModel::onSetDefaultModel,
-        onShowAssignmentDialog = viewModel::onShowAssignmentDialog,
+        onSetDefaultModel = { modelType, localId, apiId, ttsId, mediaId, liveVoiceId ->
+            viewModel.onSetDefaultModel(
+                modelType.toDomain(),
+                localId?.let { LocalModelConfigurationId(it) },
+                apiId?.let { ApiModelConfigurationId(it) },
+                ttsId?.let { TtsProviderId(it) },
+                mediaId?.let { MediaProviderId(it) },
+                liveVoiceId?.let { LiveVoiceProviderId(it) },
+            )
+        },
+        onShowAssignmentDialog = { show, slot -> viewModel.onShowAssignmentDialog(show, slot?.toDomain()) },
     )
 }
 
@@ -70,14 +78,14 @@ fun ModelConfigurationScreen(
     uiState: SettingsUiState,
     onNavigateBack: () -> Unit,
     onSetDefaultModel: (
-        ModelType,
-        LocalModelConfigurationId?,
-        ApiModelConfigurationId?,
-        TtsProviderId?,
-        MediaProviderId?,
-        LiveVoiceProviderId?,
+        ModelTypeUi,
+        String?,
+        String?,
+        String?,
+        String?,
+        String?,
     ) -> Unit,
-    onShowAssignmentDialog: (Boolean, ModelType?) -> Unit,
+    onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
 ) {
     // Glass-host detail route (ENC-437, ENC-431/432/433/434/435/436 seam):
     // with an EnclaveGlassHost above and the Tonal family, the content
@@ -121,15 +129,15 @@ fun ModelConfigurationScreen(
             contentPadding = PaddingValues(top = chrome.top),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
-            val generalChatTypes = listOf(ModelType.FAST, ModelType.THINKING)
-            val crewModeTypes = listOf(ModelType.DRAFT_ONE, ModelType.DRAFT_TWO, ModelType.MAIN, ModelType.FINAL_SYNTHESIS)
-            val audioTypes = listOf(ModelType.TTS, ModelType.LIVE_VOICE)
+            val generalChatTypes = listOf(ModelTypeUi.FAST, ModelTypeUi.THINKING)
+            val crewModeTypes = listOf(ModelTypeUi.DRAFT_ONE, ModelTypeUi.DRAFT_TWO, ModelTypeUi.MAIN, ModelTypeUi.FINAL_SYNTHESIS)
+            val audioTypes = listOf(ModelTypeUi.TTS, ModelTypeUi.LIVE_VOICE)
             val studioMediaTypes =
                 listOf(
-                    ModelType.IMAGE_GENERATION,
-                    ModelType.IMAGE_EDIT,
-                    ModelType.VIDEO_GENERATION,
-                    ModelType.IMAGE_TO_VIDEO,
+                    ModelTypeUi.IMAGE_GENERATION,
+                    ModelTypeUi.IMAGE_EDIT,
+                    ModelTypeUi.VIDEO_GENERATION,
+                    ModelTypeUi.IMAGE_TO_VIDEO,
                 )
 
             item {
@@ -190,17 +198,17 @@ fun ModelConfigurationScreen(
                     .find { it.modelType == assignmentSlot }
                     ?.displayLabel ?: assignmentSlot.name
 
-            val isVisionSlot = assignmentSlot == ModelType.VISION
-            val isTtsSlot = assignmentSlot == ModelType.TTS
-            val isLiveVoiceSlot = assignmentSlot == ModelType.LIVE_VOICE
+            val isVisionSlot = assignmentSlot == ModelTypeUi.VISION
+            val isTtsSlot = assignmentSlot == ModelTypeUi.TTS
+            val isLiveVoiceSlot = assignmentSlot == ModelTypeUi.LIVE_VOICE
             val isMediaSlot =
                 assignmentSlot in
                     listOf(
-                        ModelType.IMAGE_GENERATION,
-                        ModelType.IMAGE_EDIT,
-                        ModelType.VIDEO_GENERATION,
-                        ModelType.IMAGE_TO_VIDEO,
-                        ModelType.MUSIC_GENERATION,
+                        ModelTypeUi.IMAGE_GENERATION,
+                        ModelTypeUi.IMAGE_EDIT,
+                        ModelTypeUi.VIDEO_GENERATION,
+                        ModelTypeUi.IMAGE_TO_VIDEO,
+                        ModelTypeUi.MUSIC_GENERATION,
                     )
             val localAssets =
                 selectableLocalAssetsForSlot(
@@ -223,8 +231,8 @@ fun ModelConfigurationScreen(
                 }
             val mediaAssets =
                 if (isMediaSlot) {
-                    val slotTask = assignmentSlot.toMediaTaskOrNull()
-                    if (assignmentSlot == ModelType.MUSIC_GENERATION) {
+                    val slotTask = assignmentSlot.toDomain().toMediaTaskOrNull()
+                    if (assignmentSlot == ModelTypeUi.MUSIC_GENERATION) {
                         uiState.mediaProvidersSheet.assets.filter { it.capability == MediaCapabilityUi.MUSIC }
                     } else {
                         uiState.mediaProvidersSheet.assets.filter { slotTask != null && slotTask.toAssignmentUi() in it.tasks }
@@ -244,15 +252,11 @@ fun ModelConfigurationScreen(
                 onSelect = { localId, apiId, ttsId, mediaId, liveVoiceId ->
                     onSetDefaultModel(
                         assignmentSlot,
-                        localId?.let {
-                            LocalModelConfigurationId(it)
-                        },
-                        apiId?.let {
-                            ApiModelConfigurationId(it)
-                        },
-                        ttsId?.let { TtsProviderId(it) },
-                        mediaId?.let { MediaProviderId(it) },
-                        liveVoiceId?.let { LiveVoiceProviderId(it) },
+                        localId,
+                        apiId,
+                        ttsId,
+                        mediaId,
+                        liveVoiceId,
                     )
                 },
             )
@@ -261,22 +265,22 @@ fun ModelConfigurationScreen(
 }
 
 internal fun selectableLocalAssetsForSlot(
-    modelType: ModelType,
+    modelType: ModelTypeUi,
     assets: List<LocalModelAssetUi>,
     modelPacks: List<ModelPackUi> = emptyList(),
 ): List<LocalModelAssetUi> =
     when {
-        modelType == ModelType.IMAGE_GENERATION || modelType == ModelType.IMAGE_EDIT -> {
+        modelType == ModelTypeUi.IMAGE_GENERATION || modelType == ModelTypeUi.IMAGE_EDIT -> {
             val eligibleAssets = applyLocalImageAssignmentEligibility(assets, modelPacks)
             eligibleAssets.filter { asset ->
                 asset.isImageGenerationCapable &&
                     asset.configurations.any { config ->
-                        modelType.toAssignmentUi() in config.defaultAssignments
+                        modelType.toDomain().toAssignmentUi() in config.defaultAssignments
                     }
             }
         }
         modelType in LOCAL_MODEL_UNSUPPORTED_ASSIGNMENT_TYPES -> emptyList()
-        modelType.isTextModel -> assets.filter { !it.isImageGenerationCapable }
+        modelType.toDomain().isTextModel -> assets.filter { !it.isImageGenerationCapable }
         else -> assets
     }
 
@@ -320,12 +324,12 @@ private fun LocalModelAssetUi.imageGenerationPackId(): String? =
 
 private val LOCAL_MODEL_UNSUPPORTED_ASSIGNMENT_TYPES =
     setOf(
-        ModelType.VISION,
-        ModelType.TTS,
-        ModelType.LIVE_VOICE,
-        ModelType.VIDEO_GENERATION,
-        ModelType.IMAGE_TO_VIDEO,
-        ModelType.MUSIC_GENERATION,
+        ModelTypeUi.VISION,
+        ModelTypeUi.TTS,
+        ModelTypeUi.LIVE_VOICE,
+        ModelTypeUi.VIDEO_GENERATION,
+        ModelTypeUi.IMAGE_TO_VIDEO,
+        ModelTypeUi.MUSIC_GENERATION,
     )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -333,7 +337,7 @@ private val LOCAL_MODEL_UNSUPPORTED_ASSIGNMENT_TYPES =
 fun DefaultAssignmentsCard(
     title: String,
     assignments: List<DefaultModelAssignmentUi>,
-    onEditAssignment: (ModelType) -> Unit,
+    onEditAssignment: (ModelTypeUi) -> Unit,
     isLoading: Boolean,
     shimmerProgress: State<Float>,
     shimmerBaseColor: Color,
@@ -359,7 +363,7 @@ fun DefaultAssignmentsCard(
                     providerName = rowDisplay.providerName,
                     modelName = rowDisplay.modelName,
                     isMultimodal = assignment.isMultimodal,
-                    modelTypeDescription = assignment.modelType.description,
+                    modelTypeDescription = assignment.modelType.toDomain().description,
                     onEditClick = { onEditAssignment(assignment.modelType) },
                 )
             }

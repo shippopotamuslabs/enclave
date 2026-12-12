@@ -14,6 +14,7 @@ import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ThinkingDataUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.toArtifactCardUiModel
+import com.browntowndev.enclave.feature.chat.toFileAttachmentUi
 import com.browntowndev.enclave.feature.chat.toUiList
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -62,8 +63,8 @@ class ChatMessageUiMapper
 
             val chatMessage =
                 ChatMessage(
-                    id = message.id,
-                    chatId = message.chatId ?: cachedChatId ?: optimisticPendingChatId,
+                    id = message.id.value,
+                    chatId = (message.chatId ?: cachedChatId ?: optimisticPendingChatId).value,
                     role = role,
                     content =
                         ContentUi(
@@ -77,7 +78,7 @@ class ChatMessageUiMapper
                                 } else {
                                     emptyList()
                                 },
-                            fileAttachments = message.content.fileAttachments,
+                            fileAttachments = message.content.fileAttachments.map { it.toFileAttachmentUi() },
                             generatedMediaUris = message.content.generatedMediaUris,
                             generatedMediaAssetIds = message.content.generatedMediaAssetIds,
                             generatedMediaTypes = message.content.generatedMediaTypes,

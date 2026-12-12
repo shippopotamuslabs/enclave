@@ -118,7 +118,7 @@ fun MediaConfigureScreen(
             .find { it.modelId == draft.modelName }
             ?.tasks
             .orEmpty()
-    val locksTaskToggles = draft.provider.toDomain().locksMediaTaskToggles(discoveredTasksForModel)
+    val locksTaskToggles = draft.provider.toDomain().locksMediaTaskToggles(discoveredTasksForModel.map { it.toDomain() }.toSet())
 
     ProviderConfigureScaffold(
         title = "Media Generation Models",
@@ -244,7 +244,7 @@ fun MediaConfigureScreen(
                 onMediaAssetFieldChange(
                     draft.copy(
                         modelName = updatedConfig.modelId,
-                        tasks = tasks.map { it.toAssignmentUi() }.toSet(),
+                        tasks = tasks,
                     ),
                 )
             },

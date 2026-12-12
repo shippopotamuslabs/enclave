@@ -32,8 +32,8 @@ class MessageBubbleTest {
                 MessageBubble(
                     message =
                         ChatMessage(
-                            id = MessageId("1"),
-                            chatId = ChatId("c1"),
+                            id = "1",
+                            chatId = "c1",
                             role = MessageRole.User,
                             content = ContentUi(text = "Hi"),
                             formattedTimestamp = "10:00 AM",
@@ -53,8 +53,8 @@ class MessageBubbleTest {
                 MessageBubble(
                     message =
                         ChatMessage(
-                            id = MessageId("2"),
-                            chatId = ChatId("c1"),
+                            id = "2",
+                            chatId = "c1",
                             role = MessageRole.User,
                             content = ContentUi(text = longBody),
                             formattedTimestamp = "10:01 AM",
@@ -78,8 +78,8 @@ class MessageBubbleTest {
                 MessageBubble(
                     message =
                         ChatMessage(
-                            id = MessageId("3"),
-                            chatId = ChatId("c1"),
+                            id = "3",
+                            chatId = "c1",
                             role = MessageRole.User,
                             content =
                                 ContentUi(

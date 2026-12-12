@@ -53,7 +53,7 @@ class ChatTelemetryCoordinator
                         _responseStatsSheet.value =
                             mapper.mapResponseStats(summary).copy(
                                 isVisible = true,
-                                messageId = messageId,
+                                messageId = messageId.value,
                             )
                     }
                 }

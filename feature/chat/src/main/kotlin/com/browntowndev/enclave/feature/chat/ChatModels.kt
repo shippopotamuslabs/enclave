@@ -5,8 +5,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsSheetUiState
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsSheetUiState
 
@@ -83,8 +81,8 @@ sealed class TranscriptSegmentUi {
 
 @Immutable
 data class ChatMessage(
-    val id: MessageId,
-    val chatId: ChatId,
+    val id: String,
+    val chatId: String,
     val role: MessageRole,
     val content: ContentUi,
     val formattedTimestamp: String,
@@ -109,12 +107,12 @@ data class ChatUiState(
     val hapticResponse: Boolean = false,
     val responseHapticPhase: ResponseHapticPhase = ResponseHapticPhase.None,
     val responseHapticPulseKey: Long = 0L,
-    val chatId: ChatId? = null,
+    val chatId: String? = null,
     val isGenerating: Boolean = false,
     val canStop: Boolean = true,
     val hasActiveIndicator: Boolean = false,
     val activeToolCallBanner: ToolCallBannerUi? = null,
-    val activeIndicatorMessageId: MessageId? = null,
+    val activeIndicatorMessageId: String? = null,
     val backgroundInferenceEnabled: Boolean = true,
     val hasTtsProviderAssigned: Boolean = false,
     val liveVoiceState: LiveVoiceUiState = LiveVoiceUiState.Idle,
@@ -162,7 +160,7 @@ sealed interface ShareUiEvent {
     ) : ShareUiEvent
 
     data class ImportedChat(
-        val chatId: com.browntowndev.enclave.domain.model.chat.ChatId,
+        val chatId: String,
     ) : ShareUiEvent
 }
 
@@ -173,8 +171,8 @@ val fakeLongMessages =
     listOf(
         // Message with Processing indicator
         ChatMessage(
-            id = MessageId("1"),
-            chatId = ChatId("1"),
+            id = "1",
+            chatId = "1",
             role = MessageRole.Assistant,
             content = ContentUi(text = ""),
             formattedTimestamp = "10:30 AM",
@@ -183,8 +181,8 @@ val fakeLongMessages =
         ),
         // Message with Thinking indicator (streaming)
         ChatMessage(
-            id = MessageId("2"),
-            chatId = ChatId("1"),
+            id = "2",
+            chatId = "1",
             role = MessageRole.Assistant,
             content = ContentUi(text = ""),
             formattedTimestamp = "10:29 AM",
@@ -209,16 +207,16 @@ val fakeLongMessages =
         ),
         // User message
         ChatMessage(
-            id = MessageId("3"),
-            chatId = ChatId("1"),
+            id = "3",
+            chatId = "1",
             role = MessageRole.User,
             content = ContentUi(text = "Can you explain how coroutines work in Kotlin?"),
             formattedTimestamp = "10:28 AM",
         ),
         // Message with Generating indicator (with thinking data)
         ChatMessage(
-            id = MessageId("4"),
-            chatId = ChatId("1"),
+            id = "4",
+            chatId = "1",
             role = MessageRole.Assistant,
             content = ContentUi(text = "Message with Generating indicator (with thinking data)"),
             formattedTimestamp = "10:27 AM",
@@ -238,8 +236,8 @@ val fakeLongMessages =
         ),
         // Message with Complete indicator (with thinking data)
         ChatMessage(
-            id = MessageId("5"),
-            chatId = ChatId("1"),
+            id = "5",
+            chatId = "1",
             role = MessageRole.Assistant,
             content = ContentUi(text = "Message with Complete indicator (with thinking data)"),
             formattedTimestamp = "10:26 AM",
@@ -260,8 +258,8 @@ val fakeLongMessages =
         ),
         // Completed message with response
         ChatMessage(
-            id = MessageId("6"),
-            chatId = ChatId("1"),
+            id = "6",
+            chatId = "1",
             role = MessageRole.Assistant,
             content =
                 ContentUi(
@@ -284,16 +282,16 @@ val fakeLongMessages =
         ),
         // User message
         ChatMessage(
-            id = MessageId("7"),
-            chatId = ChatId("1"),
+            id = "7",
+            chatId = "1",
             role = MessageRole.User,
             content = ContentUi(text = "Show me a code example"),
             formattedTimestamp = "10:24 AM",
         ),
         // Simple completed message
         ChatMessage(
-            id = MessageId("8"),
-            chatId = ChatId("1"),
+            id = "8",
+            chatId = "1",
             role = MessageRole.Assistant,
             content =
                 ContentUi(
@@ -310,8 +308,8 @@ val fakeLongMessages =
 val typographyPreviewMessages =
     listOf(
         ChatMessage(
-            id = MessageId("typo-user"),
-            chatId = ChatId("1"),
+            id = "typo-user",
+            chatId = "1",
             role = MessageRole.User,
             content =
                 ContentUi(
@@ -322,8 +320,8 @@ val typographyPreviewMessages =
             formattedTimestamp = "10:31 AM",
         ),
         ChatMessage(
-            id = MessageId("typo-assistant"),
-            chatId = ChatId("1"),
+            id = "typo-assistant",
+            chatId = "1",
             role = MessageRole.Assistant,
             content =
                 ContentUi(

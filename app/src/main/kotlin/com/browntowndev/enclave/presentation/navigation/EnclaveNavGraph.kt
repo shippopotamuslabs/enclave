@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 import com.browntowndev.enclave.feature.onboarding.ModelChoice
 
@@ -52,7 +53,7 @@ fun EnclaveNavGraph(
             onNavigateBack = { navController.popBackStack() },
             onNavigateToChat = { id ->
                 if (id != null) {
-                    navController.navigate(Routes.CHAT_WITH_ID.replace("{chatId}", id.value)) {
+                    navController.navigate(Routes.CHAT_WITH_ID.replace("{chatId}", id)) {
                         openChatFromHistory()
                     }
                 } else {
@@ -108,7 +109,12 @@ fun EnclaveNavGraph(
                 val filtered =
                     when (modelChoice) {
                         ModelChoice.API ->
-                            modelsResult?.let { filterDownloadModelsResultForApiOnboarding(it, apiSlots) }
+                            modelsResult?.let {
+                                filterDownloadModelsResultForApiOnboarding(
+                                    it,
+                                    apiSlots.map { name -> ModelType.valueOf(name) }.toSet(),
+                                )
+                            }
                         ModelChoice.LOCAL,
                         ModelChoice.RESTORED,
                         ModelChoice.UNDECIDED,

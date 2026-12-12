@@ -1,10 +1,13 @@
 package com.browntowndev.enclave.detekt
 
 internal object EnclavePathFilters {
+    // Real paths are module dir core/presentation/ui + package core/ui
+    // (…/enclave/core/ui/theme/, …/enclave/core/ui/component/); the old
+    // "/core/presentation/ui/theme/" markers never matched (ENC-651).
     private val EXEMPT_PATH_MARKERS =
         listOf(
-            "/core/presentation/ui/theme/",
-            "/core/presentation/ui/component/",
+            "/core/ui/theme/",
+            "/core/ui/component/",
             "/detekt-rules/",
             "/test/",
             "/androidTest/",

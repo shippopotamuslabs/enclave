@@ -57,11 +57,11 @@ class InferenceOrchestratorSendResponseModeTest {
                 chatUseCases = chatUseCases,
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = FakeCancelInferenceUseCase(),
-                activeChatTurnSnapshotPort = ActiveChatTurnStore(),
-                chatRepository = FakeChatPort(),
+                activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(ActiveChatTurnStore()),
+                updateChatMessageUseCase = com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase(FakeChatPort()),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
-                pipelineExecutor = FakePipelineExecutorPort(),
+                stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = applicationScope,
             )
     }

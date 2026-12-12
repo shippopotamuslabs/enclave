@@ -21,9 +21,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
-import com.browntowndev.enclave.domain.model.download.DownloadState
-import com.browntowndev.enclave.domain.model.download.DownloadStatus
-import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.feature.download.DownloadViewModel.FileProgressUiModel
 import dev.chrisbanes.haze.hazeSource
 
@@ -194,7 +191,7 @@ private fun DownloadControlsGlassScene(useHost: Boolean) {
                     LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
                 ) {
                     DownloadControls(
-                        status = DownloadStatus.DOWNLOADING,
+                        status = DownloadStatusUi.DOWNLOADING,
                         wifiOnly = true,
                         onPause = {},
                         onResume = {},
@@ -238,9 +235,8 @@ private fun DownloadScreenHostedSample() {
     EnclaveGlassHost {
         Box(modifier = Modifier.width(360.dp).height(640.dp)) {
             DownloadScreenContent(
-                downloadState =
-                    DownloadState(
-                        status = DownloadStatus.DOWNLOADING,
+                uiState = DownloadUiState(
+                        status = DownloadStatusUi.DOWNLOADING,
                         overallProgress = 0.72f,
                         modelsTotal = 4,
                         modelsComplete = 1,
@@ -257,7 +253,7 @@ private fun DownloadScreenHostedSample() {
                             displayName = "Qwen 3 8B",
                             bytesDownloaded = 5_000_000_000L,
                             totalBytes = 5_000_000_000L,
-                            status = FileStatus.COMPLETE,
+                            status = FileStatusUi.COMPLETE,
                         ),
                         FileProgressUiModel(
                             filename = "model-embeddings.gguf",
@@ -265,7 +261,7 @@ private fun DownloadScreenHostedSample() {
                             displayName = "Embeddings",
                             bytesDownloaded = 1_500_000_000L,
                             totalBytes = 2_000_000_000L,
-                            status = FileStatus.DOWNLOADING,
+                            status = FileStatusUi.DOWNLOADING,
                             speedMBs = 15.7,
                         ),
                         FileProgressUiModel(
@@ -274,7 +270,7 @@ private fun DownloadScreenHostedSample() {
                             displayName = "Tokenizer",
                             bytesDownloaded = 0L,
                             totalBytes = 500_000_000L,
-                            status = FileStatus.FAILED,
+                            status = FileStatusUi.FAILED,
                         ),
                     ),
                 hasPermission = true,

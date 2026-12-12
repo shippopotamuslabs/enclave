@@ -12,16 +12,16 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.LiveVoiceSession
-import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
 import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
-import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
-import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionUseCase
+import com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase
+import com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase
+import com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase
+import com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase
 import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
@@ -58,18 +58,18 @@ import javax.inject.Inject
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Realtime voice controller (ENC-525 classification): session/persistence run behind use cases; realtime capture/playback/tool ports are device-streaming ports consumed directly. */
+/** Realtime voice controller (ENC-525 classification): session/persistence/capture/playback/tool access runs behind use cases (ENC-651). */
 class LiveVoiceCoordinator
     @Inject
     constructor(
         private val liveVoiceSessionUseCase: LiveVoiceSessionUseCase,
         private val persistVoiceTurnUseCase: PersistVoiceTurnUseCase,
-        private val realtimeAudioCapture: RealtimeAudioCapturePort,
-        private val streamingAudioPlayer: StreamingAudioPlayerPort,
+        private val captureRealtimeAudioUseCase: CaptureRealtimeAudioUseCase,
+        private val streamingAudioPlaybackUseCase: StreamingAudioPlaybackUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
-        private val toolExecutorPort: ToolExecutorPort,
-        private val voiceChatAudioRoute: VoiceChatAudioRoutePort,
+        private val executeToolCallUseCase: ExecuteToolCallUseCase,
+        private val voiceChatAudioRouteUseCase: VoiceChatAudioRouteUseCase,
         private val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase =
             RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
         private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase =
@@ -246,16 +246,16 @@ class LiveVoiceCoordinator
         private suspend fun ensurePlayerInitialized() {
             val config = liveVoicePlaybackConfig()
             if (!playerInitialized) {
-                streamingAudioPlayer.initialize(config)
+                streamingAudioPlaybackUseCase.initialize(config)
                 playerInitialized = true
             }
         }
 
         private suspend fun reinitializePlayerForCaptureSession() {
-            streamingAudioPlayer.stop()
+            streamingAudioPlaybackUseCase.stop()
             playerInitialized = false
             playbackStarted = false
-            streamingAudioPlayer.initialize(liveVoicePlaybackConfig())
+            streamingAudioPlaybackUseCase.initialize(liveVoicePlaybackConfig())
             playerInitialized = true
         }
 
@@ -272,7 +272,7 @@ class LiveVoiceCoordinator
                 scope.launch(
                     errorHandler.coroutineExceptionHandler(TAG, "Microphone capture failed"),
                 ) {
-                    realtimeAudioCapture
+                    captureRealtimeAudioUseCase
                         .captureEvents(captureSampleRateHz)
                         .catch { error ->
                             loggingPort.error(TAG, "Live Voice capture error: ${error.message}")
@@ -432,7 +432,7 @@ class LiveVoiceCoordinator
             _state.value is LiveVoiceUiState.AssistantSpeaking || playbackStarted
 
         private fun activateListeningAfterBargeIn() {
-            streamingAudioPlayer.stop()
+            streamingAudioPlaybackUseCase.stop()
             playerInitialized = false
             playbackStarted = false
             bargeInHighEnergyFrameCount = 0
@@ -530,14 +530,14 @@ class LiveVoiceCoordinator
             activeToolCallBanner = null
             currentAssistantMessageId = null
             turnWebSearchSources.clear()
-            voiceChatAudioRoute.deactivateSpeakerphone()
+            voiceChatAudioRouteUseCase.deactivateSpeakerphone()
             captureJob?.cancel()
             captureJob = null
             eventsJob?.cancel()
             eventsJob = null
             startJob?.cancel()
             startJob = null
-            streamingAudioPlayer.stop()
+            streamingAudioPlaybackUseCase.stop()
             playerInitialized = false
             playbackStarted = false
             captureAudioSessionId = null
@@ -659,7 +659,7 @@ class LiveVoiceCoordinator
                             updateActiveUiState()
                             val result =
                                 withContext(toolExecutionDispatcher) {
-                                    toolExecutorPort.execute(
+                                    executeToolCallUseCase.execute(
                                         ToolCallRequest(
                                             toolName = event.name,
                                             argumentsJson = event.argumentsJson,
@@ -735,7 +735,7 @@ class LiveVoiceCoordinator
             }
 
             private fun handleConnected() {
-                voiceChatAudioRoute.activateSpeakerphone()
+                voiceChatAudioRouteUseCase.activateSpeakerphone()
                 _state.value =
                     LiveVoiceUiState.Listening(
                         userCaption = userCaption,
@@ -797,10 +797,10 @@ class LiveVoiceCoordinator
                 }
                 ensurePlayerInitialized()
                 if (!playbackStarted) {
-                    streamingAudioPlayer.startPlayback()
+                    streamingAudioPlaybackUseCase.startPlayback()
                     playbackStarted = true
                 }
-                streamingAudioPlayer.enqueueChunk(event.pcm16)
+                streamingAudioPlaybackUseCase.enqueueChunk(event.pcm16)
                 enqueueAssistantAudioLevelSamples(event.pcm16)
                 advanceAssistantAudioLevel()
                 _state.value =

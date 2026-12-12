@@ -10,22 +10,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
 internal fun MessageListScrollToLatestEffect(
-    chatId: ChatId?,
+    chatId: String?,
     messagesNotEmpty: Boolean,
-    latestUserMessageId: MessageId?,
+    latestUserMessageId: String?,
     latestUserMessageIndex: Int,
     messageCount: Int,
     listState: LazyListState,
 ) {
     var initialScrollDone by remember(chatId) { mutableStateOf(value = false) }
-    var lastScrolledUserMessageId by remember(chatId) { mutableStateOf<MessageId?>(null) }
+    var lastScrolledUserMessageId by remember(chatId) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(
         chatId,

@@ -30,8 +30,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
@@ -65,15 +63,15 @@ fun MessageList(
     onEditMessage: (String) -> Unit = { _: String -> },
     onPlayAudio: (String) -> Unit = {},
     onPauseAudio: () -> Unit = {},
-    onArtifactCardClick: (MessageId, ArtifactCardUiModel) -> Unit = { _, _ -> },
+    onArtifactCardClick: (String, ArtifactCardUiModel) -> Unit = { _, _ -> },
     onNavigateToStudio: (
         ids: List<String>,
         uris: List<String>,
         types: List<String>,
         prompts: List<String>,
     ) -> Unit = { _, _, _, _ -> },
-    onShareClick: (MessageId) -> Unit = {},
-    onStatsClick: (MessageId) -> Unit = {},
+    onShareClick: (String) -> Unit = {},
+    onStatsClick: (String) -> Unit = {},
 ) {
     val onEditMessageRef = rememberUpdatedState(onEditMessage)
     val onPlayAudioRef = rememberUpdatedState(onPlayAudio)
@@ -153,7 +151,7 @@ private fun MessageListContent(
     modifier: Modifier,
     topContentPadding: Dp,
     messages: List<ChatMessage>,
-    chatId: ChatId?,
+    chatId: String?,
     latestUserMessageIndex: Int,
     listState: LazyListState,
     activeIndicatorMessageId: String?,
@@ -324,4 +322,4 @@ private fun MessageListContent(
     }
 }
 
-private fun ChatMessage.messageListHeightKey(): String = "${chatId.value}:${id.value}"
+private fun ChatMessage.messageListHeightKey(): String = "$chatId:$id"

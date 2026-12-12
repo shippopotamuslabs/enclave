@@ -39,7 +39,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,7 +49,7 @@ fun TtsProvidersBottomSheet(
     onNavigateToTtsConfigure: () -> Unit,
     onStartCreateTtsProviderAsset: () -> Unit,
     onSelectTtsProviderAsset: (TtsProviderAssetUi?) -> Unit,
-    onDeleteTtsProviderAsset: (TtsProviderId) -> Unit,
+    onDeleteTtsProviderAsset: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -98,7 +97,7 @@ internal fun TtsProvidersSheetContent(
     onDismiss: () -> Unit,
     onSelectAsset: (TtsProviderAssetUi) -> Unit,
     onAddProvider: () -> Unit,
-    onDeleteAsset: (TtsProviderId) -> Unit,
+    onDeleteAsset: (String) -> Unit,
 ) {
     var pendingDeleteTarget by remember { mutableStateOf<TtsProviderAssetUi?>(null) }
 
@@ -182,7 +181,7 @@ internal fun TtsProvidersSheetContent(
                 message = "Delete ${asset.displayName}? This TTS provider will be removed.",
                 confirmLabel = "Delete",
                 onConfirm = {
-                    onDeleteAsset(TtsProviderId(asset.id))
+                    onDeleteAsset(asset.id)
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },

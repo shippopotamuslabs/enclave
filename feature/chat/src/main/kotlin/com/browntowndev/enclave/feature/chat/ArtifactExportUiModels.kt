@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
-import com.browntowndev.enclave.domain.model.chat.MessageId
 
 /**
  * Chat row chip for a generated artifact — no domain types in composable parameters.
@@ -47,7 +46,7 @@ sealed class ArtifactExportSheetState {
     data object Hidden : ArtifactExportSheetState()
 
     data class Visible(
-        val messageId: MessageId,
+        val messageId: String,
         val artifactId: String,
         val title: String,
         val step: ArtifactExportWizardStep,

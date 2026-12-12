@@ -36,7 +36,7 @@ class ChatUiStateReducer
         private val chatMessageProjector = ChatMessageProjector()
 
         data class HapticReducerState(
-            val lastResponseHapticMessageId: MessageId? = null,
+            val lastResponseHapticMessageId: String? = null,
             val lastResponseHapticVisibleTextLength: Int = 0,
             val responseHapticPulseKey: Long = 0L,
         )
@@ -109,7 +109,7 @@ class ChatUiStateReducer
             var isGenerating = false
             var canStop = true
             var hasActiveIndicator = false
-            var activeIndicatorMessageId: MessageId? = null
+            var activeIndicatorMessageId: String? = null
             var hasThinkingIndicator = false
             val chatMessages: List<ChatMessage> =
                 reconciledMessages.map { message ->
@@ -191,7 +191,7 @@ class ChatUiStateReducer
                     hapticResponse = params.settings.hapticResponse,
                     responseHapticPhase = hapticResolution.phase,
                     responseHapticPulseKey = hapticResolution.updatedState.responseHapticPulseKey,
-                    chatId = params.chatId,
+                    chatId = params.chatId?.value,
                     isGenerating = isGenerating,
                     canStop = canStop,
                     hasActiveIndicator = hasActiveIndicator,
@@ -216,14 +216,15 @@ class ChatUiStateReducer
         }
 
         private fun resolveActiveToolCallMessageId(
-            activeIndicatorMessageId: MessageId?,
+            activeIndicatorMessageId: String?,
             activeTurnKey: ActiveChatTurnKey?,
             chatMessages: List<ChatMessage>,
-        ): MessageId? =
+        ): String? =
             activeIndicatorMessageId
                 ?: activeTurnKey
                     ?.assistantMessageId
-                    ?.takeIf { assistantMessageId -> chatMessages.any { it.id == assistantMessageId } }
+                    ?.takeIf { assistantMessageId -> chatMessages.any { it.id == assistantMessageId.value } }
+                    ?.let { it.value }
                 ?: chatMessages.lastOrNull { it.role == MessageRole.Assistant }?.id
                 ?: chatMessages.lastOrNull { it.role == MessageRole.User }?.id
 
@@ -328,7 +329,7 @@ class ChatUiStateReducer
         }
 
         private data class ResponseHapticSignature(
-            val messageId: MessageId,
+            val messageId: String,
             val visibleTextLength: Int,
         )
     }

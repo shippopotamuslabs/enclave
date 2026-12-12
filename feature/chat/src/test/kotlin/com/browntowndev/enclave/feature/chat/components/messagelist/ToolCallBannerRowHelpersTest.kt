@@ -30,8 +30,8 @@ class ToolCallBannerRowHelpersTest {
         val banner = ToolCallBannerUi(kind = ToolCallBannerKind.SEARCH, label = "searching")
         val message =
             ChatMessage(
-                id = MessageId("msg"),
-                chatId = ChatId("1"),
+                id = "msg",
+                chatId = "1",
                 role = MessageRole.User,
                 content = ContentUi(text = "hi"),
                 formattedTimestamp = "10:00",
@@ -42,8 +42,8 @@ class ToolCallBannerRowHelpersTest {
 
     private fun assistantMessage() =
         ChatMessage(
-            id = MessageId("msg"),
-            chatId = ChatId("1"),
+            id = "msg",
+            chatId = "1",
             role = MessageRole.Assistant,
             content = ContentUi(text = ""),
             formattedTimestamp = "10:00",

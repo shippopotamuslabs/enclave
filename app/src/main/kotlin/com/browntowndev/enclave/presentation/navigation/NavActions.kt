@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.presentation.navigation
 
-import com.browntowndev.enclave.domain.model.chat.ChatId
-
 data class ChatNavActions(
     val onNavigateToHistory: () -> Unit,
     val onNewChatFromChat: () -> Unit,
@@ -18,7 +16,7 @@ data class ChatNavActions(
 
 data class HistoryNavActions(
     val onNavigateBack: () -> Unit,
-    val onNavigateToChat: (ChatId?) -> Unit,
+    val onNavigateToChat: (String?) -> Unit,
     val onNavigateToStudio: () -> Unit,
     val onNavigateToGallery: () -> Unit,
     val onNavigateToSettings: () -> Unit,

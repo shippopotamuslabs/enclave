@@ -286,12 +286,12 @@ private fun ReassignmentSample() {
                 listOf(
                     ReassignmentOptionUi(
                         displayName = "Creative",
-                        source = ModelSource.ON_DEVICE,
+                        source = ModelSourceUi.ON_DEVICE,
                         providerName = "meta-llama",
                     ),
                     ReassignmentOptionUi(
                         displayName = "GPT-4o",
-                        source = ModelSource.API,
+                        source = ModelSourceUi.API,
                         providerName = "OpenAI",
                     ),
                 ),

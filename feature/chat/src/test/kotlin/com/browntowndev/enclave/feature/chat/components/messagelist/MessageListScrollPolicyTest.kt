@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Test
 
 @DisplayName("Message list scroll policy")
 class MessageListScrollPolicyTest {
-    private val userId = MessageId("user-1")
-    private val otherUserId = MessageId("user-2")
+    private val userId = "user-1"
+    private val otherUserId = "user-2"
 
     @Test
     fun `initial open scrolls to latest user turn without animation`() {

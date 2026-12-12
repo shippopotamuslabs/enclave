@@ -11,10 +11,10 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
-import com.browntowndev.enclave.application.port.media.TtsPlaybackRegistryPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import com.browntowndev.enclave.application.port.media.toPlaybackRequest
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.usecase.security.GetApiKeyUseCase
+import com.browntowndev.enclave.application.usecase.media.TtsPlaybackRegistryUseCase
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -37,7 +37,7 @@ import javax.inject.Singleton
  *
  * This controller:
  * 1. Resolves the assigned TTS provider and API key
- * 2. Registers the request in the [TtsPlaybackRegistryPort]
+ * 2. Registers the request in the [TtsPlaybackRegistryUseCase]
  * 3. Starts the [TtsPlaybackService] with the request ID
  * 4. ExoPlayer reads the audio via [TtsDataSource] which resolves the URI
  * 5. Emits playback status through a [Flow]
@@ -51,8 +51,8 @@ class TtsPlaybackController
     constructor(
         @ApplicationContext private val context: Context,
         private val resolveAssignedModelSelectionUseCase: ResolveAssignedModelSelectionUseCase,
-        private val apiKeyProvider: ApiKeyProviderPort,
-        private val registry: TtsPlaybackRegistryPort,
+        private val getApiKeyUseCase: GetApiKeyUseCase,
+        private val ttsPlaybackRegistryUseCase: TtsPlaybackRegistryUseCase,
         private val logger: LoggingPort,
     ) : TtsPlaybackControllerPort {
         private val statusFlow = MutableStateFlow<TtsPlaybackStatus>(TtsPlaybackStatus.Initializing)
@@ -83,7 +83,7 @@ class TtsPlaybackController
                             return@launch
                         }
 
-                        val apiKey = apiKeyProvider.getApiKey(ttsAsset.credentialAlias)
+                        val apiKey = getApiKeyUseCase.getApiKey(ttsAsset.credentialAlias)
                         if (apiKey == null) {
                             statusFlow.value = TtsPlaybackStatus.Error("API key not found for TTS provider: ${ttsAsset.displayName}")
                             return@launch
@@ -96,7 +96,7 @@ class TtsPlaybackController
                                 text = text,
                             )
 
-                        registry.register(request)
+                        ttsPlaybackRegistryUseCase.register(request)
                         currentRequestId = requestId
                         observePlaybackStatus(requestId)
 
@@ -136,8 +136,8 @@ class TtsPlaybackController
             statusJob = null
 
             currentRequestId?.let { requestId ->
-                registry.publishStatus(requestId, TtsPlaybackStatus.Stopped)
-                registry.remove(requestId)
+                ttsPlaybackRegistryUseCase.publishStatus(requestId, TtsPlaybackStatus.Stopped)
+                ttsPlaybackRegistryUseCase.remove(requestId)
             }
             currentRequestId = null
             stopPlaybackService()
@@ -149,7 +149,7 @@ class TtsPlaybackController
 
         private fun observePlaybackStatus(requestId: String) {
             statusJob?.cancel()
-            val flow = registry.observeStatus(requestId)
+            val flow = ttsPlaybackRegistryUseCase.observeStatus(requestId)
             statusJob =
                 if (flow == null) {
                     null

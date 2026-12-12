@@ -278,7 +278,7 @@ class DownloadViewModelUiModelTest {
                 displayName = "Main",
                 bytesDownloaded = 500,
                 totalBytes = 1000,
-                status = FileStatus.DOWNLOADING,
+                status = FileStatusUi.DOWNLOADING,
                 speedMBs = 10.0,
             )
 
@@ -296,7 +296,7 @@ class DownloadViewModelUiModelTest {
                 displayName = "Main",
                 bytesDownloaded = 0,
                 totalBytes = 0,
-                status = FileStatus.QUEUED,
+                status = FileStatusUi.QUEUED,
             )
 
         // Then

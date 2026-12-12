@@ -18,9 +18,21 @@ data class ContentUi(
     val imageUris: List<String> = emptyList(),
     val webSearchSources: List<WebSearchSourceUi> = emptyList(),
     val artifacts: List<ArtifactCardUiModel> = emptyList(),
-    val fileAttachments: List<FileAttachment> = emptyList(),
+    val fileAttachments: List<FileAttachmentUi> = emptyList(),
     val generatedMediaUris: List<String> = emptyList(),
     val generatedMediaAssetIds: List<String> = emptyList(),
     val generatedMediaTypes: List<String> = emptyList(),
     val generatedMediaPrompts: List<String> = emptyList(),
 )
+
+/** Presentation mirror of a domain file attachment (ENC-651): name/content strings only. */
+@Immutable
+data class FileAttachmentUi(
+    val name: String,
+    val content: String,
+)
+
+fun FileAttachment.toFileAttachmentUi(): FileAttachmentUi = FileAttachmentUi(name = name, content = content)
+
+fun FileAttachmentUi.toDomain(): com.browntowndev.enclave.domain.model.chat.FileAttachment =
+    com.browntowndev.enclave.domain.model.chat.FileAttachment(name = name, content = content)

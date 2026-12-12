@@ -140,8 +140,8 @@ private fun userMessage(
     id: String,
     text: String,
 ) = ChatMessage(
-    id = MessageId(id),
-    chatId = ChatId("test-chat"),
+    id = id,
+    chatId = "test-chat",
     role = MessageRole.User,
     content = ContentUi(text = text),
     formattedTimestamp = "10:00 AM",
@@ -151,8 +151,8 @@ private fun assistantMessage(
     id: String,
     text: String,
 ) = ChatMessage(
-    id = MessageId(id),
-    chatId = ChatId("test-chat"),
+    id = id,
+    chatId = "test-chat",
     role = MessageRole.Assistant,
     content = ContentUi(text = text),
     formattedTimestamp = "10:01 AM",

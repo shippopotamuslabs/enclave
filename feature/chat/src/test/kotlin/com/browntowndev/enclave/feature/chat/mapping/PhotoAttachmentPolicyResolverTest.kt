@@ -25,7 +25,7 @@ class PhotoAttachmentPolicyResolverTest {
     @BeforeEach
     fun setUp() {
         activeModelProvider = FakeActiveModelProvider()
-        resolver = PhotoAttachmentPolicyResolver(activeModelProvider = activeModelProvider)
+        resolver = PhotoAttachmentPolicyResolver(getActiveModelConfigurationUseCase = com.browntowndev.enclave.application.usecase.modelconfig.GetActiveModelConfigurationUseCase(activeModelProvider))
     }
 
     @Test

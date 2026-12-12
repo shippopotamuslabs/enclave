@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitTelemetryExceptionUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -81,7 +82,7 @@ class TelemetryLoggingAdapterTest {
     ): TelemetryLoggingAdapter =
         TelemetryLoggingAdapter(
             delegate = delegate,
-            telemetryEventPort = telemetryPort,
+            emitTelemetryExceptionUseCase = EmitTelemetryExceptionUseCase(telemetryPort),
             errorTrackingGate = gate,
             applicationScope = scope,
         )

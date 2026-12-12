@@ -51,8 +51,8 @@ private fun ChatSeedBubble() {
     MessageBubble(
         message =
             ChatMessage(
-                id = MessageId("1"),
-                chatId = ChatId("1"),
+                id = "1",
+                chatId = "1",
                 role = MessageRole.User,
                 content = ContentUi(text = "Hello!"),
                 formattedTimestamp = "10:30 AM",

@@ -279,9 +279,9 @@ class SettingsViewModelTest {
                 createVaultUseCase,
                 FakeUnlockVaultFromStoredMetadataUseCase(),
                 FakeStartCloudSyncListeningUseCase(),
-                cryptoManager,
-                vaultMetadataPort,
-                cloudSyncPort,
+                com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
+                com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
+                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
             )
         val memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler)
         val dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler)
@@ -301,8 +301,7 @@ class SettingsViewModelTest {
         val searchDelegate =
             SettingsSearchDelegate(
                 settingsUseCases.preferences,
-                com.browntowndev.enclave.core.testing
-                    .FakeCloudSyncPort(),
+                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(com.browntowndev.enclave.core.testing.FakeCloudSyncPort()),
                 errorHandler,
             )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
@@ -400,7 +399,7 @@ class SettingsViewModelTest {
         runTest {
             val ttsAssignment =
                 viewModel.uiState.value.assignments.assignments
-                    .single { it.modelType == ModelType.TTS }
+                    .single { it.modelType == ModelTypeUi.TTS }
 
             assertEquals("Text-to-Speech", ttsAssignment.displayLabel)
             assertEquals("None Assigned", ttsAssignment.currentModelName)
@@ -577,14 +576,14 @@ class SettingsViewModelTest {
     @Test
     fun `onSaveMemory inserts new memory when id is empty`() =
         runTest {
-            val draft = StoredMemory(id = "", text = "New memory", category = MemoryCategory.PREFERENCES)
+            val draft = StoredMemory(id = "", text = "New memory", category = MemoryCategoryUi.PREFERENCES)
 
             viewModel.onAddMemory()
             viewModel.onUpdateMemoryDraft(draft.text, draft.category)
             viewModel.onSaveMemory()
             advanceUntilIdle()
 
-            assertEquals(listOf(draft.category to draft.text), insertMemoryCalls)
+            assertEquals(listOf(draft.category.toDomain() to draft.text), insertMemoryCalls)
             assertFalse(viewModel.uiState.value.memories.isEditing)
             assertEquals(null, viewModel.uiState.value.memories.memoryDraft)
         }
@@ -592,7 +591,7 @@ class SettingsViewModelTest {
     @Test
     fun `onSaveMemory updates existing memory when id is not empty`() =
         runTest {
-            val existingMemory = StoredMemory(id = "mem-1", text = "Old memory", category = MemoryCategory.PREFERENCES)
+            val existingMemory = StoredMemory(id = "mem-1", text = "Old memory", category = MemoryCategoryUi.PREFERENCES)
             val updatedDraft = existingMemory.copy(text = "Updated memory")
 
             viewModel.onEditMemory(existingMemory)
@@ -600,7 +599,7 @@ class SettingsViewModelTest {
             viewModel.onSaveMemory()
             advanceUntilIdle()
 
-            assertEquals(listOf(Triple(updatedDraft.id, updatedDraft.text, updatedDraft.category)), updateMemoryCalls)
+            assertEquals(listOf(Triple(updatedDraft.id, updatedDraft.text, updatedDraft.category.toDomain())), updateMemoryCalls)
             assertFalse(viewModel.uiState.value.memories.isEditing)
             assertEquals(null, viewModel.uiState.value.memories.memoryDraft)
         }
@@ -1120,7 +1119,7 @@ class SettingsViewModelTest {
 
             val assignmentOptions =
                 selectableLocalAssetsForSlot(
-                    modelType = ModelType.IMAGE_EDIT,
+                    modelType = ModelTypeUi.IMAGE_EDIT,
                     assets = viewModel.uiState.value.localModelsSheet.models,
                     modelPacks = viewModel.uiState.value.localModelsSheet.modelPacks,
                 )
@@ -1209,7 +1208,7 @@ class SettingsViewModelTest {
             val state = viewModel.uiState.value
             val assignmentOptions =
                 selectableLocalAssetsForSlot(
-                    modelType = ModelType.IMAGE_GENERATION,
+                    modelType = ModelTypeUi.IMAGE_GENERATION,
                     assets = state.localModelsSheet.models,
                     modelPacks = state.localModelsSheet.modelPacks,
                 )

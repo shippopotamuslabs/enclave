@@ -202,17 +202,17 @@ class SettingsUiStateFactoryTest {
             )
 
         val fast =
-            state.assignments.assignments.single { it.modelType == ModelType.FAST }
+            state.assignments.assignments.single { it.modelType == ModelTypeUi.FAST }
         assertEquals("Fast", fast.displayLabel)
         assertEquals("Gemma Fast", fast.currentModelName)
 
         val tts =
-            state.assignments.assignments.single { it.modelType == ModelType.TTS }
+            state.assignments.assignments.single { it.modelType == ModelTypeUi.TTS }
         assertEquals("Text-to-Speech", tts.displayLabel)
         assertEquals("None Assigned", tts.currentModelName)
 
         val vision =
-            state.assignments.assignments.single { it.modelType == ModelType.VISION }
+            state.assignments.assignments.single { it.modelType == ModelTypeUi.VISION }
         assertEquals("Vision (API)", vision.displayLabel)
         assertEquals("None Assigned", vision.currentModelName)
     }

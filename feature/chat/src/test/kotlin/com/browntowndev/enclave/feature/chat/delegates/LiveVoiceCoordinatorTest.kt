@@ -94,12 +94,12 @@ class LiveVoiceCoordinatorTest {
             LiveVoiceCoordinator(
                 liveVoiceSessionUseCase = liveVoiceSessionUseCase,
                 persistVoiceTurnUseCase = persistVoiceTurnUseCase,
-                realtimeAudioCapture = fakeCapture,
-                streamingAudioPlayer = fakePlayer,
+                captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
+                streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
-                toolExecutorPort = toolExecutorPort,
-                voiceChatAudioRoute = voiceChatAudioRoute,
+                executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
+                voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
             )
     }
 
@@ -511,12 +511,12 @@ class LiveVoiceCoordinatorTest {
                 LiveVoiceCoordinator(
                     liveVoiceSessionUseCase = liveVoiceSessionUseCase,
                     persistVoiceTurnUseCase = persistVoiceTurnUseCase,
-                    realtimeAudioCapture = fakeCapture,
-                    streamingAudioPlayer = slowPlayer,
+                    captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
+                    streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(slowPlayer),
                     errorHandler = errorHandler,
                     loggingPort = loggingPort,
-                    toolExecutorPort = toolExecutorPort,
-                    voiceChatAudioRoute = voiceChatAudioRoute,
+                    executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
+                    voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                 )
 
             coordinator.start(scope, chatId = null)
@@ -1508,12 +1508,12 @@ class LiveVoiceCoordinatorTest {
                 LiveVoiceCoordinator(
                     liveVoiceSessionUseCase = liveVoiceSessionUseCase,
                     persistVoiceTurnUseCase = persistVoiceTurnUseCase,
-                    realtimeAudioCapture = fakeCapture,
-                    streamingAudioPlayer = fakePlayer,
+                    captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
+                    streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
                     errorHandler = errorHandler,
                     loggingPort = loggingPort,
-                    toolExecutorPort = toolExecutorPort,
-                    voiceChatAudioRoute = voiceChatAudioRoute,
+                    executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
+                    voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(urlStore),
                     requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(confirmationPort),
                 )

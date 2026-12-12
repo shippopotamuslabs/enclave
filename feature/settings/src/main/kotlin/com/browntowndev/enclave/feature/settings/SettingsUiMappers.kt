@@ -85,8 +85,8 @@ class ReassignmentOptionUiMapper
         fun map(candidates: List<ReassignmentCandidate>): List<ReassignmentOptionUi> =
             candidates.map { candidate ->
                 ReassignmentOptionUi(
-                    configId = candidate.configId,
-                    mediaProviderId = candidate.mediaProviderId,
+                    configId = candidate.configId?.value,
+                    mediaProviderId = candidate.mediaProviderId?.value,
                     displayName =
                         when (candidate.source) {
                             ModelSource.ON_DEVICE -> candidate.configDisplayName.ifBlank { candidate.assetDisplayName }
@@ -98,24 +98,24 @@ class ReassignmentOptionUiMapper
                                 }
                             }
                         },
-                    source = candidate.source,
+                    source = candidate.source.toUi(),
                     providerName = candidate.providerName,
-                    apiCredentialsId = candidate.apiCredentialsId,
-                    localModelId = candidate.localModelId,
+                    apiCredentialsId = candidate.apiCredentialsId?.value,
+                    localModelId = candidate.localModelId?.value,
                 )
             }
     }
 
 internal fun DefaultModelAssignment.toUi(isMultimodal: Boolean = false): DefaultModelAssignmentUi =
     DefaultModelAssignmentUi(
-        modelType = modelType,
+        modelType = modelType.toUi(),
         source =
             when {
-                apiConfigId != null -> ModelSource.API
-                localConfigId != null -> ModelSource.ON_DEVICE
-                ttsProviderId != null -> ModelSource.API // TTS is also API-based for now
-                liveVoiceProviderId != null -> ModelSource.API
-                else -> ModelSource.API
+                apiConfigId != null -> ModelSourceUi.API
+                localConfigId != null -> ModelSourceUi.ON_DEVICE
+                ttsProviderId != null -> ModelSourceUi.API // TTS is also API-based for now
+                liveVoiceProviderId != null -> ModelSourceUi.API
+                else -> ModelSourceUi.API
             },
         currentModelName =
             displayName
@@ -176,6 +176,6 @@ internal fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
         isImageGenerationCapable = isImageGenerationCapable,
         isVideoGenerationCapable = isVideoGenerationCapable,
         isAudioGenerationCapable = isAudioGenerationCapable,
-        tasks = tasks,
+        tasks = tasks.map { it.toAssignmentUi() }.toSet(),
     )
 }
