@@ -30,6 +30,7 @@ internal fun SettingsRoute(
     onNavigateToLiveVoiceConfigure: () -> Unit,
     onNavigateToMediaConfigure: () -> Unit,
     onNavigateToLocalModelConfigure: () -> Unit,
+    onNavigateToCacConfigure: () -> Unit,
     onOpenSubscription: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -132,6 +133,7 @@ internal fun SettingsRoute(
         onSelectMediaProviderAsset = viewModel::onSelectMediaProviderAsset,
         onDeleteMediaProviderAsset = { viewModel.onDeleteMediaProviderAsset(MediaProviderId(it)) },
         onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
+        onNavigateToCacConfigure = onNavigateToCacConfigure,
         onSelectLocalModelAsset = viewModel::onSelectLocalModelAsset,
         onSelectLocalModelConfig = viewModel::onSelectLocalModelConfig,
         onDeleteLocalModelAsset = { viewModel.onDeleteLocalModelAsset(LocalModelId(it)) },

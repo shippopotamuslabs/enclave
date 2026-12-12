@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
@@ -149,6 +150,7 @@ fun SettingsScreen(
     onStartCreateLiveVoiceProviderAsset: () -> Unit = {},
     onSelectLiveVoiceProviderAsset: (LiveVoiceProviderAssetUi?) -> Unit = {},
     onDeleteLiveVoiceProviderAsset: (String) -> Unit = {},
+    onNavigateToCacConfigure: () -> Unit = {},
     onShowMediaProvidersSheet: (Boolean) -> Unit,
     onNavigateToMediaConfigure: () -> Unit,
     onStartCreateMediaProviderAsset: () -> Unit,
@@ -289,37 +291,14 @@ fun SettingsScreen(
             }
 
             item {
-                EnclaveSectionHeader(text = "Tools")
-                EnclaveSettingsSection {
-                    EnclaveNavRow(
-                        title = "Search Skills",
-                        subtitle =
-                            buildString {
-                                val webEnabled = uiState.searchSkillEditor.enabled
-                                val xEnabled = uiState.xSearchEditor.enabled
-                                when {
-                                    webEnabled && xEnabled -> append("Web & X Enabled")
-                                    webEnabled -> append("Web Enabled")
-                                    xEnabled -> append("X Enabled")
-                                    else -> append("Disabled")
-                                }
-                            },
-                        icon = Icons.Default.Public,
-                        onClick = { onShowSearchSkillSheet(true) },
-                    )
-                    EnclaveNavRow(
-                        title = "Vision",
-                        subtitle = ModelTypeUi.VISION.toDomain().description,
-                        icon = Icons.Default.Visibility,
-                        onClick = { onShowVisionSettingsSheet(true) },
-                    )
-                    EnclaveNavRow(
-                        title = "Psychological Profile",
-                        subtitle = "Build a profile from your AI conversation exports",
-                        icon = Icons.Default.Psychology,
-                        onClick = onNavigateToProfileBuilder,
-                    )
-                }
+                SettingsToolsSection(
+                    searchSkillEnabled = uiState.searchSkillEditor.enabled,
+                    xSearchEnabled = uiState.xSearchEditor.enabled,
+                    onShowSearchSkillSheet = onShowSearchSkillSheet,
+                    onShowVisionSettingsSheet = onShowVisionSettingsSheet,
+                    onNavigateToProfileBuilder = onNavigateToProfileBuilder,
+                    onNavigateToCacConfigure = onNavigateToCacConfigure,
+                )
             }
 
             item {
@@ -839,6 +818,52 @@ fun PreviewThemePickerTonalLight() {
 fun PreviewThemePickerNeoDark() {
     EnclaveTheme(darkTheme = true, themeFamily = com.browntowndev.enclave.core.ui.theme.EnclaveThemeId.NeoBrutalist) {
         ThemeFamilySelection(selectedFamily = ThemeFamilyUi.NeoBrutalist, onThemeFamilyChange = {})
+    }
+}
+
+@Composable
+private fun SettingsToolsSection(
+    searchSkillEnabled: Boolean,
+    xSearchEnabled: Boolean,
+    onShowSearchSkillSheet: (Boolean) -> Unit,
+    onShowVisionSettingsSheet: (Boolean) -> Unit,
+    onNavigateToProfileBuilder: () -> Unit,
+    onNavigateToCacConfigure: () -> Unit,
+) {
+    EnclaveSectionHeader(text = "Tools")
+    EnclaveSettingsSection {
+        EnclaveNavRow(
+            title = "Search Skills",
+            subtitle =
+                buildString {
+                    when {
+                        searchSkillEnabled && xSearchEnabled -> append("Web & X Enabled")
+                        searchSkillEnabled -> append("Web Enabled")
+                        xSearchEnabled -> append("X Enabled")
+                        else -> append("Disabled")
+                    }
+                },
+            icon = Icons.Default.Public,
+            onClick = { onShowSearchSkillSheet(true) },
+        )
+        EnclaveNavRow(
+            title = "Vision",
+            subtitle = ModelTypeUi.VISION.toDomain().description,
+            icon = Icons.Default.Visibility,
+            onClick = { onShowVisionSettingsSheet(true) },
+        )
+        EnclaveNavRow(
+            title = "Remote Coding",
+            subtitle = "Run coding sessions on your CAC daemon",
+            icon = Icons.Default.Code,
+            onClick = onNavigateToCacConfigure,
+        )
+        EnclaveNavRow(
+            title = "Psychological Profile",
+            subtitle = "Build a profile from your AI conversation exports",
+            icon = Icons.Default.Psychology,
+            onClick = onNavigateToProfileBuilder,
+        )
     }
 }
 
