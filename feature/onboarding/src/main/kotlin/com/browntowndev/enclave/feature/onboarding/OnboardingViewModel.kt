@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
+import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPolicy
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -613,7 +614,14 @@ class OnboardingViewModel
                     apiSlots.addAll(BulkAssignApiProviderUseCase.TEXT_SLOTS)
                     apiSlots.add(ModelType.VISION)
                 }
-                apiSlots.addAll(mediaSlots);
+                apiSlots.addAll(mediaSlots)
+                // ENC-767: the API choice means no local models at all, and a
+                // configured cloud media provider means image generation is
+                // API-supplied either way; mark the local image slots as API
+                // slots so local image packs are suppressed for these users.
+                if (latestState.selectedModelChoice == ModelChoice.API || latestState.isMediaConfigured) {
+                    apiSlots.addAll(LocalImagePackDownloadPolicy.LOCAL_IMAGE_SLOTS)
+                }
 
                 completeOnboarding()
                 _uiState.update { it.copy(isSaving = false, saveError = null) }

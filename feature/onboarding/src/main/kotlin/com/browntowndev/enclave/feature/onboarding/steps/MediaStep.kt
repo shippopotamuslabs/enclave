@@ -37,14 +37,12 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
-import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
-import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
-import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
+import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
+import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 
-
-@Suppress("UnusedParameter", "LongParameterList")
+@Suppress("UnusedParameter")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,
@@ -246,40 +244,10 @@ internal fun MediaStepLightPreview() {
     EnclaveTheme(darkTheme = false) {
         MediaStep(
             isTtsConfigured = false,
-            ttsState =
-                TtsConfigureUiState(
-                    callbacks =
-                        TtsConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
-                ),
+            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
             mediaState =
                 MediaConfigureUiState(
-                    callbacks =
-                        MediaConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            onCapabilitySelected = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onSkipMedia = {},
             onNext = {},
@@ -294,40 +262,10 @@ internal fun MediaStepDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         MediaStep(
             isTtsConfigured = true,
-            ttsState =
-                TtsConfigureUiState(
-                    callbacks =
-                        TtsConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
-                ),
+            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
             mediaState =
                 MediaConfigureUiState(
-                    callbacks =
-                        MediaConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            onCapabilitySelected = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onSkipMedia = {},
             onNext = {},

@@ -10,7 +10,6 @@ import androidx.navigation.compose.NavHost
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
-import com.browntowndev.enclave.feature.onboarding.ModelChoice
 
 @Composable
 fun EnclaveNavGraph(
@@ -105,20 +104,20 @@ fun EnclaveNavGraph(
         startDestination = startDestination,
     ) {
         onboardingNavGraph(
-            onOnboardingComplete = { modelChoice, apiSlots ->
+            onOnboardingComplete = { _, apiSlots ->
+                // Apply the filter whenever onboarding declared API slots — not only
+                // for the API choice: a LOCAL choice with a cloud media draft emits
+                // image apiSlots, and those local packs must be stripped too.
                 val filtered =
-                    when (modelChoice) {
-                        ModelChoice.API ->
-                            modelsResult?.let {
-                                filterDownloadModelsResultForApiOnboarding(
-                                    it,
-                                    apiSlots.map { name -> ModelType.valueOf(name) }.toSet(),
-                                )
-                            }
-                        ModelChoice.LOCAL,
-                        ModelChoice.RESTORED,
-                        ModelChoice.UNDECIDED,
-                        -> modelsResult
+                    if (apiSlots.isNotEmpty()) {
+                        modelsResult?.let {
+                            filterDownloadModelsResultForApiOnboarding(
+                                it,
+                                apiSlots.map { name -> ModelType.valueOf(name) }.toSet(),
+                            )
+                        }
+                    } else {
+                        modelsResult
                     }
                 effectiveModelsResult = filtered
 

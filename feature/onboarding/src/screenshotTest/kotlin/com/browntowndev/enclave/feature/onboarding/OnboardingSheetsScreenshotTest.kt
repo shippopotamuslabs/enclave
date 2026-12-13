@@ -179,19 +179,7 @@ private fun OnboardingTtsConfigureSample() {
                     ),
                 apiKey = "sk-test",
                 callbacks =
-                    TtsConfigureCallbacks(
-                        onAssetChange = {},
-                        onApiKeyChange = {},
-                        onConfirm = {},
-                        discoveryCallbacks =
-                            ModelDiscoveryFieldCallbacks(
-                                onFetchModels = {},
-                                onUpdateSearchQuery = {},
-                                onToggleProviderFilter = {},
-                                onClearProviderFilters = {},
-                                onUpdateSortOption = {},
-                            ),
-                    ),
+                    TtsConfigureCallbacks.PREVIEW,
             ),
         onConfirm = {},
         onBack = {},
@@ -264,20 +252,7 @@ private fun OnboardingMediaConfigureSample() {
                     ),
                 apiKey = "sk-test",
                 callbacks =
-                    MediaConfigureCallbacks(
-                        onAssetChange = {},
-                        onApiKeyChange = {},
-                        onConfirm = {},
-                        onCapabilitySelected = {},
-                        discoveryCallbacks =
-                            ModelDiscoveryFieldCallbacks(
-                                onFetchModels = {},
-                                onUpdateSearchQuery = {},
-                                onToggleProviderFilter = {},
-                                onClearProviderFilters = {},
-                                onUpdateSortOption = {},
-                            ),
-                    ),
+                    MediaConfigureCallbacks.PREVIEW,
             ),
         onConfirm = {},
         onBack = {},

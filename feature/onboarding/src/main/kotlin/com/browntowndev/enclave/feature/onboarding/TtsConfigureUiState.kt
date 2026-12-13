@@ -27,4 +27,26 @@ data class TtsConfigureCallbacks(
     val onApiKeyChange: (String) -> Unit,
     val onConfirm: () -> Unit,
     val discoveryCallbacks: ModelDiscoveryFieldCallbacks,
-)
+) {
+    companion object {
+        /**
+         * No-op instance for previews and screenshot samples, mirroring
+         * [MediaConfigureCallbacks.PREVIEW]. Production wiring
+         * (OnboardingRoute) never uses it.
+         */
+        val PREVIEW =
+            TtsConfigureCallbacks(
+                onAssetChange = {},
+                onApiKeyChange = {},
+                onConfirm = {},
+                discoveryCallbacks =
+                    ModelDiscoveryFieldCallbacks(
+                        onFetchModels = {},
+                        onUpdateSearchQuery = {},
+                        onToggleProviderFilter = {},
+                        onClearProviderFilters = {},
+                        onUpdateSortOption = {},
+                    ),
+            )
+    }
+}

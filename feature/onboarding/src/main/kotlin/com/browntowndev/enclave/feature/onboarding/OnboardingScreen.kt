@@ -187,40 +187,10 @@ internal fun OnboardingScreenLightPreview() {
                 ),
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
-            ttsState =
-                TtsConfigureUiState(
-                    callbacks =
-                        TtsConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
-                ),
+            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
             mediaState =
                 MediaConfigureUiState(
-                    callbacks =
-                        MediaConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            onCapabilitySelected = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onCompleteOnboarding = {},
         )
@@ -259,40 +229,10 @@ internal fun OnboardingScreenDarkPreview() {
                 ),
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
-            ttsState =
-                TtsConfigureUiState(
-                    callbacks =
-                        TtsConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
-                ),
+            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
             mediaState =
                 MediaConfigureUiState(
-                    callbacks =
-                        MediaConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            onCapabilitySelected = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onCompleteOnboarding = {},
         )
