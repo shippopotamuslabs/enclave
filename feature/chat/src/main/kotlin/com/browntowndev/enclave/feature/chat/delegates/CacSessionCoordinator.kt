@@ -5,7 +5,9 @@ import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCa
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
+import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.application.util.isCacConfigured
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -56,7 +58,9 @@ class CacSessionCoordinator
         private val startCacSessionUseCase: StartCacSessionUseCase,
         private val stopCacSessionUseCase: StopCacSessionUseCase,
         private val listCacEnvironmentsUseCase: ListCacEnvironmentsUseCase,
+        private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val errorHandler: ViewModelErrorHandler,
+        private val loggingPort: LoggingPort,
     ) {
         private val _uiState = MutableStateFlow(CacSessionUiState())
         val uiState: StateFlow<CacSessionUiState> = _uiState.asStateFlow()
@@ -89,13 +93,29 @@ class CacSessionCoordinator
             }
             scope.launch {
                 chatIdState
-                    .onEach {
+                    .onEach { chatId ->
                         derivation = CacBannerDerivation()
                         lastBinding = null
                         startJob?.cancel()
                         startJob = null
                         _uiState.update {
                             it.copy(banner = null, chooser = null, pendingStartConfirm = null, isStarting = false)
+                        }
+                        if (chatId != null) {
+                            // On-chat-open idle check (ENC-389): silent and
+                            // best-effort; the periodic worker is the backstop.
+                            scope.launch {
+                                try {
+                                    stopIdleCacSessionsUseCase.checkChat(chatId)
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    loggingPort.debug(
+                                        TAG,
+                                        "CAC idle check on chat open failed (" + error.javaClass.simpleName + ")",
+                                    )
+                                }
+                            }
                         }
                     }.flatMapLatest { chatId ->
                         if (chatId == null) flowOf(null) else observeCacBindingUseCase(chatId)

@@ -108,6 +108,7 @@ class SettingsRepositoryImplTest {
                     daemonUrl = "  https://daemon.example.com  ",
                     defaultEnvironment = " stratum ",
                     defaultProject = " cac-live-test ",
+                    idleStopThresholdMinutes = 45,
                 ),
             )
 
@@ -116,6 +117,7 @@ class SettingsRepositoryImplTest {
                     daemonUrl = "https://daemon.example.com",
                     defaultEnvironment = "stratum",
                     defaultProject = "cac-live-test",
+                    idleStopThresholdMinutes = 45,
                 ),
                 repository.settingsFlow.first().cacConfig,
             )
