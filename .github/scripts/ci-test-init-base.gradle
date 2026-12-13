@@ -1,12 +1,14 @@
 // CI test init base (ENC-253): checked in so the quarantine generator
 // owns only quarantine excludes. ci.yml copies this file first, then
 // appends agentflow_quarantine.py output.
+// MEASUREMENT ONLY -- DO NOT MERGE (ENC-759 combination: all-shared JVMs).
 allprojects { project ->
     project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { testTask ->
         if (project.path == ":core:infrastructure:data") {
             // ENC-253: fresh JVM per class confines a Robolectric
             // native-SQLite first-load failure to one class.
-            testTask.forkEvery = 1
+            // Combination (ENC-759): shared JVM for every data test task.
+            testTask.forkEvery = 0
         }
     }
 }

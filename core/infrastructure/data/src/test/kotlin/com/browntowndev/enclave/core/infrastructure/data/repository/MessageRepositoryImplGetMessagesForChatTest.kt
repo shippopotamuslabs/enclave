@@ -11,10 +11,8 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
  * Translated from MockK to a real in-memory Room database (ENC-28): messages
@@ -22,8 +20,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
  * repository, so ordering, role mapping, and read-repair behavior are the
  * real persistence behavior rather than stubbed DAO outputs.
  */
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
+@ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 class MessageRepositoryImplGetMessagesForChatTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var repository: MessageRepositoryImpl
