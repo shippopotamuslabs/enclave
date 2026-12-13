@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import android.content.Context
 import androidx.work.CoroutineWorker
+import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -61,12 +62,21 @@ abstract class TelemetryCoroutineWorker(
         val recorder = WorkerFailureRecorder()
         val startedMs = workerClock.currentTimeMillis()
         val result = runWork(recorder)
+        // The Result subclasses are restricted to the androidx.work library
+        // group, so classification uses factory equality: Retry.equals matches
+        // any Retry, and Success/Failure equals compare class plus outputData,
+        // so rebuilding with the same outputData is exact.
+        val resultKind = when {
+            result == ListenableWorker.Result.retry() -> WorkerResultKind.RETRY
+            result == ListenableWorker.Result.success(result.outputData) -> WorkerResultKind.SUCCESS
+            else -> WorkerResultKind.FAILURE
+        }
         WorkerOperationTelemetry.emitForResult(
             telemetryEventPort = telemetryEventPort,
             logger = workerLogger,
             tag = telemetryTag,
             operationName = telemetryOperationName,
-            result = result,
+            resultKind = resultKind,
             startedMs = startedMs,
             nowMs = workerClock.currentTimeMillis(),
             retryAttempt = runAttemptCount,

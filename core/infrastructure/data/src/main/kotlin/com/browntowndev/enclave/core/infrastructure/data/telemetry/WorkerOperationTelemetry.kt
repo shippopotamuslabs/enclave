@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
-import androidx.work.ListenableWorker
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -43,6 +42,12 @@ internal data class WorkerFailureContext(
             WorkerFailureContext(errorType, "${errorType.code} failures=$failureCount", throwable)
     }
 }
+
+/**
+ * App-owned mirror of the three WorkManager outcomes, classified by the
+ * worker boundary without referencing the restricted Result subclasses.
+ */
+internal enum class WorkerResultKind { SUCCESS, RETRY, FAILURE }
 
 /**
  * Centralized operation-outcome emission for `:core:infrastructure:data`
@@ -110,14 +115,14 @@ internal object WorkerOperationTelemetry {
 
     /**
      * Builds the single [OperationOutcome] for one `doWork()` invocation
-     * from its WorkManager [result] plus the [pendingFailure] recorded at
-     * the failure site, then emits it via [emit]:
-     * - `Result.success` with no recorded failure → SUCCESS.
-     * - `Result.success` with a recorded failure → EXPECTED failure
+     * from its WorkManager [resultKind] plus the [pendingFailure] recorded
+     * at the failure site, then emits it via [emit]:
+     * - SUCCESS with no recorded failure → SUCCESS.
+     * - SUCCESS with a recorded failure → EXPECTED failure
      *   (the schedule must continue, but the operation did not succeed;
      *   the WorkManager result is unchanged).
-     * - `Result.retry` → EXPECTED failure, never an exceptional record.
-     * - `Result.failure` → EXCEPTIONAL terminal failure, recorded exactly
+     * - RETRY → EXPECTED failure, never an exceptional record.
+     * - FAILURE → EXCEPTIONAL terminal failure, recorded exactly
      *   once with the real cause where available, else a synthesized
      *   bounded `IllegalStateException`.
      *
@@ -129,7 +134,7 @@ internal object WorkerOperationTelemetry {
         logger: LoggingPort,
         tag: String,
         operationName: String,
-        result: ListenableWorker.Result,
+        resultKind: WorkerResultKind,
         startedMs: Long,
         nowMs: Long,
         retryAttempt: Int,
@@ -139,8 +144,8 @@ internal object WorkerOperationTelemetry {
     ) {
         val latencyMs = (nowMs - startedMs).coerceAtLeast(0L)
         val outcome =
-            when (result) {
-                is ListenableWorker.Result.Success ->
+            when (resultKind) {
+                WorkerResultKind.SUCCESS ->
                     if (pendingFailure == null) {
                         OperationOutcome(
                             eventId = UUID.randomUUID().toString(),
@@ -155,13 +160,13 @@ internal object WorkerOperationTelemetry {
                         // emit the expected failure, keep the WorkManager result.
                         expectedFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, pendingFailure)
                     }
-                is ListenableWorker.Result.Retry -> {
+                WorkerResultKind.RETRY -> {
                     val failure =
                         pendingFailure
                             ?: WorkerFailureContext(OperationErrorType.UNKNOWN, retryFallbackMessage)
                     expectedFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
                 }
-                else -> {
+                WorkerResultKind.FAILURE -> {
                     val failure =
                         pendingFailure
                             ?: WorkerFailureContext(OperationErrorType.UNKNOWN, failureFallbackMessage)
@@ -180,7 +185,7 @@ internal object WorkerOperationTelemetry {
                 }
             }
         val terminalThrowable =
-            if (result is ListenableWorker.Result.Failure) {
+            if (resultKind == WorkerResultKind.FAILURE) {
                 pendingFailure?.throwable
                     ?: IllegalStateException(pendingFailure?.boundedMessage ?: failureFallbackMessage)
             } else {
