@@ -19,8 +19,7 @@ class BulkAssignApiProviderUseCaseImpl
         override suspend fun invoke(
             credentials: ApiCredentials,
             apiKey: String,
-            modelId: String,
-            displayName: String,
+            configuration: ApiModelConfiguration,
             targetSlots: List<ModelType>,
         ): Result<ApiCredentialsId> =
             runCatching {
@@ -29,14 +28,10 @@ class BulkAssignApiProviderUseCaseImpl
                 }
                 val credentialsId = saveApiCredentialsUseCase(credentials, apiKey)
 
-                val config =
-                    ApiModelConfiguration(
-                        apiCredentialsId = credentialsId,
-                        modelId = modelId,
-                        displayName = displayName,
-                        isMultimodal = false,
+                val saveConfigResult =
+                    saveApiModelConfigurationUseCase(
+                        configuration.copy(apiCredentialsId = credentialsId),
                     )
-                val saveConfigResult = saveApiModelConfigurationUseCase(config)
                 val configId = saveConfigResult.getOrThrow()
 
                 for (slot in targetSlots) {

@@ -60,5 +60,10 @@ class FakeSaveApiModelConfigurationUseCase : SaveApiModelConfigurationUseCase {
     var idToReturn: Result<ApiModelConfigurationId> =
         Result.success(ApiModelConfigurationId("fake-config"))
 
-    override suspend fun invoke(configuration: ApiModelConfiguration): Result<ApiModelConfigurationId> = idToReturn
+    val recordedConfigurations: MutableList<ApiModelConfiguration> = mutableListOf()
+
+    override suspend fun invoke(configuration: ApiModelConfiguration): Result<ApiModelConfigurationId> {
+        recordedConfigurations.add(configuration)
+        return idToReturn
+    }
 }

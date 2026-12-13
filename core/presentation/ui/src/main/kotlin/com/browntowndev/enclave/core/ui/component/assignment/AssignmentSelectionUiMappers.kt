@@ -325,3 +325,47 @@ fun OpenRouterRoutingConfigurationUi.toDomain(): com.browntowndev.enclave.domain
         zeroDataRetention = zeroDataRetention,
         preferredProvider = preferredProvider,
     )
+
+/**
+ * Inverse of [ApiModelAssetUiMapper.mapConfig]: converts a preset draft back to the
+ * domain configuration, mirroring the Settings save path's parsing fallbacks
+ * (unparseable numbers fall back to the domain defaults; blank custom headers are
+ * dropped). `thinkingEnabled` and `isFreshPreset` are presentation-only and drop.
+ */
+fun ApiModelConfigUi.toDomain(): com.browntowndev.enclave.domain.model.config.ApiModelConfiguration =
+    com.browntowndev.enclave.domain.model.config.ApiModelConfiguration(
+        id = com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId(id),
+        apiCredentialsId = com.browntowndev.enclave.domain.model.config.ApiCredentialsId(credentialsId),
+        modelId = modelId,
+        isMultimodal = isMultimodal,
+        displayName = displayName,
+        maxTokens = maxTokens.toIntOrNull() ?: 4096,
+        contextWindow = contextWindow.toIntOrNull() ?: 4096,
+        temperature = temperature,
+        topP = topP,
+        topK = topK.toIntOrNull() ?: 40,
+        minP = minP,
+        frequencyPenalty = frequencyPenalty,
+        presencePenalty = presencePenalty,
+        systemPrompt = systemPrompt,
+        reasoningEffort = reasoningEffort?.toDomain(),
+        maxTokensDisabled = maxTokensDisabled,
+        temperatureDisabled = temperatureDisabled,
+        topPDisabled = topPDisabled,
+        topKDisabled = topKDisabled,
+        minPDisabled = minPDisabled,
+        frequencyPenaltyDisabled = frequencyPenaltyDisabled,
+        presencePenaltyDisabled = presencePenaltyDisabled,
+        customHeaders =
+            customHeaders
+                .filter { (key, value) -> key.isNotBlank() && value.isNotBlank() }
+                .associate { (key, value) -> key to value },
+        openRouterRouting = openRouterRouting.toDomain(),
+        includeReasoningContentOnRequest = includeReasoningContentOnRequest,
+        pricing =
+            com.browntowndev.enclave.domain.model.config.ApiModelSavedPricing(
+                promptUsdPerMillion = ApiModelPricingFormat.parseUsdPerMillion(promptPriceUsdPerMillion),
+                completionUsdPerMillion = ApiModelPricingFormat.parseUsdPerMillion(completionPriceUsdPerMillion),
+                cachedPromptUsdPerMillion = ApiModelPricingFormat.parseUsdPerMillion(cachedPromptPriceUsdPerMillion),
+            ),
+    )
