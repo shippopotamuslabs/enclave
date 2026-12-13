@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.sync.SyncMessageFilesToCloudUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
@@ -44,7 +45,7 @@ class MessageFileCloudSyncWorker
             const val OPERATION_NAME = "messagefile.cloud.sync"
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result {
+        override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
             val userId =
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
@@ -54,20 +55,20 @@ class MessageFileCloudSyncWorker
                 )
             if (userId == null) {
                 recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "origin_uid_mismatch")
-                return Result.failure()
+                return WorkerRunResult.failure()
             }
 
             return when (val outcome = syncMessageFilesToCloudUseCase(userId)) {
                 SyncMessageFilesToCloudUseCase.Outcome.Locked -> {
                     loggingPort.debug(TAG, "Vault locked; deferring file sync")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "vault_locked")
-                    Result.retry()
+                    WorkerRunResult.retry()
                 }
-                SyncMessageFilesToCloudUseCase.Outcome.NoWork -> Result.success()
+                SyncMessageFilesToCloudUseCase.Outcome.NoWork -> WorkerRunResult.success()
                 SyncMessageFilesToCloudUseCase.Outcome.Aborted -> {
                     loggingPort.warning(TAG, "Aborting file sync: auth or vault state changed")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "session_aborted")
-                    Result.failure()
+                    WorkerRunResult.failure()
                 }
                 is SyncMessageFilesToCloudUseCase.Outcome.Completed -> {
                     if (outcome.failures.isEmpty()) {

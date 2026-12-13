@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCa
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -50,11 +51,11 @@ class CacIdleSessionWorker
             const val OPERATION_NAME = "cac.session.idle.check"
         }
 
-        override suspend fun runWork(recorder: WorkerFailureRecorder): Result =
+        override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult =
             try {
                 val stopped = stopIdleCacSessionsUseCase()
                 loggingPort.debug(TAG, "CAC idle check finished; stopped $stopped session(s)")
-                Result.success()
+                WorkerRunResult.success()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -64,7 +65,7 @@ class CacIdleSessionWorker
                 )
                 val errorType = cacOperationErrorType(error)
                 recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, error))
-                Result.retry()
+                WorkerRunResult.retry()
             }
     }
 

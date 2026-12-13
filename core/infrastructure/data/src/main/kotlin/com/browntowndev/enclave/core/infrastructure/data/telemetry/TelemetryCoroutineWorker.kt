@@ -2,11 +2,71 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import android.content.Context
 import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
+
+/**
+ * App-owned outcome returned by [TelemetryCoroutineWorker.runWork] so
+ * telemetry can classify success, retry, and failure without inspecting
+ * WorkManager's library-group-restricted `ListenableWorker.Result` subclasses.
+ */
+sealed class WorkerRunResult {
+    internal abstract val kind: WorkerResultKind
+
+    internal abstract fun toWorkManagerResult(): ListenableWorker.Result
+
+    /** Work finished successfully with optional [data]. */
+    data class Success(
+        val data: Data = Data.EMPTY,
+    ) : WorkerRunResult() {
+        override val kind: WorkerResultKind = WorkerResultKind.SUCCESS
+
+        override fun toWorkManagerResult(): ListenableWorker.Result =
+            if (data == Data.EMPTY) {
+                ListenableWorker.Result.success()
+            } else {
+                ListenableWorker.Result.success(data)
+            }
+    }
+
+    /** Work encountered a transient failure and should be retried. */
+    data object Retry : WorkerRunResult() {
+        override val kind: WorkerResultKind = WorkerResultKind.RETRY
+
+        override fun toWorkManagerResult(): ListenableWorker.Result = ListenableWorker.Result.retry()
+    }
+
+    /** Work failed terminally with optional [data]. */
+    data class Failure(
+        val data: Data = Data.EMPTY,
+    ) : WorkerRunResult() {
+        override val kind: WorkerResultKind = WorkerResultKind.FAILURE
+
+        override fun toWorkManagerResult(): ListenableWorker.Result =
+            if (data == Data.EMPTY) {
+                ListenableWorker.Result.failure()
+            } else {
+                ListenableWorker.Result.failure(data)
+            }
+    }
+
+    companion object {
+        fun success(): WorkerRunResult = Success()
+
+        fun success(outputData: Data): WorkerRunResult = Success(outputData)
+
+        fun retry(): WorkerRunResult = Retry
+
+        fun failure(): WorkerRunResult = Failure()
+
+        fun failure(outputData: Data): WorkerRunResult = Failure(outputData)
+    }
+}
 
 /**
  * Per-invocation failure recorder handed to
@@ -60,13 +120,13 @@ abstract class TelemetryCoroutineWorker(
     final override suspend fun doWork(): Result {
         val recorder = WorkerFailureRecorder()
         val startedMs = workerClock.currentTimeMillis()
-        val result = runWork(recorder)
+        val runResult = runWork(recorder)
         WorkerOperationTelemetry.emitForResult(
             telemetryEventPort = telemetryEventPort,
             logger = workerLogger,
             tag = telemetryTag,
             operationName = telemetryOperationName,
-            result = result,
+            resultKind = runResult.kind,
             startedMs = startedMs,
             nowMs = workerClock.currentTimeMillis(),
             retryAttempt = runAttemptCount,
@@ -74,8 +134,8 @@ abstract class TelemetryCoroutineWorker(
             retryFallbackMessage = telemetryRetryFallbackMessage,
             failureFallbackMessage = telemetryFailureFallbackMessage,
         )
-        return result
+        return runResult.toWorkManagerResult()
     }
 
-    protected abstract suspend fun runWork(recorder: WorkerFailureRecorder): Result
+    protected abstract suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult
 }
