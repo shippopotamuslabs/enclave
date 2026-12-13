@@ -1,5 +1,10 @@
 name: Gradle dependency + build cache
 description: Own the Gradle home contract (GRADLE_USER_HOME + caching), then restore the dependency and build caches.
+inputs:
+  persist-config-cache:
+    description: "Persist the Gradle configuration cache (.gradle/configuration-cache) across runs. Opt-in and off by default: enable only for unit-test legs (ENC-830) — release/signing jobs must never enable it, because a configuration-cache entry can embed build-environment values."
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -54,3 +59,19 @@ runs:
         restore-keys: |
           ${{ runner.os }}-gradle-buildcache-${{ github.job }}-${{ strategy.job-index }}-
           ${{ runner.os }}-gradle-buildcache-
+    # Configuration cache (ENC-830): Gradle stores it under the project
+    # dir (.gradle/configuration-cache), outside GRADLE_USER_HOME, so the
+    # caches above never persisted it and every CI job reconfigures from
+    # scratch. Opt-in via persist-config-cache (unit-test legs only; see
+    # the input description). Keyed per job + matrix index over the build
+    # inputs the fingerprint depends on, mirroring the build-cache key.
+    # A wrong-key restore is safe: Gradle fingerprint-checks the entry
+    # and recalculates on mismatch.
+    - uses: actions/cache@v4
+      if: ${{ inputs.persist-config-cache == 'true' }}
+      with:
+        path: |
+          .gradle/configuration-cache
+        key: ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', '.github/workflows/ci.yml', '.github/scripts/ci-test-init-base.gradle') }}
+        restore-keys: |
+          ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-
