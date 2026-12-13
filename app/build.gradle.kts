@@ -327,16 +327,18 @@ androidComponents {
                 inputs.dir(mergedNativeLibsDir)
 
                 doLast {
-                    val variantDir = inputs.files.singleFile
-                    if (!variantDir.isDirectory) {
+                    // The declared input is the merged directory; Gradle
+                    // flattens a directory input to the files under it,
+                    // which is exactly the set this check walks.
+                    val mergedFiles = inputs.files.files
+                    if (mergedFiles.isEmpty()) {
                         throw GradleException(
                             "sqlite-vec packaging check found no merged native libs for " +
-                                "variant $variantName under $variantDir",
+                                "variant $variantName (the merged-native-libs input is empty)",
                         )
                     }
                     val packagedFiles =
-                        variantDir
-                            .walkTopDown()
+                        mergedFiles
                             .filter { it.isFile && it.name == "libsqlite_vec.so" }
                             .toList()
                     if (packagedFiles.isEmpty()) {
