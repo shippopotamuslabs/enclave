@@ -7,7 +7,9 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 
 object LocalImagePackDownloadPolicy {
-    private val LOCAL_IMAGE_SLOTS = setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT)
+    // Image slots served by local diffusion packs. Also the slots treated as
+    // API-supplied when onboarding chooses API or configures a cloud media provider.
+    val LOCAL_IMAGE_SLOTS = setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT)
 
     private val IMAGE_QNN_PACK_TYPES =
         setOf(
