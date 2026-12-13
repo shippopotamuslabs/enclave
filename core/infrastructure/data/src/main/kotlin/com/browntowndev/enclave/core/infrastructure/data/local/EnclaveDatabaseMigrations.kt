@@ -134,9 +134,20 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-317 removed IMAGE_SAFETY_CLASSIFIER from UtilityType but left rows
+    // written before the removal; reading one crashes ModelTypeConverters.
+    val MIGRATION_7_8 =
+        object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "DELETE FROM utility_models WHERE utility_type = 'image_safety_classifier'",
+                )
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
-        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */
     val CURRENT_VERSION: Int = ALL_MIGRATIONS.last().endVersion

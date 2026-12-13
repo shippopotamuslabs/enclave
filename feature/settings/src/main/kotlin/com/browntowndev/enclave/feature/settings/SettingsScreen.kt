@@ -559,111 +559,116 @@ fun AccountSection(
     onOpenSubscription: () -> Unit = {},
 ) {
     EnclaveSectionHeader(text = "Account")
-    SubscriptionRow(
-        subscription = subscription,
-        onOpenSubscription = onOpenSubscription,
-    )
-    when (authState) {
-        is AuthStateUi.Authenticated -> {
-            EnclavePanel {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (authState.user.photoUrl != null) {
-                        AsyncImage(
-                            model = authState.user.photoUrl,
-                            contentDescription = "Profile picture",
-                            modifier =
-                                Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(20.dp)),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp),
-                            tint = EnclaveThemeAccessor.colors.textMuted,
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = authState.user.displayName ?: "User",
-                            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        authState.user.email?.let { email ->
-                            Text(
-                                text = email,
-                                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                                color = EnclaveThemeAccessor.colors.textMuted,
+    // Same stacking as the other Settings sections: subscription panel and
+    // account/sign-in panel keep the shared row gap instead of sitting flush.
+    // SubscriptionRow renders nothing when Hidden, so no gap appears then.
+    EnclaveSettingsSection {
+        SubscriptionRow(
+            subscription = subscription,
+            onOpenSubscription = onOpenSubscription,
+        )
+        when (authState) {
+            is AuthStateUi.Authenticated -> {
+                EnclavePanel {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (authState.user.photoUrl != null) {
+                            AsyncImage(
+                                model = authState.user.photoUrl,
+                                contentDescription = "Profile picture",
+                                modifier =
+                                    Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(20.dp)),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.AccountCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp),
+                                tint = EnclaveThemeAccessor.colors.textMuted,
                             )
                         }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = authState.user.displayName ?: "User",
+                                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            authState.user.email?.let { email ->
+                                Text(
+                                    text = email,
+                                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                                    color = EnclaveThemeAccessor.colors.textMuted,
+                                )
+                            }
+                        }
+                        EnclaveIconButton(
+                            onClick = onLogoutClick,
+                            icon = Icons.Default.Logout,
+                            contentDescription = "Logout",
+                        )
                     }
-                    EnclaveIconButton(
-                        onClick = onLogoutClick,
-                        icon = Icons.Default.Logout,
-                        contentDescription = "Logout",
-                    )
+                    if (isReindexing) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text(
+                                text = "Syncing and indexing models...",
+                                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                                color = EnclaveThemeAccessor.colors.accent,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                            LinearProgressIndicator(
+                                progress = { reindexProgress },
+                                modifier = Modifier.fillMaxWidth().height(4.dp),
+                                color = EnclaveThemeAccessor.colors.accent,
+                                trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                    }
                 }
-                if (isReindexing) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            }
+            AuthStateUi.Unauthenticated -> {
+                GoogleSignInButton(onClick = onLoginClick)
+            }
+            AuthStateUi.Loading -> {
+                EnclavePanel {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Text(text = "Loading account...")
+                    }
+                }
+            }
+            is AuthStateUi.Error -> {
+                EnclavePanel {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Text(
-                            text = "Syncing and indexing models...",
-                            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                            color = EnclaveThemeAccessor.colors.accent,
-                            modifier = Modifier.padding(bottom = 8.dp),
+                            text = "Error: ${authState.message}",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                         )
-                        LinearProgressIndicator(
-                            progress = { reindexProgress },
-                            modifier = Modifier.fillMaxWidth().height(4.dp),
-                            color = EnclaveThemeAccessor.colors.accent,
-                            trackColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                        EnclaveIconButton(
+                            onClick = onLoginClick,
+                            icon = Icons.Default.AccountCircle,
+                            contentDescription = "Retry Login",
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
                     }
-                }
-            }
-        }
-        AuthStateUi.Unauthenticated -> {
-            GoogleSignInButton(onClick = onLoginClick)
-        }
-        AuthStateUi.Loading -> {
-            EnclavePanel {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    Text(text = "Loading account...")
-                }
-            }
-        }
-        is AuthStateUi.Error -> {
-            EnclavePanel {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Error: ${authState.message}",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                    EnclaveIconButton(
-                        onClick = onLoginClick,
-                        icon = Icons.Default.AccountCircle,
-                        contentDescription = "Retry Login",
-                    )
                 }
             }
         }

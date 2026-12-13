@@ -384,6 +384,21 @@ fun ApiModelConfigUi.toApiPresetDraft(): ApiPresetDraft =
             ),
     )
 
+/**
+ * Inverse of [ApiModelAssetUiMapper.mapConfig] for assignment-UI round-trips. Delegates to
+ * the canonical application draft conversion ([toApiPresetDraft] +
+ * [com.browntowndev.enclave.application.usecase.settings.toApiModelConfiguration]) with
+ * [ApiPresetRoutingPolicy.VERBATIM]: a UI model carries no provider, so routing is preserved
+ * exactly instead of being provider-gated/pinned. Persisted saves must go through
+ * SaveApiPresetUseCase or BulkAssignApiProviderUseCase, which supply the provider and use
+ * gate-and-pin routing.
+ */
+fun ApiModelConfigUi.toDomain(): com.browntowndev.enclave.domain.model.config.ApiModelConfiguration =
+    toApiPresetDraft().toApiModelConfiguration(
+        apiCredentialsId = ApiCredentialsId(credentialsId),
+        routingPolicy = ApiPresetRoutingPolicy.VERBATIM,
+    )
+
 fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
     val provider = if (id.contains("/")) id.substringBefore("/") else null
     return DiscoveredApiModelUi(
@@ -487,19 +502,4 @@ fun OpenRouterModelEndpoint.toUi(): OpenRouterModelEndpointUi =
         uptime1d = uptime1d,
         latency30m = latency30m,
         throughput30m = throughput30m,
-    )
-
-/**
- * Inverse of [ApiModelAssetUiMapper.mapConfig] for assignment-UI round-trips. Delegates to
- * the canonical application draft conversion ([toApiPresetDraft] +
- * [com.browntowndev.enclave.application.usecase.settings.toApiModelConfiguration]) with
- * [ApiPresetRoutingPolicy.VERBATIM]: a UI model carries no provider, so routing is preserved
- * exactly instead of being provider-gated/pinned. Persisted saves must go through
- * SaveApiPresetUseCase or BulkAssignApiProviderUseCase, which supply the provider and use
- * gate-and-pin routing.
- */
-fun ApiModelConfigUi.toDomain(): com.browntowndev.enclave.domain.model.config.ApiModelConfiguration =
-    toApiPresetDraft().toApiModelConfiguration(
-        apiCredentialsId = ApiCredentialsId(credentialsId),
-        routingPolicy = ApiPresetRoutingPolicy.VERBATIM,
     )
