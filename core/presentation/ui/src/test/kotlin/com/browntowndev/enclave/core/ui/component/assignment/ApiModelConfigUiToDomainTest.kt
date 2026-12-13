@@ -80,4 +80,24 @@ class ApiModelConfigUiToDomainTest {
         assertEquals(mapOf("X-Ok" to "1"), domain.customHeaders)
         assertEquals(null, domain.pricing.promptUsdPerMillion)
     }
+
+    @Test
+    fun `toApiPresetDraft maps headers credentials and pricing strings`() {
+        val ui =
+            ApiModelConfigUi(
+                id = "config-1",
+                credentialsId = "creds-1",
+                modelId = "m",
+                displayName = "M",
+                customHeaders = listOf(CustomHeaderUi("X-Trace", "on")),
+                promptPriceUsdPerMillion = "2.5",
+            )
+
+        val draft = ui.toApiPresetDraft()
+
+        assertEquals(ApiModelConfigurationId("config-1"), draft.id)
+        assertEquals(ApiCredentialsId("creds-1"), draft.credentialsId)
+        assertEquals(listOf("X-Trace" to "on"), draft.customHeaders)
+        assertEquals(2.5, draft.pricing.promptUsdPerMillion)
+    }
 }

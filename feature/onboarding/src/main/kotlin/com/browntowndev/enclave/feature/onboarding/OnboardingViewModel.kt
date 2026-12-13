@@ -29,6 +29,7 @@ import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
@@ -420,13 +421,13 @@ class OnboardingViewModel
                         bulkAssignApiProviderUseCase(
                             credentials = credentials,
                             apiKey = latestState.apiKey,
-                            configuration =
+                            presetDraft =
                                 latestState.apiModelPresetDraft
                                     .copy(
                                         displayName =
                                             latestState.apiModelPresetDraft.displayName
                                                 .ifBlank { latestState.apiModelPresetDraft.modelId },
-                                    ).toDomain(),
+                                    ).toApiPresetDraft(),
                         )
                     if (result.isFailure) {
                         _uiState.update {
