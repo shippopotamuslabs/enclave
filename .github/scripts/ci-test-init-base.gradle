@@ -8,11 +8,8 @@ allprojects { project ->
             // ENC-253: fresh JVM per class confines a Robolectric
             // native-SQLite first-load failure to one class.
             // Variant B (ENC-761): shared fast JVM; bounded slow forks.
-            testTask.forkEvery = when {
-                testTask.name.startsWith("testFast") -> 0
-                testTask.name.startsWith("testSlow") -> 50
-                else -> 1
-            }
+            testTask.forkEvery = testTask.name.startsWith("testFast") ? 0
+                : testTask.name.startsWith("testSlow") ? 50 : 1
         }
     }
 }
