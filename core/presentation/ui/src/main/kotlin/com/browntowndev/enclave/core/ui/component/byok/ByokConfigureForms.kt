@@ -105,15 +105,15 @@ fun ProviderSelectionField(
                             when {
                                 provider == ApiProviderUi.DEEPSEEK -> DeepSeekEndpoint.OFFICIAL.baseUrl
                                 provider == ApiProviderUi.ZAI -> ZaiEndpoint.PUBLIC.baseUrl
-                                asset.provider.toDomain() == ApiProvider.ZAI -> provider.defaultBaseUrl
+                                asset.provider == ApiProviderUi.ZAI -> provider.defaultBaseUrl
                                 asset.baseUrl.isNullOrBlank() ||
-                                    asset.baseUrl == asset.provider.toDomain().defaultBaseUrl() ->
+                                    asset.baseUrl == asset.provider.defaultBaseUrl ->
                                     provider.defaultBaseUrl
                                 else -> asset.baseUrl
                             }
                         onAssetChange(
                             asset.copy(
-                                provider = provider.toDomain().toAssignmentUi(),
+                                provider = provider,
                                 baseUrl = nextBaseUrl,
                             ),
                         )
@@ -317,124 +317,6 @@ fun VisionCapabilitySwitch(
     }
 }
 
-fun reusableCredentialsForProvider(
-    provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
-    apiAssets: List<ApiModelAssetUi>,
-    mediaAssets: List<MediaProviderAssetUi> = emptyList(),
-    ttsAssets: List<TtsProviderAssetUi> = emptyList(),
-    liveVoiceAssets: List<LiveVoiceProviderAssetUi> = emptyList(),
-    excludeApiCredentialsId: com.browntowndev.enclave.domain.model.config.ApiCredentialsId? = null,
-    excludeMediaProviderId: com.browntowndev.enclave.domain.model.config.MediaProviderId? = null,
-    excludeTtsProviderId: com.browntowndev.enclave.domain.model.config.TtsProviderId? = null,
-    excludeLiveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId? = null,
-): List<ReusableApiCredentialUi> {
-    val fromApi =
-        apiAssets
-            .filter { asset ->
-                asset.provider.toDomain() == provider &&
-                    asset.credentialsId != excludeApiCredentialsId?.value &&
-                    asset.credentialAlias.isNotBlank()
-            }.map { asset ->
-                ReusableApiCredentialUi(
-                    credentialsId = asset.credentialsId,
-                    displayName = asset.displayName,
-                    providerLabel = asset.provider.displayName,
-                    credentialAlias = asset.credentialAlias,
-                )
-            }
-    val fromMedia =
-        mediaAssets
-            .filter { asset ->
-                asset.provider.toDomain() == provider &&
-                    asset.id != excludeMediaProviderId?.value &&
-                    asset.credentialAlias.isNotBlank()
-            }.map { asset ->
-                ReusableApiCredentialUi(
-                    credentialsId =
-                        "",
-                    displayName = asset.displayName,
-                    providerLabel = "${asset.provider.displayName} • ${asset.capability.toDomain().displayName}",
-                    credentialAlias = asset.credentialAlias,
-                )
-            }
-    val fromTts =
-        ttsAssets
-            .filter { asset ->
-                asset.provider.toDomain() == provider &&
-                    asset.id != excludeTtsProviderId?.value &&
-                    asset.credentialAlias.isNotBlank()
-            }.map { asset ->
-                ReusableApiCredentialUi(
-                    credentialsId =
-                        "",
-                    displayName = asset.displayName,
-                    providerLabel = asset.provider.displayName,
-                    credentialAlias = asset.credentialAlias,
-                )
-            }
-    val fromLiveVoice =
-        liveVoiceAssets
-            .filter { asset ->
-                asset.provider.toDomain() == provider &&
-                    asset.id != excludeLiveVoiceProviderId?.value &&
-                    asset.credentialAlias.isNotBlank()
-            }.map { asset ->
-                ReusableApiCredentialUi(
-                    credentialsId =
-                        "",
-                    displayName = asset.displayName,
-                    providerLabel = asset.provider.displayName,
-                    credentialAlias = asset.credentialAlias,
-                )
-            }
-    return (fromApi + fromMedia + fromTts + fromLiveVoice).distinctBy { it.credentialAlias }
-}
-
-fun resolveSelectedReusableCredential(
-    alias: String?,
-    displayNameFallback: String?,
-    apiModels: List<ApiModelAssetUi>,
-    mediaModels: List<MediaProviderAssetUi>,
-    ttsModels: List<TtsProviderAssetUi>,
-): ReusableApiCredentialUi? {
-    if (alias.isNullOrBlank()) return null
-    apiModels.find { it.credentialAlias == alias }?.let { asset ->
-        return ReusableApiCredentialUi(
-            credentialsId = asset.credentialsId,
-            displayName = asset.displayName,
-            providerLabel = asset.provider.displayName,
-            credentialAlias = asset.credentialAlias,
-        )
-    }
-    mediaModels.find { it.credentialAlias == alias }?.let { asset ->
-        return ReusableApiCredentialUi(
-            credentialsId =
-                "",
-            displayName = asset.displayName,
-            providerLabel = "${asset.provider.displayName} • ${asset.capability.toDomain().displayName}",
-            credentialAlias = asset.credentialAlias,
-        )
-    }
-    ttsModels.find { it.credentialAlias == alias }?.let { asset ->
-        return ReusableApiCredentialUi(
-            credentialsId =
-                "",
-            displayName = asset.displayName,
-            providerLabel = asset.provider.displayName,
-            credentialAlias = asset.credentialAlias,
-        )
-    }
-    return displayNameFallback?.let { displayName ->
-        ReusableApiCredentialUi(
-            credentialsId =
-                "",
-            displayName = displayName,
-            providerLabel = "",
-            credentialAlias = alias,
-        )
-    }
-}
-
 @Composable
 fun ApiKeyWithReuseSection(
     reusableCredentials: List<ReusableApiCredentialUi>,
@@ -544,13 +426,13 @@ fun CredentialsConfigurationForm(
             onAssetChange = onAssetChange,
         )
 
-        when (asset.provider.toDomain()) {
-            ApiProvider.ZAI ->
+        when (asset.provider) {
+            ApiProviderUi.ZAI ->
                 ZaiEndpointSelectionField(
                     asset = asset,
                     onAssetChange = onAssetChange,
                 )
-            ApiProvider.DEEPSEEK ->
+            ApiProviderUi.DEEPSEEK ->
                 DeepSeekBaseUrlField(
                     asset = asset,
                     onAssetChange = onAssetChange,
@@ -836,7 +718,7 @@ fun TuningConfiguration(
             modifier = Modifier.fillMaxWidth(),
         ) {
             EnclaveOutlinedTextField(
-                value = reasoningSelectionLabel(config.reasoningEffort?.toDomain(), reasoningPolicy),
+                value = reasoningSelectionLabel(config.reasoningEffort, reasoningPolicy),
                 onValueChange = {},
                 readOnly = true,
                 label = {
@@ -866,7 +748,7 @@ fun TuningConfiguration(
                     DropdownMenuItem(
                         text = { Text(option.label) },
                         onClick = {
-                            onConfigChange(config.copy(reasoningEffort = option.effort.toDomain().toAssignmentUi()))
+                            onConfigChange(config.copy(reasoningEffort = option.effort))
                             reasoningDropdownExpanded = false
                         },
                     )
@@ -1046,24 +928,6 @@ fun PresetConfigurationForm(
             onNavigateToCustomHeaders = onNavigateToCustomHeaders,
         )
     }
-}
-
-fun freshApiPresetDraft(provider: ApiProviderUi): ApiModelConfigUi =
-    ApiModelConfigUi(
-        temperature = provider.defaultPresetTemperature,
-        isFreshPreset = true,
-    )
-
-fun ApiModelConfigUi.applyProviderPresetDefaultsIfFresh(provider: ApiProviderUi): ApiModelConfigUi {
-    if (!isFreshPreset) return this
-    val recommendedTemperature = provider.defaultPresetTemperature
-    val updated =
-        if (temperature == ApiProviderUi.GENERIC_PRESET_TEMPERATURE && temperature != recommendedTemperature) {
-            copy(temperature = recommendedTemperature)
-        } else {
-            this
-        }
-    return updated.copy(isFreshPreset = false)
 }
 
 @Composable

@@ -131,12 +131,12 @@ fun LiveVoiceConfigureScreen(
 
         val reusableCredentials =
             reusableCredentialsForProvider(
-                provider = draft.provider.toDomain(),
+                provider = draft.provider,
                 apiAssets = uiState.apiProvidersSheet.assets,
                 mediaAssets = uiState.mediaProvidersSheet.assets,
                 ttsAssets = uiState.ttsProvidersSheet.assets,
                 liveVoiceAssets = uiState.liveVoiceProvidersSheet.assets,
-                excludeLiveVoiceProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { LiveVoiceProviderId(it) },
+                excludeLiveVoiceProviderId = draft.id.takeIf { it.isNotEmpty() },
             )
         val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 

@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 
 @Suppress("TooManyFunctions", "LargeClass")
 @HiltViewModel
@@ -605,15 +606,15 @@ internal class SettingsViewModel
             if (credentialAlias.isNullOrBlank()) return null
             val state = uiState.value
             return reusableCredentialsForProvider(
-                provider = provider,
+                provider = provider.toAssignmentUi(),
                 apiAssets = state.apiProvidersSheet.assets,
                 mediaAssets = state.mediaProvidersSheet.assets,
                 ttsAssets = state.ttsProvidersSheet.assets,
                 liveVoiceAssets = state.liveVoiceProvidersSheet.assets,
-                excludeApiCredentialsId = excludeApiCredentialsId,
-                excludeMediaProviderId = excludeMediaProviderId,
-                excludeTtsProviderId = excludeTtsProviderId,
-                excludeLiveVoiceProviderId = excludeLiveVoiceProviderId,
+                excludeApiCredentialsId = excludeApiCredentialsId?.value,
+                excludeMediaProviderId = excludeMediaProviderId?.value,
+                excludeTtsProviderId = excludeTtsProviderId?.value,
+                excludeLiveVoiceProviderId = excludeLiveVoiceProviderId?.value,
             ).find { it.credentialAlias == credentialAlias }
         }
 

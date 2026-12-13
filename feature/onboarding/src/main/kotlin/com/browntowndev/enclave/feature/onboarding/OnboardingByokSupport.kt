@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
-import com.browntowndev.enclave.core.ui.component.byok.toUi
+import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.domain.model.config.ApiModelPricingFormat
 import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
