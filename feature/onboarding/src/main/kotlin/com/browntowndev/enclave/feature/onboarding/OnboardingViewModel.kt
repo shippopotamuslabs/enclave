@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
+import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPolicy
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
@@ -324,9 +325,15 @@ class OnboardingViewModel
                     apiSlots.addAll(BulkAssignApiProviderUseCase.TEXT_SLOTS)
                     apiSlots.add(ModelType.VISION)
                 }
-                if (mediaProviderDraftDomain != null || latestState.mediaProviderDraft != null) {
-                    apiSlots.add(ModelType.IMAGE_GENERATION)
-                    apiSlots.add(ModelType.IMAGE_EDIT)
+                // The API choice means no local models at all: image slots are API slots
+                // whether the user configured a cloud media provider or skipped media
+                // setup. Without this, local image packs download for API users who
+                // skipped the media step. A configured media draft implies the same.
+                if (latestState.selectedModelChoice == ModelChoice.API ||
+                    mediaProviderDraftDomain != null ||
+                    latestState.mediaProviderDraft != null
+                ) {
+                    apiSlots.addAll(LocalImagePackDownloadPolicy.LOCAL_IMAGE_SLOTS)
                 }
 
                 completeOnboarding()

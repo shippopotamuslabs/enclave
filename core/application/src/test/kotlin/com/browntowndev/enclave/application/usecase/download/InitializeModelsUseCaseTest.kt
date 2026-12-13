@@ -458,7 +458,7 @@ class InitializeModelsUseCaseTest {
         }
 
     @Test
-    @DisplayName("SCN-INIT-API-04 — mixed slots: API-configured excluded, unconfigured included")
+    @DisplayName("SCN-INIT-API-04 — mixed slots: API MAIN excludes API-configured and unassigned VISION")
     fun `scnInitApi04 mixed slots only unconfigured slot passed to checkModelsUseCase`() =
         runTest {
             val mainAsset = createMockAsset("sha-main", "main.gguf", DownloadSource.HUGGING_FACE)
@@ -494,7 +494,11 @@ class InitializeModelsUseCaseTest {
 
             val apiConfig = activeConfig(isLocal = false)
             activeModelProvider.configurationsByType[ModelType.MAIN] = apiConfig
-            // VISION returns null (from @BeforeEach default) → included
+            // VISION returns null (unassigned). Under an API MAIN it is now excluded
+            // (ENC-767): onboarding treats VISION as an API slot but never persists
+            // an assignment, so including it would resurrect the local vision
+            // download on refresh. An explicit local VISION assignment still wins
+            // (covered by the ENC-767 local-VISION guard test).
 
             checkModelsUseCase.result = emptyDownloadResult()
 
@@ -504,7 +508,7 @@ class InitializeModelsUseCaseTest {
                 checkModelsUseCase.calls.any {
                     it ==
                         FakeCheckModelsUseCase.Call(
-                            expectedModels = mapOf(ModelType.VISION to visionAsset),
+                            expectedModels = emptyMap(),
                             utilityAssets = emptyList(),
                         )
                 },
@@ -528,6 +532,118 @@ class InitializeModelsUseCaseTest {
             val call = checkModelsUseCase.calls.last()
             assertEquals(emptyMap<ModelType, LocalModelAsset>(), call.expectedModels)
             assertFalse(call.utilityAssets.any { it.metadata.sha256 in ModelPackTestFixtures.packMemberShas })
+        }
+
+    @Test
+    @DisplayName("ENC-767 API MAIN with unassigned IMAGE_GENERATION skips entire pack")
+    fun enc767_apiMainWithUnassignedImageGenerationSkipsPack() =
+        runTest {
+            modelConfigFetcher.parsedCatalogResult =
+                Result.success(ModelPackTestFixtures.parsedCatalog())
+
+            // API onboarding assigns only text slots; IMAGE_GENERATION stays unassigned
+            // when the user skips media setup. A later InitializeModelsUseCase run
+            // (e.g. download-screen refresh) must not resurrect the local image pack.
+            activeModelProvider.configurationsByType[ModelType.MAIN] = activeConfig(isLocal = false)
+
+            checkModelsUseCase.result = emptyDownloadResult()
+
+            useCase()
+
+            val call = checkModelsUseCase.calls.last()
+            assertEquals(emptyMap<ModelType, LocalModelAsset>(), call.expectedModels)
+            assertFalse(call.utilityAssets.any { it.metadata.sha256 in ModelPackTestFixtures.packMemberShas })
+        }
+
+    @Test
+    @DisplayName("ENC-767 API MAIN with local IMAGE_GENERATION assignment still downloads pack")
+    fun enc767_apiMainWithLocalImageGenerationDownloadsPack() =
+        runTest {
+            modelConfigFetcher.parsedCatalogResult =
+                Result.success(ModelPackTestFixtures.parsedCatalog())
+
+            activeModelProvider.configurationsByType[ModelType.MAIN] = activeConfig(isLocal = false)
+            activeModelProvider.configurationsByType[ModelType.IMAGE_GENERATION] =
+                activeConfig(
+                    isLocal = true,
+                    id = LocalModelConfigurationId("image-config"),
+                )
+
+            checkModelsUseCase.result = emptyDownloadResult()
+
+            useCase()
+
+            val call = checkModelsUseCase.calls.last()
+            assertTrue(call.expectedModels.containsKey(ModelType.IMAGE_GENERATION))
+        }
+
+    private fun visionAsset(sha: String = "vision-sha"): LocalModelAsset =
+        createMockAsset(sha, "vision.gguf", DownloadSource.HUGGING_FACE).copy(
+            configurations =
+                listOf(
+                    LocalModelConfiguration(
+                        id = LocalModelConfigurationId("vision-config"),
+                        localModelId = LocalModelId("1"),
+                        displayName = "Vision Config",
+                        maxTokens = 2048,
+                        contextWindow = 4096,
+                        temperature = 0.7,
+                        topP = 0.95,
+                        topK = 40,
+                        repetitionPenalty = 1.1,
+                        systemPrompt = "You are helpful.",
+                        defaultAssignments = listOf(ModelType.VISION),
+                    ),
+                ),
+        )
+
+    @Test
+    @DisplayName("ENC-767 API MAIN with unassigned VISION skips local vision asset")
+    fun enc767_apiMainWithUnassignedVisionSkipsVisionAsset() =
+        runTest {
+            modelConfigFetcher.parsedCatalogResult =
+                Result.success(
+                    ParsedModelCatalog(
+                        assets = listOf(visionAsset()),
+                        packs = emptyList(),
+                    ),
+                )
+
+            activeModelProvider.configurationsByType[ModelType.MAIN] = activeConfig(isLocal = false)
+
+            checkModelsUseCase.result = emptyDownloadResult()
+
+            useCase()
+
+            val call = checkModelsUseCase.calls.last()
+            assertFalse(call.expectedModels.containsKey(ModelType.VISION))
+        }
+
+    @Test
+    @DisplayName("ENC-767 API MAIN with local VISION assignment still downloads vision asset")
+    fun enc767_apiMainWithLocalVisionDownloadsVisionAsset() =
+        runTest {
+            modelConfigFetcher.parsedCatalogResult =
+                Result.success(
+                    ParsedModelCatalog(
+                        assets = listOf(visionAsset()),
+                        packs = emptyList(),
+                    ),
+                )
+
+            activeModelProvider.configurationsByType[ModelType.MAIN] = activeConfig(isLocal = false)
+            activeModelProvider.configurationsByType[ModelType.VISION] =
+                activeConfig(
+                    isLocal = true,
+                    id = LocalModelConfigurationId("vision-local-config"),
+                )
+
+            checkModelsUseCase.result = emptyDownloadResult()
+
+            useCase()
+
+            val call = checkModelsUseCase.calls.last()
+            assertTrue(call.expectedModels.containsKey(ModelType.VISION))
         }
 
     @Test
