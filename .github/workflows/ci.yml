@@ -472,9 +472,10 @@ jobs:
   unit-test-legs:
     name: unit-tests (${{ matrix.leg }})
     runs-on: ubuntu-latest
-    # 20: ENC-759 measured PR-shaped p90 <= 8.5m for this leg after forkEvery=0
-    # (ENC-829); was 45 for the pre-ENC-759 p90 of 25.9m in audit.
-    timeout-minutes: 20
+    # 45: shared across all matrix legs incl. push-shaped full suites. The
+    # core-infrastructure-data leg measured p90 <= 8.5m after ENC-759, but a
+    # 20m cap here would also shrink legs this programme did not measure.
+    timeout-minutes: 45
     needs: [changes]
     if: >-
       ${{ !cancelled() && (github.event.action != 'edited' || github.event.changes.base != null) && (
@@ -537,10 +538,12 @@ jobs:
       #   processors/2). This runner keeps one fork, a 3g heap, and up to 4
       #   Test tasks so a multi-module leg stays parallel. Local runs do not
       #   pass these properties.
-      # - forkEvery=1 for :core:infrastructure:data only (ENC-253) lives in the checked-in
-      #   template .github/scripts/ci-test-init-base.gradle: Robolectric's
-      #   native SQLite loader can poison a shared sandbox on first load;
-      #   a fresh JVM per test class confines a failure to one class.
+      # - :core:infrastructure:data test tasks use Gradle's default
+      #   forkEvery=0 (shared JVM; ENC-759 superseded ENC-253's fresh-JVM
+      #   rule — SqliteSandboxPrimeApplication primes native SQLite in
+      #   every sandbox). Policy lives in root build.gradle.kts; the init
+      #   file copied below is comment-only and exists as the source the
+      #   quarantine generator appends excludes to.
       # - Quarantine (ENC-498, ENC-528): tests listed in
       #   .github/agentflow-quarantine.json are excluded from the gating legs
       #   on every event (agentflow_quarantine.py appends the

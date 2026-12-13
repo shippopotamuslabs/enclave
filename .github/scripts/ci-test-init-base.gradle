@@ -1,18 +1,12 @@
 // CI test init base (ENC-253): checked in so the quarantine generator
 // owns only quarantine excludes. ci.yml copies this file first, then
 // appends agentflow_quarantine.py output.
-allprojects { project ->
-    project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { testTask ->
-        if (project.path == ":core:infrastructure:data") {
-            // ENC-759 (supersedes ENC-253's fresh-JVM-per-class): measured on
-            // real runners, forkEvery=1 cost ~12-25s of JVM+sandbox startup per
-            // class (PR-shaped execute median 839s). With forkEvery=0 the same
-            // suite executes in ~41-57s median with identical test counts and
-            // zero UnsatisfiedLinkError/SQLiteConnectionNatives failures across
-            // 11+ runs: SqliteSandboxPrimeApplication now primes native SQLite
-            // in every sandbox, so the ENC-253 first-load poisoning it guarded
-            // against no longer occurs. Full tables on ENC-759/ENC-761.
-            testTask.forkEvery = 0
-        }
-    }
-}
+//
+// ENC-759: this file is intentionally comment-only. Data-module test
+// tasks use Gradle's default forkEvery=0 (shared JVM, root build
+// policy), measured equivalent-or-better than ENC-253's
+// fresh-JVM-per-class: PR-shaped execute median 839s -> 41-57s with
+// identical test counts and zero native-SQLite first-load failures
+// across 11+ runs (SqliteSandboxPrimeApplication primes native SQLite
+// in every sandbox). The file remains the copy source ci.yml appends
+// quarantine excludes to; do not add no-op task configuration here.
