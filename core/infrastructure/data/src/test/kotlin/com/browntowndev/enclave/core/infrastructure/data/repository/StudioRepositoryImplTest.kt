@@ -403,8 +403,11 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `renameAlbum ignores blank names`() =
         runTest {
+            studioAlbumDao.entities["42"] =
+                StudioAlbumEntity(id = "42", name = "PCENC:v1:aes-gcm:Old", pendingSync = 0)
             repository.renameAlbum("42", "   ")
 
+            assertTrue(studioAlbumDao.upsertCalls.isEmpty())
             assertTrue(studioAlbumDao.insertCalls.isEmpty())
         }
 
