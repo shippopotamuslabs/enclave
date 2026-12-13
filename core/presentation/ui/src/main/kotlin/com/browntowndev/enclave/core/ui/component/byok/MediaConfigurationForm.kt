@@ -100,6 +100,8 @@ fun MediaConfigurationForm(
                             draft.copy(
                                 provider = provider.toAssignmentUi(),
                                 baseUrl = if (provider.showsMediaBaseUrlOverride()) draft.baseUrl else null,
+                                modelName = "",
+                                tasks = emptySet(),
                             ),
                         )
                         providerDropdownExpanded = false
@@ -135,7 +137,13 @@ fun MediaConfigurationForm(
                 DropdownMenuItem(
                     text = { Text(capability.displayName) },
                     onClick = {
-                        onAssetChange(draft.copy(capability = capability.toAssignmentUi()))
+                        onAssetChange(
+                            draft.copy(
+                                capability = capability.toAssignmentUi(),
+                                modelName = "",
+                                tasks = emptySet(),
+                            ),
+                        )
                         capabilityDropdownExpanded = false
                     },
                 )
@@ -181,14 +189,7 @@ fun MediaConfigurationForm(
                 ),
             )
         },
-        callbacks =
-            ModelDiscoveryFieldCallbacks(
-                onFetchModels = discoveryCallbacks.onFetchModels,
-                onUpdateSearchQuery = discoveryCallbacks.onUpdateSearchQuery,
-                onToggleProviderFilter = discoveryCallbacks.onToggleProviderFilter,
-                onClearProviderFilters = discoveryCallbacks.onClearProviderFilters,
-                onUpdateSortOption = discoveryCallbacks.onUpdateSortOption,
-            ),
+        callbacks = discoveryCallbacks,
     )
 
     if (draft.provider.toDomain().showsMediaBaseUrlOverride()) {

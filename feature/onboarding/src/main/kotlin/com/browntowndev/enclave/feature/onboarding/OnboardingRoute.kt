@@ -37,16 +37,33 @@ fun OnboardingRoute(
             )
         }
 
-    val mediaDiscoveryCallbacks =
+    val mediaCallbacks =
         remember(viewModel) {
-            ModelDiscoveryFieldCallbacks(
-                onFetchModels = viewModel::onFetchMediaModels,
-                onUpdateSearchQuery = viewModel::onUpdateMediaModelSearchQuery,
-                onToggleProviderFilter = viewModel::onToggleMediaModelProviderFilter,
-                onClearProviderFilters = viewModel::onClearMediaModelProviderFilters,
-                onUpdateSortOption = viewModel::onUpdateMediaModelSortOption,
+            MediaConfigureCallbacks(
+                onAssetChange = viewModel.mediaCoordinator::onMediaAssetFieldChange,
+                onApiKeyChange = viewModel.mediaCoordinator::onMediaApiKeyChanged,
+                onConfirm = viewModel.mediaCoordinator::onMediaProviderConfirmed,
+                onCapabilitySelected = viewModel.mediaCoordinator::onMediaCapabilitySelected,
+                discoveryCallbacks =
+                    ModelDiscoveryFieldCallbacks(
+                        onFetchModels = viewModel.mediaCoordinator::onFetchMediaModels,
+                        onUpdateSearchQuery = viewModel.mediaCoordinator::onUpdateMediaModelSearchQuery,
+                        onToggleProviderFilter = viewModel.mediaCoordinator::onToggleMediaModelProviderFilter,
+                        onClearProviderFilters = viewModel.mediaCoordinator::onClearMediaModelProviderFilters,
+                        onUpdateSortOption = viewModel.mediaCoordinator::onUpdateMediaModelSortOption,
+                    ),
             )
         }
+
+    val mediaState =
+        MediaConfigureUiState(
+            draft = uiState.mediaProviderAssetDraft,
+            discovery = uiState.mediaDiscovery,
+            apiKey = uiState.mediaApiKey,
+            discoveryError = uiState.mediaDiscoveryError,
+            isConfigured = uiState.isMediaConfigured,
+            callbacks = mediaCallbacks,
+        )
 
     OnboardingScreen(
         uiState = uiState,
@@ -66,11 +83,7 @@ fun OnboardingRoute(
         onShowOpenRouterProvidersSheet = viewModel::onShowOpenRouterProvidersSheet,
         onSkipMedia = viewModel::onSkipMedia,
         onSaveTtsProvider = viewModel::onSaveTtsProvider,
-        onMediaAssetFieldChange = viewModel::onMediaAssetFieldChange,
-        onMediaApiKeyChanged = viewModel::onMediaApiKeyChanged,
-        onMediaProviderConfirmed = viewModel::onMediaProviderConfirmed,
-        onMediaCapabilitySelected = viewModel::onMediaCapabilitySelected,
-        mediaDiscoveryCallbacks = mediaDiscoveryCallbacks,
+        mediaState = mediaState,
         onCompleteOnboarding = viewModel::onCompleteOnboarding,
         modifier = modifier,
     )

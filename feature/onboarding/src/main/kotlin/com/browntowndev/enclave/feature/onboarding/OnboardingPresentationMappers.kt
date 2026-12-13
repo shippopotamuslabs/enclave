@@ -1,8 +1,5 @@
 package com.browntowndev.enclave.feature.onboarding
 
-import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
@@ -20,10 +17,6 @@ fun OnboardingFlowModeUi.toDomain(): OnboardingFlowMode =
         OnboardingFlowModeUi.FULL -> OnboardingFlowMode.FULL
         OnboardingFlowModeUi.RESTORED -> OnboardingFlowMode.RESTORED
     }
-
-fun MediaCapability.toUi(): MediaTypeUi = MediaTypeUi.valueOf(name)
-
-fun MediaTypeUi.toDomain(): MediaCapability = MediaCapability.valueOf(name)
 
 fun TtsProviderDraft.toUi(): TtsProviderDraftUi =
     TtsProviderDraftUi(

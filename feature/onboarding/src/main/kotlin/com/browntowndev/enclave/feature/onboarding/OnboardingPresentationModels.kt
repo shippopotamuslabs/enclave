@@ -8,15 +8,6 @@ enum class OnboardingFlowModeUi {
     RESTORED,
 }
 
-enum class MediaTypeUi(
-    val displayName: String,
-) {
-    IMAGE("Image"),
-    VIDEO("Video"),
-    MUSIC("Music"),
-}
-
-
 @Immutable
 data class TtsProviderDraftUi(
     val id: String = "",

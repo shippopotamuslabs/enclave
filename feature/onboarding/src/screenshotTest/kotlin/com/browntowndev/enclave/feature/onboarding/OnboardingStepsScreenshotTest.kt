@@ -298,24 +298,26 @@ private fun OnboardingMediaSample(
     ) {
         MediaStep(
             isTtsConfigured = isTtsConfigured,
-            isMediaConfigured = isMediaConfigured,
-            onSaveTtsProvider = {},
-            mediaProviderAssetDraft = MediaProviderAssetUi(),
-            mediaDiscovery = ApiModelDiscoveryUiState(),
-            mediaApiKey = "",
-            mediaDiscoveryError = null,
-            onMediaAssetFieldChange = {},
-            onMediaApiKeyChanged = {},
-            onMediaProviderConfirmed = {},
-            onMediaCapabilitySelected = {},
-            mediaDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            mediaState =
+                MediaConfigureUiState(
+                    isConfigured = isMediaConfigured,
+                    callbacks =
+                        MediaConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            onCapabilitySelected = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
+            onSaveTtsProvider = {},
             onSkipMedia = {},
             onNext = {},
             onPrevious = {},

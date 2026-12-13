@@ -13,35 +13,28 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
-import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.MediaConfigurationForm
-import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.isMediaProviderSaveEnabled
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import androidx.compose.material3.Text
 
 /**
  * Full-screen media configure step (ENC-725): hosts the exact shared Settings
- * media form (`MediaConfigurationForm`) with a pinned save footer. Confirming
+ * media form ([MediaConfigurationForm]) with a pinned save footer. Confirming
  * returns to the media step without advancing the pager; persistence stays
  * deferred to onboarding completion.
  */
 @Composable
 fun MediaConfigureStep(
-    draft: MediaProviderAssetUi,
-    discovery: ApiModelDiscoveryUiState,
-    apiKey: String,
-    discoveryError: String?,
-    discoveryCallbacks: ModelDiscoveryFieldCallbacks,
-    onAssetChange: (MediaProviderAssetUi) -> Unit,
-    onApiKeyChange: (String) -> Unit,
+    mediaState: MediaConfigureUiState,
     onConfirm: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val draft = mediaState.draft
     Column(modifier = modifier.fillMaxSize()) {
         ConfigureStepHeader(
             title = "Media Generation Models",
@@ -57,7 +50,7 @@ fun MediaConfigureStep(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
         ) {
-            discoveryError?.let { error ->
+            mediaState.discoveryError?.let { error ->
                 Text(
                     text = error,
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
@@ -67,15 +60,14 @@ fun MediaConfigureStep(
             }
             MediaConfigurationForm(
                 draft = draft,
-                discovery = discovery,
+                discovery = mediaState.discovery,
                 reusableCredentials = emptyList(),
                 selectedReusableCredential = null,
-                apiKey = apiKey,
-                onAssetChange = onAssetChange,
-                onApiKeyChange = onApiKeyChange,
+                apiKey = mediaState.apiKey,
+                onAssetChange = mediaState.callbacks.onAssetChange,
+                onApiKeyChange = mediaState.callbacks.onApiKeyChange,
                 onSelectReusableApiCredential = {},
-                discoveryCallbacks = discoveryCallbacks,
-                showUseAsDefault = false,
+                discoveryCallbacks = mediaState.callbacks.discoveryCallbacks,
             )
             Spacer(modifier = Modifier.height(32.dp))
         }
@@ -89,7 +81,7 @@ fun MediaConfigureStep(
                     modelName = draft.modelName,
                     capability = draft.capability.toDomain(),
                     tasks = draft.tasks.map { it.toDomain() }.toSet(),
-                    apiKeyPresent = apiKey.isNotBlank(),
+                    apiKeyPresent = mediaState.apiKey.isNotBlank(),
                 ),
             modifier =
                 Modifier
