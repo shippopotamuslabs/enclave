@@ -78,6 +78,35 @@ fun ChatRoute(
 
     val exportSheet = uiState.artifactExportSheet
 
+    uiState.cacSession.pendingStartConfirm?.let { confirm ->
+        AlertDialog(
+            onDismissRequest = { viewModel.onCacStartDismissed() },
+            title = { Text(text = stringResource(R.string.cac_confirm_title)) },
+            text = {
+                Text(
+                    text =
+                        if (confirm.project.isNotBlank()) {
+                            stringResource(R.string.cac_confirm_body, confirm.host, confirm.environment, confirm.project)
+                        } else {
+                            stringResource(R.string.cac_confirm_body_no_project, confirm.host, confirm.environment)
+                        },
+                )
+            },
+            confirmButton = {
+                EnclaveTextButton(
+                    text = stringResource(R.string.cac_confirm_action),
+                    onClick = { viewModel.onCacStartConfirmed() },
+                )
+            },
+            dismissButton = {
+                EnclaveTextButton(
+                    text = stringResource(R.string.cac_confirm_cancel),
+                    onClick = { viewModel.onCacStartDismissed() },
+                )
+            },
+        )
+    }
+
     uiState.pendingOutboundToolConfirmation?.let { pending ->
         AlertDialog(
             onDismissRequest = { viewModel.onDenyOutboundToolConfirmation(pending.requestId) },
@@ -199,6 +228,16 @@ fun ChatRoute(
             onDismissShareSheet = viewModel::onDismissShareSheet,
             onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick,
+            cacSessionActions =
+                CacSessionActions(
+                    onRemoteSessionClick = viewModel::onCacRemoteSessionClick,
+                    onSessionStopClick = viewModel::onCacSessionStopClick,
+                    onSessionBannerDismiss = viewModel::onCacSessionBannerDismiss,
+                    onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
+                    onChooserProjectChange = viewModel::onCacChooserProjectChange,
+                    onChooserStartClick = viewModel::onCacStartSessionClick,
+                    onChooserDismiss = viewModel::onCacChooserDismiss,
+                ),
         )
     }
 }

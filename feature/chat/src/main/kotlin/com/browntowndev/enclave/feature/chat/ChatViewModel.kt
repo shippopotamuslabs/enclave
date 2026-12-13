@@ -10,11 +10,12 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.chat.ActiveTurnSnapshotState
 import com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
-import com.browntowndev.enclave.application.usecase.chat.dbMessagesFingerprint
 import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase
 import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
+import com.browntowndev.enclave.application.usecase.chat.dbMessagesFingerprint
+import com.browntowndev.enclave.application.usecase.chat.maybeAcknowledgeCompletedTurn
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
@@ -23,18 +24,15 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
+import com.browntowndev.enclave.feature.chat.delegates.CacSessionCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatShareCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatTelemetryCoordinator
@@ -44,7 +42,6 @@ import com.browntowndev.enclave.feature.chat.delegates.LiveVoiceCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.SpeechInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ToolExecutionBannerCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.TtsController
-import com.browntowndev.enclave.application.usecase.chat.maybeAcknowledgeCompletedTurn
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicyResolver
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,16 +53,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
@@ -100,6 +90,7 @@ class ChatViewModel
         private val speechInputCoordinator: SpeechInputCoordinator,
         private val ttsController: TtsController,
         private val toolExecutionBannerCoordinator: ToolExecutionBannerCoordinator,
+        private val cacSessionCoordinator: CacSessionCoordinator,
         private val artifactExportCoordinator: ArtifactExportCoordinator,
         private val chatShareCoordinator: ChatShareCoordinator,
         private val chatTelemetryCoordinator: ChatTelemetryCoordinator,
@@ -116,7 +107,6 @@ class ChatViewModel
         private val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase =
             ResolveOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
     ) : ViewModel() {
-
         val initialChatId: ChatId?
             get() = savedStateHandle.get<String>("chatId")?.let { ChatId(it) }
 
@@ -183,6 +173,22 @@ class ChatViewModel
             )
 
         private val activeChatIdFlow = chatSessionFlows.activeChatId
+
+        private val activeChatIdStringStateFlow =
+            activeChatIdFlow.map { it?.value }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = initialChatId?.value,
+            )
+
+        private val settingsStateFlow =
+            chatSessionFlows.settings.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue =
+                    com.browntowndev.enclave.application.port.repository
+                        .SettingsData(),
+            )
         private val dbMessagesFlow = chatSessionFlows.dbMessages
         private val mergedDbMessagesFlow = chatSessionFlows.mergedDbMessages
         private val activeTurnKeyFlow = chatSessionFlows.activeTurnKey
@@ -325,9 +331,14 @@ class ChatViewModel
                 )
             }
 
-        val uiState: StateFlow<ChatUiState> =
+        private val uiStateWithPendingConfirmation: Flow<ChatUiState> =
             combine(uiStateWithoutPendingConfirmation, pendingOutboundToolConfirmationFlow) { state, pendingConfirmation ->
                 state.copy(pendingOutboundToolConfirmation = pendingConfirmation)
+            }
+
+        val uiState: StateFlow<ChatUiState> =
+            combine(uiStateWithPendingConfirmation, cacSessionCoordinator.uiState) { state, cacSession ->
+                state.copy(cacSession = cacSession)
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
@@ -335,6 +346,12 @@ class ChatViewModel
             )
 
         init {
+            cacSessionCoordinator.start(
+                scope = viewModelScope,
+                chatIdState = activeChatIdStringStateFlow,
+                settingsFlow = settingsStateFlow,
+            )
+
             liveVoiceCoordinator.onChatIdPersisted = { chatId ->
                 inferenceOrchestrator.adoptChatId(chatId)
             }
@@ -503,7 +520,9 @@ class ChatViewModel
                             ?: "Local model"
                     chatInputCoordinator.onModelOverrideSelected(
                         ChatModelOverride.Local(
-                            configId = com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId(localId),
+                            configId =
+                                com.browntowndev.enclave.domain.model.config
+                                    .LocalModelConfigurationId(localId),
                             displayName = displayName,
                         ),
                     )
@@ -520,7 +539,9 @@ class ChatViewModel
                             ?: "API model"
                     chatInputCoordinator.onModelOverrideSelected(
                         ChatModelOverride.Api(
-                            configId = com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId(apiId),
+                            configId =
+                                com.browntowndev.enclave.domain.model.config
+                                    .ApiModelConfigurationId(apiId),
                             displayName = displayName,
                         ),
                     )
@@ -765,6 +786,24 @@ class ChatViewModel
         fun onDenyOutboundToolConfirmation(requestId: String) {
             resolveOutboundToolConfirmation(requestId = requestId, approved = false)
         }
+
+        fun onCacRemoteSessionClick() = cacSessionCoordinator.openChooser(viewModelScope)
+
+        fun onCacChooserEnvironmentSelected(environment: String) = cacSessionCoordinator.onEnvironmentSelected(environment)
+
+        fun onCacChooserProjectChange(project: String) = cacSessionCoordinator.onProjectChange(project)
+
+        fun onCacChooserDismiss() = cacSessionCoordinator.dismissChooser()
+
+        fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()
+
+        fun onCacStartConfirmed() = cacSessionCoordinator.confirmStart(viewModelScope)
+
+        fun onCacStartDismissed() = cacSessionCoordinator.dismissStartConfirm()
+
+        fun onCacSessionStopClick() = cacSessionCoordinator.stopSession(viewModelScope)
+
+        fun onCacSessionBannerDismiss() = cacSessionCoordinator.dismissBanner()
 
         internal fun mapToChatMessageForTesting(message: Message): ChatMessage =
             chatMessageUiMapper.map(message, modelDisplayNamesFlow.value)

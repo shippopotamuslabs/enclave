@@ -231,6 +231,12 @@ class CacSessionLifecycleService
             var attempts = 0
             val maxPolls = maxPolls()
             while (attempts < maxPolls && binding.status == CacSessionStatus.PROVISIONING) {
+                // A stop that lands while provisioning wins over the poll
+                // (ENC-384 review): re-read the store each iteration and
+                // never resurrect a binding that became terminal or
+                // tombstoned meanwhile.
+                val current = bindingStore.get(binding.chatId)
+                if (current == null || current.pendingStop || current.status.isTerminal) return current ?: binding
                 attempts++
                 val state = fetchState(binding).getOrNull()
                 if (state == null) {
@@ -239,6 +245,8 @@ class CacSessionLifecycleService
                     return stopped
                 }
                 binding = binding.refreshedFrom(state)
+                val latest = bindingStore.get(binding.chatId)
+                if (latest == null || latest.pendingStop || latest.status.isTerminal) return latest ?: binding
                 bindingStore.upsert(binding)
                 if (binding.status == CacSessionStatus.PROVISIONING && attempts < maxPolls) {
                     delay(pollIntervalMs)

@@ -131,6 +131,7 @@ data class ChatUiState(
     val responseStatsSheet: ResponseStatsSheetUiState = ResponseStatsSheetUiState(),
     val chatStatsSheet: ChatStatsSheetUiState = ChatStatsSheetUiState(),
     val pendingOutboundToolConfirmation: OutboundToolConfirmationUi? = null,
+    val cacSession: CacSessionUiState = CacSessionUiState(),
 )
 
 sealed interface ShareState {
@@ -362,3 +363,60 @@ val typographyPreviewMessages =
             modelDisplayName = "Qwen 3 8B",
         ),
     )
+
+/**
+ * CAC remote-coding session state for chat (ENC-384). Plain UI types only:
+ * the domain binding is mapped onto these by the session coordinator, and
+ * the daemon session id never reaches the UI layer.
+ */
+data class CacSessionUiState(
+    val isConfigured: Boolean = false,
+    val isStarting: Boolean = false,
+    val daemonHost: String? = null,
+    val banner: CacSessionBannerUi? = null,
+    val chooser: CacSessionChooserUiState? = null,
+    val pendingStartConfirm: CacSessionStartConfirmUi? = null,
+)
+
+enum class CacSessionPhaseUi {
+    STARTING,
+    RUNNING,
+    UNKNOWN,
+    COMPLETE,
+    FAILED,
+    STOPPED,
+}
+
+data class CacSessionBannerUi(
+    val phase: CacSessionPhaseUi,
+    val environment: String,
+    val project: String,
+)
+
+data class CacSessionChooserUiState(
+    val isLoadingEnvironments: Boolean = false,
+    val environments: List<String> = emptyList(),
+    val selectedEnvironment: String = "",
+    val project: String = "",
+    val envLoadFailed: Boolean = false,
+)
+
+data class CacSessionStartConfirmUi(
+    val host: String,
+    val environment: String,
+    val project: String,
+)
+
+/**
+ * CAC remote-session callbacks for ChatScreen (ENC-384 review): one holder
+ * instead of loose parameters threaded Route -> Screen -> components.
+ */
+data class CacSessionActions(
+    val onRemoteSessionClick: () -> Unit = {},
+    val onSessionStopClick: () -> Unit = {},
+    val onSessionBannerDismiss: () -> Unit = {},
+    val onChooserEnvironmentSelected: (String) -> Unit = {},
+    val onChooserProjectChange: (String) -> Unit = {},
+    val onChooserStartClick: () -> Unit = {},
+    val onChooserDismiss: () -> Unit = {},
+)

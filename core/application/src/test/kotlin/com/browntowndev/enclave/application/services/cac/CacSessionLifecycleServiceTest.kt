@@ -12,6 +12,9 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -365,6 +368,25 @@ class CacSessionLifecycleServiceTest {
             assertEquals(CacPendingStopOutcome.Mismatch, outcome)
             assertTrue(sessionPort.calls.isEmpty())
             assertTrue(store.stored("chat-1")!!.pendingStop)
+        }
+
+    @Test
+    fun `provisioning poll does not resurrect a binding stopped mid-poll`() =
+        runTest {
+            sessionPort.createStatus = CacSessionStatus.PROVISIONING
+            sessionPort.provisioningGetStateResponses = 100
+
+            val deferred = async { newService().createAndBind("chat-1", environment = null, project = null) }
+            runCurrent()
+            val provisioning = store.stored("chat-1")!!
+            assertEquals(CacSessionStatus.PROVISIONING, provisioning.status)
+
+            store.upsert(provisioning.copy(status = CacSessionStatus.STOPPED))
+            advanceTimeBy(10L)
+            runCurrent()
+
+            assertEquals(CacSessionStatus.STOPPED, deferred.await().status)
+            assertEquals(CacSessionStatus.STOPPED, store.stored("chat-1")!!.status)
         }
 
     private companion object {

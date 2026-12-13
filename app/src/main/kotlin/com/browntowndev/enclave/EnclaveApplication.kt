@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.docgen.RustDocGenSchemaProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.application.port.cac.CacIdleSessionSchedulerPort
 import com.browntowndev.enclave.application.port.auth.AuthManager
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
@@ -60,6 +61,9 @@ class EnclaveApplication :
     lateinit var telemetryUploadScheduler: TelemetryUploadScheduler
 
     @Inject
+    lateinit var cacIdleSessionScheduler: CacIdleSessionSchedulerPort
+
+    @Inject
     lateinit var loggingPort: LoggingPort
 
     @Inject
@@ -78,6 +82,7 @@ class EnclaveApplication :
         }
         otelSdkInitializer.initialize()
         telemetryUploadScheduler.schedule()
+        cacIdleSessionScheduler.schedulePeriodicCheck()
 
         toolEnvelopeParserFacadeInstaller.install()
         ToolDefinition.schemaProvider = RustDocGenSchemaProvider()

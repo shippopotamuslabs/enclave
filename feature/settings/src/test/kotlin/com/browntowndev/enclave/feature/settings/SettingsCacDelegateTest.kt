@@ -8,10 +8,12 @@ import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.ui.cac.cacDiagnosticCopy
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
+import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -214,7 +216,7 @@ class SettingsCacDelegateTest {
             assertEquals(CacConnectionTestStatus.IDLE, cacState.value.connectionTestStatus)
             assertEquals(CacConnectionDiagnosticUi.UNAUTHORIZED, cacState.value.connectionTestDiagnostic)
             assertEquals(null, cacState.value.connectionTestFingerprint)
-            assertEquals(listOf(cacConnectionCopy(CacConnectionDiagnosticUi.UNAUTHORIZED, "daemon.example.com")), snackbar)
+            assertEquals(listOf(cacDiagnosticCopy(CacConnectionDiagnostic.UNAUTHORIZED, "daemon.example.com")), snackbar)
         }
 
     @Test
@@ -236,7 +238,7 @@ class SettingsCacDelegateTest {
 
             assertEquals(CacConnectionTestStatus.SUCCESS, cacState.value.connectionTestStatus)
             assertEquals(CacConnectionDiagnosticUi.ENV_LIST_FAILED, cacState.value.connectionTestDiagnostic)
-            assertEquals(listOf(cacConnectionCopy(CacConnectionDiagnosticUi.ENV_LIST_FAILED, "daemon.example.com")), snackbar)
+            assertEquals(listOf(cacDiagnosticCopy(CacConnectionDiagnostic.ENV_LIST_FAILED, "daemon.example.com")), snackbar)
         }
 
     @Test
@@ -305,9 +307,9 @@ class SettingsCacDelegateTest {
 
     @Test
     fun `copy names the MCP password and the daemon host where the ticket requires it`() {
-        val unauthorized = cacConnectionCopy(CacConnectionDiagnosticUi.UNAUTHORIZED, "daemon.example.com")
+        val unauthorized = cacDiagnosticCopy(CacConnectionDiagnostic.UNAUTHORIZED, "daemon.example.com")
         assertTrue(unauthorized.contains("CAC_MCP_PASSWORD"))
-        val unreachable = cacConnectionCopy(CacConnectionDiagnosticUi.UNREACHABLE, cacDaemonHost("https://daemon.example.com:8734"))
+        val unreachable = cacDiagnosticCopy(CacConnectionDiagnostic.UNREACHABLE, cacDaemonHost("https://daemon.example.com:8734"))
         assertTrue(unreachable.contains("daemon.example.com"))
         assertEquals("daemon.example.com", cacDaemonHost("https://daemon.example.com/mcp"))
         assertEquals(null, cacDaemonHost("not a url"))
