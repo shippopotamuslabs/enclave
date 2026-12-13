@@ -56,6 +56,7 @@ fun MediaConfigurationForm(
     onApiKeyChange: (String) -> Unit,
     onSelectReusableApiCredential: (String?) -> Unit,
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    showUseAsDefault: Boolean = true,
 ) {
     var providerDropdownExpanded by remember { mutableStateOf(false) }
     var capabilityDropdownExpanded by remember { mutableStateOf(false) }
@@ -233,6 +234,7 @@ fun MediaConfigurationForm(
     }
 
     // Use as Default Toggle
+    if (showUseAsDefault) {
     Row(
         modifier =
             Modifier
@@ -259,6 +261,7 @@ fun MediaConfigurationForm(
             checked = draft.useAsDefault,
             onCheckedChange = { onAssetChange(draft.copy(useAsDefault = it)) },
         )
+    }
     }
 
 }
