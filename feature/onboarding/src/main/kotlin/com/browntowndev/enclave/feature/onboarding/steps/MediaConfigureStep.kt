@@ -75,6 +75,7 @@ fun MediaConfigureStep(
                 onApiKeyChange = onApiKeyChange,
                 onSelectReusableApiCredential = {},
                 discoveryCallbacks = discoveryCallbacks,
+                showUseAsDefault = false,
             )
             Spacer(modifier = Modifier.height(32.dp))
         }
