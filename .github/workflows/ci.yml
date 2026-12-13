@@ -472,8 +472,9 @@ jobs:
   unit-test-legs:
     name: unit-tests (${{ matrix.leg }})
     runs-on: ubuntu-latest
-    # 45 (not 30): core-data leg p90 25.9m in audit; revisit when sharded (ENC-546 item 13).
-    timeout-minutes: 45
+    # 20: ENC-759 measured PR-shaped p90 <= 8.5m for this leg after forkEvery=0
+    # (ENC-829); was 45 for the pre-ENC-759 p90 of 25.9m in audit.
+    timeout-minutes: 20
     needs: [changes]
     if: >-
       ${{ !cancelled() && (github.event.action != 'edited' || github.event.changes.base != null) && (
