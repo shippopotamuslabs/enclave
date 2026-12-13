@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.auth.AuthManager
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacConnectionTesterPort
+import com.browntowndev.enclave.application.port.cac.CacIdleSessionSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
@@ -87,6 +88,7 @@ import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuth
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacConnectionTesterPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacIdleSessionScheduler
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
 import com.browntowndev.enclave.core.infrastructure.data.device.AndroidDeviceMemoryProbePort
 import com.browntowndev.enclave.core.infrastructure.data.device.SnapdragonTierPortImpl
@@ -875,6 +877,10 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacPendingStopScheduler(impl: WorkManagerCacPendingStopScheduler): CacPendingStopSchedulerPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacIdleSessionScheduler(impl: WorkManagerCacIdleSessionScheduler): CacIdleSessionSchedulerPort
 
     @Binds
     @Singleton

@@ -5,9 +5,13 @@ import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCa
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
+import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
+import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -16,8 +20,10 @@ import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
@@ -32,13 +38,18 @@ class CacSessionCoordinatorTest {
     private val credentialPort = FakeCacCredentialPort()
     private val testerPort = FakeCacConnectionTesterPort()
     private val errorHandler = FakeViewModelErrorHandler()
+    private val bindingStore = FakeCacChatBindingStorePort()
+    private val sessionPort = FakeCacSessionPort()
     private val coordinator =
         CacSessionCoordinator(
             observeCacBindingUseCase = ObserveCacBindingUseCase(lifecyclePort),
             startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort),
             stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
             listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(testerPort),
+            stopIdleCacSessionsUseCase =
+                StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
             errorHandler = errorHandler,
+            loggingPort = FakeLoggingPort(),
         )
 
     private val chatIdFlow = MutableStateFlow<String?>("chat-1")
@@ -393,5 +404,34 @@ class CacSessionCoordinatorTest {
 
             assertEquals(null, coordinator.uiState.value.chooser)
             assertTrue(testerPort.requests.isEmpty())
+        }
+
+    @Test
+    fun `opening a chat runs the idle check for its bound session`() =
+        runTest {
+            settingsPort.seed(
+                SettingsData(
+                    cacConfig =
+                        CacConfig(daemonUrl = "https://daemon.example.com", idleStopThresholdMinutes = 30),
+                ),
+            )
+            bindingStore.upsert(binding())
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.IDLE,
+                    lastActivityAt =
+                        java.time.Instant
+                            .now()
+                            .minus(2, java.time.temporal.ChronoUnit.HOURS)
+                            .toString(),
+                ),
+            )
+
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            runCurrent()
+
+            assertTrue(lifecyclePort.calls.contains("stop:chat-1"))
         }
 }

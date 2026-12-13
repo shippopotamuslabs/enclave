@@ -184,7 +184,20 @@ object ChatViewModelTestSupport {
                         com.browntowndev.enclave.core.testing
                             .FakeCacConnectionTesterPort(),
                     ),
+                stopIdleCacSessionsUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase(
+                        cacLifecyclePort,
+                        com.browntowndev.enclave.core.testing
+                            .FakeCacSessionPort(),
+                        com.browntowndev.enclave.core.testing
+                            .FakeCacChatBindingStorePort(),
+                        com.browntowndev.enclave.core.testing
+                            .FakeSettingsPort(),
+                        com.browntowndev.enclave.domain.util
+                            .SystemClock(),
+                    ),
                 errorHandler = errorHandler,
+                loggingPort = loggingPort,
             )
         val toolExecutionBannerCoordinator =
             ToolExecutionBannerCoordinator(

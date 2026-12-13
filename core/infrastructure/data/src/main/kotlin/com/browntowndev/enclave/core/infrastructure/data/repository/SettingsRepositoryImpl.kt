@@ -4,19 +4,20 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -61,6 +62,8 @@ class SettingsRepositoryImpl
             private val CAC_DAEMON_URL_KEY = stringPreferencesKey("settings_cac_daemon_url")
             private val CAC_DEFAULT_ENVIRONMENT_KEY = stringPreferencesKey("settings_cac_default_environment")
             private val CAC_DEFAULT_PROJECT_KEY = stringPreferencesKey("settings_cac_default_project")
+            private val CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY =
+                intPreferencesKey("settings_cac_idle_stop_threshold_minutes")
             private val CAC_MCP_PASSWORD_PRESENT_KEY =
                 booleanPreferencesKey(SettingsPreferenceKeys.CAC_MCP_PASSWORD_PRESENT)
             private const val TAG = "SettingsPort"
@@ -132,6 +135,9 @@ class SettingsRepositoryImpl
                                 daemonUrl = preferences[CAC_DAEMON_URL_KEY] ?: "",
                                 defaultEnvironment = preferences[CAC_DEFAULT_ENVIRONMENT_KEY] ?: "",
                                 defaultProject = preferences[CAC_DEFAULT_PROJECT_KEY] ?: "",
+                                idleStopThresholdMinutes =
+                                    preferences[CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY]
+                                        ?: CacConfig.DEFAULT_IDLE_STOP_THRESHOLD_MINUTES,
                             ),
                         cacPasswordPresent =
                             preferences[CAC_MCP_PASSWORD_PRESENT_KEY]
@@ -328,6 +334,7 @@ class SettingsRepositoryImpl
                 preferences[CAC_DAEMON_URL_KEY] = config.daemonUrl.trim()
                 preferences[CAC_DEFAULT_ENVIRONMENT_KEY] = config.defaultEnvironment.trim()
                 preferences[CAC_DEFAULT_PROJECT_KEY] = config.defaultProject.trim()
+                preferences[CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY] = config.idleStopThresholdMinutes
             }
         }
 
@@ -336,6 +343,7 @@ class SettingsRepositoryImpl
                 preferences.remove(CAC_DAEMON_URL_KEY)
                 preferences.remove(CAC_DEFAULT_ENVIRONMENT_KEY)
                 preferences.remove(CAC_DEFAULT_PROJECT_KEY)
+                preferences.remove(CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY)
             }
         }
 
