@@ -54,6 +54,8 @@ open class InitializeModelsUseCase
          */
         private suspend fun checkModelsResult(): DownloadModelsResult {
             val localImageGenerationSupported = gpuCapabilityPort.isLocalImageGenerationSupported()
+            val mainIsApi =
+                activeModelProvider.getActiveConfiguration(ModelType.MAIN)?.isLocal == false
 
             val catalogResult = modelConfigFetcher.fetchParsedCatalog()
             val catalog =
@@ -88,11 +90,13 @@ open class InitializeModelsUseCase
                 isImageSlotSuppressed(
                     ModelType.IMAGE_GENERATION,
                     localImageGenerationSupported,
+                    mainIsApi,
                 )
             val suppressImageEditSlot =
                 isImageSlotSuppressed(
                     ModelType.IMAGE_EDIT,
                     localImageGenerationSupported,
+                    mainIsApi,
                 )
             val downloadSlice =
                 filterForDownload(
@@ -119,7 +123,14 @@ open class InitializeModelsUseCase
                         val isDeleted = asset.metadata.sha256 in softDeletedShaSet
                         val activeConfig = activeModelProvider.getActiveConfiguration(modelType)
                         val isApi = activeConfig?.isLocal == false
-                        if (!isDeleted && !isApi) {
+                        // VISION is an API slot in onboarding but never gets a persisted
+                        // API assignment (BulkAssign covers text slots only), so an
+                        // unassigned VISION under an API MAIN must be suppressed here
+                        // or a later refresh resurrects the local vision download.
+                        // An explicit local VISION assignment always wins.
+                        val suppressUnassignedVision =
+                            modelType == ModelType.VISION && mainIsApi && activeConfig == null
+                        if (!isDeleted && !isApi && !suppressUnassignedVision) {
                             put(modelType, asset)
                         }
                     }
@@ -287,28 +298,32 @@ open class InitializeModelsUseCase
         private suspend fun isImageSlotSuppressed(
             slot: ModelType,
             localImageGenerationSupported: Boolean,
+            mainIsApi: Boolean,
         ): Boolean {
             val slotConfiguration = activeModelProvider.getActiveConfiguration(slot)
             if (slotConfiguration?.isLocal == false || !localImageGenerationSupported) {
                 return true
             }
-            return slotConfiguration == null &&
-                activeModelProvider.getActiveConfiguration(ModelType.MAIN)?.isLocal == false
+            return slotConfiguration == null && mainIsApi
         }
 
         private suspend fun handleCatalogFetchFailure(
             currentModels: Map<ModelType, LocalModelAsset>,
             localImageGenerationSupported: Boolean,
         ): DownloadModelsResult {
+            val mainIsApi =
+                activeModelProvider.getActiveConfiguration(ModelType.MAIN)?.isLocal == false
             val suppressImageGenerationSlot =
                 isImageSlotSuppressed(
                     ModelType.IMAGE_GENERATION,
                     localImageGenerationSupported,
+                    mainIsApi,
                 )
             val suppressImageEditSlot =
                 isImageSlotSuppressed(
                     ModelType.IMAGE_EDIT,
                     localImageGenerationSupported,
+                    mainIsApi,
                 )
             val registryAssets = localModelRepository.getAllLocalAssets()
             val fallbackImageGenShas =

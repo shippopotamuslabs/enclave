@@ -586,6 +586,51 @@ class OnboardingViewModelTest {
             }
         }
 
+    // -------- ENC-767 LOCAL + media draft --------
+
+    @Test
+    @DisplayName("ENC-767 — LOCAL choice with media draft emits image apiSlots")
+    fun `ENC-767 LOCAL with media draft emits image apiSlots`() =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            val mediaDraft =
+                MediaProviderDraftUi(
+                    id = "media-id",
+                    displayName = "My Media",
+                    provider = ApiProviderUi.OPENAI,
+                    modelId = "dall-e-3",
+                    capability = MediaTypeUi.IMAGE,
+                    baseUrl = null,
+                    credentialAlias = "openai",
+                    apiKey = "media-key",
+                )
+            viewModel.onSaveMediaProvider(mediaDraft)
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                val event = awaitItem() as OnboardingEvent.NavigateToChat
+                assertEquals(ModelChoice.LOCAL, event.modelChoice)
+                assertEquals(
+                    setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
+                    event.apiSlots,
+                )
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     // -------- OB-RESTORED --------
 
     @Test

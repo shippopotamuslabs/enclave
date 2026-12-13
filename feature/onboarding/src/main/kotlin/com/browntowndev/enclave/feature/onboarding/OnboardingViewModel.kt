@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
+import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPolicy
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
@@ -332,8 +333,7 @@ class OnboardingViewModel
                     mediaProviderDraftDomain != null ||
                     latestState.mediaProviderDraft != null
                 ) {
-                    apiSlots.add(ModelType.IMAGE_GENERATION)
-                    apiSlots.add(ModelType.IMAGE_EDIT)
+                    apiSlots.addAll(LocalImagePackDownloadPolicy.LOCAL_IMAGE_SLOTS)
                 }
 
                 completeOnboarding()
