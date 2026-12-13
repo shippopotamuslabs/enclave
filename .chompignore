@@ -5,5 +5,9 @@
 # Room's exported schema JSON is generated from the database classes on
 # every version bump: one file is ~2,900 lines of pure noise that ate
 # the entire Chomp size budget on PR #336 (3,005 lines total, 97 real).
-# The migration code that produces it is reviewed normally.
-**/schemas/**
+# The migration code that produces it is reviewed normally. The pattern
+# is anchored to the one canonical schema root (both databases export
+# there) so a future hand-authored schemas/ directory elsewhere in the
+# repo is still reviewed normally; a new Room module exporting schemas
+# somewhere else adds its own line here.
+core/infrastructure/data/schemas/**
