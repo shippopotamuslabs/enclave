@@ -4,10 +4,10 @@ import com.browntowndev.enclave.application.port.inference.CommittedInferenceTra
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
-import com.browntowndev.enclave.application.search.InMemoryToolSearchEmbeddingCache
-import com.browntowndev.enclave.application.usecase.chat.InMemoryCommittedInferenceTranscriptStore
-import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.application.usecase.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.infrastructure.inference.InMemoryToolSearchEmbeddingCache
+import com.browntowndev.enclave.core.infrastructure.inference.InMemoryCommittedInferenceTranscriptStore
+import com.browntowndev.enclave.core.infrastructure.inference.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

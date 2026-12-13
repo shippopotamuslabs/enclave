@@ -23,6 +23,17 @@ object ToolCategoryTags {
             "generate_image" to listOf(ToolCategory.MEDIA),
             "generate_video" to listOf(ToolCategory.MEDIA),
             "generate_music" to listOf(ToolCategory.MEDIA),
+            "start_coding_session" to listOf(ToolCategory.CODING),
+            "run_command" to listOf(ToolCategory.CODING),
+            "read_file" to listOf(ToolCategory.CODING),
+            "write_file" to listOf(ToolCategory.CODING),
+            "edit_file" to listOf(ToolCategory.CODING),
+            "list_processes" to listOf(ToolCategory.CODING),
+            "read_process_log" to listOf(ToolCategory.CODING),
+            "kill_process" to listOf(ToolCategory.CODING),
+            "coding_session_status" to listOf(ToolCategory.CODING),
+            "set_coding_todos" to listOf(ToolCategory.CODING),
+            "stop_coding_session" to listOf(ToolCategory.CODING),
         )
 
     fun forTool(name: String): List<String> = byToolName[name].orEmpty().map { it.tag }

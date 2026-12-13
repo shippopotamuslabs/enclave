@@ -1,14 +1,15 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -23,6 +24,8 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -118,6 +121,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(),
     ): ChatInferenceRequestPreparer =
         ChatInferenceRequestPreparer(
+            toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             activeModelProvider = activeModelProvider,
             settingsRepository = fakeSettingsRepository(settings),
             messageRepository = fakeMessageRepository(),
@@ -126,7 +130,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             promptComposer = SearchToolPromptComposer(),
             defaultModelRepository = FakeDefaultModelPort(),
             mediaProviderRepository = FakeMediaProviderPort(),
-            mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+            mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = searchIntentClassifier,
             monotonicToolActivation = monotonicToolActivation,
@@ -151,7 +155,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     @Test
     fun CSPC_04a_deferred_tool_no_activation_catalog_bytes_identical_across_turns() =
         runTest {
-            val store = InMemoryMonotonicToolActivationStore()
+            val store = FakeMonotonicToolActivationPort()
             val preparer =
                 buildPreparer(
                     settings = SettingsData(searchEnabled = true, tavilyKeyPresent = true),
@@ -190,7 +194,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     @Test
     fun CSPC_04b_deferred_tool_flips_to_intent_activated_turn2_catalog_stable_monotonic_union() =
         runTest {
-            val store = InMemoryMonotonicToolActivationStore()
+            val store = FakeMonotonicToolActivationPort()
             val preparer =
                 buildPreparer(
                     settings =
@@ -254,7 +258,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     @Test
     fun CSPC_04c_runtime_search_tools_does_not_mutate_preparer_catalog_next_turn() =
         runTest {
-            val store = InMemoryMonotonicToolActivationStore()
+            val store = FakeMonotonicToolActivationPort()
             val preparer =
                 buildPreparer(
                     // webSearchConfigured=false so start_artifact is deferred

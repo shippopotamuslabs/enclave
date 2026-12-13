@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.application.port.download.Sha256ModelFileIntegrityVerifier
@@ -21,6 +23,7 @@ import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPor
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
@@ -33,6 +36,7 @@ import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
+import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.InferenceType
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
@@ -97,9 +101,11 @@ class InferenceFactoryImpl
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val monotonicToolActivation: MonotonicToolActivationPort,
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,
+        private val toolSearchResolverPort: ToolSearchResolverPort,
         private val compactionSummarizer: CompactionSummarizerPort,
         private val deviceMemoryProbe: DeviceMemoryProbePort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+        private val cacSessionLifecyclePort: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
         private val cryptoManager: CryptoManagerPort? = null,
     ) : InferenceFactoryPort {
@@ -702,12 +708,17 @@ class InferenceFactoryImpl
                     committedInferenceTranscripts = committedInferenceTranscripts,
                     telemetryEventPort = telemetryEventPort,
                     deviceEnvironmentRepository = deviceEnvironmentRepository,
-                    embeddingEnginePort = embeddingEnginePort,
+                    searchToolsHostCoordinator =
+                        SearchToolsHostCoordinator(
+                            embeddingEngine = embeddingEnginePort,
+                            toolSearchResolver = toolSearchResolverPort,
+                            embeddingCache = toolSearchEmbeddingCache,
+                        ),
                     monotonicToolActivation = monotonicToolActivation,
-                    toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                     compactionSummarizer = compactionSummarizer,
                     deviceMemoryProbe = deviceMemoryProbe,
                     outboundToolConfirmationPort = outboundToolConfirmationPort,
+                    cacSessionLifecycle = cacSessionLifecyclePort,
                 )
             } else {
                 service

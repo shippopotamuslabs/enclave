@@ -12,6 +12,7 @@ import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.models.messages.TextDelta
 import com.anthropic.services.blocking.MessageService
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -134,7 +135,7 @@ class LeakedToolRecoveryMutationTest {
     private class RecordingToolStreamGatePort : ToolStreamGatePort {
         val pushCalls = mutableListOf<Pair<ToolStreamGateHandle, String>>()
 
-        override fun create(allowToolCall: Boolean): ToolStreamGateHandle = ToolStreamGateHandle(nativeHandle = Unit)
+        override fun create(allowToolCall: Boolean, toolCallFormat: AgentLoopToolCallFormat): ToolStreamGateHandle = ToolStreamGateHandle(nativeHandle = Unit)
 
         override fun reset(handle: ToolStreamGateHandle) {}
 

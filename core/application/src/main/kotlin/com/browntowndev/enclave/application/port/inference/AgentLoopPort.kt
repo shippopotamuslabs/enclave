@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -13,7 +14,7 @@ interface AgentLoopPort {
     fun execute(
         initialMessages: List<ChatMessage>,
         config: AgentLoopConfig,
-        sessionContext: Map<String, String>,
+        sessionContext: AgentLoopSessionContext,
         host: AgentLoopHostCallbacks,
     ): Flow<AgentLoopEvent>
 

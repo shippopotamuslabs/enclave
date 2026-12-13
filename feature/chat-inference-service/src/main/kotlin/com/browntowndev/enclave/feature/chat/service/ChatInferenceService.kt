@@ -17,7 +17,7 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
-import com.browntowndev.enclave.application.usecase.chat.DirectChatInferenceExecutor
+import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId

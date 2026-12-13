@@ -15,6 +15,7 @@ import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPor
 class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
     val parseCalls: MutableList<String> = mutableListOf()
     val coerceProviderArgumentsCalls: MutableList<Pair<String, String>> = mutableListOf()
+    val coerceProviderArgumentsMapCalls: MutableList<Pair<String, Map<String, *>>> = mutableListOf()
     val hasLocalToolContractCalls: MutableList<String?> = mutableListOf()
     val buildToolResultMessageCalls: MutableList<String> = mutableListOf()
 
@@ -34,6 +35,10 @@ class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
     val coerceProviderArgumentsResponses: MutableMap<Pair<String, String>, ToolEnvelopeField> =
         mutableMapOf()
 
+    /** Canned [ToolEnvelopeField] responses keyed by (toolName, arguments map). */
+    val coerceProviderArgumentsMapResponses: MutableMap<Pair<String, Map<String, *>>, ToolEnvelopeField> =
+        mutableMapOf()
+
     /** Canned [Boolean] responses keyed by system prompt (nullable). */
     val hasLocalToolContractResponses: MutableMap<String?, Boolean> = mutableMapOf()
 
@@ -42,8 +47,7 @@ class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
 
     override fun parse(
         raw: String,
-        toolSemanticsJson: String,
-        toolCatalogJson: String,
+        toolNames: Collection<String>,
     ): ToolEnvelopeBatch {
         parseCalls.add(raw)
         return parseResponses[raw] ?: defaultParseResponse
@@ -52,8 +56,7 @@ class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
     override fun coerceProviderArguments(
         toolName: String,
         argsJson: String,
-        toolSemanticsJson: String,
-        toolCatalogJson: String,
+        toolNames: Collection<String>,
     ): ToolEnvelopeField {
         coerceProviderArgumentsCalls.add(toolName to argsJson)
         return coerceProviderArgumentsResponses[toolName to argsJson]
@@ -65,9 +68,28 @@ class FakeToolEnvelopeParserPort : ToolEnvelopeParserPort {
             )
     }
 
+    // The fake does not convert the map to wire JSON (that conversion is owned
+    // by the infrastructure implementation, ENC-695): seed
+    // [coerceProviderArgumentsMapResponses] for a canned result, otherwise the
+    // default result carries an empty-object argumentsJson.
+    override fun coerceProviderArguments(
+        toolName: String,
+        arguments: Map<String, *>,
+        toolNames: Collection<String>,
+    ): ToolEnvelopeField {
+        coerceProviderArgumentsMapCalls.add(toolName to arguments)
+        return coerceProviderArgumentsMapResponses[toolName to arguments]
+            ?: ToolEnvelopeField(
+                toolName = toolName,
+                argumentsJson = "{}",
+                repaired = false,
+                repairs = emptyList(),
+            )
+    }
+
     override fun hasLocalToolContract(
         systemPrompt: String?,
-        toolCatalogJson: String,
+        toolNames: Collection<String>,
     ): Boolean {
         hasLocalToolContractCalls.add(systemPrompt)
         return hasLocalToolContractResponses[systemPrompt] ?: (

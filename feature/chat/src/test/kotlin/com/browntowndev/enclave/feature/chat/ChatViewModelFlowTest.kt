@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.BeforeEach
@@ -58,7 +58,7 @@ class ChatViewModelFlowTest {
                 toolExecutionEventPort = toolExecutionEventPort,
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
-                activeChatTurnSnapshotPort = ActiveChatTurnStore(),
+                activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
                 playbackController = FakeTtsPlaybackController(),
                 studioRepository = FakeStudioPort(),
                 shareChatUseCase = shareChatUseCase,

@@ -12,12 +12,11 @@ import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenc
 import com.browntowndev.enclave.application.port.inference.NoopOnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.application.usecase.chat.DirectChatInferenceExecutor
-import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
+import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -27,11 +26,13 @@ import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
@@ -102,7 +103,7 @@ class ChatInferenceServiceTest {
     private val activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort()
     private val defaultModelRepository = FakeDefaultModelPort()
     private val mediaProviderRepository = FakeMediaProviderPort()
-    private val mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase())
+    private val mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort()
     private val getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
     private val extractedUrlTracker = FakeExtractedUrlTracker()
     private val chatRepository = FakeChatPort()
@@ -113,7 +114,7 @@ class ChatInferenceServiceTest {
             embeddingEngine = embeddingEnginePort,
             extractedUrlTracker = extractedUrlTracker,
         )
-    private val monotonicToolActivation = InMemoryMonotonicToolActivationStore()
+    private val monotonicToolActivation = FakeMonotonicToolActivationPort()
     private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort
     private val inferenceLockManager = InferenceLockManagerImpl()
 
@@ -141,7 +142,7 @@ class ChatInferenceServiceTest {
                 promptComposer,
                 defaultModelRepository,
                 mediaProviderRepository,
-                mediaToolDefinitionFactory,
+                mediaToolDefinitionFactoryPort,
                 getProviderCapabilitiesUseCase,
                 searchIntentClassifier = searchIntentClassifier,
                 toolExecutor = toolExecutor,
@@ -149,6 +150,7 @@ class ChatInferenceServiceTest {
                 monotonicToolActivation = monotonicToolActivation,
                 committedInferencePrompts = committedInferencePrompts,
                 onDeviceInferenceCancellation = NoopOnDeviceInferenceCancellationPort,
+                toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
             )
         service.chatGenerationProgressPersister = chatGenerationProgressPersister
         service.publishActiveChatTurnSnapshotUseCase = PublishActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort)

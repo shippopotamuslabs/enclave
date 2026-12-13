@@ -17,7 +17,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.usecase.chat.ActiveChatTurnStore
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -65,7 +65,7 @@ class ChatViewModelHapticsStateTest {
                 activeModelProvider = activeModelProvider,
                 toolExecutionEventPort = toolExecutionEventPort,
                 errorHandler = FakeViewModelErrorHandler(),
-                activeChatTurnSnapshotPort = ActiveChatTurnStore(),
+                activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
                 playbackController = FakeTtsPlaybackController(),
                 studioRepository = FakeStudioPort(),
                 shareChatUseCase = FakeShareChatUseCase(),

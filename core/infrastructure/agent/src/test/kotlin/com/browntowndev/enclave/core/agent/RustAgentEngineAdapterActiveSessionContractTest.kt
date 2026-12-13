@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.agent
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -47,7 +48,7 @@ class RustAgentEngineAdapterActiveSessionContractTest {
                 .execute(
                     initialMessages = listOf(ChatMessage(Role.USER, "first")),
                     config = config(),
-                    sessionContext = emptyMap(),
+                    sessionContext = AgentLoopSessionContext(),
                     host = stopHost(),
                 ).toList()
 
@@ -59,7 +60,7 @@ class RustAgentEngineAdapterActiveSessionContractTest {
                     .execute(
                         initialMessages = listOf(ChatMessage(Role.USER, "second")),
                         config = config(),
-                        sessionContext = emptyMap(),
+                        sessionContext = AgentLoopSessionContext(),
                         host = stopHost(onTurn = {
                             turnEntered.complete(Unit)
                             releaseTurn.await()
@@ -94,7 +95,7 @@ class RustAgentEngineAdapterActiveSessionContractTest {
                     .execute(
                         initialMessages = listOf(ChatMessage(Role.USER, "first")),
                         config = config(),
-                        sessionContext = emptyMap(),
+                        sessionContext = AgentLoopSessionContext(),
                         host = stopHost(onTurn = {
                             turn1Entered.complete(Unit)
                             release1.await()
@@ -110,7 +111,7 @@ class RustAgentEngineAdapterActiveSessionContractTest {
                     .execute(
                         initialMessages = listOf(ChatMessage(Role.USER, "second")),
                         config = config(),
-                        sessionContext = emptyMap(),
+                        sessionContext = AgentLoopSessionContext(),
                         host = stopHost(onTurn = {
                             turn2Entered.complete(Unit)
                             release2.await()
@@ -142,12 +143,9 @@ class RustAgentEngineAdapterActiveSessionContractTest {
             override suspend fun completeModelTurn(
                 sessionMessages: List<AgentLoopMessage>,
                 systemPrompt: String,
-                toolsSchemaJson: String,
+                activeToolNames: List<String>,
                 allowToolCall: Boolean,
-                contextReferences: List<AgentContextReference>,
-                stateLedgerJson: String?,
-                toolContextIndexJson: String?,
-                fileContextIndexJson: String?,
+                contextReferenceIds: List<String>,
                 cacheHints: List<String>,
                 transcriptRevision: Long,
                 onTextToken: suspend (String) -> Unit,
@@ -179,7 +177,6 @@ class RustAgentEngineAdapterActiveSessionContractTest {
                 AgentLoopSessionIoParams(
                     provider = "TEST",
                     contextWindowTokens = 128_000u,
-                    toolsSchemaJson = "[]",
                     systemPrompt = "system",
                 ),
         )

@@ -1,9 +1,8 @@
 package com.browntowndev.enclave.feature.chat.service
 
 import android.content.ContextWrapper
-import com.browntowndev.enclave.application.usecase.chat.DirectChatInferenceExecutor
+import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -11,11 +10,14 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
@@ -88,6 +90,8 @@ class FakeChatInferenceServiceStarter : ChatInferenceServiceStarter(ContextWrapp
 /** Recording [DirectChatInferenceExecutor] fake (ENC-28), wired with :core:support:testing fakes. */
 class FakeDirectChatInferenceExecutor :
     DirectChatInferenceExecutor(
+        monotonicToolActivation = FakeMonotonicToolActivationPort(),
+        toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
         inferenceFactory = FakeInferenceFactory(),
         activeModelProvider = FakeActiveModelProvider(),
         messageRepository = FakeMessagePort(),
@@ -97,7 +101,7 @@ class FakeDirectChatInferenceExecutor :
         promptComposer = FakePromptComposer(),
         defaultModelRepository = FakeDefaultModelPort(),
         mediaProviderRepository = FakeMediaProviderPort(),
-        mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+        mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
         getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
         searchIntentClassifier = FakeSearchIntentClassifier(),
         toolExecutor = FakeToolExecutor(),
