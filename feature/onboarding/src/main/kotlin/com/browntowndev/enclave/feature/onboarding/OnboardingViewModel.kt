@@ -38,6 +38,8 @@ import com.browntowndev.enclave.core.ui.component.byok.freshApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.byok.toUi
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
 @HiltViewModel
@@ -54,6 +56,7 @@ class OnboardingViewModel
         private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
         private val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase,
         private val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
+        private val fetchOpenRouterModelEndpointsUseCase: FetchOpenRouterModelEndpointsUseCase,
         private val loggingPort: LoggingPort,
     ) : ViewModel() {
         companion object {
@@ -334,6 +337,46 @@ class OnboardingViewModel
                         connectionTestStatus =
                             if (result.isSuccess) ApiConnectionTestStatus.SUCCESS else ApiConnectionTestStatus.IDLE,
                     )
+                }
+            }
+        }
+
+        fun onShowOpenRouterProvidersSheet(show: Boolean) {
+            if (!show) {
+                _uiState.update { it.copy(isOpenRouterProvidersSheetOpen = false) }
+                return
+            }
+            val state = _uiState.value
+            val modelId = state.apiModelPresetDraft.modelId
+            if (modelId.isBlank()) return
+            _uiState.update {
+                it.copy(
+                    isOpenRouterProvidersSheetOpen = true,
+                    openRouterEndpointsState = OpenRouterEndpointsUiState(isLoading = true),
+                )
+            }
+            viewModelScope.launch {
+                try {
+                    val endpoints =
+                        fetchOpenRouterModelEndpointsUseCase(
+                            modelId = modelId,
+                            currentApiKey = state.apiKey,
+                            credentialAlias = state.apiModelAssetDraft.credentialAlias.takeIf { it.isNotBlank() },
+                            baseUrl = state.apiModelAssetDraft.baseUrl,
+                        )
+                    _uiState.update {
+                        it.copy(
+                            openRouterEndpointsState =
+                                OpenRouterEndpointsUiState(endpoints = endpoints.map { it.toUi() }),
+                        )
+                    }
+                } catch (e: Exception) {
+                    loggingPort.error(TAG, "OpenRouter endpoint fetch failed", e)
+                    _uiState.update {
+                        it.copy(
+                            openRouterEndpointsState = OpenRouterEndpointsUiState(hasError = true),
+                        )
+                    }
                 }
             }
         }

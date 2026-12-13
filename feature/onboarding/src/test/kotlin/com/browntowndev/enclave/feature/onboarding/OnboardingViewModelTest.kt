@@ -36,6 +36,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboarding
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
+import com.browntowndev.enclave.domain.usecase.usecase.FakeFetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeLoggingPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -60,6 +61,7 @@ class OnboardingViewModelTest {
     private lateinit var fakeTtsRepository: FakeTtsProviderPort
     private lateinit var fakeMediaRepository: FakeMediaProviderPort
     private lateinit var fakeFetchModels: FakeFetchApiProviderModelsUseCase
+    private lateinit var fakeOpenRouterEndpoints: FakeFetchOpenRouterModelEndpointsUseCase
     private lateinit var fakeFetchDetail: FakeFetchApiProviderModelDetailUseCase
     private lateinit var fakeResolveFlowMode: FakeResolveOnboardingFlowModeUseCase
     private lateinit var discoverModels: DiscoverApiModelsUseCase
@@ -77,6 +79,7 @@ class OnboardingViewModelTest {
         fakeMediaRepository = FakeMediaProviderPort()
         // Default: discovery returns an empty catalog.
         fakeFetchModels = FakeFetchApiProviderModelsUseCase()
+        fakeOpenRouterEndpoints = FakeFetchOpenRouterModelEndpointsUseCase()
         fakeFetchDetail = FakeFetchApiProviderModelDetailUseCase()
         fakeResolveFlowMode = FakeResolveOnboardingFlowModeUseCase()
         discoverModels = DiscoverApiModelsUseCase(fakeFetchModels, fakeFetchDetail)
@@ -95,6 +98,7 @@ class OnboardingViewModelTest {
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                 applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
+                fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                 loggingPort = fakeLogging,
             )
     }
@@ -112,6 +116,7 @@ class OnboardingViewModelTest {
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
+                fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
             loggingPort = fakeLogging,
         )
     }
@@ -909,5 +914,43 @@ class OnboardingViewModelTest {
 
             viewModel.onProviderSelected(CoreApiProviderUi.DEEPSEEK)
             assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
+        }
+
+    @Test
+    fun `showOpenRouterProvidersSheet fetches endpoints and dismiss closes`() =
+        runTest {
+            fakeOpenRouterEndpoints.endpointsToReturn =
+                listOf(
+                    com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint(
+                        providerName = "Anthropic",
+                        providerSlug = "anthropic",
+                        contextLength = 200000,
+                        promptPriceUsdPerMillion = 3.0,
+                        completionPriceUsdPerMillion = 15.0,
+                        quantization = "fp16",
+                        isOperational = true,
+                        uptime1d = 99.0,
+                        latency30m = 1.2,
+                        throughput30m = 40.0,
+                    ),
+                )
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onApiKeyChanged("sk-test")
+            viewModel.onModelSelected("openrouter/gpt-4o")
+
+            viewModel.onShowOpenRouterProvidersSheet(true)
+            advanceUntilIdle()
+
+            val openState = viewModel.uiState.value
+            assertTrue(openState.isOpenRouterProvidersSheetOpen)
+            assertEquals(1, fakeOpenRouterEndpoints.callCount)
+            assertEquals("openrouter/gpt-4o", fakeOpenRouterEndpoints.lastModelId)
+            assertEquals(1, openState.openRouterEndpointsState.endpoints.size)
+            assertEquals("anthropic", openState.openRouterEndpointsState.endpoints[0].providerSlug)
+            assertFalse(openState.openRouterEndpointsState.isLoading)
+
+            viewModel.onShowOpenRouterProvidersSheet(false)
+            assertFalse(viewModel.uiState.value.isOpenRouterProvidersSheetOpen)
         }
 }

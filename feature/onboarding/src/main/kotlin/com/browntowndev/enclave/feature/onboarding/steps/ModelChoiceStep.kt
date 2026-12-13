@@ -34,33 +34,77 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.feature.onboarding.ModelChoice
 
 @Composable
 fun ModelChoiceStep(
     selectedModelChoice: ModelChoice,
     selectedProvider: ApiProviderUi?,
+    apiModelAssetDraft: ApiModelAssetUi,
+    apiModelPresetDraft: ApiModelConfigUi,
+    apiModelDiscovery: ApiModelDiscoveryUiState,
+    apiModelParameterSupport: ApiModelParameterSupportUi,
+    connectionTestStatus: ApiConnectionTestStatus,
     apiKey: String,
-    baseUrl: String,
-    discoveredModels: List<DiscoveredApiModelUi>,
-    selectedModelId: String,
-    isDiscoveringModels: Boolean,
     discoveryError: String?,
+    openRouterEndpointsState: OpenRouterEndpointsUiState,
+    isOpenRouterProvidersSheetOpen: Boolean,
     onModelChoiceSelected: (ModelChoice) -> Unit,
     onProviderSelected: (ApiProviderUi) -> Unit,
     onApiKeyChanged: (String) -> Unit,
-    onBaseUrlChanged: (String) -> Unit,
-    onDiscoverModels: () -> Unit,
-    onModelSelected: (String) -> Unit,
+    onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
+    onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
+    onTestApiProviderConnection: () -> Unit,
+    discoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val borderColor = enclaveBorderColor()
     val scrollState = rememberScrollState()
-    var showConfigureSheet by remember { mutableStateOf(false) }
+    var showConfigureStep by remember { mutableStateOf(false) }
+
+    if (showConfigureStep && selectedProvider != null) {
+        ApiProviderConfigureStep(
+            asset = apiModelAssetDraft,
+            preset = apiModelPresetDraft,
+            parameterSupport = apiModelParameterSupport,
+            discovery = apiModelDiscovery,
+            connectionTestStatus = connectionTestStatus,
+            apiKey = apiKey,
+            discoveryError = discoveryError,
+            openRouterEndpointsState = openRouterEndpointsState,
+            isOpenRouterProvidersSheetOpen = isOpenRouterProvidersSheetOpen,
+            discoveryCallbacks = discoveryCallbacks,
+            onAssetChange = onApiModelAssetFieldChange,
+            onApiKeyChange = onApiKeyChanged,
+            onConfigChange = onApiModelConfigFieldChange,
+            onTestConnection = onTestApiProviderConnection,
+            onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
+            onConfirm = { showConfigureStep = false },
+            onBack = { showConfigureStep = false },
+            modifier = modifier,
+        )
+        return
+    }
+
+    val isConfigured =
+        apiProviderConfigureConfirmEnabled(
+            asset = apiModelAssetDraft,
+            preset = apiModelPresetDraft,
+            parameterSupport = apiModelParameterSupport,
+            apiKey = apiKey,
+        )
 
     val canContinue =
         when (selectedModelChoice) {
@@ -213,7 +257,7 @@ fun ModelChoiceStep(
                                         ).clickable {
                                             onProviderSelected(provider)
                                             if (isSelected) {
-                                                showConfigureSheet = true
+                                                showConfigureStep = true
                                             }
                                         }.semantics { contentDescription = label }
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -229,9 +273,13 @@ fun ModelChoiceStep(
                                     color = if (isSelected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.textPrimary,
                                 )
                                 if (isSelected) {
-                                    val isConfigured = apiKey.isNotBlank() && selectedModelId.isNotBlank()
                                     Text(
-                                        text = if (isConfigured) "Configured" else "Tap to configure",
+                                        text = if (isConfigured) "Configured" else "Configure",
+                                        modifier =
+                                            Modifier
+                                                .clickable { showConfigureStep = true }
+                                                .semantics { contentDescription = "Configure ${provider.displayName}" }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
                                         style = EnclaveThemeAccessor.spec.typography.labelSmall,
                                         color = EnclaveThemeAccessor.colors.accent,
                                     )
@@ -261,8 +309,8 @@ fun ModelChoiceStep(
                 text = "CONTINUE",
                 onClick = {
                     if (selectedModelChoice == ModelChoice.API) {
-                        if (apiKey.isBlank() || selectedModelId.isBlank()) {
-                            showConfigureSheet = true
+                        if (!isConfigured) {
+                            showConfigureStep = true
                         } else {
                             onNext()
                         }
@@ -276,26 +324,6 @@ fun ModelChoiceStep(
         }
     }
 
-    if (showConfigureSheet && selectedProvider != null) {
-        ApiProviderConfigureBottomSheet(
-            provider = selectedProvider,
-            apiKey = apiKey,
-            baseUrl = baseUrl,
-            discoveredModels = discoveredModels,
-            selectedModelId = selectedModelId,
-            isDiscoveringModels = isDiscoveringModels,
-            discoveryError = discoveryError,
-            onApiKeyChanged = onApiKeyChanged,
-            onBaseUrlChanged = onBaseUrlChanged,
-            onDiscoverModels = onDiscoverModels,
-            onModelSelected = onModelSelected,
-            onDismiss = { showConfigureSheet = false },
-            onSave = {
-                showConfigureSheet = false
-                onNext()
-            },
-        )
-    }
 }
 
 @Preview(name = "ModelChoiceStep — Light", showBackground = true)
@@ -305,18 +333,43 @@ internal fun ModelChoiceStepLightPreview() {
         ModelChoiceStep(
             selectedModelChoice = ModelChoice.LOCAL,
             selectedProvider = null,
+            apiModelAssetDraft =
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "Anthropic",
+                    provider = ApiProviderUi.ANTHROPIC,
+                    baseUrl = null,
+                    credentialAlias = "",
+                    configurations = emptyList(),
+                ),
+            apiModelPresetDraft =
+                ApiModelConfigUi(displayName = "", modelId = ""),
+            apiModelDiscovery =
+                ApiModelDiscoveryUiState(
+                    models = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
+                    filteredModels = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
+                ),
+            apiModelParameterSupport = ApiModelParameterSupportUi.DEFAULT,
+            connectionTestStatus = ApiConnectionTestStatus.IDLE,
             apiKey = "",
-            baseUrl = "",
-            discoveredModels = emptyList(),
-            selectedModelId = "",
-            isDiscoveringModels = false,
             discoveryError = null,
+            openRouterEndpointsState = OpenRouterEndpointsUiState(),
+            isOpenRouterProvidersSheetOpen = false,
             onModelChoiceSelected = {},
             onProviderSelected = {},
             onApiKeyChanged = {},
-            onBaseUrlChanged = {},
-            onDiscoverModels = {},
-            onModelSelected = {},
+            onApiModelAssetFieldChange = {},
+            onApiModelConfigFieldChange = {},
+            onTestApiProviderConnection = {},
+            discoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
+            onShowOpenRouterProvidersSheet = {},
             onNext = {},
             onPrevious = {},
         )
@@ -330,18 +383,43 @@ internal fun ModelChoiceStepDarkPreview() {
         ModelChoiceStep(
             selectedModelChoice = ModelChoice.API,
             selectedProvider = ApiProviderUi.OPENROUTER,
+            apiModelAssetDraft =
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "OpenRouter",
+                    provider = ApiProviderUi.OPENROUTER,
+                    baseUrl = null,
+                    credentialAlias = "",
+                    configurations = emptyList(),
+                ),
+            apiModelPresetDraft =
+                ApiModelConfigUi(displayName = "Creative", modelId = "openrouter/gpt-4o"),
+            apiModelDiscovery =
+                ApiModelDiscoveryUiState(
+                    models = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
+                    filteredModels = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
+                ),
+            apiModelParameterSupport = ApiModelParameterSupportUi.DEFAULT,
+            connectionTestStatus = ApiConnectionTestStatus.IDLE,
             apiKey = "sk-test",
-            baseUrl = "",
-            discoveredModels = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
-            selectedModelId = "openrouter/gpt-4o",
-            isDiscoveringModels = false,
             discoveryError = null,
+            openRouterEndpointsState = OpenRouterEndpointsUiState(),
+            isOpenRouterProvidersSheetOpen = false,
             onModelChoiceSelected = {},
             onProviderSelected = {},
             onApiKeyChanged = {},
-            onBaseUrlChanged = {},
-            onDiscoverModels = {},
-            onModelSelected = {},
+            onApiModelAssetFieldChange = {},
+            onApiModelConfigFieldChange = {},
+            onTestApiProviderConnection = {},
+            discoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
+            onShowOpenRouterProvidersSheet = {},
             onNext = {},
             onPrevious = {},
         )

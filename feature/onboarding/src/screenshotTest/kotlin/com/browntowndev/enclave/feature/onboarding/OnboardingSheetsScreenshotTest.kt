@@ -6,81 +6,113 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
-import com.browntowndev.enclave.feature.onboarding.steps.ApiProviderConfigureSheetContent
+import com.browntowndev.enclave.feature.onboarding.steps.ApiProviderConfigureStep
 import com.browntowndev.enclave.feature.onboarding.steps.MediaConfigureSheetContent
 import com.browntowndev.enclave.feature.onboarding.steps.TtsConfigureSheetContent
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 
 /**
- * Staged-sheet goldens for the three onboarding configure sheets (ENC-440):
- * production sheet bodies (extracted `*SheetContent` composables) staged on
- * the shared ENC-444 harness, both families x Light + Dark. The live
- * `EnclaveModalBottomSheet` wrapper records blank in the preview harness,
- * so staging pins the same sheet chrome the wrapper passes.
+ * Goldens for the onboarding configure surfaces, both families x Light + Dark:
+ * the BYOK full-screen configure step (ENC-724, replaces the API sheet) and
+ * the TTS/Media sheet bodies staged on the shared ENC-444 harness.
  */
 
-// --- ApiProvider configure sheet --------------------------------------------
+// --- ApiProvider configure step ---------------------------------------------
+// Full-screen step (ENC-724) replaces the old ApiProvider configure sheet:
+// the shared Settings BYOK forms in a scrolling body with pinned CONFIRM.
 
 @PreviewTest
-@Preview(name = "OnboardingApiSheet Tonal Light", showBackground = true)
+@Preview(name = "OnboardingApiConfigure Tonal Light", showBackground = true)
 @Composable
-fun OnboardingApiSheetTonalLightPreview() {
+fun OnboardingApiConfigureTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingApiSheetSample()
+        OnboardingApiConfigureSample()
     }
 }
 
 @PreviewTest
-@Preview(name = "OnboardingApiSheet Tonal Dark", showBackground = true)
+@Preview(name = "OnboardingApiConfigure Tonal Dark", showBackground = true)
 @Composable
-fun OnboardingApiSheetTonalDarkPreview() {
+fun OnboardingApiConfigureTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingApiSheetSample()
+        OnboardingApiConfigureSample()
     }
 }
 
 @PreviewTest
-@Preview(name = "OnboardingApiSheet Neo Light", showBackground = true)
+@Preview(name = "OnboardingApiConfigure Neo Light", showBackground = true)
 @Composable
-fun OnboardingApiSheetNeoLightPreview() {
+fun OnboardingApiConfigureNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingApiSheetSample()
+        OnboardingApiConfigureSample()
     }
 }
 
 @PreviewTest
-@Preview(name = "OnboardingApiSheet Neo Dark", showBackground = true)
+@Preview(name = "OnboardingApiConfigure Neo Dark", showBackground = true)
 @Composable
-fun OnboardingApiSheetNeoDarkPreview() {
+fun OnboardingApiConfigureNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingApiSheetSample()
+        OnboardingApiConfigureSample()
     }
 }
 
 @Composable
-private fun OnboardingApiSheetSample() {
-    EnclaveStagedSheet {
-        ApiProviderConfigureSheetContent(
-            provider = ApiProviderUi.OPENROUTER,
-            apiKey = "sk-test",
-            baseUrl = "",
-            discoveredModels =
-                listOf(
-                    DiscoveredApiModelUi(modelId = "openrouter/gpt-4o"),
-                    DiscoveredApiModelUi(modelId = "openrouter/claude-sonnet"),
-                ),
-            selectedModelId = "openrouter/gpt-4o",
-            isDiscoveringModels = false,
-            discoveryError = null,
-            onApiKeyChanged = {},
-            onBaseUrlChanged = {},
-            onDiscoverModels = {},
-            onModelSelected = {},
-            onDismiss = {},
-            onSave = {},
-        )
-    }
+private fun OnboardingApiConfigureSample() {
+    ApiProviderConfigureStep(
+        asset =
+            ApiModelAssetUi(
+                credentialsId = "",
+                displayName = "OpenRouter",
+                provider = ApiProviderUi.OPENROUTER,
+                baseUrl = "https://openrouter.ai/api/v1",
+                credentialAlias = "",
+                configurations = emptyList(),
+            ),
+        preset =
+            ApiModelConfigUi(
+                displayName = "Creative",
+                modelId = "openrouter/gpt-4o",
+                contextWindow = "128000",
+            ),
+        parameterSupport = ApiModelParameterSupportUi.DEFAULT,
+        discovery =
+            ApiModelDiscoveryUiState(
+                models =
+                    listOf(
+                        DiscoveredApiModelUi(modelId = "openrouter/gpt-4o", name = "GPT-4o", contextWindowTokens = 128000),
+                        DiscoveredApiModelUi(modelId = "openrouter/claude-sonnet", name = "Claude Sonnet"),
+                    ),
+            ),
+        connectionTestStatus = ApiConnectionTestStatus.IDLE,
+        apiKey = "sk-test",
+        discoveryError = null,
+        openRouterEndpointsState = OpenRouterEndpointsUiState(),
+        isOpenRouterProvidersSheetOpen = false,
+        discoveryCallbacks =
+            ModelDiscoveryFieldCallbacks(
+                onFetchModels = {},
+                onUpdateSearchQuery = {},
+                onToggleProviderFilter = {},
+                onClearProviderFilters = {},
+                onUpdateSortOption = {},
+            ),
+        onAssetChange = {},
+        onApiKeyChange = {},
+        onConfigChange = {},
+        onTestConnection = {},
+        onShowOpenRouterProvidersSheet = {},
+        onConfirm = {},
+        onBack = {},
+    )
 }
 
 // --- TTS configure sheet -----------------------------------------------------

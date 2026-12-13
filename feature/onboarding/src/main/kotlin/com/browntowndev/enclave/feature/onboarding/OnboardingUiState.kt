@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 
 data class OnboardingUiState(
     val flowMode: OnboardingFlowModeUi = OnboardingFlowModeUi.FULL,
@@ -29,6 +30,8 @@ data class OnboardingUiState(
     val apiModelDiscovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
     val apiModelParameterSupport: ApiModelParameterSupportUi = ApiModelParameterSupportUi.DEFAULT,
     val connectionTestStatus: ApiConnectionTestStatus = ApiConnectionTestStatus.IDLE,
+    val openRouterEndpointsState: OpenRouterEndpointsUiState = OpenRouterEndpointsUiState(),
+    val isOpenRouterProvidersSheetOpen: Boolean = false,
     val apiKey: String = "",
     val discoveryError: String? = null,
     val isSaving: Boolean = false,

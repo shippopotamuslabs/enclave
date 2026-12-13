@@ -14,6 +14,13 @@ import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
 import com.browntowndev.enclave.feature.onboarding.steps.ModelChoiceStep
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 
 /**
  * Per-step goldens for the onboarding pager steps covered by ENC-440
@@ -72,18 +79,38 @@ private fun OnboardingModelChoiceLocalSample() {
         ModelChoiceStep(
             selectedModelChoice = ModelChoice.LOCAL,
             selectedProvider = null,
+            apiModelAssetDraft =
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "",
+                    provider = ApiProviderUi.ANTHROPIC,
+                    baseUrl = null,
+                    credentialAlias = "",
+                    configurations = emptyList(),
+                ),
+            apiModelPresetDraft = ApiModelConfigUi(),
+            apiModelDiscovery = ApiModelDiscoveryUiState(),
+            apiModelParameterSupport = ApiModelParameterSupportUi.DEFAULT,
+            connectionTestStatus = ApiConnectionTestStatus.IDLE,
             apiKey = "",
-            baseUrl = "",
-            discoveredModels = emptyList(),
-            selectedModelId = "",
-            isDiscoveringModels = false,
             discoveryError = null,
+            openRouterEndpointsState = OpenRouterEndpointsUiState(),
+            isOpenRouterProvidersSheetOpen = false,
             onModelChoiceSelected = {},
             onProviderSelected = {},
             onApiKeyChanged = {},
-            onBaseUrlChanged = {},
-            onDiscoverModels = {},
-            onModelSelected = {},
+            onApiModelAssetFieldChange = {},
+            onApiModelConfigFieldChange = {},
+            onTestApiProviderConnection = {},
+            discoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
+            onShowOpenRouterProvidersSheet = {},
             onNext = {},
             onPrevious = {},
         )
@@ -139,18 +166,42 @@ private fun OnboardingModelChoiceApiSample() {
         ModelChoiceStep(
             selectedModelChoice = ModelChoice.API,
             selectedProvider = ApiProviderUi.OPENROUTER,
+            apiModelAssetDraft =
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "OpenRouter",
+                    provider = ApiProviderUi.OPENROUTER,
+                    baseUrl = "https://openrouter.ai/api/v1",
+                    credentialAlias = "",
+                    configurations = emptyList(),
+                ),
+            apiModelPresetDraft =
+                ApiModelConfigUi(displayName = "Creative", modelId = "openrouter/gpt-4o"),
+            apiModelDiscovery =
+                ApiModelDiscoveryUiState(
+                    models = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
+                ),
+            apiModelParameterSupport = ApiModelParameterSupportUi.DEFAULT,
+            connectionTestStatus = ApiConnectionTestStatus.IDLE,
             apiKey = "sk-test",
-            baseUrl = "",
-            discoveredModels = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
-            selectedModelId = "openrouter/gpt-4o",
-            isDiscoveringModels = false,
             discoveryError = null,
+            openRouterEndpointsState = OpenRouterEndpointsUiState(),
+            isOpenRouterProvidersSheetOpen = false,
             onModelChoiceSelected = {},
             onProviderSelected = {},
             onApiKeyChanged = {},
-            onBaseUrlChanged = {},
-            onDiscoverModels = {},
-            onModelSelected = {},
+            onApiModelAssetFieldChange = {},
+            onApiModelConfigFieldChange = {},
+            onTestApiProviderConnection = {},
+            discoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
+            onShowOpenRouterProvidersSheet = {},
             onNext = {},
             onPrevious = {},
         )
