@@ -21,6 +21,18 @@ runs:
         key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
         restore-keys: |
           ${{ runner.os }}-gradle-deps-
+    # JDK toolchain cache (ENC-831): the foojay resolver provisions the
+    # JDK 25 test toolchain (root build forces a 25 launcher for Test
+    # tasks, ENC-617) plus the daemon JDK 21 into .ci-gradle-home/jdks on
+    # every cold job. Separate entry keyed on the toolchain pins so a
+    # JDK bump busts it (and it cannot evict the dependency cache).
+    - uses: actions/cache@v4
+      with:
+        path: |
+          .ci-gradle-home/jdks
+        key: ${{ runner.os }}-gradle-jdks-${{ hashFiles('gradle/gradle-daemon-jvm.properties', 'build.gradle.kts', 'settings.gradle.kts') }}
+        restore-keys: |
+          ${{ runner.os }}-gradle-jdks-
     # Build cache (ENC-547, ENC-546 item 3): org.gradle.caching=true
     # writes to .ci-gradle-home/caches/build-cache-1, which the deps-only
     # cache above never persisted, so every job recompiled cold. Kept as

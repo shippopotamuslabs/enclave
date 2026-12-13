@@ -10,14 +10,11 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 import java.util.UUID
 
-@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
-@Tag("slow")
+@ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 class CascadeBehaviorTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
 

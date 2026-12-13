@@ -14,9 +14,8 @@ Usage:
   agentflow_quarantine.py --quarantine FILE --event pull_request|push
   agentflow_quarantine.py --quarantine FILE --check [--repo ROOT]
 
-The generator emits ONLY the exclude blocks; the shared :core:infrastructure:data
-forkEvery mitigation lives in ci-test-init-base.gradle (ENC-253),
-written by ci.yml before appending this output.
+The generator emits ONLY the exclude blocks; ci.yml creates the init
+script empty and appends this output to it (ENC-828).
 
 Stdlib only, so it runs on a bare runner.
 """
