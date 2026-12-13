@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Stdlib unittest for agentflow_quarantine.py. Run:
-    python3 .github/scripts/test_agentflow_quarantine.py
+"""Stdlib unittest for quarantine.py. Run:
+    python3 .github/scripts/test_quarantine.py
 (Wired into CI by the quarantine-tests job in ci.yml.)
 """
 
@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import agentflow_quarantine as aq
+import quarantine as aq
 
 SAMPLE = json.dumps({
     "version": 1,

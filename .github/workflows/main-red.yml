@@ -1,14 +1,12 @@
 name: Main Red
 
-# Main-red (ENC-583, contracts/AGENTFLOW.md section 6): a plain
+# Main-red (ENC-583, contracts/WORKFLOW.md section 2): a plain
 # failure signal, nothing automated beyond it. When a push-to-main
 # CI run completes and fails, this workflow runs and fails visibly,
 # naming the failing commit and the failed jobs. There is no
 # bisect, no automatic Linear ticket, no reopened ticket, and no
 # automatic revert: fixing forward (or reverting by hand) is a
-# human/agent decision on the day. `verified` does not advance
-# past a red range (section 5), so releases stay contained while
-# main is red.
+# human/agent decision on the day.
 #
 # Cancellation guard: only completed-and-failed push runs trigger
 # this workflow. Runs cancelled because a newer push superseded

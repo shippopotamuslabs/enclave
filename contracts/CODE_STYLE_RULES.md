@@ -22,7 +22,7 @@ classification). This file keeps Enclave examples and enforcement only.
   `@Suppress` + one-line justification; never `verify` in ViewModel tests.
 - Coverage mandate and exemptions: `AGENTS.md` §3.
 - Formatting (ktlint) is advisory, not a CI gate — fix what it reports in
-  touched code, but the land-gate composition lives in `AGENTFLOW.md`.
+  touched code; the CI gate composition lives in `contracts/WORKFLOW.md`.
 
 | Element | Convention | Example |
 |---|---|---|

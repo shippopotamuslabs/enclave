@@ -116,4 +116,4 @@ No blocking work in composables; stable keys on all lazy-list items.
 
 `./gradlew :core:domain:assembleDebug :core:application:assembleDebug`,
 `./gradlew :app:assembleDebug` for app/graph changes, `./gradlew detekt`, and
-`verifyModuleGraph` when module edges change. Issue tracking: `AGENTFLOW.md`.
+`verifyModuleGraph` when module edges change. Issue tracking: Linear (ENC team).
