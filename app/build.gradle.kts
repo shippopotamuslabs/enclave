@@ -277,28 +277,6 @@ configurations.all {
 // per-variant check therefore also parses the merged ELF's program
 // headers and fails below that alignment.
 
-// Little-endian field readers for the sqlite-vec ELF packaging check
-// (ENC-697): the header and program-header decodes below are one-line
-// reads through these instead of repeated byte-loop scaffolding.
-fun ByteArray.u16le(offset: Int): Int =
-    (this[offset].toInt() and 0xFF) or ((this[offset + 1].toInt() and 0xFF) shl 8)
-
-fun ByteArray.u32le(offset: Int): Long {
-    var value = 0L
-    for (i in 0 until 4) {
-        value = value or ((this[offset + i].toLong() and 0xFF) shl (8 * i))
-    }
-    return value
-}
-
-fun ByteArray.u64le(offset: Int): Long {
-    var value = 0L
-    for (i in 0 until 8) {
-        value = value or ((this[offset + i].toLong() and 0xFF) shl (8 * i))
-    }
-    return value
-}
-
 val verifySqliteVecPackaging =
     tasks.register("verifySqliteVecPackaging") {
         group = "verification"
@@ -327,6 +305,32 @@ androidComponents {
                 inputs.dir(mergedNativeLibsDir)
 
                 doLast {
+                    // Little-endian ELF field readers (ENC-697): the
+                    // header and program-header decodes below are
+                    // one-line reads through these instead of repeated
+                    // byte-loop scaffolding. They are local to the task
+                    // action on purpose: a configuration-cache-restored
+                    // action cannot call script-level functions.
+                    fun u16le(bytes: ByteArray, offset: Int): Int =
+                        (bytes[offset].toInt() and 0xFF) or
+                            ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+
+                    fun u32le(bytes: ByteArray, offset: Int): Long {
+                        var value = 0L
+                        for (i in 0 until 4) {
+                            value = value or ((bytes[offset + i].toLong() and 0xFF) shl (8 * i))
+                        }
+                        return value
+                    }
+
+                    fun u64le(bytes: ByteArray, offset: Int): Long {
+                        var value = 0L
+                        for (i in 0 until 8) {
+                            value = value or ((bytes[offset + i].toLong() and 0xFF) shl (8 * i))
+                        }
+                        return value
+                    }
+
                     // The declared input is the merged directory; Gradle
                     // flattens a directory input to the files under it,
                     // which is exactly the set this check walks.
@@ -375,17 +379,17 @@ androidComponents {
                         if (eiData != 1) {
                             fail("is not little-endian (EI_DATA=$eiData, expected 1, ENC-644).")
                         }
-                        val eType = elf.u16le(16)
+                        val eType = u16le(elf, 16)
                         if (eType != 3) {
                             fail("is not a shared library (e_type=$eType, expected ET_DYN=3, ENC-644).")
                         }
-                        val eMachine = elf.u16le(18)
+                        val eMachine = u16le(elf, 18)
                         if (eMachine != 183) {
                             fail("is not AArch64 (e_machine=$eMachine, expected EM_AARCH64=183, ENC-644).")
                         }
-                        val phoff = elf.u64le(32)
-                        val phentsize = elf.u16le(54)
-                        val phnum = elf.u16le(56)
+                        val phoff = u64le(elf, 32)
+                        val phentsize = u16le(elf, 54)
+                        val phnum = u16le(elf, 56)
                         if (phnum == 0xFFFF) {
                             fail(
                                 "uses the extended program-header count (PN_XNUM, ENC-644); " +
@@ -402,10 +406,10 @@ androidComponents {
                                 fail("has a truncated program header at offset $headerOffset (ENC-644).")
                             }
                             val headerStart = headerOffset.toInt()
-                            val segmentType = elf.u32le(headerStart)
+                            val segmentType = u32le(elf, headerStart)
                             if (segmentType == 1L) {
                                 loadSegmentCount++
-                                val alignment = elf.u64le(headerStart + 48)
+                                val alignment = u64le(elf, headerStart + 48)
                                 if (alignment < 0x4000L) {
                                     fail(
                                         "has PT_LOAD segment $index with p_align=0x${alignment.toString(16)} " +
