@@ -2,59 +2,24 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
+import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-
-typealias TtsProviderAssetUi = com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-
-typealias LiveVoiceProviderAssetUi = com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
-
-typealias MediaProviderAssetUi = com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
-
-typealias ApiModelAssetUi = com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
-
-typealias ReusableApiCredentialUi = com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
-
-typealias CustomHeaderUi = com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
-
-typealias ApiModelConfigUi = com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-
-typealias LocalModelAssetUi = com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
-
-typealias LocalModelConfigUi = com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
-
-typealias ApiProviderUi = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-
-typealias ApiReasoningEffortUi = com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
-
-typealias OpenRouterProviderSortUi = com.browntowndev.enclave.core.ui.component.assignment.OpenRouterProviderSortUi
-
-typealias OpenRouterDataCollectionPolicyUi = com.browntowndev.enclave.core.ui.component.assignment.OpenRouterDataCollectionPolicyUi
-
-typealias OpenRouterRoutingUi = com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
-
-typealias DiscoveredApiModelUi = com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
-
-typealias ApiModelDiscoveryUiState = com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
-
-typealias ModelDiscoveryFieldCallbacks = com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
-
-typealias ModelSortOption = com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
-
-typealias OpenRouterEndpointsUiState = com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
-
-typealias OpenRouterModelEndpointUi = com.browntowndev.enclave.core.ui.component.byok.OpenRouterModelEndpointUi
-
-typealias ApiModelParameterSupportUi = com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
-
-typealias ApiReasoningPolicyUi = com.browntowndev.enclave.core.ui.component.byok.ApiReasoningPolicyUi
-
-typealias ApiReasoningControlStyleUi = com.browntowndev.enclave.core.ui.component.byok.ApiReasoningControlStyleUi
-
-typealias ApiConnectionTestStatus = com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 
 @Immutable
 data class StoredMemory(
@@ -330,9 +295,6 @@ data class MediaProviderEditorUiState(
     val discovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
 )
 
-
-
-
 @Immutable
 data class ApiProviderEditorUiState(
     val assetDraft: ApiModelAssetUi? = null,
@@ -446,7 +408,6 @@ data class ReassignmentOptionUi(
     val localModelId: String? = null,
 )
 
-
 enum class CacConnectionTestStatus {
     IDLE,
     TESTING,
@@ -479,8 +440,6 @@ internal fun CacConnectionDiagnosticUi.toDomainDiagnostic(): CacConnectionDiagno
         CacConnectionDiagnosticUi.TRANSPORT_IO -> CacConnectionDiagnostic.TRANSPORT_IO
         CacConnectionDiagnosticUi.ENV_LIST_FAILED -> CacConnectionDiagnostic.ENV_LIST_FAILED
     }
-
-
 
 @Immutable
 data class DefaultModelAssignmentUi(

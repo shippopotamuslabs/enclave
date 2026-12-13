@@ -2,19 +2,9 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
-import com.browntowndev.enclave.domain.model.config.OpenRouterDataCollectionPolicy
-import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
-import com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort
-import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
-import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ApiReasoningControlStyle
-import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
-import com.browntowndev.enclave.domain.model.inference.ApiReasoningPolicy
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
 import com.browntowndev.enclave.domain.model.settings.AppTheme
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 
 @Immutable
 enum class AppThemeUi {
@@ -130,9 +120,6 @@ internal fun ModelSourceUi.toDomain(): com.browntowndev.enclave.domain.model.inf
         ModelSourceUi.API -> com.browntowndev.enclave.domain.model.inference.ModelSource.API
     }
 
-
-
-
 @Immutable
 enum class ModelTypeUi(
     val displayLabel: String,
@@ -191,21 +178,6 @@ internal fun ModelTypeUi.toDomain(): ModelType =
         ModelTypeUi.FINAL_SYNTHESIS -> ModelType.FINAL_SYNTHESIS
         ModelTypeUi.UNASSIGNED -> ModelType.UNASSIGNED
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 @Immutable
 data class ConfiguredModelUi(
@@ -268,9 +240,3 @@ data class ReDownloadUiState(
     val modelStates: Map<String, ReDownloadProgressUi> = emptyMap(),
     val packStates: Map<String, ReDownloadProgressUi> = emptyMap(),
 )
-
-internal fun ApiProvider.toUi(): ApiProviderUi = this.toAssignmentUi()
-
-internal fun ApiReasoningEffort.toUi(): ApiReasoningEffortUi = this.toAssignmentUi()
-
-internal fun OpenRouterRoutingConfiguration.toUi(): OpenRouterRoutingUi = this.toAssignmentUi()
