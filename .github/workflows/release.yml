@@ -136,17 +136,22 @@ jobs:
       # checksum-verifies the zip, extracts only the qnn-libs.sh runtime
       # set plus include/QNN headers, checks every required file, and
       # exports QNN_SDK_ROOT via GITHUB_ENV. The 2.35 GB zip is cached
-      # across runs (bump this key with QAIRT_VERSION in the script).
-      # vars.QNN_SDK_ROOT, when set and present on the runner
-      # (self-hosted), overrides the download.
+      # across runs with a key derived from the single QAIRT_VERSION pin
+      # in scripts/native-deps-pins.sh (mirroring pinned-ndk; ENC-824
+      # review). vars.QNN_SDK_ROOT, when set and present on the runner
+      # (self-hosted), overrides the download via --preset.
+      - id: qairt-cache-key
+        shell: bash
+        run: |
+          version="$(sed -n 's/^QAIRT_VERSION="\(.*\)"/\1/p' scripts/native-deps-pins.sh)"
+          test -n "$version" || { echo "::error::QAIRT_VERSION missing from scripts/native-deps-pins.sh"; exit 1; }
+          echo "key=qairt-community-v1-${version}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: .ci-qairt-cache
-          key: qairt-community-v1-2.47.0.260601
+          key: ${{ steps.qairt-cache-key.outputs.key }}
       - name: Provision pinned QAIRT SDK (QNN runtime + headers)
-        env:
-          QNN_SDK_ROOT_PRESET: ${{ vars.QNN_SDK_ROOT }}
-        run: ./scripts/provision-qairt-sdk.sh
+        run: ./scripts/provision-qairt-sdk.sh --preset "${{ vars.QNN_SDK_ROOT }}"
       - name: Fail if tag already exists
         env:
           GH_TOKEN: ${{ github.token }}
