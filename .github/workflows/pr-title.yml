@@ -24,9 +24,8 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           # Type/scope prefix is single-sourced in
-          # .github/prompts/commit-subject-prefix.txt (scripts/gland
-          # consumes the same file); the ticket suffix stays optional
-          # here and mandatory for direct landings in gland.
+          # .github/prompts/commit-subject-prefix.txt; the ticket
+          # suffix stays optional here.
           suffix='[^ ].*( \([A-Z]{2,}-[0-9]+\))?$'
           pattern="$(cat .github/prompts/commit-subject-prefix.txt)${suffix}"
           if [[ ! "$PR_TITLE" =~ $pattern ]]; then

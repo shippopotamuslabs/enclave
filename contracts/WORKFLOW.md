@@ -1,0 +1,59 @@
+# WORKFLOW.md
+
+How changes land in this repo. This document replaced
+`contracts/AGENTFLOW.md` on 2026-12-12 (ENC-717): the tier system,
+the land-gate, and the `verified` ref are retired.
+
+## 1. The merge rule
+
+Every change lands through a pull request. A PR merges when:
+
+- its own CI pipeline is green (the PR-path legs in
+  `.github/workflows/ci.yml`), and
+- its Chomp review has no unaddressed findings.
+
+There is no requirement that the branch be up to date with `main`.
+A PR merges as soon as its own checks pass, even if `main` moved
+under it; collisions between PRs that both merged green surface on
+`main`'s post-merge pipeline and are fixed forward. Direct pushes
+to `main` are not a landing path.
+
+PR titles follow the house format enforced by
+`.github/workflows/pr-title.yml`: `type(scope): imperative subject
+(KEY-123)`. Ticket and branch conventions live in `AGENTS.md` §4.
+
+## 2. What runs where
+
+- **On the PR:** unit-test legs for the touched areas, functions
+  tests, detekt, lint aggregation (`static-analysis`), the
+  native-lib freshness gate (a submodule pin change must ship its
+  rebuilt `.so` in the same PR), the Rust/agent build legs when
+  those paths change, and the Chomp PR review.
+- **On push to `main`:** the full CI suite, unfiltered, validating
+  the merged tree. A red push run fires the `main-red` signal
+  workflow; fixing forward (or reverting by hand) is a human/agent
+  decision on the day.
+- **Nightly (schedule in `ci.yml`):** the heavy legs —
+  screenshot-tests, assemble-release-gate, assemble-debug, the
+  emulator soak (`nightly-soak`), and the quarantine sidecar.
+- **Weekly:** CodeQL (`codeql.yml`, Friday schedule) is the
+  security-scanning signal. Findings surface as a failed scheduled
+  run for triage.
+
+## 3. Quarantine
+
+Tests that cannot pass on CI runners (e.g. they need an arm64
+native library) are listed in `.github/agentflow-quarantine.json`. The
+quarantine generator (`.github/scripts/agentflow_quarantine.py`) excludes
+them from the gating legs; the nightly `quarantine-sidecar` job
+runs them non-blocking and attributes failures to their entries.
+The generator and the list are extracted from the trusted base sha
+in CI, so a PR cannot quarantine its own failing tests out of its
+gate run.
+
+## 4. Release
+
+`release.yml` is a manual `workflow_dispatch` pipeline that builds
+`main` and produces the signed release APK. A merge is not a
+deploy: `Deployed`/`Released` in Linear are manual, parent-only
+states (see `AGENTS.md` §4).

@@ -152,13 +152,7 @@ For example, `./gradlew :app:testDebugUnitTest` runs the app module unit tests.
 
 Instrumented tests exist in `:app`, and the app build file disables the `connected*AndroidTest` tasks, so device test runs take manual re-enabling.
 
-Landing is tiered by blast radius (see `contracts/AGENTFLOW.md`): Tier 0/1 changes land directly on `main` via `scripts/gland`, while Tier 2 changes require a pull request. Preview the tier of your uncommitted changes before landing or opening a PR:
-
-```
-python3 .github/actions/blast-radius/classify.py --config .github/agentflow.yml --base origin/main --working-tree
-```
-
-It prints `tier=N`.
+All changes land through a pull request (see `contracts/WORKFLOW.md`): a PR merges when its own CI pipeline is green and its Chomp review has no unaddressed findings. There is no requirement that the branch be up to date with `main`.
 
 ## Regenerating the Rust bindings
 

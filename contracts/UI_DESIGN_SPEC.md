@@ -140,7 +140,7 @@ must not drift) — then make the smallest change in that mode. Reuse existing
 value repeats across screens. Don't rewrite copy, navigation labels, or
 information architecture unless asked. Small edits need no design document or
 audit table; reserve written plans for consequential migrations
-(`AGENTFLOW.md` triage is separate).
+(workflow triage in `contracts/WORKFLOW.md` is separate).
 
 Progress >30s uses `Notification.ProgressStyle`; `DownloadScreen` derives its
 percentage directly from `WorkInfo.progress` (no mirrored ViewModel state).

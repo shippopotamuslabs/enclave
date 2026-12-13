@@ -1,6 +1,6 @@
 # Enclave Release — signed sideload APK on GitHub Releases.
 #
-# Manual workflow_dispatch pipeline (AGENTS.md §3.6, ENC-248) that builds the verified ref (ENC-585):
+# Manual workflow_dispatch pipeline (AGENTS.md §3.6, ENC-248) that builds main (ENC-717):
 # Sean runs this by hand per release; it is never a Play lane and the APK
 # is never uploaded anywhere except the GitHub Release it creates.
 # The stable contracts this creates for ENC-250 + the website:
@@ -44,12 +44,10 @@ jobs:
   # sharing ./.github/actions/emulator-avd-setup with
   # nightly-soak (nightly-emulator-tests was cut in ENC-568). This
   # workflow intentionally has no emulator/AVD job and no
-  # certification jobs (ENC-584): the green main CI run that
-  # advanced `verified` (§5) is the proof, so this workflow goes
-  # straight to the signed assemble below. It builds the `verified`
-  # ref itself (ENC-585): whatever commit `verified` points at is
-  # what ships, so dispatching never refuses over commits that are
-  # simply not verified yet.
+  # certification jobs (ENC-584): the green main CI run is the
+  # proof, so this workflow goes straight to the signed assemble
+  # below. It builds main itself (ENC-717): whatever commit main
+  # points at when the dispatch runs is what ships.
   # The single signed release path (ENC-248; the duplicate ci.yml
   # manual signed job was deleted in ENC-551): same checkout,
   # fetch-submodules, android-setup, Gradle cache, NDK/CMake,
@@ -78,11 +76,10 @@ jobs:
           fi
       - uses: actions/checkout@v4
         with:
-          # Build from the verified ref itself (ENC-585), whatever ref
-          # the workflow was dispatched from: commits not yet verified
-          # are simply not in the release. Full tag history is still
-          # fetched for the PR-title harvest below.
-          ref: verified
+          # Build main itself (ENC-717), whatever ref the workflow
+          # was dispatched from. Full tag history is still fetched
+          # for the PR-title harvest below.
+          ref: main
           fetch-depth: 0
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
