@@ -173,6 +173,22 @@ class ChatViewModel
             )
 
         private val activeChatIdFlow = chatSessionFlows.activeChatId
+
+        private val activeChatIdStringStateFlow =
+            activeChatIdFlow.map { it?.value }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = initialChatId?.value,
+            )
+
+        private val settingsStateFlow =
+            chatSessionFlows.settings.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue =
+                    com.browntowndev.enclave.application.port.repository
+                        .SettingsData(),
+            )
         private val dbMessagesFlow = chatSessionFlows.dbMessages
         private val mergedDbMessagesFlow = chatSessionFlows.mergedDbMessages
         private val activeTurnKeyFlow = chatSessionFlows.activeTurnKey
@@ -332,8 +348,8 @@ class ChatViewModel
         init {
             cacSessionCoordinator.start(
                 scope = viewModelScope,
-                chatIdFlow = activeChatIdFlow.map { it?.value },
-                settingsFlow = chatSessionFlows.settings,
+                chatIdState = activeChatIdStringStateFlow,
+                settingsFlow = settingsStateFlow,
             )
 
             liveVoiceCoordinator.onChatIdPersisted = { chatId ->
@@ -771,7 +787,7 @@ class ChatViewModel
             resolveOutboundToolConfirmation(requestId = requestId, approved = false)
         }
 
-        fun onCacRemoteSessionClick() = cacSessionCoordinator.openChooser()
+        fun onCacRemoteSessionClick() = cacSessionCoordinator.openChooser(viewModelScope)
 
         fun onCacChooserEnvironmentSelected(environment: String) = cacSessionCoordinator.onEnvironmentSelected(environment)
 
@@ -781,11 +797,11 @@ class ChatViewModel
 
         fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()
 
-        fun onCacStartConfirmed() = cacSessionCoordinator.confirmStart()
+        fun onCacStartConfirmed() = cacSessionCoordinator.confirmStart(viewModelScope)
 
         fun onCacStartDismissed() = cacSessionCoordinator.dismissStartConfirm()
 
-        fun onCacSessionStopClick() = cacSessionCoordinator.stopSession()
+        fun onCacSessionStopClick() = cacSessionCoordinator.stopSession(viewModelScope)
 
         fun onCacSessionBannerDismiss() = cacSessionCoordinator.dismissBanner()
 

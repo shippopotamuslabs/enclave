@@ -74,13 +74,7 @@ fun ChatScreen(
     onDismissShareSheet: () -> Unit = {},
     onStatsClick: (String) -> Unit = {},
     onViewChatStatsClick: () -> Unit = {},
-    onCacRemoteSessionClick: () -> Unit = {},
-    onCacSessionStopClick: () -> Unit = {},
-    onCacSessionBannerDismiss: () -> Unit = {},
-    onCacChooserEnvironmentSelected: (String) -> Unit = {},
-    onCacChooserProjectChange: (String) -> Unit = {},
-    onCacChooserStartClick: () -> Unit = {},
-    onCacChooserDismiss: () -> Unit = {},
+    cacSessionActions: CacSessionActions = CacSessionActions(),
 ) {
     StreamingResponseHapticEffect(
         hapticsEnabled = uiState.hapticResponse,
@@ -141,11 +135,15 @@ fun ChatScreen(
                         Column {
                             CacSessionBanner(
                                 banner = uiState.cacSession.banner,
-                                onStopClick = onCacSessionStopClick,
-                                onDismiss = onCacSessionBannerDismiss,
+                                onStopClick = cacSessionActions.onSessionStopClick,
+                                onDismiss = cacSessionActions.onSessionBannerDismiss,
                             )
-                            if (uiState.cacSession.isConfigured && uiState.cacSession.banner == null) {
-                                CacRemoteSessionChip(onClick = onCacRemoteSessionClick)
+                            if (
+                                uiState.cacSession.isConfigured &&
+                                uiState.cacSession.banner == null &&
+                                !uiState.cacSession.isStarting
+                            ) {
+                                CacRemoteSessionChip(onClick = cacSessionActions.onRemoteSessionClick)
                             }
                             InputBar(
                                 modifier = Modifier.fillMaxWidth(),
@@ -246,10 +244,10 @@ fun ChatScreen(
             uiState.cacSession.chooser?.let { chooser ->
                 CacSessionChooserBottomSheet(
                     chooser = chooser,
-                    onEnvironmentSelected = onCacChooserEnvironmentSelected,
-                    onProjectChange = onCacChooserProjectChange,
-                    onStartClick = onCacChooserStartClick,
-                    onDismiss = onCacChooserDismiss,
+                    onEnvironmentSelected = cacSessionActions.onChooserEnvironmentSelected,
+                    onProjectChange = cacSessionActions.onChooserProjectChange,
+                    onStartClick = cacSessionActions.onChooserStartClick,
+                    onDismiss = cacSessionActions.onChooserDismiss,
                 )
             }
 

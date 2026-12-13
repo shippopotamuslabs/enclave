@@ -371,6 +371,7 @@ val typographyPreviewMessages =
  */
 data class CacSessionUiState(
     val isConfigured: Boolean = false,
+    val isStarting: Boolean = false,
     val daemonHost: String? = null,
     val banner: CacSessionBannerUi? = null,
     val chooser: CacSessionChooserUiState? = null,
@@ -380,6 +381,7 @@ data class CacSessionUiState(
 enum class CacSessionPhaseUi {
     STARTING,
     RUNNING,
+    UNKNOWN,
     COMPLETE,
     FAILED,
     STOPPED,
@@ -403,4 +405,18 @@ data class CacSessionStartConfirmUi(
     val host: String,
     val environment: String,
     val project: String,
+)
+
+/**
+ * CAC remote-session callbacks for ChatScreen (ENC-384 review): one holder
+ * instead of loose parameters threaded Route -> Screen -> components.
+ */
+data class CacSessionActions(
+    val onRemoteSessionClick: () -> Unit = {},
+    val onSessionStopClick: () -> Unit = {},
+    val onSessionBannerDismiss: () -> Unit = {},
+    val onChooserEnvironmentSelected: (String) -> Unit = {},
+    val onChooserProjectChange: (String) -> Unit = {},
+    val onChooserStartClick: () -> Unit = {},
+    val onChooserDismiss: () -> Unit = {},
 )

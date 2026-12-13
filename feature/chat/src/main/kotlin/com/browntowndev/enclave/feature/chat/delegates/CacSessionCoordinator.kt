@@ -1,25 +1,25 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
-import com.browntowndev.enclave.application.port.cac.CacConnectionTestRequest
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
-import com.browntowndev.enclave.application.usecase.cac.TestCacConnectionUseCase
+import com.browntowndev.enclave.application.util.isCacConfigured
+import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
-import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
+import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.net.URI
 import javax.inject.Inject
 
 /**
@@ -38,14 +37,17 @@ import javax.inject.Inject
  *
  * The banner is fed exclusively by the host-side binding record (observed
  * through ObserveCacBindingUseCase); the UI never polls the daemon and
- * never sees the daemon session id. Terminal bindings are retained by the
- * lifecycle layer, so DONE/FAILED/STOPPED sticky phases are derived here:
- * a binding that ends while this chat is open keeps showing its terminal
- * phase until dismissed, instead of flashing through DONE into STOPPED.
+ * never sees the daemon session id. Banner derivation is the pure
+ * [deriveCacBanner] reducer: terminal bindings are retained by the
+ * lifecycle layer, so DONE/FAILED stickiness and dismissal stickiness are
+ * derived there instead of mutating coordinator fields mid-emission.
  *
  * Starting a session goes through the chooser confirmation (host +
  * environment named) and then StartCacSessionUseCase; tool-call starts
- * keep flowing through the inference gate unchanged.
+ * keep flowing through the inference gate unchanged. Actions take the
+ * caller scope (ViewModel passes viewModelScope, like the settings
+ * delegates); the flows passed to [start] are the long-lived inputs and
+ * are read directly instead of mirrored into fields.
  */
 class CacSessionCoordinator
     @Inject
@@ -53,56 +55,73 @@ class CacSessionCoordinator
         private val observeCacBindingUseCase: ObserveCacBindingUseCase,
         private val startCacSessionUseCase: StartCacSessionUseCase,
         private val stopCacSessionUseCase: StopCacSessionUseCase,
-        private val testCacConnectionUseCase: TestCacConnectionUseCase,
+        private val listCacEnvironmentsUseCase: ListCacEnvironmentsUseCase,
         private val errorHandler: ViewModelErrorHandler,
     ) {
         private val _uiState = MutableStateFlow(CacSessionUiState())
         val uiState: StateFlow<CacSessionUiState> = _uiState.asStateFlow()
 
-        private var scope: CoroutineScope? = null
-        private var currentChatId: String? = null
-        private var latestSettings: SettingsData? = null
-        private var lastActivePhase: CacSessionPhaseUi? = null
-        private var stickyTerminalBanner: CacSessionBannerUi? = null
-        private var bannerDismissed = false
+        private var started = false
+        private var chatIdState: StateFlow<String?>? = null
+        private var settingsFlow: StateFlow<SettingsData>? = null
+        private var derivation = CacBannerDerivation()
+        private var lastBinding: CacChatBinding? = null
+        private var startJob: Job? = null
 
         fun start(
             scope: CoroutineScope,
-            chatIdFlow: Flow<String?>,
-            settingsFlow: Flow<SettingsData>,
+            chatIdState: StateFlow<String?>,
+            settingsFlow: StateFlow<SettingsData>,
         ) {
-            this.scope = scope
+            if (started) return
+            started = true
+            this.chatIdState = chatIdState
+            this.settingsFlow = settingsFlow
             scope.launch {
                 settingsFlow.collect { settings ->
-                    latestSettings = settings
                     _uiState.update { state ->
                         state.copy(
-                            isConfigured = settings.isCacConfigured,
+                            isConfigured = settings.isCacConfigured(),
                             daemonHost = cacDaemonHost(settings.cacConfig.daemonUrl),
                         )
                     }
                 }
             }
             scope.launch {
-                chatIdFlow
-                    .onEach { chatId ->
-                        currentChatId = chatId
-                        lastActivePhase = null
-                        stickyTerminalBanner = null
-                        bannerDismissed = false
-                        _uiState.update { it.copy(banner = null, chooser = null, pendingStartConfirm = null) }
+                chatIdState
+                    .onEach {
+                        derivation = CacBannerDerivation()
+                        lastBinding = null
+                        startJob?.cancel()
+                        startJob = null
+                        _uiState.update {
+                            it.copy(banner = null, chooser = null, pendingStartConfirm = null, isStarting = false)
+                        }
                     }.flatMapLatest { chatId ->
                         if (chatId == null) flowOf(null) else observeCacBindingUseCase(chatId)
                     }.collect { binding -> onBinding(binding) }
             }
         }
 
-        fun openChooser() {
+        fun openChooser(scope: CoroutineScope) {
             if (!_uiState.value.isConfigured) return
+            if (chatIdState?.value == null) return
+            if (_uiState.value.isStarting) return
+            if (lastBinding?.pendingStop == true) return
             val banner = _uiState.value.banner
             if (banner != null && !banner.phase.isTerminalPhase()) return
-            val savedEnvironment = latestSettings?.cacConfig?.defaultEnvironment.orEmpty()
-            val savedProject = latestSettings?.cacConfig?.defaultProject.orEmpty()
+            val savedEnvironment =
+                settingsFlow
+                    ?.value
+                    ?.cacConfig
+                    ?.defaultEnvironment
+                    .orEmpty()
+            val savedProject =
+                settingsFlow
+                    ?.value
+                    ?.cacConfig
+                    ?.defaultProject
+                    .orEmpty()
             _uiState.update { state ->
                 state.copy(
                     chooser =
@@ -113,20 +132,30 @@ class CacSessionCoordinator
                         ),
                 )
             }
-            val activeScope = scope ?: return
-            activeScope.launch {
-                val result =
-                    try {
-                        testCacConnectionUseCase(CacConnectionTestRequest())
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        errorHandler.handleError(TAG, "Failed to load CAC environments", error, "Connection test failed")
-                        CacConnectionTestResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+            launchCacAction(
+                scope = scope,
+                message = "Failed to load CAC environments",
+                userMessage = { "Connection test failed" },
+                onError = {
+                    _uiState.update { state ->
+                        state.chooser?.let { chooser ->
+                            state.copy(
+                                chooser =
+                                    chooser.copy(
+                                        isLoadingEnvironments = false,
+                                        environments = listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }),
+                                        envLoadFailed = true,
+                                    ),
+                            )
+                        } ?: state
                     }
+                },
+            ) {
+                val result = listCacEnvironmentsUseCase()
                 _uiState.update { state ->
-                    val chooser = state.chooser ?: return@update state
-                    state.copy(chooser = chooser.withEnvironments(result, savedEnvironment))
+                    state.chooser?.let { chooser ->
+                        state.copy(chooser = chooser.withEnvironments(result, savedEnvironment))
+                    } ?: state
                 }
             }
         }
@@ -150,12 +179,23 @@ class CacSessionCoordinator
         fun requestStart() {
             val chooser = _uiState.value.chooser ?: return
             if (chooser.selectedEnvironment.isBlank()) return
+            val host = _uiState.value.daemonHost
+            if (host.isNullOrBlank()) {
+                // Never ask the user to confirm a destination they were not shown.
+                errorHandler.handleError(
+                    TAG,
+                    "Missing CAC daemon host",
+                    IllegalStateException("Daemon host could not be parsed from the configured URL"),
+                    "Set a valid daemon URL in settings first.",
+                )
+                return
+            }
             _uiState.update { state ->
                 state.copy(
                     chooser = null,
                     pendingStartConfirm =
                         CacSessionStartConfirmUi(
-                            host = state.daemonHost.orEmpty(),
+                            host = host,
                             environment = chooser.selectedEnvironment,
                             project = chooser.project.trim(),
                         ),
@@ -167,107 +207,97 @@ class CacSessionCoordinator
             _uiState.update { it.copy(pendingStartConfirm = null) }
         }
 
-        fun confirmStart() {
+        fun confirmStart(scope: CoroutineScope) {
             val confirm = _uiState.value.pendingStartConfirm ?: return
-            val chatId = currentChatId ?: return
-            _uiState.update { it.copy(pendingStartConfirm = null) }
-            val activeScope = scope ?: return
-            activeScope.launch {
-                try {
-                    startCacSessionUseCase(
-                        chatId = chatId,
-                        environment = confirm.environment,
-                        project = confirm.project.takeIf { it.isNotBlank() },
-                    )
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: CacRemoteException) {
-                    errorHandler.handleError(TAG, "Failed to start CAC session", error, startErrorCopy(error))
-                } catch (error: Exception) {
-                    errorHandler.handleError(TAG, "Failed to start CAC session", error)
-                }
+            if (_uiState.value.isStarting) return
+            _uiState.update { it.copy(pendingStartConfirm = null, isStarting = true) }
+            val chatId = chatIdState?.value
+            if (chatId == null) {
+                _uiState.update { it.copy(isStarting = false) }
+                errorHandler.handleError(
+                    TAG,
+                    "Failed to start CAC session",
+                    IllegalStateException("No chat is open"),
+                    "Open a saved chat to start a remote session.",
+                )
+                return
             }
+            val confirmHost = _uiState.value.daemonHost
+            startJob =
+                scope.launch {
+                    try {
+                        startCacSessionUseCase(
+                            chatId = chatId,
+                            environment = confirm.environment,
+                            project = confirm.project.takeIf { it.isNotBlank() },
+                        )
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: CacRemoteException) {
+                        errorHandler.handleError(
+                            TAG,
+                            "Failed to start CAC session",
+                            error,
+                            cacRemoteExceptionCopy(error, confirmHost),
+                        )
+                    } catch (error: Exception) {
+                        errorHandler.handleError(TAG, "Failed to start CAC session", error)
+                    } finally {
+                        _uiState.update { it.copy(isStarting = false) }
+                    }
+                }
         }
 
-        fun stopSession() {
-            val chatId = currentChatId ?: return
-            val activeScope = scope ?: return
-            activeScope.launch {
-                try {
-                    stopCacSessionUseCase(chatId)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    errorHandler.handleError(TAG, "Failed to stop CAC session", error)
-                }
+        fun stopSession(scope: CoroutineScope) {
+            // A stop during provisioning wins over the in-flight create poll:
+            // cancel the start job first (the lifecycle poll also re-reads
+            // the store and aborts on terminal bindings).
+            startJob?.cancel()
+            startJob = null
+            val chatId = chatIdState?.value ?: return
+            launchCacAction(scope = scope, message = "Failed to stop CAC session", userMessage = { "An unexpected error occurred" }) {
+                stopCacSessionUseCase(chatId)
             }
         }
 
         fun dismissBanner() {
-            bannerDismissed = true
-            _uiState.update { state ->
-                if (state.banner?.phase?.isTerminalPhase() == true) state.copy(banner = null) else state
-            }
+            val banner = _uiState.value.banner ?: return
+            if (!banner.phase.isTerminalPhase()) return
+            val sessionId = lastBinding?.sessionId ?: return
+            derivation = derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
+            _uiState.update { it.copy(banner = null) }
         }
 
         private fun onBinding(binding: CacChatBinding?) {
-            _uiState.update { state ->
-                if (binding == null) {
-                    lastActivePhase = null
-                    stickyTerminalBanner = null
-                    state.copy(banner = null)
-                } else {
-                    state.copy(banner = bannerFor(binding))
+            val (banner, nextDerivation) = deriveCacBanner(binding, derivation)
+            derivation = nextDerivation
+            lastBinding = binding
+            _uiState.update { it.copy(banner = banner) }
+        }
+
+        /**
+         * One launch-and-report shape for CAC chat actions: rethrows
+         * cancellation, reports every other failure through the error
+         * handler, then runs [onError] so partial UI (e.g. chooser loading)
+         * settles instead of sticking.
+         */
+        private fun launchCacAction(
+            scope: CoroutineScope,
+            message: String,
+            userMessage: (Throwable) -> String,
+            onError: () -> Unit = {},
+            block: suspend () -> Unit,
+        ) {
+            scope.launch {
+                try {
+                    block()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    errorHandler.handleError(TAG, message, error, userMessage(error))
+                    onError()
                 }
             }
-        }
-
-        private fun bannerFor(binding: CacChatBinding): CacSessionBannerUi? {
-            if (binding.pendingStop) return stickyTerminalBanner?.takeUnless { bannerDismissed }
-            return when (binding.status) {
-                CacSessionStatus.PROVISIONING -> activeBanner(CacSessionPhaseUi.STARTING, binding)
-                CacSessionStatus.RUNNING,
-                CacSessionStatus.IDLE,
-                CacSessionStatus.WAITING,
-                CacSessionStatus.UNKNOWN,
-                -> activeBanner(CacSessionPhaseUi.RUNNING, binding)
-                CacSessionStatus.DONE -> terminalBanner(CacSessionPhaseUi.COMPLETE, binding)
-                CacSessionStatus.FAILED -> terminalBanner(CacSessionPhaseUi.FAILED, binding)
-                CacSessionStatus.STOPPED ->
-                    stickyTerminalBanner?.takeUnless { bannerDismissed }
-                        ?: stoppedBanner(binding)
-            }
-        }
-
-        private fun activeBanner(
-            phase: CacSessionPhaseUi,
-            binding: CacChatBinding,
-        ): CacSessionBannerUi {
-            lastActivePhase = phase
-            bannerDismissed = false
-            return CacSessionBannerUi(phase = phase, environment = binding.environment, project = binding.project)
-        }
-
-        private fun terminalBanner(
-            phase: CacSessionPhaseUi,
-            binding: CacChatBinding,
-        ): CacSessionBannerUi {
-            val banner = CacSessionBannerUi(phase = phase, environment = binding.environment, project = binding.project)
-            stickyTerminalBanner = banner
-            bannerDismissed = false
-            return banner
-        }
-
-        private fun stoppedBanner(binding: CacChatBinding): CacSessionBannerUi? {
-            if (lastActivePhase == null || bannerDismissed) return null
-            val banner =
-                CacSessionBannerUi(
-                    phase = CacSessionPhaseUi.STOPPED,
-                    environment = binding.environment,
-                    project = binding.project,
-                )
-            stickyTerminalBanner = banner
-            return banner
         }
 
         private fun CacSessionChooserUiState.withEnvironments(
@@ -300,23 +330,6 @@ class CacSessionCoordinator
             this == CacSessionPhaseUi.COMPLETE ||
                 this == CacSessionPhaseUi.FAILED ||
                 this == CacSessionPhaseUi.STOPPED
-
-        private fun startErrorCopy(error: CacRemoteException): String =
-            when (error) {
-                CacRemoteException.NotConfigured -> "Enter a daemon URL and MCP password in settings first."
-                CacRemoteException.InvalidUrl -> "Enter a valid https daemon address in settings."
-                CacRemoteException.Unauthorized ->
-                    "MCP password rejected. Enter the CAC_MCP_PASSWORD value from the daemon configuration."
-                is CacRemoteException.Unreachable ->
-                    "Could not reach the daemon. Check the address, and that the daemon is running."
-                CacRemoteException.NotMcpEndpoint -> "That address answered, but it is not a CAC daemon."
-                is CacRemoteException.TransportIo,
-                is CacRemoteException.DaemonError,
-                is CacRemoteException.SessionGone,
-                -> "Could not start the CAC session. Try again."
-            }
-
-        private fun cacDaemonHost(url: String): String? = runCatching { URI(url.trim()).host }.getOrNull()
 
         private companion object {
             const val TAG = "CacSessionCoordinator"

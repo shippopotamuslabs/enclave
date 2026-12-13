@@ -228,13 +228,16 @@ fun ChatRoute(
             onDismissShareSheet = viewModel::onDismissShareSheet,
             onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick,
-            onCacRemoteSessionClick = viewModel::onCacRemoteSessionClick,
-            onCacSessionStopClick = viewModel::onCacSessionStopClick,
-            onCacSessionBannerDismiss = viewModel::onCacSessionBannerDismiss,
-            onCacChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
-            onCacChooserProjectChange = viewModel::onCacChooserProjectChange,
-            onCacChooserStartClick = viewModel::onCacStartSessionClick,
-            onCacChooserDismiss = viewModel::onCacChooserDismiss,
+            cacSessionActions =
+                CacSessionActions(
+                    onRemoteSessionClick = viewModel::onCacRemoteSessionClick,
+                    onSessionStopClick = viewModel::onCacSessionStopClick,
+                    onSessionBannerDismiss = viewModel::onCacSessionBannerDismiss,
+                    onChooserEnvironmentSelected = viewModel::onCacChooserEnvironmentSelected,
+                    onChooserProjectChange = viewModel::onCacChooserProjectChange,
+                    onChooserStartClick = viewModel::onCacStartSessionClick,
+                    onChooserDismiss = viewModel::onCacChooserDismiss,
+                ),
         )
     }
 }

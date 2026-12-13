@@ -28,3 +28,11 @@ fun normalizeCacMcpUrl(rawUrl: String): String {
     val canonical = trimmed.trimEnd('/')
     return if (canonical.endsWith(MCP_PATH_SUFFIX)) canonical else canonical + MCP_PATH_SUFFIX
 }
+
+/**
+ * Host portion of [rawUrl] for display/copy, or null when unparseable.
+ * Never carries credentials (userinfo is rejected by normalization, and
+ * only the host component is returned). Shared by settings and chat
+ * presentation (ENC-384 review): one parsing definition, two callers.
+ */
+fun cacDaemonHost(rawUrl: String): String? = runCatching { URI(rawUrl.trim()).host }.getOrNull()

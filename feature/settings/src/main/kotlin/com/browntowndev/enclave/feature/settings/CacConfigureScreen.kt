@@ -36,6 +36,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.cac.cacDiagnosticCopy
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveApiKeyField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
@@ -43,6 +44,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.domain.model.cac.cacDaemonHost
 
 private const val CAC_SETUP_GUIDE_URL =
     "https://github.com/shippopotamuslabs/cloud-agent-compute#setup-totally-cold"
@@ -163,7 +165,7 @@ internal fun CacConfigureScreen(
 
         editorState.connectionTestDiagnostic?.let { diagnostic ->
             Text(
-                text = cacConnectionCopy(diagnostic, cacDaemonHost(editorState.url)),
+                text = cacDiagnosticCopy(diagnostic.toDomainDiagnostic(), cacDaemonHost(editorState.url)),
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 color =
                     if (diagnostic == CacConnectionDiagnosticUi.ENV_LIST_FAILED) {

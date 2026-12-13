@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
+import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.buildJsonObject
 import javax.inject.Inject
@@ -40,12 +41,12 @@ class CacConnectionTesterPortImpl
                 try {
                     candidateEndpoint(request)
                 } catch (error: CacRemoteException) {
-                    return CacConnectionTestResult.Failure(error.toDiagnostic())
+                    return CacConnectionTestResult.Failure(error.toConnectionDiagnostic())
                 }
             try {
                 client.handshake(endpoint)
             } catch (error: CacRemoteException) {
-                return CacConnectionTestResult.Failure(error.toDiagnostic())
+                return CacConnectionTestResult.Failure(error.toConnectionDiagnostic())
             }
             val environments =
                 try {
@@ -81,21 +82,6 @@ class CacConnectionTesterPortImpl
             }
             return CacEndpoint(mcpUrl = normalizeCacMcpUrl(url), password = password)
         }
-
-        private fun CacRemoteException.toDiagnostic(): CacConnectionDiagnostic =
-            when (this) {
-                CacRemoteException.NotConfigured -> CacConnectionDiagnostic.NOT_CONFIGURED
-                CacRemoteException.InvalidUrl -> CacConnectionDiagnostic.INVALID_URL
-                CacRemoteException.Unauthorized -> CacConnectionDiagnostic.UNAUTHORIZED
-                is CacRemoteException.Unreachable -> CacConnectionDiagnostic.UNREACHABLE
-                CacRemoteException.NotMcpEndpoint -> CacConnectionDiagnostic.NOT_MCP_ENDPOINT
-                is CacRemoteException.TransportIo -> CacConnectionDiagnostic.TRANSPORT_IO
-                // Handshake-phase daemon/protocol errors read as a non-MCP
-                // answer; SessionGone cannot occur without a session (the
-                // exhaustive branch keeps new subtypes from slipping through).
-                is CacRemoteException.DaemonError -> CacConnectionDiagnostic.NOT_MCP_ENDPOINT
-                is CacRemoteException.SessionGone -> CacConnectionDiagnostic.ENV_LIST_FAILED
-            }
 
         private companion object {
             const val TAG = "CacConnectionTester"

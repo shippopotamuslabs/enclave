@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
@@ -91,13 +91,16 @@ internal fun CacSessionBannerContent(
     onStopClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val isActive = banner.phase == CacSessionPhaseUi.STARTING || banner.phase == CacSessionPhaseUi.RUNNING
+    val isActive =
+        banner.phase == CacSessionPhaseUi.STARTING ||
+            banner.phase == CacSessionPhaseUi.RUNNING ||
+            banner.phase == CacSessionPhaseUi.UNKNOWN
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(EnclaveThemeAccessor.shapes.panel)
                 .background(EnclaveThemeAccessor.colors.surfaceSunken)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -110,6 +113,13 @@ internal fun CacSessionBannerContent(
                     imageVector = Icons.Filled.Terminal,
                     contentDescription = null,
                     tint = EnclaveThemeAccessor.colors.textPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+            CacSessionPhaseUi.UNKNOWN ->
+                Icon(
+                    imageVector = Icons.Filled.Help,
+                    contentDescription = null,
+                    tint = EnclaveThemeAccessor.colors.textMuted,
                     modifier = Modifier.size(18.dp),
                 )
             CacSessionPhaseUi.COMPLETE ->
@@ -170,7 +180,6 @@ internal fun CacSessionBannerContent(
                 icon = Icons.Filled.Close,
                 contentDescription = stringResource(R.string.cac_banner_dismiss),
                 iconTint = EnclaveThemeAccessor.colors.textMuted,
-                size = 32.dp,
                 withShadow = false,
             )
         }
@@ -187,6 +196,7 @@ private fun bannerPhaseLabel(banner: CacSessionBannerUi): String =
                 stringResource(R.string.cac_banner_running)
             }
         CacSessionPhaseUi.RUNNING -> stringResource(R.string.cac_banner_running)
+        CacSessionPhaseUi.UNKNOWN -> stringResource(R.string.cac_banner_unknown)
         CacSessionPhaseUi.COMPLETE -> stringResource(R.string.cac_banner_complete)
         CacSessionPhaseUi.FAILED -> stringResource(R.string.cac_banner_failed)
         CacSessionPhaseUi.STOPPED -> stringResource(R.string.cac_banner_stopped)

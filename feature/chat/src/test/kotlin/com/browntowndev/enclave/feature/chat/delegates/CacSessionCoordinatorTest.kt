@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
-import com.browntowndev.enclave.application.usecase.cac.TestCacConnectionUseCase
 import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
@@ -37,7 +37,7 @@ class CacSessionCoordinatorTest {
             observeCacBindingUseCase = ObserveCacBindingUseCase(lifecyclePort),
             startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort),
             stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
-            testCacConnectionUseCase = TestCacConnectionUseCase(settingsPort, credentialPort, testerPort),
+            listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(testerPort),
             errorHandler = errorHandler,
         )
 
@@ -94,7 +94,7 @@ class CacSessionCoordinatorTest {
             val state = coordinator.uiState.value
             assertEquals(false, state.isConfigured)
             assertEquals(null, state.banner)
-            coordinator.openChooser()
+            coordinator.openChooser(backgroundScope)
             runCurrent()
             assertEquals(null, coordinator.uiState.value.chooser)
             assertTrue(testerPort.requests.isEmpty())
@@ -166,7 +166,7 @@ class CacSessionCoordinatorTest {
             lifecyclePort.seed(binding())
             runCurrent()
 
-            coordinator.stopSession()
+            coordinator.stopSession(backgroundScope)
             runCurrent()
 
             assertTrue(lifecyclePort.calls.contains("stop:chat-1"))
@@ -206,7 +206,7 @@ class CacSessionCoordinatorTest {
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
-            coordinator.openChooser()
+            coordinator.openChooser(backgroundScope)
             runCurrent()
 
             val chooser = coordinator.uiState.value.chooser
@@ -224,7 +224,7 @@ class CacSessionCoordinatorTest {
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
 
-            coordinator.openChooser()
+            coordinator.openChooser(backgroundScope)
             runCurrent()
 
             val chooser = coordinator.uiState.value.chooser
@@ -241,7 +241,7 @@ class CacSessionCoordinatorTest {
                 CacConnectionTestResult.Success(environments = listOf(env("stratum"), env("default")))
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
-            coordinator.openChooser()
+            coordinator.openChooser(backgroundScope)
             runCurrent()
             coordinator.onEnvironmentSelected("default")
 
@@ -252,7 +252,7 @@ class CacSessionCoordinatorTest {
             assertEquals("cac-live-test", confirm?.project)
             assertEquals(null, coordinator.uiState.value.chooser)
 
-            coordinator.confirmStart()
+            coordinator.confirmStart(backgroundScope)
             runCurrent()
             assertTrue(lifecyclePort.calls.contains("createAndBind:chat-1"))
             assertEquals(
@@ -270,14 +270,128 @@ class CacSessionCoordinatorTest {
             lifecyclePort.createAndBindFailure = CacRemoteException.Unauthorized
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
             runCurrent()
-            coordinator.openChooser()
+            coordinator.openChooser(backgroundScope)
             runCurrent()
             coordinator.requestStart()
 
-            coordinator.confirmStart()
+            coordinator.confirmStart(backgroundScope)
             runCurrent()
 
             assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
             assertTrue(errorHandler.handledUserMessages.any { it.contains("CAC_MCP_PASSWORD") })
+        }
+
+    @Test
+    fun `pending stop binding shows a stopped banner and blocks the chooser`() =
+        runTest {
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding().copy(pendingStop = true))
+            runCurrent()
+
+            assertEquals(
+                CacSessionPhaseUi.STOPPED,
+                coordinator.uiState.value.banner
+                    ?.phase,
+            )
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.chooser)
+        }
+
+    @Test
+    fun `dismissed complete banner stays dismissed across re-emission and stop recording`() =
+        runTest {
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding(status = CacSessionStatus.DONE))
+            runCurrent()
+            assertEquals(
+                CacSessionPhaseUi.COMPLETE,
+                coordinator.uiState.value.banner
+                    ?.phase,
+            )
+
+            coordinator.dismissBanner()
+            assertEquals(null, coordinator.uiState.value.banner)
+
+            lifecyclePort.seed(binding(status = CacSessionStatus.DONE))
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.banner)
+
+            lifecyclePort.seed(binding(status = CacSessionStatus.STOPPED))
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.banner)
+        }
+
+    @Test
+    fun `unknown daemon status shows the unknown banner instead of running`() =
+        runTest {
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding(status = CacSessionStatus.UNKNOWN))
+            runCurrent()
+
+            assertEquals(
+                CacSessionPhaseUi.UNKNOWN,
+                coordinator.uiState.value.banner
+                    ?.phase,
+            )
+        }
+
+    @Test
+    fun `confirm with an unparseable daemon host is blocked`() =
+        runTest {
+            testerPort.nextResult = CacConnectionTestResult.Success(environments = listOf(env("stratum")))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            settingsFlow.value =
+                SettingsData(
+                    cacConfig = CacConfig(daemonUrl = "daemon.example.com", defaultEnvironment = "stratum"),
+                    cacPasswordPresent = true,
+                )
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.daemonHost)
+
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            coordinator.requestStart()
+
+            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+            assertTrue(errorHandler.handledUserMessages.any { it.contains("daemon URL") })
+        }
+
+    @Test
+    fun `start in flight blocks a second chooser open until creation settles`() =
+        runTest {
+            testerPort.nextResult = CacConnectionTestResult.Success(environments = listOf(env("stratum")))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            coordinator.requestStart()
+
+            coordinator.confirmStart(backgroundScope)
+            assertEquals(true, coordinator.uiState.value.isStarting)
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals(false, coordinator.uiState.value.isStarting)
+            assertEquals(1, lifecyclePort.calls.count { it.startsWith("createAndBind:") })
+        }
+
+    @Test
+    fun `chooser cannot open for an unpersisted chat`() =
+        runTest {
+            chatIdFlow.value = null
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertTrue(testerPort.requests.isEmpty())
         }
 }

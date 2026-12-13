@@ -48,3 +48,22 @@ sealed interface CacConnectionTestResult {
         override val diagnostic: CacConnectionDiagnostic,
     ) : CacConnectionTestResult
 }
+
+/**
+ * Maps a transport/configuration failure onto the connection-test
+ * diagnostic vocabulary (ENC-387): the single definition shared by the
+ * data-layer tester adapter and presentation copy mapping. Handshake-phase
+ * daemon/protocol errors read as a non-MCP answer; SessionGone keeps its
+ * own diagnostic so the exhaustive branch cannot slip silently.
+ */
+fun CacRemoteException.toConnectionDiagnostic(): CacConnectionDiagnostic =
+    when (this) {
+        CacRemoteException.NotConfigured -> CacConnectionDiagnostic.NOT_CONFIGURED
+        CacRemoteException.InvalidUrl -> CacConnectionDiagnostic.INVALID_URL
+        CacRemoteException.Unauthorized -> CacConnectionDiagnostic.UNAUTHORIZED
+        is CacRemoteException.Unreachable -> CacConnectionDiagnostic.UNREACHABLE
+        CacRemoteException.NotMcpEndpoint -> CacConnectionDiagnostic.NOT_MCP_ENDPOINT
+        is CacRemoteException.TransportIo -> CacConnectionDiagnostic.TRANSPORT_IO
+        is CacRemoteException.DaemonError -> CacConnectionDiagnostic.NOT_MCP_ENDPOINT
+        is CacRemoteException.SessionGone -> CacConnectionDiagnostic.ENV_LIST_FAILED
+    }

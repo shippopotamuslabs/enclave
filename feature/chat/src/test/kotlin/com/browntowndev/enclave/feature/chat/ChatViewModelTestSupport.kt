@@ -179,12 +179,8 @@ object ChatViewModelTestSupport {
                     com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase(
                         cacLifecyclePort,
                     ),
-                testCacConnectionUseCase =
-                    com.browntowndev.enclave.application.usecase.cac.TestCacConnectionUseCase(
-                        com.browntowndev.enclave.core.testing
-                            .FakeSettingsPort(),
-                        com.browntowndev.enclave.core.testing
-                            .FakeCacCredentialPort(),
+                listCacEnvironmentsUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase(
                         com.browntowndev.enclave.core.testing
                             .FakeCacConnectionTesterPort(),
                     ),

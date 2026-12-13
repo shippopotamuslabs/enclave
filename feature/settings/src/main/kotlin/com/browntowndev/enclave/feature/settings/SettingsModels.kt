@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
@@ -465,6 +466,18 @@ enum class CacConnectionDiagnosticUi {
     TRANSPORT_IO,
     ENV_LIST_FAILED,
 }
+
+/** Domain mirror of [CacConnectionDiagnosticUi] for shared copy mapping. */
+internal fun CacConnectionDiagnosticUi.toDomainDiagnostic(): CacConnectionDiagnostic =
+    when (this) {
+        CacConnectionDiagnosticUi.NOT_CONFIGURED -> CacConnectionDiagnostic.NOT_CONFIGURED
+        CacConnectionDiagnosticUi.INVALID_URL -> CacConnectionDiagnostic.INVALID_URL
+        CacConnectionDiagnosticUi.UNAUTHORIZED -> CacConnectionDiagnostic.UNAUTHORIZED
+        CacConnectionDiagnosticUi.UNREACHABLE -> CacConnectionDiagnostic.UNREACHABLE
+        CacConnectionDiagnosticUi.NOT_MCP_ENDPOINT -> CacConnectionDiagnostic.NOT_MCP_ENDPOINT
+        CacConnectionDiagnosticUi.TRANSPORT_IO -> CacConnectionDiagnostic.TRANSPORT_IO
+        CacConnectionDiagnosticUi.ENV_LIST_FAILED -> CacConnectionDiagnostic.ENV_LIST_FAILED
+    }
 
 enum class ModelSortOption {
     A_TO_Z,

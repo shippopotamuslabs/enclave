@@ -38,6 +38,7 @@
     <string name="cac_remote_session_chip">Remote Session</string>
     <string name="cac_banner_starting">Starting session in %1$s</string>
     <string name="cac_banner_running">Session running</string>
+    <string name="cac_banner_unknown">Session status unknown</string>
     <string name="cac_banner_complete">Session complete</string>
     <string name="cac_banner_failed">Session failed</string>
     <string name="cac_banner_stopped">Session stopped</string>
