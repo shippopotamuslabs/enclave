@@ -1,503 +1,490 @@
 {
- "title": "Enclave \u2014 Inference Overview",
- "uid": "enclave-inference-overview",
- "description": "Daily view of Enclave inference traffic and cost: call volume, provider split, latency distribution, token throughput, cache hit rate, and per-model failures and reported cost. Provider metrics come from Prometheus; cost and failure counts come from Loki.",
- "tags": [
-  "enclave",
-  "inference",
-  "otel"
- ],
- "timezone": "browser",
- "schemaVersion": 39,
- "version": 1,
- "refresh": "1m",
- "time": {
-  "from": "now-7d",
-  "to": "now"
- },
- "editable": true,
- "graphTooltip": 0,
- "links": [],
- "templating": {
-  "list": [
-   {
-    "name": "DS_PROMETHEUS",
-    "label": "Prometheus (Mimir) \u2014 PLACEHOLDER, pick at import",
-    "type": "datasource",
-    "query": "prometheus",
-    "regex": "",
-    "hide": 0,
-    "includeAll": false,
-    "multi": false,
-    "skipUrlSync": false,
-    "options": [],
-    "current": {
-     "selected": false,
-     "text": "PLACEHOLDER_DS_PROMETHEUS",
-     "value": "PLACEHOLDER_DS_PROMETHEUS"
-    }
-   },
-   {
-    "name": "DS_LOKI",
-    "label": "Loki \u2014 PLACEHOLDER, pick at import",
-    "type": "datasource",
-    "query": "loki",
-    "regex": "",
-    "hide": 0,
-    "includeAll": false,
-    "multi": false,
-    "skipUrlSync": false,
-    "options": [],
-    "current": {
-     "selected": false,
-     "text": "PLACEHOLDER_DS_LOKI",
-     "value": "PLACEHOLDER_DS_LOKI"
-    }
-   },
-   {
-    "name": "provider",
-    "label": "Provider",
-    "type": "query",
-    "datasource": {
-     "type": "prometheus",
-     "uid": "${DS_PROMETHEUS}"
-    },
-    "query": "label_values(enclave_provider_metric_count, provider)",
-    "refresh": 1,
-    "hide": 0,
-    "includeAll": true,
-    "multi": true,
-    "sort": 0,
-    "skipUrlSync": false,
-    "options": [],
-    "current": {
-     "selected": true,
-     "text": "All",
-     "value": "$__all"
-    }
-   },
-   {
-    "name": "model",
-    "label": "Model",
-    "type": "textbox",
-    "query": ".*",
-    "hide": 0,
-    "skipUrlSync": false,
-    "current": {
-     "selected": true,
-     "text": ".*",
-     "value": ".*"
-    }
-   }
-  ]
- },
- "panels": [
-  {
-   "id": 11,
-   "type": "row",
-   "title": "Overview",
-   "gridPos": {
-    "h": 1,
-    "w": 24,
-    "x": 0,
-    "y": 0
-   },
-   "collapsed": false,
-   "panels": []
+  "title": "Enclave — Inference Overview",
+  "uid": "smwq7b5",
+  "description": "Daily view of Enclave inference traffic and cost: call volume, provider split, latency distribution, token throughput, cache hit rate, and per-model failures and reported cost. Provider metrics come from Prometheus; cost and failure counts come from Loki.",
+  "tags": [
+    "enclave",
+    "inference",
+    "otel"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
   },
-  {
-   "id": 6,
-   "type": "stat",
-   "title": "Total inference calls (7d)",
-   "gridPos": {
-    "h": 5,
-    "w": 6,
-    "x": 0,
-    "y": 1
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum(increase(enclave_provider_metric_count{metric_name=\"latency_ms\", provider=~\"$provider\"}[7d]))",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${DS_PROMETHEUS}"
-     },
-     "instant": true
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 10,
-   "type": "stat",
-   "title": "Inference success rate",
-   "gridPos": {
-    "h": 5,
-    "w": 6,
-    "x": 6,
-    "y": 1
-   },
-   "datasource": {
-    "type": "loki",
-    "uid": "${DS_LOKI}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum(count_over_time({service_name=\"Enclave\"} |= \"enclave_inference_success\" | regexp \"enclave_inference_success=(?P<success>\\w+)\" [$__range])) / sum(count_over_time({service_name=\"Enclave\"} |= \"enclave_inference_success\" [$__range])) * 100",
-     "datasource": {
-      "type": "loki",
-      "uid": "${DS_LOKI}"
-     },
-     "instant": true
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 4,
-   "type": "stat",
-   "title": "Total reported cost (floor)",
-   "gridPos": {
-    "h": 5,
-    "w": 6,
-    "x": 12,
-    "y": 1
-   },
-   "datasource": {
-    "type": "loki",
-    "uid": "${DS_LOKI}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum(sum_over_time({service_name=\"Enclave\"} | unwrap enclave_cost_usd | __error__=\"\" [$__range]))",
-     "datasource": {
-      "type": "loki",
-      "uid": "${DS_LOKI}"
-     },
-     "instant": true
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 9,
-   "type": "stat",
-   "title": "Total output tokens",
-   "gridPos": {
-    "h": 5,
-    "w": 6,
-    "x": 18,
-    "y": 1
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum(increase(enclave_provider_metric_sum{metric_name=\"output_tokens\", provider=~\"$provider\"}[$__range]))",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${DS_PROMETHEUS}"
-     },
-     "instant": true
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 12,
-   "type": "row",
-   "title": "Traffic & cost",
-   "gridPos": {
-    "h": 1,
-    "w": 24,
-    "x": 0,
-    "y": 6
-   },
-   "collapsed": false,
-   "panels": []
-  },
-  {
-   "id": 1,
-   "type": "timeseries",
-   "title": "Calls per minute by provider",
-   "gridPos": {
-    "h": 9,
-    "w": 8,
-    "x": 0,
-    "y": 7
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum by (provider) (rate(enclave_provider_metric_count{metric_name=\"latency_ms\", provider=~\"$provider\"}[5m])) * 60",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${DS_PROMETHEUS}"
-     },
-     "legendFormat": "{{provider}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 7,
-   "type": "timeseries",
-   "title": "Cost per hour by model",
-   "gridPos": {
-    "h": 9,
-    "w": 8,
-    "x": 8,
-    "y": 7
-   },
-   "datasource": {
-    "type": "loki",
-    "uid": "${DS_LOKI}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum by (model_id) (sum_over_time({service_name=\"Enclave\"} | regexp \"model_id=(?P<model_id>\\w+)\" | unwrap enclave_cost_usd | __error__=\"\" [1h]))",
-     "datasource": {
-      "type": "loki",
-      "uid": "${DS_LOKI}"
-     },
-     "legendFormat": "{{model_id}}",
-     "step": "1h"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 13,
-   "type": "row",
-   "title": "Performance",
-   "gridPos": {
-    "h": 1,
-    "w": 24,
-    "x": 0,
-    "y": 16
-   },
-   "collapsed": false,
-   "panels": []
-  },
-  {
-   "id": 2,
-   "type": "timeseries",
-   "title": "Latency p50 / p95 / p99",
-   "gridPos": {
-    "h": 9,
-    "w": 8,
-    "x": 0,
-    "y": 17
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "histogram_quantile(0.50, sum by (le, provider) (rate(enclave_provider_metric_bucket{metric_name=\"latency_ms\", provider=~\"$provider\"}[5m])))",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${DS_PROMETHEUS}"
-     },
-     "legendFormat": "{{provider}} p50"
-    },
-    {
-     "refId": "B",
-     "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(enclave_provider_metric_bucket{metric_name=\"latency_ms\", provider=~\"$provider\"}[5m])))",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${DS_PROMETHEUS}"
-     },
-     "legendFormat": "{{provider}} p95"
-    },
-    {
-     "refId": "C",
-     "expr": "histogram_quantile(0.99, sum by (le, provider) (rate(enclave_provider_metric_bucket{metric_name=\"latency_ms\", provider=~\"$provider\"}[5m])))",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${DS_PROMETHEUS}"
-     },
-     "legendFormat": "{{provider}} p99"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 3,
-   "type": "timeseries",
-   "title": "Tokens per second (mean)",
-   "gridPos": {
-    "h": 9,
-    "w": 8,
-    "x": 8,
-    "y": 17
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum(rate(enclave_provider_metric_sum{metric_name=\"output_tokens\", provider=~\"$provider\"}[5m])) / sum(rate(enclave_provider_metric_count{metric_name=\"output_tokens\", provider=~\"$provider\"}[5m]))",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${DS_PROMETHEUS}"
-     },
-     "legendFormat": "Mean output tokens/s"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 5,
-   "type": "timeseries",
-   "title": "Cache hit rate",
-   "gridPos": {
-    "h": 9,
-    "w": 8,
-    "x": 16,
-    "y": 17
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum(rate(enclave_provider_metric_sum{metric_name=\"cache_hit_rate\", provider=~\"$provider\"}[5m])) / sum(rate(enclave_provider_metric_count{metric_name=\"cache_hit_rate\", provider=~\"$provider\"}[5m])) * 100",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${DS_PROMETHEUS}"
-     },
-     "legendFormat": "Cache hit rate"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 14,
-   "type": "row",
-   "title": "Per-model breakdown",
-   "gridPos": {
-    "h": 1,
-    "w": 24,
-    "x": 0,
-    "y": 26
-   },
-   "collapsed": false,
-   "panels": []
-  },
-  {
-   "id": 8,
-   "type": "table",
-   "title": "Calls, failures and cost by model",
-   "gridPos": {
-    "h": 9,
-    "w": 8,
-    "x": 0,
-    "y": 27
-   },
-   "datasource": {
-    "type": "loki",
-    "uid": "${DS_LOKI}"
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum by (model_id) (count_over_time({service_name=\"Enclave\"} |= \"enclave_inference_success\" | regexp \"model_id=(?P<model_id>\\w+)\" [$__range]))",
-     "datasource": {
-      "type": "loki",
-      "uid": "${DS_LOKI}"
-     },
-     "instant": true
-    },
-    {
-     "refId": "B",
-     "expr": "sum by (model_id) (count_over_time({service_name=\"Enclave\"} |= \"enclave_inference_success\" | regexp \"model_id=(?P<model_id>\\w+)\" | enclave_inference_success=\"false\" [$__range]))",
-     "datasource": {
-      "type": "loki",
-      "uid": "${DS_LOKI}"
-     },
-     "instant": true
-    },
-    {
-     "refId": "C",
-     "expr": "sum by (model_id) (sum_over_time({service_name=\"Enclave\"} | regexp \"model_id=(?P<model_id>\\w+)\" | unwrap enclave_cost_usd | __error__=\"\" [$__range]))",
-     "datasource": {
-      "type": "loki",
-      "uid": "${DS_LOKI}"
-     },
-     "instant": true
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   },
-   "transformations": [
-    {
-     "id": "merge",
-     "options": {}
-    },
-    {
-     "id": "organize",
-     "options": {
-      "renameByName": {
-       "Value #A": "Calls",
-       "Value #B": "Failures",
-       "Value #C": "Total reported cost",
-       "model_id": "Model"
+  "editable": true,
+  "graphTooltip": 0,
+  "links": [],
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "label": "Prometheus (Mimir) — PLACEHOLDER, pick at import",
+        "type": "datasource",
+        "query": "prometheus",
+        "regex": "",
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "skipUrlSync": false,
+        "options": [],
+        "current": {
+          "selected": false,
+          "text": "PLACEHOLDER_DS_PROMETHEUS",
+          "value": "PLACEHOLDER_DS_PROMETHEUS"
+        }
+      },
+      {
+        "name": "DS_LOKI",
+        "label": "Loki — PLACEHOLDER, pick at import",
+        "type": "datasource",
+        "query": "loki",
+        "regex": "",
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "skipUrlSync": false,
+        "options": [],
+        "current": {
+          "selected": false,
+          "text": "PLACEHOLDER_DS_LOKI",
+          "value": "PLACEHOLDER_DS_LOKI"
+        }
+      },
+      {
+        "name": "provider",
+        "label": "Provider",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "query": "label_values(enclave_provider_metric_count, provider)",
+        "refresh": 1,
+        "hide": 0,
+        "includeAll": true,
+        "multi": true,
+        "sort": 0,
+        "skipUrlSync": false,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
       }
-     }
+    ]
+  },
+  "panels": [
+    {
+      "id": 11,
+      "type": "row",
+      "title": "Overview",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Total inference calls (7d)",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(enclave_provider_metric_count{metric_name=\"latency_ms\", provider=~\"$provider\"}[7d]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Inference success rate",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 1
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({service_name=~\".+\"} |= \"enclave_inference_success\" | regexp \"enclave_inference_success=(?P<success>\\w+)\" | success=\"true\" [$__range])) / sum(count_over_time({service_name=~\".+\"} |= \"enclave_inference_success\" [$__range])) * 100",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Total reported cost (floor)",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(sum_over_time({service_name=~\".+\"} | unwrap enclave_cost_usd | __error__=\"\" [$__range]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Total output tokens",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(enclave_provider_metric_sum{metric_name=\"output_tokens\", provider=~\"$provider\"}[$__range]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Traffic & cost",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Calls per minute by provider",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (provider) (rate(enclave_provider_metric_count{metric_name=\"latency_ms\", provider=~\"$provider\"}[5m])) * 60",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "legendFormat": "{{provider}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Cost per hour by model",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 7
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (model_id) (sum_over_time({service_name=~\".+\"} | regexp \"model_id=(?P<model_id>\\w+)\" | unwrap enclave_cost_usd | __error__=\"\" [1h]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "legendFormat": "{{model_id}}",
+          "step": "1h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "type": "row",
+      "title": "Performance",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Latency p50 / p95 / p99",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le, provider) (rate(enclave_provider_metric_bucket{metric_name=\"latency_ms\", provider=~\"$provider\"}[5m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "legendFormat": "{{provider}} p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(enclave_provider_metric_bucket{metric_name=\"latency_ms\", provider=~\"$provider\"}[5m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "legendFormat": "{{provider}} p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le, provider) (rate(enclave_provider_metric_bucket{metric_name=\"latency_ms\", provider=~\"$provider\"}[5m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "legendFormat": "{{provider}} p99"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Tokens per second (mean)",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(enclave_provider_metric_sum{metric_name=\"output_tokens\", provider=~\"$provider\"}[5m])) / sum(rate(enclave_provider_metric_count{metric_name=\"output_tokens\", provider=~\"$provider\"}[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "legendFormat": "Mean output tokens/s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Cache hit rate",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(enclave_provider_metric_sum{metric_name=\"cache_hit_rate\", provider=~\"$provider\"}[5m])) / sum(rate(enclave_provider_metric_count{metric_name=\"cache_hit_rate\", provider=~\"$provider\"}[5m])) * 100",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "legendFormat": "Cache hit rate"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Per-model breakdown",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Calls, failures and cost by model",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 27
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (model_id) (count_over_time({service_name=~\".+\"} |= \"enclave_inference_success\" | regexp \"model_id=(?P<model_id>\\w+)\" [$__range]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (model_id) (count_over_time({service_name=~\".+\"} |= \"enclave_inference_success\" | regexp \"model_id=(?P<model_id>\\w+)\" | enclave_inference_success=\"false\" [$__range]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (model_id) (sum_over_time({service_name=~\".+\"} | regexp \"model_id=(?P<model_id>\\w+)\" | unwrap enclave_cost_usd | __error__=\"\" [$__range]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "Value #A": "Calls",
+              "Value #B": "Failures",
+              "Value #C": "Total reported cost",
+              "model_id": "Model"
+            }
+          }
+        }
+      ],
+      "options": {}
     }
-   ],
-   "options": {}
-  }
- ]
+  ]
 }

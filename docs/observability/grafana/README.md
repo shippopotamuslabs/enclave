@@ -2,12 +2,14 @@
 
 Status: **LIVE in Grafana Cloud since 2026-12-14** (stack
 `shippopotamuslabs.grafana.net`, folder **Enclave**). The operation-outcomes
-dashboard below was imported and the four alert rules created on 2026-12-14;
-both were verified by API read-back the same day. This directory now also
-carries repo specs for the two pre-existing Enclave dashboards
-(Tools & Errors, Inference Overview) so Grafana and the repo hold the same
-merged state. No app code is involved: emission already exists (ENC-840
-counter + log record, ENC-281 router, ENC-482 `otelProxy`).
+dashboard below was imported and the alert rules created on 2026-12-14,
+then corrected the same day to match `enclave-alert-rules.json` exactly
+(see the alert import section); both were verified by API read-back. This
+directory now also carries repo specs for the two pre-existing Enclave
+dashboards (Tools & Errors, Inference Overview) so Grafana and the repo
+hold the same merged state. No app code is involved: emission already
+exists (ENC-840 counter + log record, ENC-281 router, ENC-482
+`otelProxy`).
 
 **Live state (verified 2026-12-14):**
 
@@ -16,7 +18,7 @@ counter + log record, ENC-281 router, ENC-482 `otelProxy`).
 | Operation Outcomes dashboard | uid `enclave-operation-outcomes`, folder Enclave, v1; DS variables bound to `grafanacloud-prom` / `grafanacloud-logs` |
 | Tools & Errors dashboard | uid `smq29j8`, folder Enclave, v8 (unchanged); BigQuery panels query the `enclave-497101` Crashlytics export (verified in the saved model 2026-12-14) |
 | Inference Overview dashboard | uid `smwq7b5`, folder Enclave, v2 |
-| Alert rules | 4 rules in group `enclave-operation-outcomes` (folder Enclave); `EnclaveOperationOutcomesExportAbsent` is **paused** until a metric baseline exists |
+| Alert rules | The 3 rules from `enclave-alert-rules.json` `.groups` in group `enclave-operation-outcomes` (folder Enclave); `EnclaveOperationOutcomesExportAbsent` is an optional rule outside `.groups`, not imported until a metric baseline exists |
 | Notifications | The stack's only contact point is Grafana's `empty` one: rules evaluate and show state but deliver nothing until a real contact point is configured |
 
 Still unverified: the assumed Mimir metric name. As of 2026-12-14 **no
@@ -67,8 +69,11 @@ established by the ENC-310 audit**:
 That is the standard Grafana Cloud OTLP-to-Mimir sanitization: dots become
 underscores, and a monotonic counter gains a `_total` suffix. Loki panels
 assume the same sanitization for structured metadata (`correlation_id`,
-`session_id`, `enclave_event_type`) and stream selector
-`{service_name="enclave"}`.
+`session_id`, `enclave_event_type`). The Loki stream selector is
+`{service_name=~".+"}` (any service) everywhere in this directory: no code
+sets a `service.name` resource value, so no concrete stream label value is
+established yet; pin one only after observing the actual stream labels in
+live traffic.
 
 Conflicts with [`enc-310-grafana-otlp-audit.md`](../enc-310-grafana-otlp-audit.md):
 the audit (2026-12-09) predates the OTel SDK migration and the ENC-840
@@ -130,16 +135,26 @@ import). Kept here for re-imports.*
 4. Create/select folder **Enclave**, import, save.
 5. Confirm the `correlation_id`, `session_id`, and `operation_name`
    (`.*` default) template variables appear at the top of the dashboard.
+   `correlation_id` and `session_id` default to the sentinel
+   `__NO_MATCH__`, which matches nothing: `correlation.id` (and
+   `session.id` filtering) is only stamped when present, so an empty
+   default would return unrelated logs lacking the attribute on load.
+   Paste a real Ref code / session id to look up. The Loki panels'
+   empty result on first load is therefore expected, not a defect.
 
 ## Import the alert rules (ruler API)
 
-*Done 2026-12-14 by the UI alternative below (no service-account token was
-used): the four rules were created in Alerting → New alert rule with the
-file's expressions, labels, annotations and `for` durations, group
-`enclave-operation-outcomes`, datasource `grafanacloud-prom`, contact point
-`empty`; `EnclaveOperationOutcomesExportAbsent` was then paused (its
-preview was already firing on absent data, as its caveat predicts). The
-ruler API path below remains the scripted option for re-creation.*
+*Done 2026-12-14: the rules were first created in Alerting → New alert
+rule (the UI alternative below; no service-account token was used), then
+corrected the same day to match `enclave-alert-rules.json` exactly,
+because the first pass used divergent names and windows. The three rules
+in the file's `.groups` array are the live set (group
+`enclave-operation-outcomes`, datasource `grafanacloud-prom`, contact
+point `empty`). `EnclaveOperationOutcomesExportAbsent` is an optional
+rule held in the file's `_optional_rules_not_imported` block, outside
+`.groups`: it is deliberately not imported until baseline upload cadence
+is measured (see its caveat below). The ruler API path below remains the
+scripted option for re-creation.*
 
 The rules file is Prometheus ruler format (`groups` + `rules` with
 `expr`/`for`/`labels`/`annotations`) plus a top-level `_meta` documentation
@@ -170,7 +185,7 @@ After import, in **Alerting → Alert rules**, open each rule and confirm:
 - a notification policy/contact point matches your intended routing
   (this file sets `routing` labels only; it creates no contact points).
 
-UI alternative: create the four rules by hand from the same expressions in
+UI alternative: create the three rules by hand from the same expressions in
 this file. There is no supported "upload this JSON" button for ruler files
 in the Grafana Cloud alerting UI, which is why the curl path is primary.
 (Self-hosted provisioning under `provisioning/alerting/` is out of scope for
@@ -190,21 +205,35 @@ Dashboard (`enclave-operation-outcomes-dashboard.json`, schemaVersion 39):
 | Expected failure rate by operation + error.type | Table, instant `rate()` of expected-only series by `operation_name,error_type` |
 | Exceptional rate — PAGING-GRADE | `rate()` filtered `enclave_failure_class="exceptional"` only, kept visually separate from expected |
 | Volume — total outcomes by operation | `rate()` all outcomes by `operation_name,operation_outcome` (denominators) |
-| Loki by `correlation.id` | `{service_name="enclave"} \| enclave_event_type="OPERATION_OUTCOME" \| correlation_id="${correlation_id}"` |
+| Loki by `correlation.id` | `{service_name=~".+"} \| enclave_event_type="OPERATION_OUTCOME" \| correlation_id="${correlation_id}"` |
 | Loki by `session.id` | Same shape with `session_id="${session_id}"` |
 
 Variables: `DS_PROMETHEUS`/`DS_LOKI` (datasource placeholders),
 `operation_name` (regex textbox, `.*`), `correlation_id` and `session_id`
-(textboxes; paste a Ref code / session id).
+(textboxes defaulting to the sentinel `__NO_MATCH__`, which matches
+nothing; paste a Ref code / session id to look up).
 
 Alerts (`enclave-alert-rules.json`, group `enclave-operation-outcomes`):
 
 | Rule | Expression essence | Threshold / for | Routing |
 |---|---|---|---|
-| `EnclaveExpectedFailureRatioBurnWarning` | expected-ratio `> 0.05`, min 20 outcomes/5m | 0.05 over 5m, `for: 15m` | issue, not page |
-| `EnclaveExpectedFailureRatioBurnCritical` | expected-ratio `> 0.20`, min 20 outcomes/5m | 0.20 over 5m, `for: 5m` | page only if extreme confirmed (check volume first) |
-| `EnclaveExceptionalOperationFailureRate` | `rate(...{enclave_failure_class="exceptional"}[5m]) > 0` by operation+error_type | any exceptional in 5m, `for: 5m` | page (paging-grade) |
-| `EnclaveOperationOutcomesExportAbsent` | `absent(enclave_operation_outcomes_total) == 1` | absent, `for: 6h` | issue (export health; see caveat) |
+| `EnclaveExpectedFailureRatioBurnWarning` | expected-ratio `> 0.05`, min 20 outcomes/30m | 30m window, `for: 15m` | warning, issue not page |
+| `EnclaveExpectedFailureRatioBurnHigh` | expected-ratio `> 0.20`, min 20 outcomes/30m | 30m window, `for: 5m` | warning, issue not page |
+| `EnclaveExceptionalOperationFailureRate` | `rate(...{enclave_failure_class="exceptional"}[30m]) > 0` by operation+error_type | any exceptional in 30m, `for: 0m` | page (paging-grade) |
+
+Rate windows are 30m minimums, never 5m: `TelemetryUploadScheduler`
+uploads telemetry in 15-minute batches (plus a startup flush), so shorter
+windows return no data between batches and pending timers reset. Every
+`for` duration is strictly shorter than its window. Expected failures
+never page at any ratio or tier (TELEMETRY_POLICY); both expected-failure
+rules are severity warning routed to issue creation/tracking, and paging
+is reserved for the exceptional-class rule only.
+
+One further rule, `EnclaveOperationOutcomesExportAbsent`
+(`absent(enclave_operation_outcomes_total) == 1`, `for: 6h`, warning /
+issue), lives in the file's `_optional_rules_not_imported` block and is
+**not** part of the `.groups` import: add it only after baseline upload
+cadence and inactivity gaps are measured.
 
 All thresholds and durations are **TUNABLE starting defaults, not measured
 SLOs** — no baseline traffic has been measured yet. Each rule repeats this
@@ -213,15 +242,15 @@ in its `tunable` annotation. The exceptional rule's expression filters
 never match it. The export-absent rule is the data-absence signature of an
 export outage (e.g. the ENC-834 `otelProxy` 401 mode), but opt-in traffic is
 sparse and this signal cannot distinguish "app inactive" from "export
-broken": leaving it disabled (or unrouted) until baseline volume is known
-is reasonable.
+broken": leaving it unimported until baseline volume is known is
+reasonable.
 
 ## Verification checklist (manual, in Grafana Cloud)
 
 *Import-side checks were verified by API read-back on 2026-12-14: the
 dashboard exists with all seven panels and the intended variable bindings,
-and the four rules exist with the intended labels, durations and pause
-state. Steps 1–6 below still require live opted-in traffic and remain
+and the three imported rules exist with the intended labels and
+durations. Steps 1–6 below still require live opted-in traffic and remain
 open.*
 
 1. **Metric name.** Explore (Prometheus/Mimir): search
@@ -237,18 +266,22 @@ open.*
 3. **Dashboard denominators.** On the imported dashboard, Volume is
    non-zero for the same window and the ratio panel renders (blank ratio
    at zero volume is expected, not an error).
-4. **Ref-code lookup.** Paste a real support Ref code into
-   `correlation_id`: exactly the `OPERATION_OUTCOME` record(s) for that
-   code return, with `operation.name`, `operation.outcome`,
-   `enclave.failure.class`, `error.type`, scrubbed `error.message`,
-   `session.id`, `enclave.install.id_hash`, `app.version` visible. If
-   nothing returns, check the stream selector in Explore → Logs (adjust
-   `{service_name="enclave"}` to the actual stream labels) and, if
-   attributes are not structured metadata, switch the panel to the
+4. **Ref-code lookup.** First confirm both Loki panels are empty while
+   `correlation_id`/`session_id` still hold the `__NO_MATCH__` sentinel
+   (the sentinel must match nothing, including logs that lack a
+   correlation id — an empty default would wrongly return those). Then
+   paste a real support Ref code into `correlation_id`: exactly the
+   `OPERATION_OUTCOME` record(s) for that code return, with
+   `operation.name`, `operation.outcome`, `enclave.failure.class`,
+   `error.type`, scrubbed `error.message`, `session.id`,
+   `enclave.install.id_hash`, `app.version` visible. If nothing returns,
+   check the stream selector in Explore → Logs (adjust
+   `{service_name=~".+"}` to the actual stream labels once observed) and,
+   if attributes are not structured metadata, switch the panel to the
    line-filter fallback in its description.
 5. **Session lookup.** Paste a known `session.id` into `session_id` and
    confirm that launch's records return.
-6. **Alerts.** For each of the four rules, open **Alerting → Alert rules**,
+6. **Alerts.** For each of the three imported rules, open **Alerting → Alert rules**,
    use the rule's evaluation/preview to test-fire it: confirm the
    expression evaluates, returns the intended series (and, for the
    exceptional rule, *only* `enclave_failure_class="exceptional"` series —
@@ -265,9 +298,9 @@ open.*
   (TELEMETRY_POLICY step 5). These OTLP alerts are the phase-1 layer; do
   not retire Crashlytics rules on the strength of this import.
 - **Expected-failure alerts are regression signals.** Route them to Linear
-  issue creation/tracking, **not** to a page, unless the ratio is extreme
-  (the 0.20 critical tier, volume confirmed). Expected failures are handled
-  outcome values and never page by classification.
+  issue creation/tracking, **not** to a page. Expected failures never page
+  at any ratio (TELEMETRY_POLICY); the 0.20 tier is a higher-threshold
+  issue signal, still routed to an issue.
 - **Exceptional-rate alert is the paging-grade signal**, but while both
   systems are live, cross-check Crashlytics/BigQuery before acting: the
   same failure may surface in both homes' dashboards (records themselves
