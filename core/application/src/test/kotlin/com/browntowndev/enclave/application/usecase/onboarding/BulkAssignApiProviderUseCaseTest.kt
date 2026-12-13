@@ -1,12 +1,19 @@
 package com.browntowndev.enclave.application.usecase.onboarding
 
+import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.usecase.FakeSaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.usecase.FakeSaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.usecase.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.ApiModelSavedPricing
+import com.browntowndev.enclave.domain.model.config.OpenRouterDataCollectionPolicy
+import com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort
+import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -53,8 +60,11 @@ class BulkAssignApiProviderUseCaseTest {
                 useCase.invoke(
                     credentials = credentials,
                     apiKey = "fal-key",
-                    modelId = "fal-ai/flux-pro",
-                    displayName = "FAL",
+                    presetDraft =
+                        ApiPresetDraft(
+                            modelId = "fal-ai/flux-pro",
+                            displayName = "FAL",
+                        ),
                     targetSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS,
                 )
 
@@ -85,8 +95,11 @@ class BulkAssignApiProviderUseCaseTest {
                 useCase.invoke(
                     credentials = credentials,
                     apiKey = "sk-key-123",
-                    modelId = "openrouter/gpt-4o",
-                    displayName = "OpenRouter Preset",
+                    presetDraft =
+                        ApiPresetDraft(
+                            modelId = "openrouter/gpt-4o",
+                            displayName = "OpenRouter Preset",
+                        ),
                     targetSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS,
                 )
 
@@ -124,5 +137,116 @@ class BulkAssignApiProviderUseCaseTest {
                     "Each recorded call must have localConfigId = null, but call for ${call.modelType} had ${call.localConfigId}",
                 )
             }
+        }
+
+    @Test
+    fun `invoke persists the full configuration fields and assigns TEXT_SLOTS`() =
+        runTest {
+            fakeSaveCredentials.idToReturn = ApiCredentialsId("creds-abc")
+            fakeSaveConfig.idToReturn = Result.success(ApiModelConfigurationId("config-xyz"))
+
+            val credentials =
+                ApiCredentials(
+                    id = ApiCredentialsId(""),
+                    displayName = "OpenRouter",
+                    provider = ApiProvider.OPENROUTER,
+                    credentialAlias = "openrouter",
+                )
+            val presetDraft =
+                ApiPresetDraft(
+                    id = ApiModelConfigurationId("stale-config-id"),
+                    modelId = "openrouter/gpt-4o",
+                    isMultimodal = true,
+                    displayName = "GPT-4o tuned",
+                    maxTokens = "8192",
+                    contextWindow = "128000",
+                    temperature = 0.2,
+                    topP = 0.9,
+                    topK = "20",
+                    minP = 0.1,
+                    frequencyPenalty = 0.3,
+                    presencePenalty = 0.4,
+                    systemPrompt = "You are terse.",
+                    reasoningEffort = ApiReasoningEffort.HIGH,
+                    maxTokensDisabled = true,
+                    temperatureDisabled = true,
+                    topPDisabled = false,
+                    topKDisabled = true,
+                    minPDisabled = false,
+                    frequencyPenaltyDisabled = true,
+                    presencePenaltyDisabled = false,
+                    customHeaders = listOf("X-Trace" to "on", "X-Region" to "eu"),
+                    openRouterRouting =
+                        OpenRouterRoutingConfiguration(
+                            providerSort = OpenRouterProviderSort.PRICE,
+                            allowFallbacks = false,
+                            requireParameters = true,
+                            dataCollectionPolicy = OpenRouterDataCollectionPolicy.ALLOW,
+                            zeroDataRetention = true,
+                            preferredProvider = "anthropic",
+                        ),
+                    includeReasoningContentOnRequest = true,
+                    pricing =
+                        ApiModelSavedPricing(
+                            promptUsdPerMillion = 2.5,
+                            completionUsdPerMillion = 10.0,
+                            cachedPromptUsdPerMillion = 1.25,
+                        ),
+                )
+
+            val result =
+                useCase.invoke(
+                    credentials = credentials,
+                    apiKey = "sk-key-123",
+                    presetDraft = presetDraft,
+                    targetSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS,
+                )
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, fakeSaveConfig.recordedConfigurations.size)
+            // Every supplied draft field survives canonical conversion; only the
+            // configuration id is cleared and the credentials id replaced with the persisted one.
+            assertEquals(
+                ApiModelConfiguration(
+                    id = ApiModelConfigurationId(""),
+                    apiCredentialsId = ApiCredentialsId("creds-abc"),
+                    modelId = "openrouter/gpt-4o",
+                    isMultimodal = true,
+                    displayName = "GPT-4o tuned",
+                    maxTokens = 8192,
+                    contextWindow = 128000,
+                    temperature = 0.2,
+                    topP = 0.9,
+                    topK = 20,
+                    minP = 0.1,
+                    frequencyPenalty = 0.3,
+                    presencePenalty = 0.4,
+                    systemPrompt = "You are terse.",
+                    reasoningEffort = ApiReasoningEffort.HIGH,
+                    maxTokensDisabled = true,
+                    temperatureDisabled = true,
+                    topKDisabled = true,
+                    frequencyPenaltyDisabled = true,
+                    customHeaders = mapOf("X-Trace" to "on", "X-Region" to "eu"),
+                    openRouterRouting =
+                        OpenRouterRoutingConfiguration(
+                            providerSort = OpenRouterProviderSort.PRICE,
+                            allowFallbacks = false,
+                            requireParameters = true,
+                            dataCollectionPolicy = OpenRouterDataCollectionPolicy.ALLOW,
+                            zeroDataRetention = true,
+                            preferredProvider = "anthropic",
+                        ),
+                    includeReasoningContentOnRequest = true,
+                    pricing =
+                        ApiModelSavedPricing(
+                            promptUsdPerMillion = 2.5,
+                            completionUsdPerMillion = 10.0,
+                            cachedPromptUsdPerMillion = 1.25,
+                        ),
+                ),
+                fakeSaveConfig.recordedConfigurations.single(),
+            )
+            assertEquals(BulkAssignApiProviderUseCase.TEXT_SLOTS, fakeSetDefault.recordedCalls.map { it.modelType })
         }
 }
