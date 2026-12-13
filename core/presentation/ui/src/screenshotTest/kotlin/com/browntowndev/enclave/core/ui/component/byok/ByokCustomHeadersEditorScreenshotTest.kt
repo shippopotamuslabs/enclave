@@ -48,6 +48,56 @@ fun ByokCustomHeadersEditorNeoDarkPreview() {
     }
 }
 
+@PreviewTest
+@Preview(name = "ByokCustomHeadersEditor Empty Tonal Light", showBackground = true)
+@Composable
+fun ByokCustomHeadersEditorEmptyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        ByokCustomHeadersEditorEmptySample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ByokCustomHeadersEditor Empty Tonal Dark", showBackground = true)
+@Composable
+fun ByokCustomHeadersEditorEmptyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        ByokCustomHeadersEditorEmptySample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ByokCustomHeadersEditor Empty Neo Light", showBackground = true)
+@Composable
+fun ByokCustomHeadersEditorEmptyNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ByokCustomHeadersEditorEmptySample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "ByokCustomHeadersEditor Empty Neo Dark", showBackground = true)
+@Composable
+fun ByokCustomHeadersEditorEmptyNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        ByokCustomHeadersEditorEmptySample()
+    }
+}
+
+@Composable
+private fun ByokCustomHeadersEditorEmptySample() {
+    Column(modifier = Modifier.fillMaxSize()) {
+        ByokCustomHeadersEditor(
+            headers = emptyList(),
+            topPadding = 0.dp,
+            onDone = {},
+            onAddHeader = {},
+            onDeleteHeader = {},
+            onHeaderChange = { _, _ -> },
+        )
+    }
+}
+
 @Composable
 private fun ByokCustomHeadersEditorSample() {
     Column(modifier = Modifier.fillMaxSize()) {
