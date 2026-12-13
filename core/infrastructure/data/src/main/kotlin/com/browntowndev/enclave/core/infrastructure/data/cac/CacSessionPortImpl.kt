@@ -12,7 +12,6 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -256,12 +255,7 @@ class CacSessionPortImpl
                 put("session_id", sessionId)
             }
 
-        private inline fun <reified T> decodePayload(text: String): T =
-            try {
-                cacMcpJson.decodeFromString<T>(text)
-            } catch (error: SerializationException) {
-                throw CacRemoteException.TransportIo(error)
-            }
+        private inline fun <reified T> decodePayload(text: String): T = decodeCacPayload(text)
 
         private companion object {
             const val UNKNOWN_SESSION_PREFIX = "unknown session"

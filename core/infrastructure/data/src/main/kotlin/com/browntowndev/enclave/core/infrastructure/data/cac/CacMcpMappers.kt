@@ -7,10 +7,12 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacFailureInfo
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 import com.browntowndev.enclave.domain.model.cac.CacWaitingInfo
+import kotlinx.serialization.SerializationException
 
 /**
  * Wire DTO -> domain mapping for CAC MCP payloads (ENC-386). Status strings
@@ -65,3 +67,16 @@ internal fun CacEnvironmentDto.toDomain(): CacEnvironmentInfo =
         status = CacEnvironmentStatus.fromWire(status),
         version = version,
     )
+
+/**
+ * Shared CAC payload decode for infrastructure adapters (ENC-387): extracted
+ * from CacSessionPortImpl so the connection tester decodes env.list through
+ * the same [cacMcpJson] configuration. Malformed payloads surface as
+ * [CacRemoteException.TransportIo], matching session-op behavior.
+ */
+internal inline fun <reified T> decodeCacPayload(text: String): T =
+    try {
+        cacMcpJson.decodeFromString<T>(text)
+    } catch (error: SerializationException) {
+        throw CacRemoteException.TransportIo(error)
+    }

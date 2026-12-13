@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
 import com.browntowndev.enclave.domain.qualifier.CacHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -91,11 +90,21 @@ class CacMcpClient
             return text
         }
 
+        /**
+         * Performs a fresh MCP handshake for [endpoint] (ENC-387 connection
+         * test), bypassing the cached-success shortcut so a candidate
+         * endpoint is really proven. Success still populates the cache.
+         */
+        internal suspend fun handshake(endpoint: CacEndpoint) = ensureInitialized(endpoint, force = true)
+
         /** Performs the MCP handshake for [endpoint] unless already initialized for it. */
-        private suspend fun ensureInitialized(endpoint: CacEndpoint) {
-            if (initializedUrl == endpoint.mcpUrl) return
+        private suspend fun ensureInitialized(
+            endpoint: CacEndpoint,
+            force: Boolean = false,
+        ) {
+            if (!force && initializedUrl == endpoint.mcpUrl) return
             initializationMutex.withLock {
-                if (initializedUrl == endpoint.mcpUrl) return@withLock
+                if (!force && initializedUrl == endpoint.mcpUrl) return@withLock
                 val requestId = nextRequestId()
                 val params =
                     buildJsonObject {
