@@ -60,6 +60,9 @@ jobs:
     env:
       VERSION_NAME: ${{ inputs.versionName }}
       APK_NAME: enclave-v${{ inputs.versionName }}.apk
+      # QAIRT SDK install path on the runner, when provisioned (ENC-766). Empty
+      # when unset: the QNN sync step then fails closed before assemble.
+      QNN_SDK_ROOT: ${{ vars.QNN_SDK_ROOT }}
     steps:
       - name: Validate release version name
         run: |
@@ -148,24 +151,24 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > .keystore/enclave_keystore.jks
           printf 'RELEASE_STORE_PASSWORD=%s\nRELEASE_KEY_ALIAS=%s\nRELEASE_KEY_PASSWORD=%s\n' \
             "$RELEASE_STORE_PASSWORD" "$RELEASE_KEY_ALIAS" "$RELEASE_KEY_PASSWORD" > local.properties
+          if [[ -n "${QNN_SDK_ROOT:-}" ]]; then
+            printf 'qnn.sdk.dir=%s\n' "$QNN_SDK_ROOT" >> local.properties
+          fi
       - name: Sync QNN runtime libraries into APK assets (ENC-766)
         # QNN runtime .so files are gitignored and come from a licensed QAIRT SDK
-        # install. Sync them when the runner provides one (QNN_SDK_ROOT env or
-        # qnn.sdk.dir in local.properties); without them the on-device QNN probe
-        # reports no NPU on every device, so the ENC-766 verify step after
-        # assemble fails closed instead of shipping a QNN-less APK silently.
+        # install (QNN_SDK_ROOT job env from vars.QNN_SDK_ROOT, mirrored into
+        # local.properties as qnn.sdk.dir by the keystore step above).
+        # sync-qnn-jniLibs.sh owns SDK discovery and fails when an expected
+        # library is absent; fail here, before the expensive assemble, instead
+        # of shipping a QNN-less APK whose on-device probe reports no NPU.
+        # The post-assemble verify step re-checks the APK contents.
         run: |
           set -euo pipefail
-          sdk_dir="${QNN_SDK_ROOT:-}"
-          if [[ -z "$sdk_dir" && -f local.properties ]]; then
-            sdk_dir="$(grep -E '^qnn\.sdk\.dir=' local.properties | head -n 1 | cut -d= -f2- || true)"
+          if ! ./scripts/sync-qnn-jniLibs.sh; then
+            echo "::error::QNN runtime sync failed. Provision a QAIRT SDK on this runner via the QNN_SDK_ROOT repository variable (path to the SDK install); see scripts/sync-qnn-jniLibs.sh (ENC-766)." >&2
+            exit 1
           fi
-          if [[ -n "$sdk_dir" && -d "$sdk_dir" ]]; then
-            QNN_SDK_ROOT="$sdk_dir" ./scripts/sync-qnn-jniLibs.sh
-          else
-            echo "::warning::No QAIRT SDK provisioned on this runner; the ENC-766 verify step will fail."
-            echo "No QAIRT SDK provisioned; QNN assets absent (ENC-766 verify will fail)." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          echo "QNN runtime libraries synced into assets/qnnlibs (ENC-766)." >> "$GITHUB_STEP_SUMMARY"
       - name: Assemble signed release APK
         # Same 2g-metaspace daemon args as the ephemeral composite
         # (ENC-519 R8 OOM fix) but the FULL task incl. Crashlytics
@@ -189,14 +192,7 @@ jobs:
           set -euo pipefail
           apk="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           test -n "$apk"
-          listing="$(unzip -l "$apk" 'assets/qnnlibs/*')"
-          for lib in libQnnHtp.so libQnnSystem.so libQnnHtpPrepare.so; do
-            if ! grep -q "assets/qnnlibs/$lib" <<< "$listing"; then
-              echo "::error::Release APK is missing assets/qnnlibs/$lib; the QNN NPU backend would be dark on-device (ENC-766). Provision a QAIRT SDK on the runner (QNN_SDK_ROOT or qnn.sdk.dir in local.properties) so sync-qnn-jniLibs.sh can populate assets/qnnlibs." >&2
-              exit 1
-            fi
-          done
-          echo "QNN core runtime libraries present in release APK assets (ENC-766)." >> "$GITHUB_STEP_SUMMARY"
+          ./scripts/verify-qnn-assets.sh "$apk"
       - name: Package APK + sha256 + latest.json
         run: |
           set -euo pipefail
