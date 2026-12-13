@@ -12,6 +12,11 @@ import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendS
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId

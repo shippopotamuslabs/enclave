@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 @Composable
 fun EnclaveSegmentedControl(
@@ -28,7 +29,14 @@ fun EnclaveSegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val borderColor = enclaveBorderColor()
-    val segmentShape = RoundedCornerShape(2.dp)
+    val trackPadding = 2.dp
+    // Nested radius (UI_DESIGN_SPEC §2): parent (panel) radius minus track
+    // padding, so selected corners follow the track instead of squaring off
+    // over it under Tonal (12dp panel -> 10dp segment; Neo stays 4dp -> 2dp).
+    val segmentShape =
+        RoundedCornerShape(
+            (EnclaveThemeAccessor.shapes.mediumCorner - trackPadding).coerceAtLeast(0.dp),
+        )
     Row(
         modifier =
             modifier
@@ -37,7 +45,7 @@ fun EnclaveSegmentedControl(
                     backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
                     borderColor = borderColor,
                     withShadow = false,
-                ).padding(2.dp),
+                ).padding(trackPadding),
     ) {
         options.forEachIndexed { index, option ->
             val selected = index == selectedIndex

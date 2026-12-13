@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.ui.component.assignment
 
 import androidx.compose.runtime.Immutable
+import java.util.UUID
 
 /**
  * Presentation-owned assignment-selection models (ENC-524): plain
@@ -62,10 +63,16 @@ data class ReusableApiCredentialUi(
     val credentialAlias: String,
 )
 
+/**
+ * [id] is the stable row identity for the custom-headers editor's lazy list:
+ * assigned on creation, preserved by `copy()` on edit, and dropped at the
+ * domain boundary (domain headers are a name/value map with no identity).
+ */
 @Immutable
 data class CustomHeaderUi(
     val key: String = "",
     val value: String = "",
+    val id: String = UUID.randomUUID().toString(),
 )
 
 @Immutable

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -27,6 +29,9 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
  *   seam.
  * - [SettingsAppearanceSample]: the rebuilt Appearance section (two
  *   full-width segmented controls) in both families x Light/Dark.
+ * - [SettingsAccountSample]: the Account section with a visible subscription
+ *   panel above the signed-in panel (ENC-753), proving the stacked panels
+ *   keep the shared row gap instead of sitting flush.
  *
  * Robolectric goldens prove tint/translucency, not a real blur of detailed
  * content; the blur itself is exercised on device.
@@ -118,6 +123,74 @@ fun SettingsAppearanceNeoLightPreview() {
 fun SettingsAppearanceNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
         SettingsAppearanceSample(ThemeFamilyUi.NeoBrutalist)
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsAccount Tonal Light", showBackground = true)
+@Composable
+fun SettingsAccountTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        SettingsAccountSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsAccount Tonal Dark", showBackground = true)
+@Composable
+fun SettingsAccountTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        SettingsAccountSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsAccount Neo Light", showBackground = true)
+@Composable
+fun SettingsAccountNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        SettingsAccountSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "SettingsAccount Neo Dark", showBackground = true)
+@Composable
+fun SettingsAccountNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        SettingsAccountSample()
+    }
+}
+
+@Composable
+private fun SettingsAccountSample() {
+    // Surface supplies the content color the production scaffold provides, so
+    // panel titles (which rely on LocalContentColor) render legibly in Dark.
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            AccountSection(
+                authState =
+                    AuthStateUi.Authenticated(
+                        UserProfileUi(
+                            uid = "1",
+                            displayName = "Sean Brown",
+                            email = "sheen.brown@gmail.com",
+                            photoUrl = null,
+                        ),
+                    ),
+                subscription = SubscriptionUiState.NotSubscribed,
+                isReindexing = false,
+                reindexProgress = 0f,
+                onLoginClick = {},
+                onLogoutClick = {},
+                onOpenSubscription = {},
+            )
+        }
     }
 }
 

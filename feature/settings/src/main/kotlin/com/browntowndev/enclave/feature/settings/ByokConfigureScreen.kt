@@ -8,14 +8,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.byok.CredentialsConfigurationForm
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
+import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottomSheet
+import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
+import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.collect
-import com.browntowndev.enclave.core.ui.component.byok.CredentialsConfigurationForm
-import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
-import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottomSheet
-import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 
 @Composable
 internal fun LiveVoiceConfigureRoute(

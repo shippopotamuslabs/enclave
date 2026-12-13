@@ -1,24 +1,11 @@
 package com.browntowndev.enclave.feature.onboarding
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 
 enum class OnboardingFlowModeUi {
     FULL,
     RESTORED,
-}
-
-enum class ApiProviderUi(
-    val displayName: String,
-    val supportsChat: Boolean = true,
-) {
-    ANTHROPIC("Anthropic"),
-    OPENAI("OpenAI"),
-    OPENROUTER("OpenRouter"),
-    XAI("xAI"),
-    GOOGLE("Google"),
-    FAL("fal.ai", supportsChat = false),
-    ZAI("Z.ai"),
-    DEEPSEEK("DeepSeek"),
 }
 
 enum class MediaTypeUi(

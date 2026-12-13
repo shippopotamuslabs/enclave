@@ -2,7 +2,6 @@ package com.browntowndev.enclave.domain.usecase.usecase
 
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -20,6 +19,7 @@ import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
+import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 
 // ---------------------------------------------------------------------------
 // FakeBulkAssignApiProviderUseCase
@@ -28,19 +28,19 @@ import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoverySc
 class FakeBulkAssignApiProviderUseCase : BulkAssignApiProviderUseCase {
     var callCount: Int = 0
     var lastCredentials: ApiCredentials? = null
-    var lastConfiguration: ApiModelConfiguration? = null
+    var lastPresetDraft: ApiPresetDraft? = null
     var resultToReturn: Result<ApiCredentialsId> = Result.success(ApiCredentialsId("fake-creds"))
     val recordedSlots: MutableList<List<ModelType>> = mutableListOf()
 
     override suspend fun invoke(
         credentials: ApiCredentials,
         apiKey: String,
-        configuration: ApiModelConfiguration,
+        presetDraft: ApiPresetDraft,
         targetSlots: List<ModelType>,
     ): Result<ApiCredentialsId> {
         callCount++
         lastCredentials = credentials
-        lastConfiguration = configuration
+        lastPresetDraft = presetDraft
         recordedSlots.add(targetSlots)
         return resultToReturn
     }

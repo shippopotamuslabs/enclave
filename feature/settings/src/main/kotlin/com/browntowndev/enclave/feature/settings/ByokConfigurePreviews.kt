@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 @Preview(showBackground = true, name = "BYOK Configure - Credentials")
@@ -40,7 +41,6 @@ fun PreviewByokConfigureCredentials() {
         )
     }
 }
-
 
 @Preview(showBackground = true, name = "BYOK Configure - Preset with Headers")
 @Composable
@@ -91,7 +91,6 @@ fun PreviewByokConfigurePresetWithHeaders() {
     }
 }
 
-
 @Preview(showBackground = true, name = "BYOK Configure - Preset Tuning")
 @Composable
 fun PreviewByokConfigurePreset() {
@@ -128,7 +127,6 @@ fun PreviewByokConfigurePreset() {
         )
     }
 }
-
 
 @Preview(showBackground = true, name = "BYOK Configure - OpenRouter Preset")
 @Composable

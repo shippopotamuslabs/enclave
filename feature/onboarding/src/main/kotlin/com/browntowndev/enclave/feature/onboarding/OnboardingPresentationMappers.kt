@@ -4,10 +4,9 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
-import com.browntowndev.enclave.application.usecase.settings.MediaProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 
 fun OnboardingFlowMode.toUi(): OnboardingFlowModeUi =
@@ -22,21 +21,15 @@ fun OnboardingFlowModeUi.toDomain(): OnboardingFlowMode =
         OnboardingFlowModeUi.RESTORED -> OnboardingFlowMode.RESTORED
     }
 
-fun ApiProvider.toUi(): ApiProviderUi = ApiProviderUi.valueOf(name)
-
-fun ApiProviderUi.toDomain(): ApiProvider = ApiProvider.valueOf(name)
-
 fun MediaCapability.toUi(): MediaTypeUi = MediaTypeUi.valueOf(name)
 
 fun MediaTypeUi.toDomain(): MediaCapability = MediaCapability.valueOf(name)
-
-
 
 fun TtsProviderDraft.toUi(): TtsProviderDraftUi =
     TtsProviderDraftUi(
         id = id.value,
         displayName = displayName,
-        provider = provider.toUi(),
+        provider = provider.toAssignmentUi(),
         voiceName = voiceName,
         modelName = modelName,
         baseUrl = baseUrl,
@@ -57,5 +50,3 @@ fun TtsProviderDraftUi.toDomain(): TtsProviderDraft =
         apiKey = apiKey,
         sourceCredentialAlias = sourceCredentialAlias,
     )
-
-
