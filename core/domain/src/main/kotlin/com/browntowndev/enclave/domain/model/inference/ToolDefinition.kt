@@ -480,7 +480,11 @@ data class ToolDefinition(
                 displayName = "Running command...",
                 argumentRepairs =
                     ToolArgumentRepairs(
-                        aliases = listOf(ToolParameterAlias(alias = "timeout", canonical = "timeout_ms")),
+                        aliases =
+                            listOf(
+                                ToolParameterAlias(alias = "timeout", canonical = "timeout_ms"),
+                                ToolParameterAlias(alias = "timeoutMs", canonical = "timeout_ms"),
+                            ),
                     ),
                 resultPolicy = ToolResultPolicy(spillStoredCopyOnly = true),
             )
@@ -495,7 +499,12 @@ data class ToolDefinition(
                 displayName = "Reading file...",
                 argumentRepairs =
                     ToolArgumentRepairs(
-                        aliases = listOf(ToolParameterAlias(alias = "file_path", canonical = "path")),
+                        aliases =
+                            listOf(
+                                ToolParameterAlias(alias = "file_path", canonical = "path"),
+                                ToolParameterAlias(alias = "startLine", canonical = "start_line"),
+                                ToolParameterAlias(alias = "maxLines", canonical = "max_lines"),
+                            ),
                     ),
                 resultPolicy = ToolResultPolicy(spillStoredCopyOnly = true),
             )
@@ -524,7 +533,12 @@ data class ToolDefinition(
                 displayName = "Editing file...",
                 argumentRepairs =
                     ToolArgumentRepairs(
-                        aliases = listOf(ToolParameterAlias(alias = "file_path", canonical = "path")),
+                        aliases =
+                            listOf(
+                                ToolParameterAlias(alias = "file_path", canonical = "path"),
+                                ToolParameterAlias(alias = "oldText", canonical = "old_text"),
+                                ToolParameterAlias(alias = "newText", canonical = "new_text"),
+                            ),
                     ),
             )
 

@@ -1,6 +1,40 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
+import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
+import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.port.inference.AgentLoopPort
+import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
+import com.browntowndev.enclave.application.port.inference.LlmInferencePort
+import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
+import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
+import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.InMemoryCommittedInferenceTranscriptStore
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSignatureCache
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolCallLoop
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
+import com.browntowndev.enclave.core.testing.FakeCacSessionPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
+import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacSessionState
+import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.CacTodoItem
+import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -8,21 +42,21 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.inference.AgentContextReference
-import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
-import com.browntowndev.enclave.domain.model.inference.AgentLoopStateLedger
-import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentIncludedFile
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTier
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
+import com.browntowndev.enclave.domain.model.inference.AgentLoopStateLedger
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
+import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
+import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -30,28 +64,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
-import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.application.port.inference.AgentLoopPort
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
-import com.browntowndev.enclave.application.port.inference.LlmInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
-import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.core.infrastructure.inference.InMemoryCommittedInferenceTranscriptStore
-import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
-import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
-import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
-import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSignatureCache
-import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolCallLoop
-import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
-import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
@@ -61,8 +75,6 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -106,11 +118,11 @@ class RustLoopInferenceServiceTest {
                         systemPrompt = "",
                         activeToolNames =
                             listOf(
-                                    "tool_discovery_tool",
-                                    "web_search",
-                                    "web_extract",
-                                    "append_blocks",
-                                ),
+                                "tool_discovery_tool",
+                                "web_search",
+                                "web_extract",
+                                "append_blocks",
+                            ),
                         allowToolCall = true,
                     )
                     nextTurnCompleted.complete(Unit)
@@ -232,7 +244,9 @@ class RustLoopInferenceServiceTest {
                 ).toList()
             val liteRtTurnContext =
                 com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolContext(
-                    toolArgumentsCodecPort = com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort(),
+                    toolArgumentsCodecPort =
+                        com.browntowndev.enclave.core.testing
+                            .FakeToolArgumentsCodecPort(),
                     modelType = ModelType.FAST,
                     chatId = null,
                     userMessageId = null,
@@ -271,6 +285,179 @@ class RustLoopInferenceServiceTest {
         }
 
     @Test
+    fun `coding session recovers state via status after compaction drops coding results`() =
+        runTest {
+            // ENC-396 compaction scenario. Micro-compaction itself is engine-side
+            // (agent_core drops results whose preserveInMicroCompaction is false;
+            // the coding family does not preserve, pinned in
+            // CacCodingToolDefinitionTest). Modeled here as the next model turn
+            // arriving with no coding results in context. The Kotlin-owned
+            // contract: the gate still passes the status call (binding intact),
+            // the family stays in the active tool set, and status recovers real
+            // state from the binding + daemon fold via the executor.
+            val binding =
+                CacChatBinding(
+                    chatId = "chat-1",
+                    sessionId = "session-1",
+                    daemonUrl = "https://daemon.example.com/mcp",
+                    environment = "stratum",
+                    project = "enclave",
+                    status = CacSessionStatus.RUNNING,
+                    workdir = "/workspace/proj",
+                    createdAtEpochMs = 1L,
+                    updatedAtEpochMs = 1L,
+                )
+            val lifecycle = FakeCacSessionLifecyclePort()
+            lifecycle.seed(binding)
+            val sessionPort = FakeCacSessionPort()
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    environment = "stratum",
+                    project = "enclave",
+                    provider = "local",
+                    todos = listOf(CacTodoItem(text = "ship it", status = "pending")),
+                ),
+            )
+            val bindingStore = FakeCacChatBindingStorePort()
+            bindingStore.upsert(binding)
+            val settingsPort = FakeSettingsPort()
+            settingsPort.seed(
+                SettingsData(cacConfig = CacConfig(daemonUrl = "https://daemon.example.com"), cacPasswordPresent = true),
+            )
+            val codingExecutor = CacCodingToolExecutor(sessionPort, bindingStore, settingsPort)
+            val executedTools = mutableListOf<String>()
+            val toolExecutor =
+                object : ToolExecutorPort {
+                    override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
+                        executedTools += request.toolName
+                        return when (request.toolName) {
+                            ToolDefinition.RUN_COMMAND.name ->
+                                ToolExecutionResult(request.toolName, """{"stdout":"build ok"}""")
+                            ToolDefinition.CODING_SESSION_STATUS.name -> {
+                                val outcome =
+                                    codingExecutor.execute(
+                                        request.copy(parameters = CodingSessionStatusParams()),
+                                    ) as CacToolOutcome.SessionStatusView
+                                ToolExecutionResult(
+                                    request.toolName,
+                                    buildJsonObject {
+                                        put("status", outcome.status.name.lowercase())
+                                        put("workdir", outcome.workdir)
+                                        put("todos", outcome.todos.joinToString(",") { it.text })
+                                    }.toString(),
+                                )
+                            }
+                            else -> ToolExecutionResult(request.toolName, """{"ok":true}""")
+                        }
+                    }
+                }
+            val codingDefinitions =
+                listOf(
+                    ToolDefinition.START_CODING_SESSION,
+                    ToolDefinition.RUN_COMMAND,
+                    ToolDefinition.READ_FILE,
+                    ToolDefinition.WRITE_FILE,
+                    ToolDefinition.EDIT_FILE,
+                    ToolDefinition.LIST_PROCESSES,
+                    ToolDefinition.READ_PROCESS_LOG,
+                    ToolDefinition.KILL_PROCESS,
+                    ToolDefinition.CODING_SESSION_STATUS,
+                    ToolDefinition.SET_CODING_TODOS,
+                    ToolDefinition.STOP_CODING_SESSION,
+                )
+            val activeNames =
+                listOf("tool_discovery_tool", "web_search", "web_extract") + codingDefinitions.map { it.name }
+            lateinit var runResult: AgentToolResult
+            lateinit var statusResult: AgentToolResult
+            val innerService = RecordingRustCompatibleService()
+            val port =
+                CapturingAgentLoopPort { host ->
+                    runResult =
+                        host
+                            .executeTools(
+                                listOf(
+                                    AgentToolCall(
+                                        callId = "call-1",
+                                        name = "run_command",
+                                        argumentsJson = """{"command":"make"}""",
+                                    ),
+                                ),
+                            ).single()
+                    host.completeModelTurn(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "",
+                        activeToolNames = activeNames,
+                        allowToolCall = true,
+                    )
+                    // Compaction turn: no coding results survive in context.
+                    statusResult =
+                        host
+                            .executeTools(
+                                listOf(
+                                    AgentToolCall(
+                                        callId = "call-2",
+                                        name = "coding_session_status",
+                                        argumentsJson = "{}",
+                                    ),
+                                ),
+                            ).single()
+                    host.completeModelTurn(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "",
+                        activeToolNames = activeNames,
+                        allowToolCall = true,
+                    )
+                    send(AgentLoopEvent.Finished)
+                }
+            val service =
+                createService(
+                    agentLoopPort = port,
+                    inner = innerService,
+                    toolExecutor = toolExecutor,
+                    cacSessionLifecycle = lifecycle,
+                )
+
+            service
+                .sendPrompt(
+                    prompt = "build",
+                    options =
+                        GenerationOptions(
+                            reasoningBudget = 0,
+                            chatId = ChatId("chat-1"),
+                            toolCatalog = lazyDisclosureCatalog() + codingDefinitions.map { it.catalogEntry() },
+                            activeTools =
+                                listOf(
+                                    ToolDefinition.SEARCH_TOOLS,
+                                    ToolDefinition.WEB_SEARCH,
+                                    ToolDefinition.WEB_EXTRACT,
+                                ) + codingDefinitions,
+                        ),
+                ).toList()
+
+            assertAll(
+                {
+                    assertEquals(
+                        listOf("run_command", "coding_session_status"),
+                        executedTools,
+                        "gate passes both calls to the executor (no binding loss after compaction)",
+                    )
+                },
+                { assertTrue(runResult.resultJson.contains("build ok"), runResult.resultJson) },
+                { assertTrue(statusResult.resultJson.contains("running"), statusResult.resultJson) },
+                { assertTrue(statusResult.resultJson.contains("/workspace/proj"), statusResult.resultJson) },
+                { assertTrue(statusResult.resultJson.contains("ship it"), statusResult.resultJson) },
+                {
+                    assertTrue(
+                        innerService.lastAvailableTools.map { it.name }.containsAll(listOf("run_command", "coding_session_status")),
+                        "coding tools stay available after compaction: " + innerService.lastAvailableTools.map { it.name },
+                    )
+                },
+            )
+        }
+
+    @Test
     fun `start_artifact success activates append_blocks for next model turn`() =
         runTest {
             lateinit var result: AgentToolResult
@@ -296,13 +483,13 @@ class RustLoopInferenceServiceTest {
                         systemPrompt = "",
                         activeToolNames =
                             listOf(
-                                    "tool_discovery_tool",
-                                    "web_search",
-                                    "web_extract",
-                                    "start_artifact",
-                                    "append_blocks",
-                                    "search_current_artifact",
-                                ),
+                                "tool_discovery_tool",
+                                "web_search",
+                                "web_extract",
+                                "start_artifact",
+                                "append_blocks",
+                                "search_current_artifact",
+                            ),
                         allowToolCall = true,
                     )
                     nextTurnCompleted.complete(Unit)
@@ -1970,6 +2157,7 @@ class RustLoopInferenceServiceTest {
         deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
         compactionSummarizer: CompactionSummarizerPort = CompactionSummarizerPort.Dummy,
         deviceMemoryProbe: DeviceMemoryProbePort = DeviceMemoryProbePort.Permissive,
+        cacSessionLifecycle: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
     ): RustLoopInferenceService =
         RustLoopInferenceService(
             inner = inner,
@@ -1990,6 +2178,7 @@ class RustLoopInferenceServiceTest {
                 ),
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
+            cacSessionLifecycle = cacSessionLifecycle,
         )
 
     private fun resolveCompactionSummaryModel(fastConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {
@@ -2159,8 +2348,7 @@ class RustLoopInferenceServiceTest {
             host: AgentLoopHostCallbacks,
         ): Flow<AgentLoopEvent> = delegate.execute(initialMessages, config, sessionContext, host)
 
-        override suspend fun readContextReference(referenceId: String): String =
-            throw ContextReferenceNotFoundException(referenceId)
+        override suspend fun readContextReference(referenceId: String): String = throw ContextReferenceNotFoundException(referenceId)
     }
 
     private class RecordingLogger : LoggingPort {
@@ -2184,6 +2372,7 @@ class RustLoopInferenceServiceTest {
             message: String,
             throwable: Throwable?,
         ) {}
+
         override fun recordExceptionalFailure(
             tag: String,
             message: String,

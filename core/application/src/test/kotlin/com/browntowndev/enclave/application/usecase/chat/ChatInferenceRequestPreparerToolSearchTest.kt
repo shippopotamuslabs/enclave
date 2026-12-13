@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -8,6 +10,7 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -21,9 +24,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
-import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.services.chat.SearchToolPromptComposer
-import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
+import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertAll
@@ -330,7 +331,71 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 {
                     assertEquals(
                         ToolDisclosureMode.DISCLOSE_ON_DEMAND,
-                        request.options.toolCatalog.single { it.name == "run_command" }.disclosureMode,
+                        request.options.toolCatalog
+                            .single { it.name == "run_command" }
+                            .disclosureMode,
+                    )
+                },
+            )
+        }
+
+    // ENC-396 cap evaluation (Sean decision): the family gets no exemption
+    // from the 15-tool session cap. Whatever does not fit drops in order and
+    // stays re-discoverable from the catalog, exactly like every other tool.
+    @Test
+    fun `CAC-03 coding family activates within the session cap alongside preloads`() =
+        runTest {
+            val preparer = preparer(searchEnabled = true, imageTarget = null, cacConfigured = true)
+
+            val request =
+                preparer(
+                    prompt = "Hello",
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.FAST,
+                )
+
+            val preloadNames = request.options.activeTools.map { it.name }
+            val catalogNames = request.options.toolCatalog.map { it.name }
+            assertTrue(preloadNames.none { it in codingToolNames }, "preload must stay coding-free: " + preloadNames)
+
+            val monotonic = FakeMonotonicToolActivationPort()
+            val registry = ToolSessionActivationRegistry(monotonicToolActivation = monotonic)
+            registry.seedTurn(preloadNames)
+            // Discovery activates start first; the gate then companion-activates
+            // the remaining family in catalog order (RustLoop Handled path).
+            registry.applySearchActivations(listOf("start_coding_session"), ChatId("chat"))
+            registry.applySearchActivations(codingToolNames.drop(1), ChatId("chat"))
+
+            val activatedNames = registry.orderedActiveNames()
+            val expectedAccepted = codingToolNames.take(ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION - preloadNames.size)
+            assertAll(
+                {
+                    assertEquals(
+                        preloadNames + expectedAccepted,
+                        activatedNames,
+                        "preloads first, then family in order until the cap",
+                    )
+                },
+                {
+                    assertEquals(
+                        minOf(ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION, preloadNames.size + codingToolNames.size),
+                        activatedNames.size,
+                    )
+                },
+                {
+                    val dropped = codingToolNames.filter { it !in activatedNames }
+                    assertTrue(
+                        dropped.all { it in catalogNames },
+                        "dropped family tools must remain catalog-discoverable: " + dropped,
+                    )
+                },
+                {
+                    assertEquals(
+                        expectedAccepted.toSet(),
+                        monotonic.activatedNames(ChatId("chat")),
+                        "accepted activations persist monotonically",
                     )
                 },
             )

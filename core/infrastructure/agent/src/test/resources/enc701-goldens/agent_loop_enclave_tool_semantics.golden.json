@@ -58,12 +58,12 @@
     },
     {
       "tool_name": "run_command",
-      "aliases": [{ "alias": "timeout", "canonical": "timeout_ms" }],
+      "aliases": [{ "alias": "timeout", "canonical": "timeout_ms" }, { "alias": "timeoutMs", "canonical": "timeout_ms" }],
       "special_values": []
     },
     {
       "tool_name": "read_file",
-      "aliases": [{ "alias": "file_path", "canonical": "path" }],
+      "aliases": [{ "alias": "file_path", "canonical": "path" }, { "alias": "startLine", "canonical": "start_line" }, { "alias": "maxLines", "canonical": "max_lines" }],
       "special_values": []
     },
     {
@@ -73,7 +73,7 @@
     },
     {
       "tool_name": "edit_file",
-      "aliases": [{ "alias": "file_path", "canonical": "path" }],
+      "aliases": [{ "alias": "file_path", "canonical": "path" }, { "alias": "oldText", "canonical": "old_text" }, { "alias": "newText", "canonical": "new_text" }],
       "special_values": []
     },
     {
