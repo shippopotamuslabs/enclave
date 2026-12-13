@@ -300,21 +300,7 @@ private fun OnboardingMediaSample(
             mediaState =
                 MediaConfigureUiState(
                     isConfigured = isMediaConfigured,
-                    callbacks =
-                        MediaConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            onCapabilitySelected = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onSaveTtsProvider = {},
             onSkipMedia = {},

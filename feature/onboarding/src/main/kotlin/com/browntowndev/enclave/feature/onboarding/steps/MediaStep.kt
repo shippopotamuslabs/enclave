@@ -37,14 +37,13 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
-import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.TtsProviderDraftUi
 
 private enum class ActiveSheet { TTS }
 
-@Suppress("UnusedParameter", "LongParameterList")
+@Suppress("UnusedParameter")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,
@@ -246,21 +245,7 @@ internal fun MediaStepLightPreview() {
             isTtsConfigured = false,
             mediaState =
                 MediaConfigureUiState(
-                    callbacks =
-                        MediaConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            onCapabilitySelected = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onSaveTtsProvider = {},
             onSkipMedia = {},
@@ -278,21 +263,7 @@ internal fun MediaStepDarkPreview() {
             isTtsConfigured = true,
             mediaState =
                 MediaConfigureUiState(
-                    callbacks =
-                        MediaConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            onCapabilitySelected = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onSaveTtsProvider = {},
             onSkipMedia = {},

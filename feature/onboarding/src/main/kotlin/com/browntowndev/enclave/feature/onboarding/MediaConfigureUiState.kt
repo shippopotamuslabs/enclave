@@ -29,4 +29,27 @@ data class MediaConfigureCallbacks(
     val onConfirm: () -> Unit,
     val onCapabilitySelected: (MediaCapabilityUi) -> Unit,
     val discoveryCallbacks: ModelDiscoveryFieldCallbacks,
-)
+) {
+    companion object {
+        /**
+         * No-op instance for previews and screenshot samples, so adding a
+         * media callback touches this one definition instead of every
+         * preview. Production wiring (OnboardingRoute) never uses it.
+         */
+        val PREVIEW =
+            MediaConfigureCallbacks(
+                onAssetChange = {},
+                onApiKeyChange = {},
+                onConfirm = {},
+                onCapabilitySelected = {},
+                discoveryCallbacks =
+                    ModelDiscoveryFieldCallbacks(
+                        onFetchModels = {},
+                        onUpdateSearchQuery = {},
+                        onToggleProviderFilter = {},
+                        onClearProviderFilters = {},
+                        onUpdateSortOption = {},
+                    ),
+            )
+    }
+}

@@ -190,21 +190,7 @@ internal fun OnboardingScreenLightPreview() {
             onSaveTtsProvider = {},
             mediaState =
                 MediaConfigureUiState(
-                    callbacks =
-                        MediaConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            onCapabilitySelected = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onCompleteOnboarding = {},
         )
@@ -246,21 +232,7 @@ internal fun OnboardingScreenDarkPreview() {
             onSaveTtsProvider = {},
             mediaState =
                 MediaConfigureUiState(
-                    callbacks =
-                        MediaConfigureCallbacks(
-                            onAssetChange = {},
-                            onApiKeyChange = {},
-                            onConfirm = {},
-                            onCapabilitySelected = {},
-                            discoveryCallbacks =
-                                ModelDiscoveryFieldCallbacks(
-                                    onFetchModels = {},
-                                    onUpdateSearchQuery = {},
-                                    onToggleProviderFilter = {},
-                                    onClearProviderFilters = {},
-                                    onUpdateSortOption = {},
-                                ),
-                        ),
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onCompleteOnboarding = {},
         )

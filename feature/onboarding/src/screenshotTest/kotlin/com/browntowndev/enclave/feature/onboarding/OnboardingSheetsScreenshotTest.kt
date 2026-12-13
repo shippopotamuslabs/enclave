@@ -232,21 +232,7 @@ private fun OnboardingMediaConfigureSample() {
                             ),
                     ),
                 apiKey = "sk-test",
-                callbacks =
-                    MediaConfigureCallbacks(
-                        onAssetChange = {},
-                        onApiKeyChange = {},
-                        onConfirm = {},
-                        onCapabilitySelected = {},
-                        discoveryCallbacks =
-                            ModelDiscoveryFieldCallbacks(
-                                onFetchModels = {},
-                                onUpdateSearchQuery = {},
-                                onToggleProviderFilter = {},
-                                onClearProviderFilters = {},
-                                onUpdateSortOption = {},
-                            ),
-                    ),
+                callbacks = MediaConfigureCallbacks.PREVIEW,
             ),
         onConfirm = {},
         onBack = {},
