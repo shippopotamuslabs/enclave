@@ -15,6 +15,11 @@
 #   RELEASE_KEY_PASSWORD    /  local.properties (written by the job below)
 #   (No GitHub App token is minted for fetch-submodules: sibling
 #   repos are public and fetched anonymously at pinned SHAs.)
+# Optional repo variable (Settings -> Secrets and variables -> Actions):
+#   QNN_SDK_ROOT  path to a QAIRT SDK install on a self-hosted runner
+#                 (ENC-766); when unset or absent on the runner, the job
+#                 downloads the pinned QAIRT Community SDK instead
+#                 (ENC-824, scripts/provision-qairt-sdk.sh).
 name: Release
 
 "on":
@@ -56,13 +61,14 @@ jobs:
   release:
     name: release
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 60 (was 45): a QAIRT cache miss downloads a 2.35 GB zip (ENC-824).
+    timeout-minutes: 60
     env:
       VERSION_NAME: ${{ inputs.versionName }}
       APK_NAME: enclave-v${{ inputs.versionName }}.apk
-      # QAIRT SDK install path on the runner, when provisioned (ENC-766). Empty
-      # when unset: the QNN sync step then fails closed before assemble.
-      QNN_SDK_ROOT: ${{ vars.QNN_SDK_ROOT }}
+      # No QNN_SDK_ROOT job env (ENC-824): the QAIRT provision step below
+      # exports it via GITHUB_ENV (vars.QNN_SDK_ROOT override or the
+      # pinned downloaded SDK) for the keystore, sync, and Gradle steps.
     steps:
       - name: Validate release version name
         run: |
@@ -122,6 +128,25 @@ jobs:
       # the pinned MNN checkout and fail the build below if it is missing.
       - name: Fetch pinned diffusion deps (MNN CPU backend)
         run: ./scripts/setup-enclave-diffusion-deps.sh --mnn-only
+      # ENC-766/ENC-824: release builds fail closed without QNN runtime
+      # libraries (sync + verify steps below), but the .so files are
+      # gitignored and GitHub-hosted runners ship no QAIRT SDK, so a
+      # clean checkout had nothing to sync from. Provision the pinned
+      # QAIRT Community SDK (2.47.0.260601): provision-qairt-sdk.sh
+      # checksum-verifies the zip, extracts only the qnn-libs.sh runtime
+      # set plus include/QNN headers, checks every required file, and
+      # exports QNN_SDK_ROOT via GITHUB_ENV. The 2.35 GB zip is cached
+      # across runs (bump this key with QAIRT_VERSION in the script).
+      # vars.QNN_SDK_ROOT, when set and present on the runner
+      # (self-hosted), overrides the download.
+      - uses: actions/cache@v4
+        with:
+          path: .ci-qairt-cache
+          key: qairt-community-v1-2.47.0.260601
+      - name: Provision pinned QAIRT SDK (QNN runtime + headers)
+        env:
+          QNN_SDK_ROOT_PRESET: ${{ vars.QNN_SDK_ROOT }}
+        run: ./scripts/provision-qairt-sdk.sh
       - name: Fail if tag already exists
         env:
           GH_TOKEN: ${{ github.token }}
@@ -155,9 +180,9 @@ jobs:
             printf 'qnn.sdk.dir=%s\n' "$QNN_SDK_ROOT" >> local.properties
           fi
       - name: Sync QNN runtime libraries into APK assets (ENC-766)
-        # QNN runtime .so files are gitignored and come from a licensed QAIRT SDK
-        # install (QNN_SDK_ROOT job env from vars.QNN_SDK_ROOT, mirrored into
-        # local.properties as qnn.sdk.dir by the keystore step above).
+        # QNN runtime .so files are gitignored and come from the QAIRT SDK
+        # provisioned above (QNN_SDK_ROOT exported via GITHUB_ENV, mirrored
+        # into local.properties as qnn.sdk.dir by the keystore step above).
         # sync-qnn-jniLibs.sh owns SDK discovery and fails when an expected
         # library is absent; fail here, before the expensive assemble, instead
         # of shipping a QNN-less APK whose on-device probe reports no NPU.
@@ -165,7 +190,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! ./scripts/sync-qnn-jniLibs.sh; then
-            echo "::error::QNN runtime sync failed. Provision a QAIRT SDK on this runner via the QNN_SDK_ROOT repository variable (path to the SDK install); see scripts/sync-qnn-jniLibs.sh (ENC-766)." >&2
+            echo "::error::QNN runtime sync failed. The QAIRT provision step should have exported a complete QNN_SDK_ROOT; see scripts/provision-qairt-sdk.sh and scripts/sync-qnn-jniLibs.sh (ENC-766, ENC-824)." >&2
             exit 1
           fi
           echo "QNN runtime libraries synced into assets/qnnlibs (ENC-766)." >> "$GITHUB_STEP_SUMMARY"
