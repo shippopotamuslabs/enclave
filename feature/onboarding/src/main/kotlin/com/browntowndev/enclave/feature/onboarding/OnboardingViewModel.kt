@@ -42,6 +42,7 @@ import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEnd
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
@@ -76,7 +77,6 @@ class OnboardingViewModel
         private val _events = Channel<OnboardingEvent>(Channel.UNLIMITED)
         val events = _events.receiveAsFlow()
 
-        private var ttsProviderDraftDomain: TtsProviderDraft? = null
 
         init {
             viewModelScope.launch {
@@ -393,9 +393,161 @@ class OnboardingViewModel
             _uiState.update { it.copy(currentStep = 3) }
         }
 
-        fun onSaveTtsProvider(draft: TtsProviderDraftUi) {
-            ttsProviderDraftDomain = draft.toDomain()
-            _uiState.update { it.copy(ttsProviderDraft = draft, isTtsConfigured = true) }
+        fun onTtsAssetFieldChange(asset: TtsProviderAssetUi) {
+            val previous = _uiState.value.ttsProviderAssetDraft
+            val scopeChanged =
+                previous.provider != asset.provider ||
+                    previous.baseUrl != asset.baseUrl ||
+                    previous.credentialAlias != asset.credentialAlias
+            _uiState.update { it.copy(ttsProviderAssetDraft = asset) }
+            if (scopeChanged) {
+                _uiState.update { it.copy(ttsDiscovery = ApiModelDiscoveryUiState()) }
+                launchFetchTtsModels()
+            }
+        }
+
+        fun onTtsApiKeyChanged(key: String) {
+            _uiState.update { it.copy(ttsApiKey = key) }
+        }
+
+        fun onTtsProviderConfirmed() {
+            _uiState.update { it.copy(isTtsConfigured = true) }
+        }
+
+        fun onFetchTtsModels() {
+            launchFetchTtsModels()
+        }
+
+        fun onUpdateTtsModelSearchQuery(query: String) {
+            _uiState.update { state ->
+                val discovery = state.ttsDiscovery.copy(searchQuery = query)
+                state.copy(
+                    ttsDiscovery =
+                        discovery.copy(
+                            filteredModels =
+                                filterOnboardingDiscoveredModels(
+                                    discovery.models,
+                                    discovery,
+                                    requireChatCapability = false,
+                                ),
+                        ),
+                )
+            }
+        }
+
+        fun onToggleTtsModelProviderFilter(providerName: String) {
+            _uiState.update { state ->
+                val filters =
+                    if (providerName in state.ttsDiscovery.providerFilters) {
+                        state.ttsDiscovery.providerFilters - providerName
+                    } else {
+                        state.ttsDiscovery.providerFilters + providerName
+                    }
+                val discovery = state.ttsDiscovery.copy(providerFilters = filters)
+                state.copy(
+                    ttsDiscovery =
+                        discovery.copy(
+                            filteredModels =
+                                filterOnboardingDiscoveredModels(
+                                    discovery.models,
+                                    discovery,
+                                    requireChatCapability = false,
+                                ),
+                        ),
+                )
+            }
+        }
+
+        fun onClearTtsModelProviderFilters() {
+            _uiState.update { state ->
+                val discovery = state.ttsDiscovery.copy(providerFilters = emptySet())
+                state.copy(
+                    ttsDiscovery =
+                        discovery.copy(
+                            filteredModels =
+                                filterOnboardingDiscoveredModels(
+                                    discovery.models,
+                                    discovery,
+                                    requireChatCapability = false,
+                                ),
+                        ),
+                )
+            }
+        }
+
+        fun onUpdateTtsModelSortOption(sortOption: ModelSortOption) {
+            _uiState.update { state ->
+                val discovery = state.ttsDiscovery.copy(sortOption = sortOption)
+                state.copy(
+                    ttsDiscovery =
+                        discovery.copy(
+                            filteredModels =
+                                filterOnboardingDiscoveredModels(
+                                    discovery.models,
+                                    discovery,
+                                    requireChatCapability = false,
+                                ),
+                        ),
+                )
+            }
+        }
+
+        private fun launchFetchTtsModels() {
+            val state = _uiState.value
+            val draft = state.ttsProviderAssetDraft
+            val credentialAlias = draft.credentialAlias.takeIf { it.isNotBlank() }
+            if (state.ttsApiKey.isBlank() && credentialAlias == null) return
+            val provider = draft.provider.toDomain()
+            val selectedModelId =
+                draft.modelName
+                    ?.takeIf { it.isNotBlank() }
+                    ?.takeIf { modelId ->
+                        when (provider) {
+                            ApiProvider.GOOGLE -> modelId.isGoogleTtsModelCandidate()
+                            ApiProvider.FAL ->
+                                com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
+                                    .isFalTtsModelCandidate(modelId)
+                            else -> modelId.isGoogleTtsModelCandidate() || modelId.isNotBlank()
+                        }
+                    }
+            _uiState.update { it.copy(ttsDiscovery = it.ttsDiscovery.copy(isLoading = true)) }
+            viewModelScope.launch {
+                try {
+                    val result =
+                        discoverApiModelsUseCase(
+                            ApiModelDiscoveryRequest(
+                                provider = provider,
+                                currentApiKey = state.ttsApiKey,
+                                credentialAlias = credentialAlias,
+                                baseUrl = draft.baseUrl,
+                                selectedModelId = selectedModelId,
+                            ),
+                        )
+                    val models =
+                        filterTtsModelsForOnboarding(result.models, provider).map { it.toUi() }
+                    _uiState.update { current ->
+                        current.copy(
+                            ttsDiscovery =
+                                current.ttsDiscovery.copy(
+                                    models = models,
+                                    filteredModels =
+                                        filterOnboardingDiscoveredModels(
+                                            models,
+                                            current.ttsDiscovery,
+                                            requireChatCapability = false,
+                                        ),
+                                    isLoading = false,
+                                    isTruncated = result.isTruncated,
+                                ),
+                        )
+                    }
+                } catch (e: Exception) {
+                    loggingPort.error(TAG, "TTS model discovery failed", e)
+                    _uiState.update {
+                        it.copy(ttsDiscovery = it.ttsDiscovery.copy(isLoading = false))
+                    }
+                }
+            }
         }
 
         fun onMediaAssetFieldChange(asset: MediaProviderAssetUi) {
@@ -658,7 +810,22 @@ class OnboardingViewModel
                 }
 
                 // Save deferred TTS provider if configured
-                (ttsProviderDraftDomain ?: latestState.ttsProviderDraft?.toDomain())?.let { ttsDraft ->
+                if (latestState.isTtsConfigured) {
+                    val draft = latestState.ttsProviderAssetDraft
+                    val ttsDraft =
+                        TtsProviderDraft(
+                            id = com.browntowndev.enclave.domain.model.config.TtsProviderId(draft.id),
+                            displayName = draft.displayName,
+                            provider = draft.provider.toDomain(),
+                            voiceName = draft.voiceName,
+                            modelName = draft.modelName,
+                            baseUrl = draft.baseUrl,
+                            credentialAlias =
+                                draft.credentialAlias.takeIf { it.isNotBlank() }
+                                    ?: draft.provider.toDomain().name.lowercase(),
+                            apiKey = latestState.ttsApiKey,
+                            sourceCredentialAlias = null,
+                        )
                     val result = saveTtsProviderUseCase(ttsDraft)
                     if (result.isFailure) {
                         loggingPort.error(TAG, "Failed to save TTS provider during completion", result.exceptionOrNull())

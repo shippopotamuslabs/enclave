@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
@@ -43,7 +44,10 @@ fun OnboardingScreen(
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
     onSkipMedia: () -> Unit,
-    onSaveTtsProvider: (TtsProviderDraftUi) -> Unit,
+    onTtsAssetFieldChange: (TtsProviderAssetUi) -> Unit,
+    onTtsApiKeyChanged: (String) -> Unit,
+    onTtsProviderConfirmed: () -> Unit,
+    ttsDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onMediaAssetFieldChange: (MediaProviderAssetUi) -> Unit,
     onMediaApiKeyChanged: (String) -> Unit,
     onMediaProviderConfirmed: () -> Unit,
@@ -148,7 +152,13 @@ fun OnboardingScreen(
                                 mediaProviderAssetDraft = uiState.mediaProviderAssetDraft,
                                 mediaDiscovery = uiState.mediaDiscovery,
                                 mediaApiKey = uiState.mediaApiKey,
-                                onSaveTtsProvider = onSaveTtsProvider,
+                                ttsProviderAssetDraft = uiState.ttsProviderAssetDraft,
+                                ttsDiscovery = uiState.ttsDiscovery,
+                                ttsApiKey = uiState.ttsApiKey,
+                                onTtsAssetFieldChange = onTtsAssetFieldChange,
+                                onTtsApiKeyChanged = onTtsApiKeyChanged,
+                                onTtsProviderConfirmed = onTtsProviderConfirmed,
+                                ttsDiscoveryCallbacks = ttsDiscoveryCallbacks,
                                 onMediaAssetFieldChange = onMediaAssetFieldChange,
                                 onMediaApiKeyChanged = onMediaApiKeyChanged,
                                 onMediaProviderConfirmed = onMediaProviderConfirmed,
@@ -201,7 +211,17 @@ internal fun OnboardingScreenLightPreview() {
                 ),
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
-            onSaveTtsProvider = {},
+            onTtsAssetFieldChange = {},
+            onTtsApiKeyChanged = {},
+            onTtsProviderConfirmed = {},
+            ttsDiscoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
             onMediaAssetFieldChange = {},
             onMediaApiKeyChanged = {},
             onMediaProviderConfirmed = {},
@@ -251,7 +271,17 @@ internal fun OnboardingScreenDarkPreview() {
                 ),
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
-            onSaveTtsProvider = {},
+            onTtsAssetFieldChange = {},
+            onTtsApiKeyChanged = {},
+            onTtsProviderConfirmed = {},
+            ttsDiscoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
             onMediaAssetFieldChange = {},
             onMediaApiKeyChanged = {},
             onMediaProviderConfirmed = {},

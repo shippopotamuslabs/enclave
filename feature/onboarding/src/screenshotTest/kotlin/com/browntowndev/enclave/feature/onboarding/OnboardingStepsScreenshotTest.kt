@@ -22,6 +22,7 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportU
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 
 /**
  * Per-step goldens for the onboarding pager steps covered by ENC-440
@@ -299,7 +300,20 @@ private fun OnboardingMediaSample(
         MediaStep(
             isTtsConfigured = isTtsConfigured,
             isMediaConfigured = isMediaConfigured,
-            onSaveTtsProvider = {},
+            ttsProviderAssetDraft = TtsProviderAssetUi(),
+            ttsDiscovery = ApiModelDiscoveryUiState(),
+            ttsApiKey = "",
+            onTtsAssetFieldChange = {},
+            onTtsApiKeyChanged = {},
+            onTtsProviderConfirmed = {},
+            ttsDiscoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
             mediaProviderAssetDraft = MediaProviderAssetUi(),
             mediaDiscovery = ApiModelDiscoveryUiState(),
             mediaApiKey = "",

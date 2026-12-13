@@ -40,9 +40,8 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
-import com.browntowndev.enclave.feature.onboarding.TtsProviderDraftUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 
-private enum class ActiveSheet { TTS }
 
 @Suppress("UnusedParameter", "LongParameterList")
 @Composable
@@ -52,7 +51,13 @@ fun MediaStep(
     mediaProviderAssetDraft: MediaProviderAssetUi,
     mediaDiscovery: ApiModelDiscoveryUiState,
     mediaApiKey: String,
-    onSaveTtsProvider: (TtsProviderDraftUi) -> Unit,
+    ttsProviderAssetDraft: TtsProviderAssetUi,
+    ttsDiscovery: ApiModelDiscoveryUiState,
+    ttsApiKey: String,
+    onTtsAssetFieldChange: (TtsProviderAssetUi) -> Unit,
+    onTtsApiKeyChanged: (String) -> Unit,
+    onTtsProviderConfirmed: () -> Unit,
+    ttsDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onMediaAssetFieldChange: (MediaProviderAssetUi) -> Unit,
     onMediaApiKeyChanged: (String) -> Unit,
     onMediaProviderConfirmed: () -> Unit,
@@ -65,8 +70,26 @@ fun MediaStep(
 ) {
     val scrollState = rememberScrollState()
     val borderColor = enclaveBorderColor()
-    var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
+    var showTtsConfigure by remember { mutableStateOf(false) }
     var showMediaConfigure by remember { mutableStateOf(false) }
+
+    if (showTtsConfigure) {
+        TtsConfigureStep(
+            draft = ttsProviderAssetDraft,
+            discovery = ttsDiscovery,
+            apiKey = ttsApiKey,
+            discoveryCallbacks = ttsDiscoveryCallbacks,
+            onAssetChange = onTtsAssetFieldChange,
+            onApiKeyChange = onTtsApiKeyChanged,
+            onConfirm = {
+                onTtsProviderConfirmed()
+                showTtsConfigure = false
+            },
+            onBack = { showTtsConfigure = false },
+            modifier = modifier,
+        )
+        return
+    }
 
     if (showMediaConfigure) {
         MediaConfigureStep(
@@ -131,7 +154,7 @@ fun MediaStep(
                             "to read messages and interact with you audibly.",
                     isConfigured = isTtsConfigured,
                     borderColor = borderColor,
-                    onClick = { activeSheet = ActiveSheet.TTS },
+                    onClick = { showTtsConfigure = true },
                 )
 
                 PluginCard(
@@ -184,17 +207,6 @@ fun MediaStep(
         }
     }
 
-    when (activeSheet) {
-        ActiveSheet.TTS ->
-            TtsConfigureBottomSheet(
-                onDismiss = { activeSheet = null },
-                onSave = { draft ->
-                    onSaveTtsProvider(draft)
-                    activeSheet = null
-                },
-            )
-        null -> Unit
-    }
 }
 
 @Composable
@@ -261,7 +273,20 @@ internal fun MediaStepLightPreview() {
             mediaProviderAssetDraft = MediaProviderAssetUi(),
             mediaDiscovery = ApiModelDiscoveryUiState(),
             mediaApiKey = "",
-            onSaveTtsProvider = {},
+            ttsProviderAssetDraft = TtsProviderAssetUi(),
+            ttsDiscovery = ApiModelDiscoveryUiState(),
+            ttsApiKey = "",
+            onTtsAssetFieldChange = {},
+            onTtsApiKeyChanged = {},
+            onTtsProviderConfirmed = {},
+            ttsDiscoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
             onMediaAssetFieldChange = {},
             onMediaApiKeyChanged = {},
             onMediaProviderConfirmed = {},
@@ -291,7 +316,20 @@ internal fun MediaStepDarkPreview() {
             mediaProviderAssetDraft = MediaProviderAssetUi(),
             mediaDiscovery = ApiModelDiscoveryUiState(),
             mediaApiKey = "",
-            onSaveTtsProvider = {},
+            ttsProviderAssetDraft = TtsProviderAssetUi(),
+            ttsDiscovery = ApiModelDiscoveryUiState(),
+            ttsApiKey = "",
+            onTtsAssetFieldChange = {},
+            onTtsApiKeyChanged = {},
+            onTtsProviderConfirmed = {},
+            ttsDiscoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
             onMediaAssetFieldChange = {},
             onMediaApiKeyChanged = {},
             onMediaProviderConfirmed = {},

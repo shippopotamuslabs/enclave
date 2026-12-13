@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortU
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
@@ -537,16 +538,16 @@ class OnboardingViewModelTest {
 
             // Configure TTS and Media
             val ttsDraft =
-                TtsProviderDraftUi(
+                TtsProviderAssetUi(
                     id = "tts-id",
                     displayName = "My TTS",
-                    provider = ApiProviderUi.OPENAI,
+                    provider = CoreApiProviderUi.OPENAI,
                     voiceName = "voice",
-                    baseUrl = null,
                     credentialAlias = "openai",
-                    apiKey = "tts-key",
                 )
-            viewModel.onSaveTtsProvider(ttsDraft)
+            viewModel.onTtsAssetFieldChange(ttsDraft)
+            viewModel.onTtsApiKeyChanged("tts-key")
+            viewModel.onTtsProviderConfirmed()
 
             val mediaDraft =
                 MediaProviderAssetUi(
@@ -575,18 +576,17 @@ class OnboardingViewModelTest {
                 advanceUntilIdle()
 
                 // Verify deferred saves are performed
-                val expectedDraft = ttsDraft.toDomain()
                 assertEquals(
                     listOf(
                         TtsProviderAsset(
-                            id = expectedDraft.id,
-                            displayName = expectedDraft.displayName,
-                            provider = expectedDraft.provider,
-                            voiceName = expectedDraft.voiceName,
-                            modelName = expectedDraft.modelName,
-                            baseUrl = expectedDraft.baseUrl,
-                            credentialAlias = expectedDraft.credentialAlias,
-                        ) to expectedDraft.apiKey,
+                            id = TtsProviderId("tts-id"),
+                            displayName = "My TTS",
+                            provider = com.browntowndev.enclave.domain.model.inference.ApiProvider.OPENAI,
+                            voiceName = "voice",
+                            modelName = null,
+                            baseUrl = null,
+                            credentialAlias = "openai",
+                        ) to "tts-key",
                     ),
                     fakeTtsRepository.savedCalls,
                 )
@@ -1019,5 +1019,31 @@ class OnboardingViewModelTest {
                 setOf(MediaTaskUi.TEXT_TO_IMAGE),
                 viewModel.uiState.value.mediaProviderAssetDraft.tasks,
             )
+        }
+
+    @Test
+    fun `fetchTtsModels filters discovery to provider TTS candidates`() =
+        runTest {
+            fakeFetchModels.result =
+                ApiModelCatalogResult(
+                    models =
+                        listOf(
+                            DiscoveredApiModel(id = "gemini-3.1-flash-tts-preview"),
+                            DiscoveredApiModel(id = "gemini-2.5-flash-tts"),
+                            DiscoveredApiModel(id = "gemini-2.5-flash"),
+                        ),
+                )
+            viewModel.onTtsApiKeyChanged("google-key")
+            viewModel.onTtsAssetFieldChange(
+                TtsProviderAssetUi(provider = CoreApiProviderUi.GOOGLE),
+            )
+            viewModel.onFetchTtsModels()
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("gemini-3.1-flash-tts-preview", "gemini-2.5-flash-tts"),
+                viewModel.uiState.value.ttsDiscovery.models.map { it.modelId },
+            )
+            assertFalse(viewModel.uiState.value.ttsDiscovery.isLoading)
         }
 }
