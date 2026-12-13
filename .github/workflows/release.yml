@@ -24,10 +24,10 @@ name: Release
         description: "Release version name (e.g. 1.1.0; creates tag v<versionName>)"
         type: string
         required: true
-      versionCode:
-        description: "Release version code (integer, must increase per release)"
-        type: number
-        required: true
+      # versionCode is NOT a dispatch input (ENC-720): the job derives it
+      # as the maximum versionCode across all published releases + 1
+      # (scripts/resolve-version-code.sh), so it is always a valid,
+      # monotonically increasing integer with nothing to mistype.
 
 # Release creation + asset upload needs contents: write.
 permissions:
@@ -59,19 +59,13 @@ jobs:
     timeout-minutes: 45
     env:
       VERSION_NAME: ${{ inputs.versionName }}
-      VERSION_CODE: ${{ inputs.versionCode }}
       APK_NAME: enclave-v${{ inputs.versionName }}.apk
     steps:
-      - name: Validate release version inputs
+      - name: Validate release version name
         run: |
           set -euo pipefail
           if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
             echo "::error::Invalid versionName: expected MAJOR.MINOR.PATCH with optional -suffix (e.g. 1.2.3 or 1.2.3-rc.1)" >&2
-            exit 1
-          fi
-          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || [ "${#VERSION_CODE}" -gt 10 ] \
-            || [ "$VERSION_CODE" -lt 1 ] || [ "$VERSION_CODE" -gt 2147483647 ]; then
-            echo "::error::Invalid versionCode: expected a positive integer in 1..2147483647" >&2
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -81,6 +75,38 @@ jobs:
           # for the PR-title harvest below.
           ref: main
           fetch-depth: 0
+      # ENC-720: derive VERSION_CODE as the maximum versionCode across
+      # all published releases + 1 via scripts/resolve-version-code.sh
+      # (each release's latest.json asset, the stable contract named in
+      # the header). Maximum, not latest-by-date: /releases/latest/
+      # resolves by publish date, so a later-published lower-code
+      # release or a deleted highest-code release must not regress the
+      # code below the installed base. The script fails closed on any
+      # fetch error, so a transient failure aborts the release instead
+      # of resetting the code. PREV_VERSION_CODE records the baseline
+      # for the pre-publish re-verification below. Exported via
+      # GITHUB_ENV for every later step (validation, the Gradle
+      # -PversionCode override, and latest.json packaging).
+      - name: Resolve release versionCode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prev="$(./scripts/resolve-version-code.sh)"
+          next=$((prev + 1))
+          {
+            echo "VERSION_CODE=$next"
+            echo "PREV_VERSION_CODE=$prev"
+          } >> "$GITHUB_ENV"
+          echo "Derived versionCode: max published $prev, this release $next" >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate derived versionCode
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || [ "${#VERSION_CODE}" -gt 10 ] \
+            || [ "$VERSION_CODE" -lt 1 ] || [ "$VERSION_CODE" -gt 2147483647 ]; then
+            echo "::error::Invalid versionCode: expected a positive integer in 1..2147483647" >&2
+            exit 1
+          fi
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
@@ -209,6 +235,22 @@ jobs:
             echo "$header"
             if [ -s pr-titles.txt ]; then cat pr-titles.txt; else echo "No merged PRs found."; fi
           } > notes.md
+      # ENC-720: the baseline was resolved up to 45 minutes ago and the
+      # concurrency group serializes only this workflow. If a release
+      # was published by any other path during the build, the derived
+      # code is stale; abort rather than publish a non-monotonic code
+      # (the APK is already built with it, so publishing is the unsafe
+      # option, not the fix).
+      - name: Re-verify versionCode baseline before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current="$(./scripts/resolve-version-code.sh)"
+          if [ "$current" != "$PREV_VERSION_CODE" ]; then
+            echo "::error::Published versionCode baseline moved during the build (was $PREV_VERSION_CODE, now $current); aborting instead of publishing versionCode $VERSION_CODE" >&2
+            exit 1
+          fi
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
