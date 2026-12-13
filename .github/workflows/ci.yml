@@ -497,7 +497,16 @@ jobs:
           - leg: core-infrastructure-data-fast
             tasks: ":core:infrastructure:data:testFastDebugUnitTest"
             fast: ":core:infrastructure:data:testFastDebugUnitTest"
-          - leg: core-infrastructure-data-slow
+          - leg: core-infrastructure-data-shard-remote
+            tasks: ":core:infrastructure:data:testSlowDebugUnitTest"
+            fast: ":core:infrastructure:data:testSlowDebugUnitTest"
+          - leg: core-infrastructure-data-shard-repository
+            tasks: ":core:infrastructure:data:testSlowDebugUnitTest"
+            fast: ":core:infrastructure:data:testSlowDebugUnitTest"
+          - leg: core-infrastructure-data-shard-rest1
+            tasks: ":core:infrastructure:data:testSlowDebugUnitTest"
+            fast: ":core:infrastructure:data:testSlowDebugUnitTest"
+          - leg: core-infrastructure-data-shard-rest2
             tasks: ":core:infrastructure:data:testSlowDebugUnitTest"
             fast: ":core:infrastructure:data:testSlowDebugUnitTest"
           - leg: core-presentation-ui
@@ -639,6 +648,22 @@ jobs:
                 ;;
             esac
           fi
+          # ENC-762 draft-only balanced slow shards (removed before any landing).
+          set -f
+          case "${{ matrix.leg }}" in
+            core-infrastructure-data-shard-remote)
+              TASKS="$TASKS --tests com.browntowndev.enclave.core.infrastructure.data.remote.* --tests com.browntowndev.enclave.core.infrastructure.data.auth.* --tests com.browntowndev.enclave.core.infrastructure.data.inference.* --tests com.browntowndev.enclave.core.infrastructure.data.telemetry.* --tests com.browntowndev.enclave.core.infrastructure.data.worker.* --tests com.browntowndev.enclave.core.infrastructure.data.profile.*"
+              ;;
+            core-infrastructure-data-shard-repository)
+              TASKS="$TASKS --tests com.browntowndev.enclave.core.infrastructure.data.repository.* --tests com.browntowndev.enclave.core.infrastructure.data.cac.*"
+              ;;
+            core-infrastructure-data-shard-rest1)
+              TASKS="$TASKS --tests com.browntowndev.enclave.core.infrastructure.data.sync.* --tests com.browntowndev.enclave.core.infrastructure.data.download.* --tests com.browntowndev.enclave.core.infrastructure.data.local.* --tests com.browntowndev.enclave.core.infrastructure.data.security.*"
+              ;;
+            core-infrastructure-data-shard-rest2)
+              TASKS="$TASKS --tests com.browntowndev.enclave.core.infrastructure.data.media.* --tests com.browntowndev.enclave.core.infrastructure.data.AaaSqliteWarmUpTest --tests com.browntowndev.enclave.core.infrastructure.data.DataModuleTest --tests com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailabilityTest --tests com.browntowndev.enclave.core.infrastructure.data.MediaTaskPersistenceRedTest"
+              ;;
+          esac
           echo "Unit test tasks: $TASKS"
           ./gradlew -Ptest.maxParallelForks=1 -Ptest.maxHeapSize=3g -Ptest.maxConcurrentTestTasks=4 -I "$RUNNER_TEMP/ci-test-init.gradle" $TASKS
       - name: Publish test results
