@@ -140,23 +140,34 @@ data class LocalModelConfigUi(
 /** Mirror of the domain API-provider enum for assignment UI (ENC-524). */
 enum class ApiProviderUi(
     val displayName: String,
-    val supportsChat: Boolean,
-    val exposesDiscoveryModelPricing: Boolean,
-    val defaultBaseUrl: String?,
-    val defaultPresetTemperature: Double,
 ) {
-    ANTHROPIC("Anthropic", true, false, null, 0.7),
-    OPENAI("OpenAI", true, false, null, 0.7),
-    OPENROUTER("OpenRouter", true, true, "https://openrouter.ai/api/v1", 0.7),
-    XAI("xAI", true, true, "https://api.x.ai/v1", 0.7),
-    GOOGLE("Google", true, false, "https://generativelanguage.googleapis.com", 0.7),
-    FAL("fal.ai", false, false, "https://queue.fal.run", 0.7),
-    ZAI("Z.ai", true, false, "https://api.z.ai/api/paas/v4", 1.0),
-    DEEPSEEK("DeepSeek", true, false, "https://api.deepseek.com", 0.7),
+    ANTHROPIC("Anthropic"),
+    OPENAI("OpenAI"),
+    OPENROUTER("OpenRouter"),
+    XAI("xAI"),
+    GOOGLE("Google"),
+    FAL("fal.ai"),
+    ZAI("Z.ai"),
+    DEEPSEEK("DeepSeek"),
     ;
 
+    // Policy values derive from the domain provider (single source of truth);
+    // see ApiProviderUiPolicyParityTest.
+    val supportsChat: Boolean
+        get() = toDomain().supportsChat
+
+    val exposesDiscoveryModelPricing: Boolean
+        get() = toDomain().exposesDiscoveryModelPricing
+
+    val defaultBaseUrl: String?
+        get() = toDomain().defaultBaseUrl()
+
+    val defaultPresetTemperature: Double
+        get() = toDomain().defaultPresetTemperature()
+
     companion object {
-        const val GENERIC_PRESET_TEMPERATURE: Double = 0.7
+        const val GENERIC_PRESET_TEMPERATURE: Double =
+            com.browntowndev.enclave.domain.model.inference.ApiProvider.GENERIC_PRESET_TEMPERATURE
     }
 }
 

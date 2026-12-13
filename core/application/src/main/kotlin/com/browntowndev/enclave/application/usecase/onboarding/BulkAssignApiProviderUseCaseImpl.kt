@@ -30,7 +30,10 @@ class BulkAssignApiProviderUseCaseImpl
 
                 val saveConfigResult =
                     saveApiModelConfigurationUseCase(
-                        configuration.copy(apiCredentialsId = credentialsId),
+                        configuration.copy(
+                            id = com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId(""),
+                            apiCredentialsId = credentialsId,
+                        ),
                     )
                 val configId = saveConfigResult.getOrThrow()
 
