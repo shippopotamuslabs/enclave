@@ -19,9 +19,6 @@ import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
-import com.browntowndev.enclave.application.util.isCacConfigured
-import com.browntowndev.enclave.application.util.isWebSearchSkillConfigured
-import com.browntowndev.enclave.application.util.isXSearchSkillConfigured
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -90,9 +87,9 @@ class ChatInferenceRequestPreparer(
         val settings = settingsRepository.settingsFlow.first()
         val config = explicitConfiguration ?: activeModelProvider.getActiveConfiguration(modelType)
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
-        val webSearchConfigured = settings.isWebSearchSkillConfigured()
-        val xSearchConfigured = settings.isXSearchSkillConfigured()
-        val cacConfigured = settings.isCacConfigured()
+        val webSearchConfigured = settings.isWebSearchSkillConfigured
+        val xSearchConfigured = settings.isXSearchSkillConfigured
+        val cacConfigured = settings.isCacConfigured
         // Turn-local history snapshot (ENC-641): the executor loads the conversation
         // once and shares it with URL registration, image resolution, and
         // rehydration. Standalone callers load here only when web-search URL
