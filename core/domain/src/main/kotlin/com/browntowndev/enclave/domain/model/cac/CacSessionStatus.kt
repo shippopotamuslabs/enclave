@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.model.cac
 
+import java.util.Locale
+
 /**
  * Folded CAC session status as reported by the daemon in `session.get_state`.
  *
@@ -23,7 +25,7 @@ enum class CacSessionStatus {
 
     companion object {
         fun fromWire(raw: String?): CacSessionStatus =
-            when (raw?.trim()?.lowercase()) {
+            when (raw?.trim()?.lowercase(Locale.ROOT)) {
                 "provisioning" -> PROVISIONING
                 "running" -> RUNNING
                 "idle" -> IDLE

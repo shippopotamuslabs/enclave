@@ -1,10 +1,12 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.domain.model.cac.CacCompletionInfo
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
+import com.browntowndev.enclave.domain.model.cac.CacFailureInfo
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
@@ -21,6 +23,11 @@ class FakeCacSessionPort : CacSessionPort {
     private val files = linkedMapOf<String, String>()
     private var nextSessionNumber = 1
     private var nextProcessNumber = 1
+
+    // Guards all mutable state above: the fake is shared across
+    // coroutines in tests, and its critical sections never suspend,
+    // so a plain monitor suffices (ENC-689).
+    private val lock = Any()
 
     /** Ordered record of lifecycle-relevant calls, e.g. complete:<sessionId>. */
     val calls = mutableListOf<String>()
@@ -61,7 +68,9 @@ class FakeCacSessionPort : CacSessionPort {
         processId: String,
         log: String,
     ) {
-        processLogs[processId] = log
+        synchronized(lock) {
+            processLogs[processId] = log
+        }
     }
 
     fun seedFile(
@@ -69,11 +78,15 @@ class FakeCacSessionPort : CacSessionPort {
         path: String,
         content: String,
     ) {
-        files[fileKey(sessionId, path)] = content
+        synchronized(lock) {
+            files[fileKey(sessionId, path)] = content
+        }
     }
 
     fun seedState(state: CacSessionState) {
-        sessions[state.sessionId] = state
+        synchronized(lock) {
+            sessions[state.sessionId] = state
+        }
     }
 
     var environments: List<CacEnvironmentInfo> =
@@ -82,7 +95,7 @@ class FakeCacSessionPort : CacSessionPort {
     override suspend fun createSession(
         environment: String?,
         project: String?,
-    ): CacCreatedSession {
+    ): CacCreatedSession = synchronized(lock) {
         calls += "createSession"
         createFailure?.let { throw it }
         val resolvedEnvironment = environment?.takeIf { it.isNotBlank() } ?: "default"
@@ -106,7 +119,7 @@ class FakeCacSessionPort : CacSessionPort {
                 status = createStatus,
             )
         provisioningResponsesBySession[sessionId] = provisioningGetStateResponses
-        return created
+        created
     }
 
     override suspend fun execute(
@@ -114,11 +127,11 @@ class FakeCacSessionPort : CacSessionPort {
         command: String,
         timeoutMs: Long?,
         background: Boolean,
-    ): CacExecOutcome {
+    ): CacExecOutcome = synchronized(lock) {
         toolCalls += "execute"
         executeFailure?.let { throw it }
         val state = requireSession(sessionId)
-        return if (background) {
+        if (background) {
             val processId = "fake-process-${nextProcessNumber++}"
             sessions[sessionId] =
                 state.copy(
@@ -139,11 +152,11 @@ class FakeCacSessionPort : CacSessionPort {
     override suspend fun readFile(
         sessionId: String,
         path: String,
-    ): String {
+    ): String = synchronized(lock) {
         toolCalls += "readFile:$path"
         readFileFailure?.let { throw it }
         requireSession(sessionId)
-        return files[fileKey(sessionId, path)] ?: throw CacRemoteException.DaemonError("No such file: $path")
+        files[fileKey(sessionId, path)] ?: throw CacRemoteException.DaemonError("No such file: $path")
     }
 
     override suspend fun writeFile(
@@ -151,10 +164,12 @@ class FakeCacSessionPort : CacSessionPort {
         path: String,
         content: String,
     ) {
-        toolCalls += "writeFile:$path"
-        writeFileFailure?.let { throw it }
-        requireSession(sessionId)
-        files[fileKey(sessionId, path)] = content
+        synchronized(lock) {
+            toolCalls += "writeFile:$path"
+            writeFileFailure?.let { throw it }
+            requireSession(sessionId)
+            files[fileKey(sessionId, path)] = content
+        }
     }
 
     override suspend fun editFile(
@@ -163,27 +178,29 @@ class FakeCacSessionPort : CacSessionPort {
         oldText: String,
         newText: String,
     ) {
-        toolCalls += "editFile:$path"
-        editFileFailure?.let { throw it }
-        requireSession(sessionId)
-        val key = fileKey(sessionId, path)
-        val current = files[key] ?: throw CacRemoteException.DaemonError("No such file: $path")
-        val index = current.indexOf(oldText)
-        if (index < 0) throw CacRemoteException.DaemonError("Text not found in $path")
-        files[key] = current.replaceRange(index, index + oldText.length, newText)
+        synchronized(lock) {
+            toolCalls += "editFile:$path"
+            editFileFailure?.let { throw it }
+            requireSession(sessionId)
+            val key = fileKey(sessionId, path)
+            val current = files[key] ?: throw CacRemoteException.DaemonError("No such file: $path")
+            val index = current.indexOf(oldText)
+            if (index < 0) throw CacRemoteException.DaemonError("Text not found in $path")
+            files[key] = current.replaceRange(index, index + oldText.length, newText)
+        }
     }
 
-    override suspend fun listProcesses(sessionId: String): List<CacProcessInfo> {
+    override suspend fun listProcesses(sessionId: String): List<CacProcessInfo> = synchronized(lock) {
         toolCalls += "listProcesses"
         listProcessesFailure?.let { throw it }
-        return requireSession(sessionId).processes
+        requireSession(sessionId).processes
     }
 
     override suspend fun readProcessLog(
         sessionId: String,
         processId: String,
         lines: Int?,
-    ): String {
+    ): String = synchronized(lock) {
         toolCalls += "readProcessLog:$processId:$lines"
         readProcessLogFailure?.let { throw it }
         val state = requireSession(sessionId)
@@ -191,7 +208,7 @@ class FakeCacSessionPort : CacSessionPort {
             throw CacRemoteException.DaemonError("No such process: $processId")
         }
         val log = processLogs[processId] ?: ""
-        return if (lines == null) {
+        if (lines == null) {
             log
         } else {
             log.lines().takeLast(lines.coerceAtLeast(0)).joinToString("\n")
@@ -202,48 +219,66 @@ class FakeCacSessionPort : CacSessionPort {
         sessionId: String,
         processId: String,
     ) {
-        toolCalls += "killProcess:$processId"
-        killProcessFailure?.let { throw it }
-        val state = requireSession(sessionId)
-        sessions[sessionId] =
-            state.copy(
-                processes =
-                    state.processes.map { process ->
-                        if (process.processId == processId) {
-                            process.copy(exitedAt = "2026-01-01T00:00:00Z", exitCode = -1)
-                        } else {
-                            process
-                        }
-                    },
-            )
+        synchronized(lock) {
+            toolCalls += "killProcess:$processId"
+            killProcessFailure?.let { throw it }
+            val state = requireSession(sessionId)
+            sessions[sessionId] =
+                state.copy(
+                    processes =
+                        state.processes.map { process ->
+                            if (process.processId == processId) {
+                                process.copy(exitedAt = "2026-01-01T00:00:00Z", exitCode = -1)
+                            } else {
+                                process
+                            }
+                        },
+                )
+        }
     }
 
     override suspend fun setTodos(
         sessionId: String,
         todos: List<CacTodoItem>,
     ) {
-        sessions[sessionId] = requireSession(sessionId).copy(todos = todos)
+        synchronized(lock) {
+            sessions[sessionId] = requireSession(sessionId).copy(todos = todos)
+        }
     }
 
     override suspend fun complete(
         sessionId: String,
         summary: String?,
     ) {
-        calls += "complete:$sessionId"
-        completeFailure?.let { throw it }
-        sessions[sessionId] = requireSession(sessionId).copy(status = CacSessionStatus.DONE)
+        synchronized(lock) {
+            calls += "complete:$sessionId"
+            completeFailure?.let { throw it }
+            sessions[sessionId] =
+                requireSession(sessionId)
+                    .copy(
+                        status = CacSessionStatus.DONE,
+                        completion = CacCompletionInfo(summary = summary),
+                    ).withRunningProcessesExited(exitCode = 0)
+        }
     }
 
     override suspend fun fail(
         sessionId: String,
         error: String?,
     ) {
-        calls += "fail:$sessionId"
-        failFailure?.let { throw it }
-        sessions[sessionId] = requireSession(sessionId).copy(status = CacSessionStatus.FAILED)
+        synchronized(lock) {
+            calls += "fail:$sessionId"
+            failFailure?.let { throw it }
+            sessions[sessionId] =
+                requireSession(sessionId)
+                    .copy(
+                        status = CacSessionStatus.FAILED,
+                        failure = CacFailureInfo(error = error),
+                    ).withRunningProcessesExited(exitCode = -1)
+        }
     }
 
-    override suspend fun getState(sessionId: String): CacSessionState {
+    override suspend fun getState(sessionId: String): CacSessionState = synchronized(lock) {
         calls += "getState:$sessionId"
         getStateFailure?.let { throw it }
         val state = requireSession(sessionId)
@@ -253,20 +288,43 @@ class FakeCacSessionPort : CacSessionPort {
             if (remaining == 1) {
                 sessions[sessionId] = state.copy(status = settledStatus)
             }
-            return state.copy(status = CacSessionStatus.PROVISIONING)
+            state.copy(status = CacSessionStatus.PROVISIONING)
+        } else {
+            state
         }
-        return state
     }
 
-    override suspend fun listSessions(): List<CacSessionState> = sessions.values.toList()
+    override suspend fun listSessions(): List<CacSessionState> =
+        synchronized(lock) { sessions.values.toList() }
 
     override suspend fun stop(sessionId: String) {
-        calls += "stop:$sessionId"
-        stopFailure?.let { throw it }
-        sessions[sessionId] = requireSession(sessionId).copy(status = CacSessionStatus.STOPPED)
+        synchronized(lock) {
+            calls += "stop:$sessionId"
+            stopFailure?.let { throw it }
+            sessions[sessionId] =
+                requireSession(sessionId)
+                    .copy(status = CacSessionStatus.STOPPED)
+                    .withRunningProcessesExited(exitCode = -1)
+        }
     }
 
     override suspend fun listEnvironments(): List<CacEnvironmentInfo> = environments
+
+    // Terminal transitions exit every still-running process so
+    // hasRunningProcess goes false, matching the real daemon (ENC-688).
+    // copy() keeps any recorded completion/failure, so a stop after a
+    // terminal outcome preserves it.
+    private fun CacSessionState.withRunningProcessesExited(exitCode: Int): CacSessionState =
+        copy(
+            processes =
+                processes.map { process ->
+                    if (process.isRunning) {
+                        process.copy(exitedAt = "2026-01-01T00:00:00Z", exitCode = exitCode)
+                    } else {
+                        process
+                    }
+                },
+        )
 
     private fun requireSession(sessionId: String): CacSessionState = sessions[sessionId] ?: throw CacRemoteException.SessionGone(sessionId)
 

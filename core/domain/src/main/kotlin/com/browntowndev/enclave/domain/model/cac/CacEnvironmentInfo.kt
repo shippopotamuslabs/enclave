@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.model.cac
 
+import java.util.Locale
+
 /** Folded environment status as reported by the daemon's `env.list`. */
 enum class CacEnvironmentStatus {
     DRAFT,
@@ -12,7 +14,7 @@ enum class CacEnvironmentStatus {
 
     companion object {
         fun fromWire(raw: String?): CacEnvironmentStatus =
-            when (raw?.trim()?.lowercase()) {
+            when (raw?.trim()?.lowercase(Locale.ROOT)) {
                 "draft" -> DRAFT
                 "pending_approval" -> PENDING_APPROVAL
                 "approved" -> APPROVED
