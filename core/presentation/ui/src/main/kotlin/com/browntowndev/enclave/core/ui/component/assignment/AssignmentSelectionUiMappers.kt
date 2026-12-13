@@ -405,6 +405,52 @@ fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
     )
 }
 
+/**
+ * Inverse of [DiscoveredApiModel.toUi]; sits beside it so the pair cannot drift.
+ * [DiscoveredApiModelUi.providerName] is presentation-derived (from the id prefix
+ * in [DiscoveredApiModel.toUi]) and has no domain counterpart, so it drops here.
+ */
+fun DiscoveredApiModelUi.toDomain(): DiscoveredApiModel =
+    DiscoveredApiModel(
+        id = modelId,
+        name = name,
+        contextWindowTokens = contextWindowTokens,
+        maxOutputTokens = maxOutputTokens,
+        created = created,
+        promptPrice = promptPrice,
+        completionPrice = completionPrice,
+        cachedPromptPrice = cachedPromptPrice,
+        isMultimodal = isMultimodal,
+        isChatCapable = isChatCapable,
+        isImageGenerationCapable = isImageGenerationCapable,
+        isVideoGenerationCapable = isVideoGenerationCapable,
+        isAudioGenerationCapable = isAudioGenerationCapable,
+        tasks = tasks.map { it.toDomain() }.toSet(),
+    )
+
+/**
+ * Normalizes a preset against its discovered model: multimodal flag, context
+ * window, and the three pricing fields adopt discovered values when present.
+ * Single implementation shared by onboarding and settings (settings converts
+ * domain discoveries via [DiscoveredApiModel.toUi] and delegates here).
+ */
+fun ApiModelConfigUi.normalizeFromDiscoveredModels(models: List<DiscoveredApiModelUi>): ApiModelConfigUi {
+    val discovered = models.find { it.modelId == modelId } ?: return this
+    return copy(
+        isMultimodal = discovered.isMultimodal ?: isMultimodal,
+        contextWindow = discovered.contextWindowTokens?.toString() ?: contextWindow,
+        promptPriceUsdPerMillion =
+            discovered.promptPrice?.let(ApiModelPricingFormat::formatUsdPerMillion)
+                ?: promptPriceUsdPerMillion,
+        completionPriceUsdPerMillion =
+            discovered.completionPrice?.let(ApiModelPricingFormat::formatUsdPerMillion)
+                ?: completionPriceUsdPerMillion,
+        cachedPromptPriceUsdPerMillion =
+            discovered.cachedPromptPrice?.let(ApiModelPricingFormat::formatUsdPerMillion)
+                ?: cachedPromptPriceUsdPerMillion,
+    )
+}
+
 fun ApiReasoningPolicy.toUi(): ApiReasoningPolicyUi =
     ApiReasoningPolicyUi(
         controlStyle =
