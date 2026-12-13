@@ -425,13 +425,21 @@ androidComponents {
             }
 
         verifySqliteVecPackaging.configure { dependsOn(verifyVariant) }
+    }
+}
 
-        // Finalize only this variant's merge task, so the check sees that
-        // variant's completed output and never stale dirs (ENC-601).
-        tasks.withType<MergeNativeLibsTask>().configureEach {
-            if (name == "merge${capitalized}NativeLibs") {
-                finalizedBy(verifyVariant)
-            }
-        }
+// Finalize each variant's merge task with that variant's packaging
+// check, so the check sees the variant's completed output and never
+// stale dirs (ENC-601). Registered once (ENC-700): the verify task
+// name derives from the merge task name (merge<Variant>NativeLibs
+// -> verifySqliteVecPackaging<Variant>); the names guard keeps the
+// old no-op behavior for any merge task whose variant registered no
+// verify task.
+tasks.withType<MergeNativeLibsTask>().configureEach {
+    val verifyTaskName =
+        "verifySqliteVecPackaging" +
+            name.removePrefix("merge").removeSuffix("NativeLibs")
+    if (tasks.names.contains(verifyTaskName)) {
+        finalizedBy(tasks.named(verifyTaskName))
     }
 }
