@@ -2,6 +2,8 @@ package com.browntowndev.enclave.feature.onboarding
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -24,6 +26,17 @@ fun OnboardingRoute(
         }
     }
 
+    val discoveryCallbacks =
+        remember(viewModel) {
+            ModelDiscoveryFieldCallbacks(
+                onFetchModels = viewModel::onDiscoverModels,
+                onUpdateSearchQuery = viewModel::onUpdateModelSearchQuery,
+                onToggleProviderFilter = viewModel::onToggleModelProviderFilter,
+                onClearProviderFilters = viewModel::onClearModelProviderFilters,
+                onUpdateSortOption = viewModel::onUpdateModelSortOption,
+            )
+        }
+
     OnboardingScreen(
         uiState = uiState,
         onAgeConfirmedChange = viewModel::onAgeConfirmedChange,
@@ -35,9 +48,11 @@ fun OnboardingRoute(
         onModelChoiceSelected = viewModel::onModelChoiceSelected,
         onProviderSelected = viewModel::onProviderSelected,
         onApiKeyChanged = viewModel::onApiKeyChanged,
-        onBaseUrlChanged = viewModel::onBaseUrlChanged,
-        onDiscoverModels = viewModel::onDiscoverModels,
-        onModelSelected = viewModel::onModelSelected,
+        onApiModelAssetFieldChange = viewModel::onApiModelAssetFieldChange,
+        onApiModelConfigFieldChange = viewModel::onApiModelConfigFieldChange,
+        onTestApiProviderConnection = viewModel::onTestApiProviderConnection,
+        discoveryCallbacks = discoveryCallbacks,
+        onShowOpenRouterProvidersSheet = viewModel::onShowOpenRouterProvidersSheet,
         onSkipMedia = viewModel::onSkipMedia,
         onSaveTtsProvider = viewModel::onSaveTtsProvider,
         onSaveMediaProvider = viewModel::onSaveMediaProvider,

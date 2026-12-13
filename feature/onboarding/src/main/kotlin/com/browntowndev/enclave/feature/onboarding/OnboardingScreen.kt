@@ -8,7 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.onboarding.steps.CompletionStep
@@ -32,9 +35,11 @@ fun OnboardingScreen(
     onModelChoiceSelected: (ModelChoice) -> Unit,
     onProviderSelected: (ApiProviderUi) -> Unit,
     onApiKeyChanged: (String) -> Unit,
-    onBaseUrlChanged: (String) -> Unit,
-    onDiscoverModels: () -> Unit,
-    onModelSelected: (String) -> Unit,
+    onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
+    onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
+    onTestApiProviderConnection: () -> Unit,
+    discoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
     onSkipMedia: () -> Unit,
     onSaveTtsProvider: (TtsProviderDraftUi) -> Unit,
     onSaveMediaProvider: (MediaProviderDraftUi) -> Unit,
@@ -109,18 +114,23 @@ fun OnboardingScreen(
                             ModelChoiceStep(
                                 selectedModelChoice = uiState.selectedModelChoice,
                                 selectedProvider = uiState.selectedProvider,
+                                apiModelAssetDraft = uiState.apiModelAssetDraft,
+                                apiModelPresetDraft = uiState.apiModelPresetDraft,
+                                apiModelDiscovery = uiState.apiModelDiscovery,
+                                apiModelParameterSupport = uiState.apiModelParameterSupport,
+                                connectionTestStatus = uiState.connectionTestStatus,
                                 apiKey = uiState.apiKey,
-                                baseUrl = uiState.apiModelAssetDraft.baseUrl.orEmpty(),
-                                discoveredModels = uiState.apiModelDiscovery.models,
-                                selectedModelId = uiState.apiModelPresetDraft.modelId,
-                                isDiscoveringModels = uiState.apiModelDiscovery.isLoading,
                                 discoveryError = uiState.discoveryError,
+                                openRouterEndpointsState = uiState.openRouterEndpointsState,
+                                isOpenRouterProvidersSheetOpen = uiState.isOpenRouterProvidersSheetOpen,
                                 onModelChoiceSelected = onModelChoiceSelected,
                                 onProviderSelected = onProviderSelected,
                                 onApiKeyChanged = onApiKeyChanged,
-                                onBaseUrlChanged = onBaseUrlChanged,
-                                onDiscoverModels = onDiscoverModels,
-                                onModelSelected = onModelSelected,
+                                onApiModelAssetFieldChange = onApiModelAssetFieldChange,
+                                onApiModelConfigFieldChange = onApiModelConfigFieldChange,
+                                onTestApiProviderConnection = onTestApiProviderConnection,
+                                discoveryCallbacks = discoveryCallbacks,
+                                onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
                                 onNext = onNextStep,
                                 onPrevious = onPreviousStep,
                                 modifier = Modifier.fillMaxSize(),
@@ -165,9 +175,18 @@ internal fun OnboardingScreenLightPreview() {
             onModelChoiceSelected = {},
             onProviderSelected = {},
             onApiKeyChanged = {},
-            onBaseUrlChanged = {},
-            onDiscoverModels = {},
-            onModelSelected = {},
+            onApiModelAssetFieldChange = {},
+            onApiModelConfigFieldChange = {},
+            onTestApiProviderConnection = {},
+            discoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
+            onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
             onSaveTtsProvider = {},
             onSaveMediaProvider = {},
@@ -195,9 +214,18 @@ internal fun OnboardingScreenDarkPreview() {
             onModelChoiceSelected = {},
             onProviderSelected = {},
             onApiKeyChanged = {},
-            onBaseUrlChanged = {},
-            onDiscoverModels = {},
-            onModelSelected = {},
+            onApiModelAssetFieldChange = {},
+            onApiModelConfigFieldChange = {},
+            onTestApiProviderConnection = {},
+            discoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
+            onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
             onSaveTtsProvider = {},
             onSaveMediaProvider = {},
