@@ -1,14 +1,18 @@
 // CI test init base (ENC-253): checked in so the quarantine generator
 // owns only quarantine excludes. ci.yml copies this file first, then
 // appends agentflow_quarantine.py output.
-// MEASUREMENT ONLY -- DO NOT MERGE (ENC-761 variant A: fast-lane shared JVM).
+// MEASUREMENT ONLY -- DO NOT MERGE (ENC-761 variant B: fast shared, slow bounded 50).
 allprojects { project ->
     project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { testTask ->
         if (project.path == ":core:infrastructure:data") {
             // ENC-253: fresh JVM per class confines a Robolectric
             // native-SQLite first-load failure to one class.
-            // Variant A (ENC-761): shared JVM for the fast lane only.
-            testTask.forkEvery = testTask.name.startsWith("testFast") ? 0 : 1
+            // Variant B (ENC-761): shared fast JVM; bounded slow forks.
+            testTask.forkEvery = when {
+                testTask.name.startsWith("testFast") -> 0
+                testTask.name.startsWith("testSlow") -> 50
+                else -> 1
+            }
         }
     }
 }
