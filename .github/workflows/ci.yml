@@ -494,9 +494,12 @@ jobs:
           - leg: core-domain
             tasks: ":core:domain:testDebugUnitTest :core:application:testDebugUnitTest"
             fast: ":core:domain:testFastDebugUnitTest :core:application:testFastDebugUnitTest"
-          - leg: core-infrastructure-data
-            tasks: ":core:infrastructure:data:testDebugUnitTest"
+          - leg: core-infrastructure-data-fast
+            tasks: ":core:infrastructure:data:testFastDebugUnitTest"
             fast: ":core:infrastructure:data:testFastDebugUnitTest"
+          - leg: core-infrastructure-data-slow
+            tasks: ":core:infrastructure:data:testSlowDebugUnitTest"
+            fast: ":core:infrastructure:data:testSlowDebugUnitTest"
           - leg: core-presentation-ui
             tasks: ":core:presentation:ui:testDebugUnitTest"
             fast: ":core:presentation:ui:testFastDebugUnitTest"
