@@ -1,6 +1,6 @@
 @file:Suppress("MagicNumber", "CyclomaticComplexMethod")
 
-package com.browntowndev.enclave.feature.settings
+package com.browntowndev.enclave.core.ui.component.byok
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

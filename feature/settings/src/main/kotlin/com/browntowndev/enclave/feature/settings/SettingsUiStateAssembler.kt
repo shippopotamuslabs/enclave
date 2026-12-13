@@ -5,8 +5,16 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.assignment.toUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
+import com.browntowndev.enclave.core.ui.component.byok.resolveSelectedReusableCredential
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
-
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import javax.inject.Inject
 

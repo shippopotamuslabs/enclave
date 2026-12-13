@@ -149,6 +149,26 @@ enum class ApiProviderUi(
     FAL("fal.ai"),
     ZAI("Z.ai"),
     DEEPSEEK("DeepSeek"),
+    ;
+
+    // Policy values derive from the domain provider (single source of truth);
+    // see ApiProviderUiPolicyParityTest.
+    val supportsChat: Boolean
+        get() = toDomain().supportsChat
+
+    val exposesDiscoveryModelPricing: Boolean
+        get() = toDomain().exposesDiscoveryModelPricing
+
+    val defaultBaseUrl: String?
+        get() = toDomain().defaultBaseUrl()
+
+    val defaultPresetTemperature: Double
+        get() = toDomain().defaultPresetTemperature()
+
+    companion object {
+        const val GENERIC_PRESET_TEMPERATURE: Double =
+            com.browntowndev.enclave.domain.model.inference.ApiProvider.GENERIC_PRESET_TEMPERATURE
+    }
 }
 
 /** Mirror of the domain media-capability enum for assignment UI (ENC-524). */

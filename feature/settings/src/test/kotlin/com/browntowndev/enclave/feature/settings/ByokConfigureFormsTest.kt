@@ -5,6 +5,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.byok.ContextConfiguration
+import com.browntowndev.enclave.core.ui.component.byok.IncludeReasoningContentOnRequestSwitch
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterRoutingSection
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import org.junit.Rule
@@ -60,7 +65,7 @@ class ByokConfigureFormsTest {
         composeTestRule.setContent {
             EnclaveTheme {
                 OpenRouterRoutingSection(
-                    routing = OpenRouterRoutingConfiguration().toUi(),
+                    routing = OpenRouterRoutingConfiguration().toAssignmentUi(),
                     onRoutingChange = {},
                     canSelectTargetProvider = true,
                     onShowProvidersSheet = { onShowProvidersSheetCalled = true }
@@ -81,7 +86,7 @@ class ByokConfigureFormsTest {
         composeTestRule.setContent {
             EnclaveTheme {
                 OpenRouterRoutingSection(
-                    routing = OpenRouterRoutingConfiguration().toUi(),
+                    routing = OpenRouterRoutingConfiguration().toAssignmentUi(),
                     onRoutingChange = {},
                     canSelectTargetProvider = false,
                     onShowProvidersSheet = { onShowProvidersSheetCalled = true }

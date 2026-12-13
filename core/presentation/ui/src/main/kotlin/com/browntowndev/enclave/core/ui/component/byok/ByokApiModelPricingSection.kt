@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.settings
+package com.browntowndev.enclave.core.ui.component.byok
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +15,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryMetric
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryMetricRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.config.ApiModelPricingFormat
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 
 @Composable
 fun ApiModelPricingConfiguration(

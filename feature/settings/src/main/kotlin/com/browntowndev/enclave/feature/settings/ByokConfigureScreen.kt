@@ -8,7 +8,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.byok.CredentialsConfigurationForm
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
+import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottomSheet
+import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
+import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.collect
@@ -269,7 +278,7 @@ fun ByokConfigureScreen(
             )
         } else if (selectedConfig != null) {
             PresetConfigurationForm(
-                provider = draftAsset.provider.toDomain().toUi(),
+                provider = draftAsset.provider,
                 parameterSupport = uiState.apiProviderEditor.parameterSupport,
                 config = selectedConfig,
                 selectedModelMetadata =
@@ -313,11 +322,11 @@ fun ByokConfigureScreen(
                 asset = draftAsset,
                 reusableCredentials =
                     reusableCredentialsForProvider(
-                        provider = draftAsset.provider.toDomain(),
+                        provider = draftAsset.provider,
                         apiAssets = uiState.apiProvidersSheet.assets,
                         mediaAssets = uiState.mediaProvidersSheet.assets,
                         ttsAssets = uiState.ttsProvidersSheet.assets,
-                        excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.isNotEmpty() }?.let { ApiCredentialsId(it) },
+                        excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.isNotEmpty() },
                     ),
                 selectedReusableCredential = uiState.apiProviderEditor.selectedReusableCredential,
                 apiKey = uiState.currentApiKey,

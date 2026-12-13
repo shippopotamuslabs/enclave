@@ -16,8 +16,8 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -34,8 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
+import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionBottomSheet
+import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
+import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
@@ -128,12 +134,12 @@ fun LiveVoiceConfigureScreen(
 
         val reusableCredentials =
             reusableCredentialsForProvider(
-                provider = draft.provider.toDomain(),
+                provider = draft.provider,
                 apiAssets = uiState.apiProvidersSheet.assets,
                 mediaAssets = uiState.mediaProvidersSheet.assets,
                 ttsAssets = uiState.ttsProvidersSheet.assets,
                 liveVoiceAssets = uiState.liveVoiceProvidersSheet.assets,
-                excludeLiveVoiceProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { LiveVoiceProviderId(it) },
+                excludeLiveVoiceProviderId = draft.id.takeIf { it.isNotEmpty() },
             )
         val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 

@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.settings
+package com.browntowndev.enclave.core.ui.component.byok
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,11 +49,18 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
+import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
+import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterDataCollectionPolicyUi
+import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterProviderSortUi
+import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 
 @Composable
 fun OpenRouterRoutingCard(
-    routing: OpenRouterRoutingUi,
-    onRoutingChange: (OpenRouterRoutingUi) -> Unit,
+    routing: OpenRouterRoutingConfigurationUi,
+    onRoutingChange: (OpenRouterRoutingConfigurationUi) -> Unit,
     canSelectTargetProvider: Boolean = false,
     onShowProvidersSheet: () -> Unit = {},
 ) {
@@ -71,8 +78,8 @@ fun OpenRouterRoutingCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OpenRouterRoutingSection(
-    routing: OpenRouterRoutingUi,
-    onRoutingChange: (OpenRouterRoutingUi) -> Unit,
+    routing: OpenRouterRoutingConfigurationUi,
+    onRoutingChange: (OpenRouterRoutingConfigurationUi) -> Unit,
     canSelectTargetProvider: Boolean = false,
     onShowProvidersSheet: () -> Unit = {},
 ) {
@@ -235,30 +242,21 @@ internal data class ReasoningOptionUi(
 internal fun reasoningOptions(policy: ApiReasoningPolicyUi): List<ReasoningOptionUi> =
     policy.supportedEfforts.map { effort ->
         ReasoningOptionUi(
-            label =
-                if (policy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) {
-                    if (effort == ApiReasoningEffortUi.HIGH || effort == ApiReasoningEffortUi.XHIGH) {
-                        "16 agents"
-                    } else {
-                        "4 agents"
-                    }
-                } else {
-                    effort.displayName
-                },
+            label = reasoningLabel(effort, policy),
             effort = effort,
         )
     }
 
 internal fun reasoningSelectionLabel(
-    effort: ApiReasoningEffort?,
+    effort: ApiReasoningEffortUi?,
     policy: ApiReasoningPolicyUi,
-): String {
-    if (effort == null) {
-        return ""
-    }
+): String = effort?.let { reasoningLabel(it, policy) } ?: ""
 
-    val effortUi = effort.toUi()
-    return if (policy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) {
+private fun reasoningLabel(
+    effortUi: ApiReasoningEffortUi,
+    policy: ApiReasoningPolicyUi,
+): String =
+    if (policy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) {
         if (effortUi == ApiReasoningEffortUi.HIGH || effortUi == ApiReasoningEffortUi.XHIGH) {
             "16 agents"
         } else {
@@ -267,7 +265,6 @@ internal fun reasoningSelectionLabel(
     } else {
         effortUi.displayName
     }
-}
 
 @Composable
 fun CustomHeadersList(
@@ -454,11 +451,6 @@ fun PreviewByokCustomHeadersList() {
                 CustomHeaderUi("X-Custom-Header-3", "Value 3"),
                 CustomHeaderUi("X-Custom-Header-4", "Value 4"),
             )
-        val mockConfig =
-            MockSettingsData.apiModels[0].configurations[0].copy(
-                customHeaders = headers,
-            )
-
         Column(
             modifier =
                 Modifier
@@ -469,7 +461,7 @@ fun PreviewByokCustomHeadersList() {
                     ),
         ) {
             CustomHeadersList(
-                customHeaders = mockConfig.customHeaders,
+                customHeaders = headers,
                 onNavigateToCustomHeaders = {},
             )
         }
