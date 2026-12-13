@@ -531,6 +531,49 @@ class InitializeModelsUseCaseTest {
         }
 
     @Test
+    @DisplayName("ENC-767 API MAIN with unassigned IMAGE_GENERATION skips entire pack")
+    fun enc767_apiMainWithUnassignedImageGenerationSkipsPack() =
+        runTest {
+            modelConfigFetcher.parsedCatalogResult =
+                Result.success(ModelPackTestFixtures.parsedCatalog())
+
+            // API onboarding assigns only text slots; IMAGE_GENERATION stays unassigned
+            // when the user skips media setup. A later InitializeModelsUseCase run
+            // (e.g. download-screen refresh) must not resurrect the local image pack.
+            activeModelProvider.configurationsByType[ModelType.MAIN] = activeConfig(isLocal = false)
+
+            checkModelsUseCase.result = emptyDownloadResult()
+
+            useCase()
+
+            val call = checkModelsUseCase.calls.last()
+            assertEquals(emptyMap<ModelType, LocalModelAsset>(), call.expectedModels)
+            assertFalse(call.utilityAssets.any { it.metadata.sha256 in ModelPackTestFixtures.packMemberShas })
+        }
+
+    @Test
+    @DisplayName("ENC-767 API MAIN with local IMAGE_GENERATION assignment still downloads pack")
+    fun enc767_apiMainWithLocalImageGenerationDownloadsPack() =
+        runTest {
+            modelConfigFetcher.parsedCatalogResult =
+                Result.success(ModelPackTestFixtures.parsedCatalog())
+
+            activeModelProvider.configurationsByType[ModelType.MAIN] = activeConfig(isLocal = false)
+            activeModelProvider.configurationsByType[ModelType.IMAGE_GENERATION] =
+                activeConfig(
+                    isLocal = true,
+                    id = LocalModelConfigurationId("image-config"),
+                )
+
+            checkModelsUseCase.result = emptyDownloadResult()
+
+            useCase()
+
+            val call = checkModelsUseCase.calls.last()
+            assertTrue(call.expectedModels.containsKey(ModelType.IMAGE_GENERATION))
+        }
+
+    @Test
     @DisplayName("MPK-025 Catalog failure still excludes pack for API IMAGE_GENERATION")
     fun mpk025_catalogFailureStillExcludesPackForApiImageGeneration() =
         runTest {

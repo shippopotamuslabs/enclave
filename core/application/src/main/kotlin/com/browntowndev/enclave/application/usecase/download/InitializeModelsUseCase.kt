@@ -85,11 +85,15 @@ open class InitializeModelsUseCase
             // is on disk but not yet extracted scans as missing, flows into modelsToDownload, and
             // DownloadFinalizeWorker performs the hash + extraction with visible progress.
             val suppressImageGenerationSlot =
-                activeModelProvider.getActiveConfiguration(ModelType.IMAGE_GENERATION)?.isLocal == false ||
-                    !localImageGenerationSupported
+                isImageSlotSuppressed(
+                    ModelType.IMAGE_GENERATION,
+                    localImageGenerationSupported,
+                )
             val suppressImageEditSlot =
-                activeModelProvider.getActiveConfiguration(ModelType.IMAGE_EDIT)?.isLocal == false ||
-                    !localImageGenerationSupported
+                isImageSlotSuppressed(
+                    ModelType.IMAGE_EDIT,
+                    localImageGenerationSupported,
+                )
             val downloadSlice =
                 filterForDownload(
                     catalog,
@@ -271,16 +275,41 @@ open class InitializeModelsUseCase
             syncUtilityModelRegistryUseCase(asset)
         }
 
+        /**
+         * Whether local downloads for an image slot must be suppressed. Besides an
+         * explicit API assignment for the slot itself, an unassigned image slot is
+         * suppressed when MAIN is API: API onboarding assigns only text slots
+         * (BulkAssignApiProviderUseCase), so image slots stay unassigned when the
+         * user skips media setup, and without this a later run (e.g. the download
+         * screen's refresh) would resurrect local image pack downloads. An explicit
+         * local image assignment always wins over the MAIN-API signal.
+         */
+        private suspend fun isImageSlotSuppressed(
+            slot: ModelType,
+            localImageGenerationSupported: Boolean,
+        ): Boolean {
+            val slotConfiguration = activeModelProvider.getActiveConfiguration(slot)
+            if (slotConfiguration?.isLocal == false || !localImageGenerationSupported) {
+                return true
+            }
+            return slotConfiguration == null &&
+                activeModelProvider.getActiveConfiguration(ModelType.MAIN)?.isLocal == false
+        }
+
         private suspend fun handleCatalogFetchFailure(
             currentModels: Map<ModelType, LocalModelAsset>,
             localImageGenerationSupported: Boolean,
         ): DownloadModelsResult {
             val suppressImageGenerationSlot =
-                activeModelProvider.getActiveConfiguration(ModelType.IMAGE_GENERATION)?.isLocal == false ||
-                    !localImageGenerationSupported
+                isImageSlotSuppressed(
+                    ModelType.IMAGE_GENERATION,
+                    localImageGenerationSupported,
+                )
             val suppressImageEditSlot =
-                activeModelProvider.getActiveConfiguration(ModelType.IMAGE_EDIT)?.isLocal == false ||
-                    !localImageGenerationSupported
+                isImageSlotSuppressed(
+                    ModelType.IMAGE_EDIT,
+                    localImageGenerationSupported,
+                )
             val registryAssets = localModelRepository.getAllLocalAssets()
             val fallbackImageGenShas =
                 LocalImagePackMemberFilter.sha256sFromAssets(

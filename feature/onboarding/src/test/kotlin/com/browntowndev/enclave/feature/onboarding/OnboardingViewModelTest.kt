@@ -321,7 +321,9 @@ class OnboardingViewModelTest {
 
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
                 assertEquals(ModelChoice.API, event.modelChoice)
-                val expectedSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() + ModelType.VISION
+                val expectedSlots =
+                    BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
+                        ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
                 assertEquals(expectedSlots, event.apiSlots)
 
                 val state = viewModel.uiState.value
@@ -462,7 +464,9 @@ class OnboardingViewModelTest {
 
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
                 assertEquals(ModelChoice.API, event.modelChoice)
-                val expectedSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() + ModelType.VISION
+                val expectedSlots =
+                    BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
+                        ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
                 assertEquals(expectedSlots, event.apiSlots)
 
                 cancelAndIgnoreRemainingEvents()
