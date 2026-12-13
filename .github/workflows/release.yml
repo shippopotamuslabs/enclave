@@ -24,10 +24,9 @@ name: Release
         description: "Release version name (e.g. 1.1.0; creates tag v<versionName>)"
         type: string
         required: true
-      versionCode:
-        description: "Release version code (integer, must increase per release)"
-        type: number
-        required: true
+      # versionCode is NOT a dispatch input (ENC-720): the job derives it
+      # as the latest published release's versionCode + 1, so it is always
+      # a valid, monotonically increasing integer with nothing to mistype.
 
 # Release creation + asset upload needs contents: write.
 permissions:
@@ -59,9 +58,26 @@ jobs:
     timeout-minutes: 45
     env:
       VERSION_NAME: ${{ inputs.versionName }}
-      VERSION_CODE: ${{ inputs.versionCode }}
       APK_NAME: enclave-v${{ inputs.versionName }}.apk
     steps:
+      # ENC-720: derive VERSION_CODE from the latest published release's
+      # latest.json (the stable contract named in the header) + 1. The
+      # /releases/latest/ path resolves to the newest non-draft,
+      # non-prerelease release, which is the highest-code install base a
+      # new APK must supersede. Falls back to 1 when no release exists
+      # yet. Exported via GITHUB_ENV for every later step (validation,
+      # the Gradle -PversionCode override, and latest.json packaging).
+      - name: Resolve release versionCode
+        run: |
+          set -euo pipefail
+          if latest="$(curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/latest.json")"; then
+            prev="$(printf '%s' "$latest" | python3 -c 'import json, sys; print(int(json.load(sys.stdin)["versionCode"]))')"
+          else
+            prev=0
+          fi
+          next=$((prev + 1))
+          echo "VERSION_CODE=$next" >> "$GITHUB_ENV"
+          echo "Derived versionCode: previous published $prev, this release $next" >> "$GITHUB_STEP_SUMMARY"
       - name: Validate release version inputs
         run: |
           set -euo pipefail
