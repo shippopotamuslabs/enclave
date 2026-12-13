@@ -29,23 +29,6 @@ enum class MediaTypeUi(
     MUSIC("Music"),
 }
 
-@Immutable
-data class DiscoveredApiModelUi(
-    val id: String,
-    val name: String? = null,
-    val contextWindowTokens: Int? = null,
-    val maxOutputTokens: Int? = null,
-    val created: Long? = null,
-    val promptPrice: Double? = null,
-    val completionPrice: Double? = null,
-    val cachedPromptPrice: Double? = null,
-    val isMultimodal: Boolean? = null,
-    val isChatCapable: Boolean = true,
-    val isImageGenerationCapable: Boolean = false,
-    val isVideoGenerationCapable: Boolean = false,
-    val isAudioGenerationCapable: Boolean = false,
-    val tasks: Set<String> = emptySet(),
-)
 
 @Immutable
 data class TtsProviderDraftUi(

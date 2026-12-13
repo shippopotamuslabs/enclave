@@ -12,6 +12,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
 import com.browntowndev.enclave.feature.onboarding.steps.ModelChoiceStep
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 
 /**
  * Per-step goldens for the onboarding pager steps covered by ENC-440
@@ -139,7 +141,7 @@ private fun OnboardingModelChoiceApiSample() {
             selectedProvider = ApiProviderUi.OPENROUTER,
             apiKey = "sk-test",
             baseUrl = "",
-            discoveredModels = listOf(DiscoveredApiModelUi(id = "openrouter/gpt-4o")),
+            discoveredModels = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
             selectedModelId = "openrouter/gpt-4o",
             isDiscoveringModels = false,
             discoveryError = null,

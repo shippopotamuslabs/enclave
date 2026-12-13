@@ -30,41 +30,7 @@ fun MediaCapability.toUi(): MediaTypeUi = MediaTypeUi.valueOf(name)
 
 fun MediaTypeUi.toDomain(): MediaCapability = MediaCapability.valueOf(name)
 
-fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi =
-    DiscoveredApiModelUi(
-        id = id,
-        name = name,
-        contextWindowTokens = contextWindowTokens,
-        maxOutputTokens = maxOutputTokens,
-        created = created,
-        promptPrice = promptPrice,
-        completionPrice = completionPrice,
-        cachedPromptPrice = cachedPromptPrice,
-        isMultimodal = isMultimodal,
-        isChatCapable = isChatCapable,
-        isImageGenerationCapable = isImageGenerationCapable,
-        isVideoGenerationCapable = isVideoGenerationCapable,
-        isAudioGenerationCapable = isAudioGenerationCapable,
-        tasks = tasks.map { it.name }.toSet(),
-    )
 
-fun DiscoveredApiModelUi.toDomain(): DiscoveredApiModel =
-    DiscoveredApiModel(
-        id = id,
-        name = name,
-        contextWindowTokens = contextWindowTokens,
-        maxOutputTokens = maxOutputTokens,
-        created = created,
-        promptPrice = promptPrice,
-        completionPrice = completionPrice,
-        cachedPromptPrice = cachedPromptPrice,
-        isMultimodal = isMultimodal,
-        isChatCapable = isChatCapable,
-        isImageGenerationCapable = isImageGenerationCapable,
-        isVideoGenerationCapable = isVideoGenerationCapable,
-        isAudioGenerationCapable = isAudioGenerationCapable,
-        tasks = tasks.mapNotNull { runCatching { MediaTask.valueOf(it) }.getOrNull() }.toSet(),
-    )
 
 fun TtsProviderDraft.toUi(): TtsProviderDraftUi =
     TtsProviderDraftUi(

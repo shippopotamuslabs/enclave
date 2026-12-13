@@ -34,8 +34,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.feature.onboarding.ApiProviderUi
-import com.browntowndev.enclave.feature.onboarding.DiscoveredApiModelUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.feature.onboarding.ModelChoice
 
 @Composable
@@ -332,7 +332,7 @@ internal fun ModelChoiceStepDarkPreview() {
             selectedProvider = ApiProviderUi.OPENROUTER,
             apiKey = "sk-test",
             baseUrl = "",
-            discoveredModels = listOf(DiscoveredApiModelUi(id = "openrouter/gpt-4o")),
+            discoveredModels = listOf(DiscoveredApiModelUi(modelId = "openrouter/gpt-4o")),
             selectedModelId = "openrouter/gpt-4o",
             isDiscoveringModels = false,
             discoveryError = null,

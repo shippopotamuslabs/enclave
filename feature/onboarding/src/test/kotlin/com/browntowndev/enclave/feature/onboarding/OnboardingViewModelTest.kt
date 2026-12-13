@@ -7,6 +7,14 @@ import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticError
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi as CoreApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
+import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
+import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
+import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
+import com.browntowndev.enclave.domain.model.inference.ZaiEndpoint
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
@@ -85,6 +93,8 @@ class OnboardingViewModelTest {
                 saveTtsProviderUseCase = saveTts,
                 saveMediaProviderUseCase = saveMedia,
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+                testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
+                applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 loggingPort = fakeLogging,
             )
     }
@@ -100,6 +110,8 @@ class OnboardingViewModelTest {
             saveTtsProviderUseCase = saveTts,
             saveMediaProviderUseCase = saveMedia,
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+            testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
+            applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
             loggingPort = fakeLogging,
         )
     }
@@ -167,15 +179,15 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-test-key")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertFalse(state.isDiscoveringModels)
-            assertEquals(2, state.discoveredModels.size)
-            assertEquals("openrouter/gpt-4o", state.discoveredModels[0].id)
+            assertFalse(state.apiModelDiscovery.isLoading)
+            assertEquals(2, state.apiModelDiscovery.models.size)
+            assertEquals("openrouter/gpt-4o", state.apiModelDiscovery.models[0].modelId)
             assertNull(state.discoveryError)
         }
 
@@ -192,7 +204,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
             // apiKey remains ""
             viewModel.onNextStep()
             advanceUntilIdle()
@@ -213,7 +225,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -271,7 +283,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -302,7 +314,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -378,7 +390,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -448,7 +460,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -507,7 +519,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -688,10 +700,12 @@ class OnboardingViewModelTest {
     fun `OB-BASEURL-01 base url updates in state and resets on provider selected`() =
         runTest {
             viewModel.onBaseUrlChanged("https://custom-api.com")
-            assertEquals("https://custom-api.com", viewModel.uiState.value.baseUrl)
+            assertEquals("https://custom-api.com", viewModel.uiState.value.apiModelAssetDraft.baseUrl)
 
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            assertEquals("", viewModel.uiState.value.baseUrl)
+            // Shared ProviderSelectionField logic: a custom base URL survives a
+            // provider switch; only Zai/DeepSeek force their official defaults.
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            assertEquals("https://custom-api.com", viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
 
     @Test
@@ -705,7 +719,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test-key")
             viewModel.onBaseUrlChanged("https://my-custom-endpoint.com")
             viewModel.onDiscoverModels()
@@ -729,7 +743,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onBaseUrlChanged("https://my-custom-endpoint.com")
             viewModel.onModelSelected("gpt-4o")
@@ -747,5 +761,153 @@ class OnboardingViewModelTest {
                 assertEquals("https://my-custom-endpoint.com", credentialsPassed?.baseUrl)
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+
+    // -------- ENC-723 shared BYOK draft state --------
+
+    @Test
+    fun `discovery search, provider filter and sort update filteredModels`() =
+        runTest {
+            fakeFetchModels.result =
+                ApiModelCatalogResult(
+                    models =
+                        listOf(
+                            DiscoveredApiModel(id = "zeta/z-model", name = "Zeta", created = 30L, promptPrice = 5.0),
+                            DiscoveredApiModel(id = "alpha/a-model", name = "Alpha", created = 10L, promptPrice = 1.0),
+                            DiscoveredApiModel(id = "alpha/b-model", name = "Beta", created = 20L, promptPrice = 3.0),
+                        ),
+                )
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onApiKeyChanged("sk-test")
+            viewModel.onDiscoverModels()
+            advanceUntilIdle()
+
+            // Default A_TO_Z by display name.
+            assertEquals(
+                listOf("alpha/a-model", "alpha/b-model", "zeta/z-model"),
+                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
+            )
+
+            viewModel.onUpdateModelSearchQuery("beta")
+            assertEquals(
+                listOf("alpha/b-model"),
+                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
+            )
+
+            viewModel.onUpdateModelSearchQuery("")
+            viewModel.onToggleModelProviderFilter("alpha")
+            assertEquals(
+                listOf("alpha/a-model", "alpha/b-model"),
+                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
+            )
+
+            viewModel.onClearModelProviderFilters()
+            viewModel.onUpdateModelSortOption(ModelSortOption.PRICE_LOW_TO_HIGH)
+            assertEquals(
+                listOf("alpha/a-model", "alpha/b-model", "zeta/z-model"),
+                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
+            )
+
+            viewModel.onUpdateModelSortOption(ModelSortOption.NEWEST)
+            assertEquals(
+                listOf("zeta/z-model", "alpha/b-model", "alpha/a-model"),
+                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
+            )
+        }
+
+    @Test
+    fun `metadata defaults are applied when a discovered model is selected`() =
+        runTest {
+            fakeFetchModels.result =
+                ApiModelCatalogResult(
+                    models =
+                        listOf(
+                            DiscoveredApiModel(
+                                id = "gpt-4o",
+                                name = "GPT-4o",
+                                contextWindowTokens = 32000,
+                                maxOutputTokens = 4096,
+                                promptPrice = 2.5,
+                                completionPrice = 10.0,
+                                isMultimodal = true,
+                            ),
+                        ),
+                )
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onApiKeyChanged("sk-test")
+            viewModel.onDiscoverModels()
+            advanceUntilIdle()
+
+            viewModel.onModelSelected("gpt-4o")
+
+            val preset = viewModel.uiState.value.apiModelPresetDraft
+            assertEquals("gpt-4o", preset.modelId)
+            assertEquals("32000", preset.contextWindow)
+            assertEquals("1024", preset.maxTokens)
+            assertTrue(preset.isMultimodal)
+            assertEquals("2.5", preset.promptPriceUsdPerMillion)
+            assertEquals("10", preset.completionPriceUsdPerMillion)
+            assertEquals(ApiReasoningEffortUi.LOW, preset.reasoningEffort)
+        }
+
+    @Test
+    fun `test connection transitions to SUCCESS then back to IDLE on key change`() =
+        runTest {
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onApiKeyChanged("sk-test")
+
+            viewModel.onTestApiProviderConnection()
+            advanceUntilIdle()
+            assertEquals(ApiConnectionTestStatus.SUCCESS, viewModel.uiState.value.connectionTestStatus)
+
+            viewModel.onApiKeyChanged("sk-other")
+            assertEquals(ApiConnectionTestStatus.IDLE, viewModel.uiState.value.connectionTestStatus)
+        }
+
+    @Test
+    fun `failed test connection returns to IDLE and blank key never calls the use case`() =
+        runTest {
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+
+            viewModel.onTestApiProviderConnection()
+            advanceUntilIdle()
+            assertEquals(ApiConnectionTestStatus.IDLE, viewModel.uiState.value.connectionTestStatus)
+            assertEquals(0, fakeFetchModels.calls.size)
+
+            fakeFetchModels.failure = RuntimeException("401")
+            viewModel.onApiKeyChanged("sk-bad")
+            viewModel.onTestApiProviderConnection()
+            advanceUntilIdle()
+            assertEquals(ApiConnectionTestStatus.IDLE, viewModel.uiState.value.connectionTestStatus)
+            assertEquals(1, fakeFetchModels.calls.size)
+        }
+
+    @Test
+    fun `provider switch resets drafts and applies Zai and DeepSeek base URL defaults`() =
+        runTest {
+            fakeFetchModels.result =
+                ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o")))
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onApiKeyChanged("sk-test")
+            viewModel.onDiscoverModels()
+            advanceUntilIdle()
+            viewModel.onModelSelected("gpt-4o")
+
+            viewModel.onProviderSelected(CoreApiProviderUi.ZAI)
+
+            val zaiState = viewModel.uiState.value
+            assertEquals(CoreApiProviderUi.ZAI, zaiState.selectedProvider)
+            assertEquals("", zaiState.apiKey)
+            assertEquals("", zaiState.apiModelPresetDraft.modelId)
+            assertTrue(zaiState.apiModelDiscovery.models.isEmpty())
+            assertEquals(ZaiEndpoint.PUBLIC.baseUrl, zaiState.apiModelAssetDraft.baseUrl)
+
+            viewModel.onProviderSelected(CoreApiProviderUi.DEEPSEEK)
+            assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
 }
