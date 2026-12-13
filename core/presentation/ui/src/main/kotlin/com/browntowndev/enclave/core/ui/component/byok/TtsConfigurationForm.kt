@@ -45,10 +45,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.TtsVoices
 
-private const val DEFAULT_GOOGLE_TTS_MODEL_ID = "gemini-3.1-flash-tts-preview"
-
-private const val DEFAULT_FAL_TTS_MODEL_ID = "fal-ai/minimax/speech-02-hd"
-
 /**
  * Shared Settings TTS form body (extracted from TtsConfigureScreen):
  * provider picker, reusable-credential key section, display name,
@@ -69,6 +65,7 @@ fun TtsConfigurationForm(
     onApiKeyChange: (String) -> Unit,
     onSelectReusableApiCredential: (String?) -> Unit,
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    showUseAsDefault: Boolean = true,
 ) {
     var providerDropdownExpanded by remember { mutableStateOf(false) }
     var voiceDropdownExpanded by remember { mutableStateOf(false) }
@@ -148,7 +145,7 @@ fun TtsConfigurationForm(
                         .then(if (hasModels) Modifier.clickable { showModelSelectionSheet = true } else Modifier),
             ) {
                 EnclaveOutlinedTextField(
-                    value = draft.modelName ?: draft.provider.toDomain().defaultTtsModelId(),
+                    value = draft.modelName ?: defaultTtsModelId(draft.provider.toDomain()),
                     onValueChange = { onAssetChange(draft.copy(modelName = it)) },
                     readOnly = hasModels,
                     enabled = !hasModels,
@@ -178,17 +175,7 @@ fun TtsConfigurationForm(
                         .fillMaxWidth()
                         .padding(start = 16.dp, top = 4.dp, end = 16.dp),
             )
-            if (discovery.isTruncated) {
-                Text(
-                    text = "Model list may be incomplete (provider catalog truncated). You can still enter a model ID manually.",
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.error,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, top = 4.dp, end = 16.dp),
-                )
-            }
+            DiscoveryTruncationNotice(isTruncated = discovery.isTruncated)
 
             EnclaveTextButton(
                 onClick = discoveryCallbacks.onFetchModels,
@@ -258,6 +245,7 @@ fun TtsConfigurationForm(
     }
 
     // Use as Default Toggle
+    if (showUseAsDefault) {
     Row(
         modifier =
             Modifier
@@ -284,7 +272,7 @@ fun TtsConfigurationForm(
             onCheckedChange = { onAssetChange(draft.copy(useAsDefault = it)) },
         )
     }
-
+    }
 
     if (showModelSelectionSheet) {
         ModelSelectionBottomSheet(
@@ -306,8 +294,3 @@ fun TtsConfigurationForm(
 
 }
 
-private fun ApiProvider.defaultTtsModelId(): String =
-    when (this) {
-        ApiProvider.FAL -> DEFAULT_FAL_TTS_MODEL_ID
-        else -> DEFAULT_GOOGLE_TTS_MODEL_ID
-    }

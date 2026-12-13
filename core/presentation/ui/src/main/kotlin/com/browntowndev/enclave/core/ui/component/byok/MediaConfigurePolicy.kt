@@ -35,3 +35,16 @@ fun mediaTaskDisplayLabel(task: MediaTask): String =
         MediaTask.TEXT_TO_VIDEO -> "Text to Video"
         MediaTask.IMAGE_TO_VIDEO -> "Image to Video"
     }
+
+fun isTtsProviderSaveEnabled(
+    displayName: String,
+    voiceName: String,
+    apiKeyPresent: Boolean,
+): Boolean = displayName.isNotBlank() && voiceName.isNotBlank() && apiKeyPresent
+
+/** Model ID displayed (and, in onboarding, persisted) when the draft has none. */
+fun defaultTtsModelId(provider: ApiProvider): String =
+    when (provider) {
+        ApiProvider.FAL -> "fal-ai/minimax/speech-02-hd"
+        else -> "gemini-3.1-flash-tts-preview"
+    }

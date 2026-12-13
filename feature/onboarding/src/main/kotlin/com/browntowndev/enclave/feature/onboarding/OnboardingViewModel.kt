@@ -44,6 +44,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
+import com.browntowndev.enclave.core.ui.component.byok.defaultTtsModelId
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
 @Suppress("TooManyFunctions", "LargeClass")
@@ -422,7 +423,18 @@ class OnboardingViewModel
                 previous.provider != asset.provider ||
                     previous.baseUrl != asset.baseUrl ||
                     previous.credentialAlias != asset.credentialAlias
-            _uiState.update { it.copy(ttsProviderAssetDraft = asset) }
+            val storedAsset =
+                if (previous.provider != asset.provider) {
+                    asset.copy(modelName = null, baseUrl = null)
+                } else {
+                    asset
+                }
+            _uiState.update {
+                it.copy(
+                    ttsProviderAssetDraft = storedAsset,
+                    isTtsConfigured = false,
+                )
+            }
             if (scopeChanged) {
                 _uiState.update { it.copy(ttsDiscovery = ApiModelDiscoveryUiState()) }
                 launchFetchTtsModels()
@@ -430,7 +442,7 @@ class OnboardingViewModel
         }
 
         fun onTtsApiKeyChanged(key: String) {
-            _uiState.update { it.copy(ttsApiKey = key) }
+            _uiState.update { it.copy(ttsApiKey = key, isTtsConfigured = false) }
         }
 
         fun onTtsProviderConfirmed() {
@@ -533,7 +545,14 @@ class OnboardingViewModel
                             else -> modelId.isGoogleTtsModelCandidate() || modelId.isNotBlank()
                         }
                     }
-            _uiState.update { it.copy(ttsDiscovery = it.ttsDiscovery.copy(isLoading = true)) }
+            val providerAtLaunch = draft.provider
+            val baseUrlAtLaunch = draft.baseUrl
+            _uiState.update {
+                it.copy(
+                    ttsDiscovery = it.ttsDiscovery.copy(isLoading = true),
+                    ttsDiscoveryError = null,
+                )
+            }
             viewModelScope.launch {
                 try {
                     val result =
@@ -549,6 +568,12 @@ class OnboardingViewModel
                     val models =
                         filterTtsModelsForOnboarding(result.models, provider).map { it.toUi() }
                     _uiState.update { current ->
+                        val currentDraft = current.ttsProviderAssetDraft
+                        if (currentDraft.provider != providerAtLaunch ||
+                            currentDraft.baseUrl != baseUrlAtLaunch
+                        ) {
+                            return@update current
+                        }
                         current.copy(
                             ttsDiscovery =
                                 current.ttsDiscovery.copy(
@@ -566,8 +591,18 @@ class OnboardingViewModel
                     }
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "TTS model discovery failed", e)
-                    _uiState.update {
-                        it.copy(ttsDiscovery = it.ttsDiscovery.copy(isLoading = false))
+                    _uiState.update { current ->
+                        val currentDraft = current.ttsProviderAssetDraft
+                        if (currentDraft.provider != providerAtLaunch ||
+                            currentDraft.baseUrl != baseUrlAtLaunch
+                        ) {
+                            current
+                        } else {
+                            current.copy(
+                                ttsDiscovery = current.ttsDiscovery.copy(isLoading = false),
+                                ttsDiscoveryError = e.message,
+                            )
+                        }
                     }
                 }
             }
@@ -894,7 +929,16 @@ class OnboardingViewModel
                             displayName = draft.displayName,
                             provider = draft.provider.toDomain(),
                             voiceName = draft.voiceName,
-                            modelName = draft.modelName,
+                            modelName =
+                                draft.modelName?.takeIf { it.isNotBlank() }
+                                    ?: if (
+                                        draft.provider.toDomain() == ApiProvider.GOOGLE ||
+                                        draft.provider.toDomain() == ApiProvider.FAL
+                                    ) {
+                                        defaultTtsModelId(draft.provider.toDomain())
+                                    } else {
+                                        null
+                                    },
                             baseUrl = draft.baseUrl,
                             credentialAlias =
                                 draft.credentialAlias.takeIf { it.isNotBlank() }

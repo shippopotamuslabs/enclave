@@ -156,6 +156,7 @@ fun OnboardingScreen(
                                 ttsProviderAssetDraft = uiState.ttsProviderAssetDraft,
                                 ttsDiscovery = uiState.ttsDiscovery,
                                 ttsApiKey = uiState.ttsApiKey,
+                                ttsDiscoveryError = uiState.ttsDiscoveryError,
                                 onTtsAssetFieldChange = onTtsAssetFieldChange,
                                 onTtsApiKeyChanged = onTtsApiKeyChanged,
                                 onTtsProviderConfirmed = onTtsProviderConfirmed,

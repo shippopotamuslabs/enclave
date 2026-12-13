@@ -41,6 +41,7 @@ data class OnboardingUiState(
     val ttsProviderAssetDraft: TtsProviderAssetUi =
         TtsProviderAssetUi(provider = ApiProviderUi.XAI),
     val ttsDiscovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
+    val ttsDiscoveryError: String? = null,
     val ttsApiKey: String = "",
     val mediaProviderAssetDraft: MediaProviderAssetUi = MediaProviderAssetUi(),
     val mediaDiscovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),

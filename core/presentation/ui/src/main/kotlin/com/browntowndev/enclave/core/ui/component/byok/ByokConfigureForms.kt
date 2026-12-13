@@ -126,7 +126,7 @@ fun ProviderSelectionField(
 }
 
 @Composable
-private fun DiscoveryTruncationNotice(isTruncated: Boolean) {
+internal fun DiscoveryTruncationNotice(isTruncated: Boolean) {
     if (!isTruncated) return
     Text(
         text = "Model list may be incomplete (provider catalog truncated). You can still enter a model ID manually.",

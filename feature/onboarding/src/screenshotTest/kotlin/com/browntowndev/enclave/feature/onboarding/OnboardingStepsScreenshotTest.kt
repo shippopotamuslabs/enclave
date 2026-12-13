@@ -303,6 +303,7 @@ private fun OnboardingMediaSample(
             ttsProviderAssetDraft = TtsProviderAssetUi(),
             ttsDiscovery = ApiModelDiscoveryUiState(),
             ttsApiKey = "",
+            ttsDiscoveryError = null,
             onTtsAssetFieldChange = {},
             onTtsApiKeyChanged = {},
             onTtsProviderConfirmed = {},

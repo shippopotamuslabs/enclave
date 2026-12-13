@@ -176,6 +176,7 @@ private fun OnboardingTtsConfigureSample() {
                     ),
             ),
         apiKey = "sk-test",
+        discoveryError = null,
         discoveryCallbacks =
             ModelDiscoveryFieldCallbacks(
                 onFetchModels = {},

@@ -1089,4 +1089,35 @@ class OnboardingViewModelTest {
 
             assertEquals(ApiConnectionTestStatus.IDLE, viewModel.uiState.value.connectionTestStatus)
         }
+
+    @Test
+    fun `fal TTS completion persists the displayed default model when none was entered`() =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            viewModel.onTtsAssetFieldChange(
+                TtsProviderAssetUi(
+                    displayName = "Fal TTS",
+                    provider = CoreApiProviderUi.FAL,
+                    voiceName = "Wise_Woman",
+                ),
+            )
+            viewModel.onTtsApiKeyChanged("fal-key")
+            viewModel.onTtsProviderConfirmed()
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            assertEquals(1, fakeTtsRepository.savedCalls.size)
+            assertEquals(
+                "fal-ai/minimax/speech-02-hd",
+                fakeTtsRepository.savedCalls.single().first.modelName,
+            )
+        }
 }

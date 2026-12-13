@@ -50,6 +50,7 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
 import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.byok.TtsConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
+import com.browntowndev.enclave.core.ui.component.byok.isTtsProviderSaveEnabled
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("CyclomaticComplexMethod")
@@ -73,9 +74,11 @@ fun TtsConfigureScreen(
     val isKeySaved = uiState.ttsProviderEditor.selectedReusableCredential != null || draft.id.isNotEmpty()
 
     val isSaveEnabled =
-        draft.displayName.isNotBlank() &&
-            draft.voiceName.isNotBlank() &&
-            (apiKey.isNotBlank() || isKeySaved)
+        isTtsProviderSaveEnabled(
+            displayName = draft.displayName,
+            voiceName = draft.voiceName,
+            apiKeyPresent = apiKey.isNotBlank() || isKeySaved,
+        )
 
     ProviderConfigureScaffold(
         title = "TTS Provider",

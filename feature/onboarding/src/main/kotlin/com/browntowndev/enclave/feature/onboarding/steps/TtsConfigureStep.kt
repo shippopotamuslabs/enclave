@@ -17,7 +17,9 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
+import androidx.compose.material3.Text
 import com.browntowndev.enclave.core.ui.component.byok.TtsConfigurationForm
+import com.browntowndev.enclave.core.ui.component.byok.isTtsProviderSaveEnabled
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
@@ -33,6 +35,7 @@ fun TtsConfigureStep(
     draft: TtsProviderAssetUi,
     discovery: ApiModelDiscoveryUiState,
     apiKey: String,
+    discoveryError: String?,
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onAssetChange: (TtsProviderAssetUi) -> Unit,
     onApiKeyChange: (String) -> Unit,
@@ -56,6 +59,13 @@ fun TtsConfigureStep(
                     .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            discoveryError?.let { error ->
+                Text(
+                    text = error,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.error,
+                )
+            }
             TtsConfigurationForm(
                 draft = draft,
                 discovery = discovery,
@@ -66,6 +76,7 @@ fun TtsConfigureStep(
                 onApiKeyChange = onApiKeyChange,
                 onSelectReusableApiCredential = {},
                 discoveryCallbacks = discoveryCallbacks,
+                showUseAsDefault = false,
             )
             Spacer(modifier = Modifier.height(32.dp))
         }
@@ -73,7 +84,12 @@ fun TtsConfigureStep(
         EnclavePrimaryButton(
             text = "Save TTS Provider",
             onClick = onConfirm,
-            enabled = draft.displayName.isNotBlank() && draft.voiceName.isNotBlank() && apiKey.isNotBlank(),
+            enabled =
+                isTtsProviderSaveEnabled(
+                    displayName = draft.displayName,
+                    voiceName = draft.voiceName,
+                    apiKeyPresent = apiKey.isNotBlank(),
+                ),
             modifier =
                 Modifier
                     .fillMaxWidth()
