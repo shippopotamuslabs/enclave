@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,9 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
+import com.browntowndev.enclave.feature.chat.components.CacRemoteSessionChip
+import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
+import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomSheet
 import com.browntowndev.enclave.feature.chat.components.InputBar
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
 import com.browntowndev.enclave.feature.chat.components.ShareBottomSheet
@@ -70,6 +74,13 @@ fun ChatScreen(
     onDismissShareSheet: () -> Unit = {},
     onStatsClick: (String) -> Unit = {},
     onViewChatStatsClick: () -> Unit = {},
+    onCacRemoteSessionClick: () -> Unit = {},
+    onCacSessionStopClick: () -> Unit = {},
+    onCacSessionBannerDismiss: () -> Unit = {},
+    onCacChooserEnvironmentSelected: (String) -> Unit = {},
+    onCacChooserProjectChange: (String) -> Unit = {},
+    onCacChooserStartClick: () -> Unit = {},
+    onCacChooserDismiss: () -> Unit = {},
 ) {
     StreamingResponseHapticEffect(
         hapticsEnabled = uiState.hapticResponse,
@@ -127,50 +138,60 @@ fun ChatScreen(
                 },
                 bottomBar = {
                     if (!uiState.isReadOnly) {
-                        InputBar(
-                            modifier = Modifier.fillMaxWidth(),
-                            inputText = uiState.inputText,
-                            speechState = uiState.speechState,
-                            selectedImageUris = uiState.selectedImageUris,
-                            selectedFileName = uiState.selectedFileName,
-                            isPhotoAttachmentEnabled = uiState.isPhotoAttachmentEnabled,
-                            photoAttachmentMaxItems = uiState.photoAttachmentMaxItems,
-                            photoAttachmentDisabledReason = uiState.photoAttachmentDisabledReason,
-                            isGenerating = uiState.isGenerating,
-                            canStop = uiState.canStop,
-                            isGlobalInferenceBlocked = uiState.isGlobalInferenceBlocked,
-                            isLiveVoiceEnabled = uiState.hasLiveVoiceProviderAssigned,
-                            onInputChange = onInputChange,
-                            onSend = onSendMessage,
-                            onStopGenerating = onStopGenerating,
-                            onImageAttach = {
-                                if (uiState.photoAttachmentMaxItems > 1) {
-                                    multipleImagePickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        Column {
+                            CacSessionBanner(
+                                banner = uiState.cacSession.banner,
+                                onStopClick = onCacSessionStopClick,
+                                onDismiss = onCacSessionBannerDismiss,
+                            )
+                            if (uiState.cacSession.isConfigured && uiState.cacSession.banner == null) {
+                                CacRemoteSessionChip(onClick = onCacRemoteSessionClick)
+                            }
+                            InputBar(
+                                modifier = Modifier.fillMaxWidth(),
+                                inputText = uiState.inputText,
+                                speechState = uiState.speechState,
+                                selectedImageUris = uiState.selectedImageUris,
+                                selectedFileName = uiState.selectedFileName,
+                                isPhotoAttachmentEnabled = uiState.isPhotoAttachmentEnabled,
+                                photoAttachmentMaxItems = uiState.photoAttachmentMaxItems,
+                                photoAttachmentDisabledReason = uiState.photoAttachmentDisabledReason,
+                                isGenerating = uiState.isGenerating,
+                                canStop = uiState.canStop,
+                                isGlobalInferenceBlocked = uiState.isGlobalInferenceBlocked,
+                                isLiveVoiceEnabled = uiState.hasLiveVoiceProviderAssigned,
+                                onInputChange = onInputChange,
+                                onSend = onSendMessage,
+                                onStopGenerating = onStopGenerating,
+                                onImageAttach = {
+                                    if (uiState.photoAttachmentMaxItems > 1) {
+                                        multipleImagePickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        )
+                                    } else {
+                                        singleImagePickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        )
+                                    }
+                                },
+                                onFileAttach = {
+                                    filePickerLauncher.launch(
+                                        arrayOf(
+                                            "text/*",
+                                            "application/json",
+                                            "application/xml",
+                                            "application/javascript",
+                                            "application/x-yaml",
+                                            "application/toml",
+                                        ),
                                     )
-                                } else {
-                                    singleImagePickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                    )
-                                }
-                            },
-                            onFileAttach = {
-                                filePickerLauncher.launch(
-                                    arrayOf(
-                                        "text/*",
-                                        "application/json",
-                                        "application/xml",
-                                        "application/javascript",
-                                        "application/x-yaml",
-                                        "application/toml",
-                                    ),
-                                )
-                            },
-                            onClearImage = onRemoveImage,
-                            onClearFile = onClearFile,
-                            onMicClick = onMicClick,
-                            onLiveVoiceClick = onStartLiveVoice,
-                        )
+                                },
+                                onClearImage = onRemoveImage,
+                                onClearFile = onClearFile,
+                                onMicClick = onMicClick,
+                                onLiveVoiceClick = onStartLiveVoice,
+                            )
+                        }
                     }
                 },
                 overlayTopBar = true,
@@ -221,6 +242,16 @@ fun ChatScreen(
                 onShareFullChat = onShareFullChat,
                 onDismiss = onDismissShareSheet,
             )
+
+            uiState.cacSession.chooser?.let { chooser ->
+                CacSessionChooserBottomSheet(
+                    chooser = chooser,
+                    onEnvironmentSelected = onCacChooserEnvironmentSelected,
+                    onProjectChange = onCacChooserProjectChange,
+                    onStartClick = onCacChooserStartClick,
+                    onDismiss = onCacChooserDismiss,
+                )
+            }
 
             if (uiState.isModelOverrideSheetVisible) {
                 AssignmentSelectionBottomSheet(

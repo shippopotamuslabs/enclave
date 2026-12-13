@@ -27,6 +27,8 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
 
     var completeAndStopFailure: CacRemoteException? = null
 
+    var createAndBindFailure: CacRemoteException? = null
+
     var pendingStopOutcome: CacPendingStopOutcome = CacPendingStopOutcome.Cleared
 
     var nextSessionNumber = 1
@@ -43,6 +45,7 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
         project: String?,
     ): CacChatBinding {
         calls += "createAndBind:$chatId"
+        createAndBindFailure?.let { throw it }
         val binding =
             CacChatBinding(
                 chatId = chatId,
