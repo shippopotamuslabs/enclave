@@ -910,4 +910,48 @@ class OnboardingViewModelTest {
             viewModel.onProviderSelected(CoreApiProviderUi.DEEPSEEK)
             assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
+
+    @Test
+    fun `leaving Zai adopts the new provider default base URL`() =
+        runTest {
+            viewModel.onProviderSelected(CoreApiProviderUi.ZAI)
+            viewModel.onBaseUrlChanged("https://api.z.ai/api/coding/paas/v4")
+
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+
+            assertEquals(null, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
+        }
+
+    @Test
+    fun `stale discovery result is discarded after provider switch`() =
+        runTest {
+            fakeFetchModels.result =
+                ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o")))
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onApiKeyChanged("sk-test")
+            viewModel.onDiscoverModels()
+
+            // Switch provider before the in-flight discovery completes.
+            viewModel.onProviderSelected(CoreApiProviderUi.ANTHROPIC)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(CoreApiProviderUi.ANTHROPIC, state.selectedProvider)
+            assertTrue(state.apiModelDiscovery.models.isEmpty())
+        }
+
+    @Test
+    fun `stale connection test result does not mark success after key change`() =
+        runTest {
+            viewModel.onModelChoiceSelected(ModelChoice.API)
+            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onApiKeyChanged("sk-first")
+            viewModel.onTestApiProviderConnection()
+
+            viewModel.onApiKeyChanged("sk-second")
+            advanceUntilIdle()
+
+            assertEquals(ApiConnectionTestStatus.IDLE, viewModel.uiState.value.connectionTestStatus)
+        }
 }

@@ -378,6 +378,8 @@ fun ApiModelConfigUi.toDomain(): com.browntowndev.enclave.domain.model.config.Ap
                 completionUsdPerMillion = ApiModelPricingFormat.parseUsdPerMillion(completionPriceUsdPerMillion),
                 cachedPromptUsdPerMillion = ApiModelPricingFormat.parseUsdPerMillion(cachedPromptPriceUsdPerMillion),
             ),
+    )
+
 fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
     val provider = if (id.contains("/")) id.substringBefore("/") else null
     return DiscoveredApiModelUi(

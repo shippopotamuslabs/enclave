@@ -41,6 +41,7 @@ internal fun nextBaseUrlForProviderSwitch(
     when {
         newProvider == ApiProviderUi.DEEPSEEK -> DeepSeekEndpoint.OFFICIAL.baseUrl
         newProvider == ApiProviderUi.ZAI -> ZaiEndpoint.PUBLIC.baseUrl
+        previousProvider == ApiProviderUi.ZAI -> newProvider.defaultBaseUrl
         currentBaseUrl.isNullOrBlank() ||
             currentBaseUrl == previousProvider.toDomain().defaultBaseUrl() ->
             newProvider.defaultBaseUrl
