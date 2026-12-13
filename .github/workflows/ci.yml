@@ -637,12 +637,15 @@ jobs:
             esac
           fi
           echo "Unit test tasks: $TASKS"
+          FORKS=1; HEAP=3g
+          if [ "${{ matrix.leg }}" = "core-infrastructure-data" ]; then FORKS=2; HEAP=2g; fi
+          echo "COMBO2 Forks=$FORKS Heap=$HEAP"
           # ENC-759 combination draft-only RSS sampler (removed before any landing).
           RSS_LOG="$RUNNER_TEMP/java-rss.log"; : > "$RSS_LOG"
           ( while true; do total=0; for st in /proc/[0-9]*/status; do if grep -q "^Name:[[:space:]]*java" "$st" 2>/dev/null; then v=$(awk '/VmRSS/{print $2}' "$st" 2>/dev/null); [ -n "$v" ] && total=$((total + v)); fi; done; echo "$(date +%s) $total" >> "$RSS_LOG"; sleep 10; done ) &
           SAMPLER_PID=$!
           set +e
-          ./gradlew -Ptest.maxParallelForks=1 -Ptest.maxHeapSize=3g -Ptest.maxConcurrentTestTasks=4 -I "$GITHUB_WORKSPACE/.ci-test-init.gradle" $TASKS
+          ./gradlew -Ptest.maxParallelForks=$FORKS -Ptest.maxHeapSize=$HEAP -Ptest.maxConcurrentTestTasks=4 -I "$GITHUB_WORKSPACE/.ci-test-init.gradle" $TASKS
           RC=$?
           set -e
           kill $SAMPLER_PID 2>/dev/null || true
