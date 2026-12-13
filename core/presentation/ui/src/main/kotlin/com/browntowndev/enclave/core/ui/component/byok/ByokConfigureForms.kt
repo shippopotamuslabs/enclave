@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.settings
+package com.browntowndev.enclave.core.ui.component.byok
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
@@ -59,55 +58,14 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
 import com.browntowndev.enclave.domain.model.inference.ZaiEndpoint
-
-@Composable
-fun SearchSkillConfigurationForm(
-    state: SearchSkillEditorUiState,
-    apiKey: String,
-    onEnabledChange: (Boolean) -> Unit,
-    onApiKeyChange: (String) -> Unit,
-    onClearSavedKey: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Enable Web Search",
-                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Supported models can call the Tavily-backed search skill when this is on.",
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
-            val isToggleActionable = apiKey.isNotBlank() || state.tavilyKeyPresent
-            Switch(
-                checked = state.enabled && isToggleActionable,
-                onCheckedChange = onEnabledChange,
-                enabled = isToggleActionable,
-            )
-        }
-
-        EnclaveApiKeyField(
-            label = "Tavily API Key",
-            value = apiKey,
-            onValueChange = onApiKeyChange,
-            keyPresent = state.tavilyKeyPresent,
-            onClearKey = onClearSavedKey,
-            hintWhenEmpty = "Save a Tavily key before enabling live web search.",
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
+import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -359,7 +317,7 @@ fun VisionCapabilitySwitch(
     }
 }
 
-internal fun reusableCredentialsForProvider(
+fun reusableCredentialsForProvider(
     provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
     apiAssets: List<ApiModelAssetUi>,
     mediaAssets: List<MediaProviderAssetUi> = emptyList(),
@@ -432,7 +390,7 @@ internal fun reusableCredentialsForProvider(
     return (fromApi + fromMedia + fromTts + fromLiveVoice).distinctBy { it.credentialAlias }
 }
 
-internal fun resolveSelectedReusableCredential(
+fun resolveSelectedReusableCredential(
     alias: String?,
     displayNameFallback: String?,
     apiModels: List<ApiModelAssetUi>,
@@ -1042,8 +1000,8 @@ fun PresetConfigurationForm(
 
         if (provider == ApiProviderUi.OPENROUTER) {
             OpenRouterRoutingCard(
-                routing = config.openRouterRouting.toDomain().toUi(),
-                onRoutingChange = { onConfigChange(config.copy(openRouterRouting = it.toDomain().toAssignmentUi())) },
+                routing = config.openRouterRouting,
+                onRoutingChange = { onConfigChange(config.copy(openRouterRouting = it)) },
                 canSelectTargetProvider = config.modelId.isNotBlank(),
                 onShowProvidersSheet = onShowOpenRouterProvidersSheet,
             )
@@ -1090,173 +1048,13 @@ fun PresetConfigurationForm(
     }
 }
 
-@Preview(showBackground = true, name = "BYOK Configure - Credentials")
-@Composable
-fun PreviewByokConfigureCredentials() {
-    EnclaveTheme {
-        ByokConfigureScreen(
-            uiState =
-                MockSettingsData.baseUiState.copy(
-                    apiProviderEditor =
-                        ApiProviderEditorUiState(
-                            assetDraft = MockSettingsData.apiModels[0],
-                            presetDraft = null,
-                        ),
-                ),
-            onNavigateToCustomHeaders = {},
-            apiKey = "sk-....",
-            searchApiKey = "",
-            onNavigateBack = {},
-            onApiModelAssetFieldChange = {},
-            onApiModelConfigFieldChange = {},
-            onApiKeyChange = {},
-            onSearchEnabledChange = {},
-            onSearchApiKeyChange = {},
-            onClearSearchApiKey = {},
-            onSelectReusableApiCredential = {},
-            onFetchApiModels = {},
-            onTestApiProviderConnection = {},
-            onUpdateModelSearchQuery = {},
-            onToggleModelProviderFilter = {},
-            onClearModelProviderFilters = {},
-            onUpdateModelSortOption = {},
-            onSaveApiCredentials = {},
-            onSaveApiModelConfig = {},
-            onSaveSearchSettings = {},
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "BYOK Configure - Preset Tuning")
-@Composable
-fun PreviewByokConfigurePreset() {
-    EnclaveTheme {
-        ByokConfigureScreen(
-            uiState =
-                MockSettingsData.baseUiState.copy(
-                    apiProviderEditor =
-                        ApiProviderEditorUiState(
-                            assetDraft = MockSettingsData.apiModels[0],
-                            presetDraft = MockSettingsData.apiModels[0].configurations[0],
-                        ),
-                ),
-            apiKey = "",
-            searchApiKey = "",
-            onNavigateBack = {},
-            onNavigateToCustomHeaders = {},
-            onApiModelAssetFieldChange = {},
-            onApiModelConfigFieldChange = {},
-            onApiKeyChange = {},
-            onSearchEnabledChange = {},
-            onSearchApiKeyChange = {},
-            onClearSearchApiKey = {},
-            onSelectReusableApiCredential = {},
-            onFetchApiModels = {},
-            onTestApiProviderConnection = {},
-            onUpdateModelSearchQuery = {},
-            onToggleModelProviderFilter = {},
-            onClearModelProviderFilters = {},
-            onUpdateModelSortOption = {},
-            onSaveApiCredentials = {},
-            onSaveApiModelConfig = {},
-            onSaveSearchSettings = {},
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "BYOK Configure - Preset with Headers")
-@Composable
-fun PreviewByokConfigurePresetWithHeaders() {
-    EnclaveTheme {
-        val headers =
-            listOf(
-                CustomHeaderUi("X-Custom-Header-1", "Value 1"),
-                CustomHeaderUi("X-Custom-Header-2", "Value 2"),
-                CustomHeaderUi("X-Custom-Header-3", "Value 3"),
-                CustomHeaderUi("X-Custom-Header-4", "Value 4"),
-            )
-        val mockConfig =
-            MockSettingsData.apiModels[0].configurations[0].copy(
-                customHeaders = headers,
-            )
-
-        ByokConfigureScreen(
-            uiState =
-                MockSettingsData.baseUiState.copy(
-                    apiProviderEditor =
-                        ApiProviderEditorUiState(
-                            assetDraft = MockSettingsData.apiModels[0],
-                            presetDraft = mockConfig,
-                        ),
-                ),
-            apiKey = "",
-            searchApiKey = "",
-            onNavigateBack = {},
-            onNavigateToCustomHeaders = {},
-            onApiModelAssetFieldChange = {},
-            onApiModelConfigFieldChange = {},
-            onApiKeyChange = {},
-            onSearchEnabledChange = {},
-            onSearchApiKeyChange = {},
-            onClearSearchApiKey = {},
-            onSelectReusableApiCredential = {},
-            onFetchApiModels = {},
-            onTestApiProviderConnection = {},
-            onUpdateModelSearchQuery = {},
-            onToggleModelProviderFilter = {},
-            onClearModelProviderFilters = {},
-            onUpdateModelSortOption = {},
-            onSaveApiCredentials = {},
-            onSaveApiModelConfig = {},
-            onSaveSearchSettings = {},
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "BYOK Configure - OpenRouter Preset")
-@Composable
-fun PreviewByokConfigureOpenRouterPreset() {
-    EnclaveTheme {
-        ByokConfigureScreen(
-            uiState =
-                MockSettingsData.baseUiState.copy(
-                    apiProviderEditor =
-                        ApiProviderEditorUiState(
-                            assetDraft = MockSettingsData.apiModels[2],
-                            presetDraft = MockSettingsData.apiModels[2].configurations[0],
-                        ),
-                ),
-            apiKey = "sk-or-....",
-            searchApiKey = "",
-            onNavigateBack = {},
-            onNavigateToCustomHeaders = {},
-            onApiModelAssetFieldChange = {},
-            onApiModelConfigFieldChange = {},
-            onApiKeyChange = {},
-            onSearchEnabledChange = {},
-            onSearchApiKeyChange = {},
-            onClearSearchApiKey = {},
-            onSelectReusableApiCredential = {},
-            onFetchApiModels = {},
-            onTestApiProviderConnection = {},
-            onUpdateModelSearchQuery = {},
-            onToggleModelProviderFilter = {},
-            onClearModelProviderFilters = {},
-            onUpdateModelSortOption = {},
-            onSaveApiCredentials = {},
-            onSaveApiModelConfig = {},
-            onSaveSearchSettings = {},
-        )
-    }
-}
-
-internal fun freshApiPresetDraft(provider: ApiProviderUi): ApiModelConfigUi =
+fun freshApiPresetDraft(provider: ApiProviderUi): ApiModelConfigUi =
     ApiModelConfigUi(
         temperature = provider.defaultPresetTemperature,
         isFreshPreset = true,
     )
 
-internal fun ApiModelConfigUi.applyProviderPresetDefaultsIfFresh(provider: ApiProviderUi): ApiModelConfigUi {
+fun ApiModelConfigUi.applyProviderPresetDefaultsIfFresh(provider: ApiProviderUi): ApiModelConfigUi {
     if (!isFreshPreset) return this
     val recommendedTemperature = provider.defaultPresetTemperature
     val updated =

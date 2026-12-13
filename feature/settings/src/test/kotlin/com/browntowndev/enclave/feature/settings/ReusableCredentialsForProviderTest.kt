@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 
 class ReusableCredentialsForProviderTest {
     @Test

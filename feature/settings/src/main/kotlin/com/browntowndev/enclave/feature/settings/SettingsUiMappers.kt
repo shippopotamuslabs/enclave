@@ -159,23 +159,3 @@ internal fun blankApiModelAssetDraft(): ApiModelAssetUi =
 internal fun blankApiPresetDraft(openRouterRouting: OpenRouterRoutingConfiguration = OpenRouterRoutingConfiguration()): ApiModelConfigUi =
     ApiModelConfigUi(openRouterRouting = openRouterRouting.toAssignmentUi())
 
-internal fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
-    val provider = if (id.contains("/")) id.substringBefore("/") else null
-    return DiscoveredApiModelUi(
-        modelId = id,
-        name = name,
-        contextWindowTokens = contextWindowTokens,
-        maxOutputTokens = maxOutputTokens,
-        created = created,
-        promptPrice = promptPrice,
-        completionPrice = completionPrice,
-        cachedPromptPrice = cachedPromptPrice,
-        providerName = provider,
-        isMultimodal = isMultimodal,
-        isChatCapable = isChatCapable,
-        isImageGenerationCapable = isImageGenerationCapable,
-        isVideoGenerationCapable = isVideoGenerationCapable,
-        isAudioGenerationCapable = isAudioGenerationCapable,
-        tasks = tasks.map { it.toAssignmentUi() }.toSet(),
-    )
-}

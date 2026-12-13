@@ -26,6 +26,36 @@ typealias LocalModelAssetUi = com.browntowndev.enclave.core.ui.component.assignm
 
 typealias LocalModelConfigUi = com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 
+typealias ApiProviderUi = com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+
+typealias ApiReasoningEffortUi = com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
+
+typealias OpenRouterProviderSortUi = com.browntowndev.enclave.core.ui.component.assignment.OpenRouterProviderSortUi
+
+typealias OpenRouterDataCollectionPolicyUi = com.browntowndev.enclave.core.ui.component.assignment.OpenRouterDataCollectionPolicyUi
+
+typealias OpenRouterRoutingUi = com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
+
+typealias DiscoveredApiModelUi = com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
+
+typealias ApiModelDiscoveryUiState = com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+
+typealias ModelDiscoveryFieldCallbacks = com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
+
+typealias ModelSortOption = com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
+
+typealias OpenRouterEndpointsUiState = com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
+
+typealias OpenRouterModelEndpointUi = com.browntowndev.enclave.core.ui.component.byok.OpenRouterModelEndpointUi
+
+typealias ApiModelParameterSupportUi = com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
+
+typealias ApiReasoningPolicyUi = com.browntowndev.enclave.core.ui.component.byok.ApiReasoningPolicyUi
+
+typealias ApiReasoningControlStyleUi = com.browntowndev.enclave.core.ui.component.byok.ApiReasoningControlStyleUi
+
+typealias ApiConnectionTestStatus = com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+
 @Immutable
 data class StoredMemory(
     val id: String = "",
@@ -300,32 +330,8 @@ data class MediaProviderEditorUiState(
     val discovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
 )
 
-@Immutable
-data class ApiModelDiscoveryUiState(
-    val models: List<DiscoveredApiModelUi> = emptyList(),
-    val filteredModels: List<DiscoveredApiModelUi> = emptyList(),
-    val isLoading: Boolean = false,
-    val isTruncated: Boolean = false,
-    val searchQuery: String = "",
-    val providerFilters: Set<String> = emptySet(),
-    val sortOption: ModelSortOption = ModelSortOption.A_TO_Z,
-)
 
-@Immutable
-data class ModelDiscoveryFieldCallbacks(
-    val onFetchModels: () -> Unit,
-    val onUpdateSearchQuery: (String) -> Unit,
-    val onToggleProviderFilter: (String) -> Unit,
-    val onClearProviderFilters: () -> Unit,
-    val onUpdateSortOption: (ModelSortOption) -> Unit,
-)
 
-@Immutable
-data class OpenRouterEndpointsUiState(
-    val endpoints: List<OpenRouterModelEndpointUi> = emptyList(),
-    val isLoading: Boolean = false,
-    val hasError: Boolean = false,
-)
 
 @Immutable
 data class ApiProviderEditorUiState(
@@ -440,11 +446,6 @@ data class ReassignmentOptionUi(
     val localModelId: String? = null,
 )
 
-enum class ApiConnectionTestStatus {
-    IDLE,
-    TESTING,
-    SUCCESS,
-}
 
 enum class CacConnectionTestStatus {
     IDLE,
@@ -479,30 +480,7 @@ internal fun CacConnectionDiagnosticUi.toDomainDiagnostic(): CacConnectionDiagno
         CacConnectionDiagnosticUi.ENV_LIST_FAILED -> CacConnectionDiagnostic.ENV_LIST_FAILED
     }
 
-enum class ModelSortOption {
-    A_TO_Z,
-    NEWEST,
-    PRICE_LOW_TO_HIGH,
-}
 
-@Immutable
-data class DiscoveredApiModelUi(
-    val modelId: String,
-    val name: String? = null,
-    val contextWindowTokens: Int? = null,
-    val maxOutputTokens: Int? = null,
-    val created: Long? = null,
-    val promptPrice: Double? = null,
-    val completionPrice: Double? = null,
-    val cachedPromptPrice: Double? = null,
-    val providerName: String? = null,
-    val isMultimodal: Boolean? = null,
-    val isChatCapable: Boolean = true,
-    val isImageGenerationCapable: Boolean = false,
-    val isVideoGenerationCapable: Boolean = false,
-    val isAudioGenerationCapable: Boolean = false,
-    val tasks: Set<MediaTaskUi> = emptySet(),
-)
 
 @Immutable
 data class DefaultModelAssignmentUi(

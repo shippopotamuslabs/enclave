@@ -7,6 +7,7 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
+import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionContent
 
 /**
  * Both-family goldens for the ENC-445 settings sheet spec pass.

@@ -12,6 +12,9 @@ import org.junit.Test
 import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.browntowndev.enclave.core.ui.component.byok.ContextConfiguration
+import com.browntowndev.enclave.core.ui.component.byok.IncludeReasoningContentOnRequestSwitch
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterRoutingSection
 
 @RunWith(RobolectricTestRunner::class)
 @Tag("slow")

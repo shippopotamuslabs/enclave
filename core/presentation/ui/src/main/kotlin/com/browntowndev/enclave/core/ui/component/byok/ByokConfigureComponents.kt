@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.settings
+package com.browntowndev.enclave.core.ui.component.byok
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,11 +49,18 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
+import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
+import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterDataCollectionPolicyUi
+import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterProviderSortUi
+import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 
 @Composable
 fun OpenRouterRoutingCard(
-    routing: OpenRouterRoutingUi,
-    onRoutingChange: (OpenRouterRoutingUi) -> Unit,
+    routing: OpenRouterRoutingConfigurationUi,
+    onRoutingChange: (OpenRouterRoutingConfigurationUi) -> Unit,
     canSelectTargetProvider: Boolean = false,
     onShowProvidersSheet: () -> Unit = {},
 ) {
@@ -71,8 +78,8 @@ fun OpenRouterRoutingCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OpenRouterRoutingSection(
-    routing: OpenRouterRoutingUi,
-    onRoutingChange: (OpenRouterRoutingUi) -> Unit,
+    routing: OpenRouterRoutingConfigurationUi,
+    onRoutingChange: (OpenRouterRoutingConfigurationUi) -> Unit,
     canSelectTargetProvider: Boolean = false,
     onShowProvidersSheet: () -> Unit = {},
 ) {
@@ -257,7 +264,7 @@ internal fun reasoningSelectionLabel(
         return ""
     }
 
-    val effortUi = effort.toUi()
+    val effortUi = effort.toAssignmentUi()
     return if (policy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) {
         if (effortUi == ApiReasoningEffortUi.HIGH || effortUi == ApiReasoningEffortUi.XHIGH) {
             "16 agents"
@@ -454,11 +461,6 @@ fun PreviewByokCustomHeadersList() {
                 CustomHeaderUi("X-Custom-Header-3", "Value 3"),
                 CustomHeaderUi("X-Custom-Header-4", "Value 4"),
             )
-        val mockConfig =
-            MockSettingsData.apiModels[0].configurations[0].copy(
-                customHeaders = headers,
-            )
-
         Column(
             modifier =
                 Modifier
@@ -469,7 +471,7 @@ fun PreviewByokCustomHeadersList() {
                     ),
         ) {
             CustomHeadersList(
-                customHeaders = mockConfig.customHeaders,
+                customHeaders = headers,
                 onNavigateToCustomHeaders = {},
             )
         }

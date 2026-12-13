@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import com.browntowndev.enclave.core.ui.component.byok.DeepSeekBaseUrlField
+import com.browntowndev.enclave.core.ui.component.byok.ProviderSelectionField
 
 @RunWith(RobolectricTestRunner::class)
 @Tag("slow")

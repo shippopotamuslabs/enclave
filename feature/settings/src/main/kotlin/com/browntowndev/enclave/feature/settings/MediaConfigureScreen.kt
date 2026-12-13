@@ -41,6 +41,9 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.collect
+import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
+import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionField
+import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 
 @Composable
 internal fun MediaConfigureRoute(

@@ -12,6 +12,10 @@ import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.collect
+import com.browntowndev.enclave.core.ui.component.byok.CredentialsConfigurationForm
+import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottomSheet
+import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 
 @Composable
 internal fun LiveVoiceConfigureRoute(
@@ -269,7 +273,7 @@ fun ByokConfigureScreen(
             )
         } else if (selectedConfig != null) {
             PresetConfigurationForm(
-                provider = draftAsset.provider.toDomain().toUi(),
+                provider = draftAsset.provider,
                 parameterSupport = uiState.apiProviderEditor.parameterSupport,
                 config = selectedConfig,
                 selectedModelMetadata =

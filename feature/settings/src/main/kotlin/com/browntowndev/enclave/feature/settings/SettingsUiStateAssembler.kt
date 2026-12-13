@@ -29,6 +29,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import javax.inject.Inject
+import com.browntowndev.enclave.core.ui.component.byok.resolveSelectedReusableCredential
+import com.browntowndev.enclave.core.ui.component.byok.toUi
 
 class SettingsUiStateAssembler
     @Inject
