@@ -51,8 +51,16 @@ preset=""
 dest=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --preset) preset="${2:?--preset needs a value}"; shift 2 ;;
-    --dest) dest="${2:?--dest needs a value}"; shift 2 ;;
+    # Guard on argument count, not emptiness: release.yml always passes
+    # --preset, with an empty string when vars.QNN_SDK_ROOT is unset;
+    # that is a valid "no preset" invocation (ENC-826). The ${2:?...}
+    # form rejects empty values too and must not be used here.
+    --preset)
+      if [[ $# -lt 2 ]]; then echo "--preset needs a value" >&2; exit 1; fi
+      preset="$2"; shift 2 ;;
+    --dest)
+      if [[ $# -lt 2 ]]; then echo "--dest needs a value" >&2; exit 1; fi
+      dest="$2"; shift 2 ;;
     -h|--help) echo "Usage: $0 [--preset <sdk-dir>] [--dest <dir>|<dest-dir>]" >&2; exit 0 ;;
     --*) echo "Unknown option: $1" >&2; exit 1 ;;
     *) dest="$1"; shift ;;
