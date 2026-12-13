@@ -262,6 +262,79 @@ class EnclaveRulesTest {
         assertTrue(rule.findings.isEmpty())
     }
 
+    private fun jsonEncodingFindings(code: String): Int {
+        val dir = Files.createTempDirectory("enclave-detekt")
+        val file = dir.resolve("core/application/src/main/kotlin/Encoder.kt")
+        Files.createDirectories(file.parent)
+        Files.writeString(file, code)
+        val ktFile = KtCompiler().compile(file.parent, file)
+        val rule = ForbiddenJsonEncodingInApplication(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun jsonEncoding_flagsJsonObjectConstructorInApplicationMain() {
+        val findings =
+            jsonEncodingFindings(
+                """
+                import kotlinx.serialization.json.JsonObject
+                import kotlinx.serialization.json.JsonPrimitive
+                fun encode(): Any = JsonObject(mapOf("key" to JsonPrimitive("value")))
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun jsonEncoding_flagsJsonArrayConstructorViaWildcardImport() {
+        val findings =
+            jsonEncodingFindings(
+                """
+                import kotlinx.serialization.json.*
+                fun encode(): Any = JsonArray(listOf())
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun jsonEncoding_flagsEncodeToJsonElementInApplicationMain() {
+        val findings =
+            jsonEncodingFindings(
+                """
+                import kotlinx.serialization.json.Json
+                import kotlinx.serialization.json.JsonElement
+                fun encode(value: String): JsonElement = Json.encodeToJsonElement(value)
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun jsonEncoding_allowsLocalBuildJsonObjectHelper() {
+        val findings =
+            jsonEncodingFindings(
+                """
+                fun buildJsonObject(block: () -> Unit): Any { block(); return Any() }
+                fun encode(): Any = buildJsonObject { }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun jsonEncoding_allowsJsonObjectTypeOnlyUsage() {
+        val findings =
+            jsonEncodingFindings(
+                """
+                import kotlinx.serialization.json.JsonObject
+                fun read(value: Any): JsonObject? = value as? JsonObject
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
     @Test
     fun domainTypeInUiState_flagsDomainParamInAssignmentModel() {
         val dir = Files.createTempDirectory("enclave-detekt")
