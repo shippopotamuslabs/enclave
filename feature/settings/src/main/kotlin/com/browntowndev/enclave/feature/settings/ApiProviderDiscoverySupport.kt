@@ -94,13 +94,7 @@ internal fun List<DiscoveredApiModel>.filterLiveVoiceModels(provider: ApiProvide
     }
 
 internal fun List<DiscoveredApiModel>.filterTtsModels(provider: ApiProvider): List<DiscoveredApiModel> =
-    filter { model ->
-        when (provider) {
-            ApiProvider.GOOGLE -> model.id.isGoogleTtsModelCandidate()
-            ApiProvider.FAL -> ApiProviderModelPolicy.isFalTtsModelCandidate(model.id)
-            else -> model.id.isGoogleTtsModelCandidate() || model.isAudioGenerationCapable
-        }
-    }
+    ApiProviderModelPolicy.filterTtsModels(this, provider)
 
 internal fun List<DiscoveredApiModel>.filterChatModels(): List<DiscoveredApiModel> = filter { it.isChatCapable }
 
@@ -126,7 +120,7 @@ internal fun List<DiscoveredApiModel>.filterMediaModels(
             (requiredTasks.isEmpty() || model.tasks.any { it in requiredTasks })
     }
 
-internal fun String.isGoogleTtsModelCandidate(): Boolean = endsWith("-tts") || endsWith("-tts-preview")
+internal fun String.isGoogleTtsModelCandidate(): Boolean = ApiProviderModelPolicy.isGoogleTtsModelCandidate(this)
 
 internal fun String.isFalTtsModelCandidate(): Boolean = ApiProviderModelPolicy.isFalTtsModelCandidate(this)
 

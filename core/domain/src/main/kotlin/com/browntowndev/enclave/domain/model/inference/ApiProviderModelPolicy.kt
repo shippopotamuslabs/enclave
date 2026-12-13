@@ -316,6 +316,21 @@ object ApiProviderModelPolicy {
             "claude-3-haiku-20240307",
         )
 
+    fun isGoogleTtsModelCandidate(modelId: String): Boolean =
+        modelId.endsWith("-tts") || modelId.endsWith("-tts-preview")
+
+    fun filterTtsModels(
+        models: List<DiscoveredApiModel>,
+        provider: ApiProvider,
+    ): List<DiscoveredApiModel> =
+        models.filter { model ->
+            when (provider) {
+                ApiProvider.GOOGLE -> isGoogleTtsModelCandidate(model.id)
+                ApiProvider.FAL -> isFalTtsModelCandidate(model.id)
+                else -> isGoogleTtsModelCandidate(model.id) || model.isAudioGenerationCapable
+            }
+        }
+
     fun isFalTtsModelCandidate(modelId: String): Boolean {
         val lower = modelId.lowercase()
         return (lower.contains("tts") || lower.contains("speech")) &&

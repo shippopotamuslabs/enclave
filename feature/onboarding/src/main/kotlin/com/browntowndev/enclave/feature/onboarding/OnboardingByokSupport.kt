@@ -166,18 +166,12 @@ internal fun filterMediaModelsForOnboarding(
         matchesCapability
     }
 
-internal fun String.isGoogleTtsModelCandidate(): Boolean = endsWith("-tts") || endsWith("-tts-preview")
+internal fun String.isGoogleTtsModelCandidate(): Boolean =
+    com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy.isGoogleTtsModelCandidate(this)
 
-/** Mirrors Settings' filterTtsModels. */
+/** Delegates to the shared domain TTS candidacy policy. */
 internal fun filterTtsModelsForOnboarding(
     models: List<DiscoveredApiModel>,
     provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
 ): List<DiscoveredApiModel> =
-    models.filter { model ->
-        when (provider) {
-            com.browntowndev.enclave.domain.model.inference.ApiProvider.GOOGLE -> model.id.isGoogleTtsModelCandidate()
-            com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL ->
-                com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy.isFalTtsModelCandidate(model.id)
-            else -> model.id.isGoogleTtsModelCandidate() || model.isAudioGenerationCapable
-        }
-    }
+    com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy.filterTtsModels(models, provider)
