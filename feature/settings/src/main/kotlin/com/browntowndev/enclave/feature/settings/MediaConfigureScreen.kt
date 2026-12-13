@@ -207,11 +207,11 @@ fun MediaConfigureScreen(
 
         val reusableCredentials =
             reusableCredentialsForProvider(
-                provider = draft.provider.toDomain(),
+                provider = draft.provider,
                 apiAssets = uiState.apiProvidersSheet.assets,
                 mediaAssets = uiState.mediaProvidersSheet.assets,
                 ttsAssets = uiState.ttsProvidersSheet.assets,
-                excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) },
+                excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() },
             )
         val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 

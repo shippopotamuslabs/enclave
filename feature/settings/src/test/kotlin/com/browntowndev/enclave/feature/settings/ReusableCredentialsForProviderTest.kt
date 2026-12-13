@@ -14,7 +14,7 @@ class ReusableCredentialsForProviderTest {
     fun `includes saved media provider keys for the same API vendor`() {
         val credentials =
             reusableCredentialsForProvider(
-                provider = ApiProvider.FAL,
+                provider = ApiProvider.FAL.toAssignmentUi(),
                 apiAssets = emptyList(),
                 mediaAssets =
                     listOf(
@@ -38,7 +38,7 @@ class ReusableCredentialsForProviderTest {
     fun `dedupes BYOK and media entries that share a credential alias`() {
         val credentials =
             reusableCredentialsForProvider(
-                provider = ApiProvider.FAL,
+                provider = ApiProvider.FAL.toAssignmentUi(),
                 apiAssets =
                     listOf(
                         ApiModelAssetUi(
@@ -71,7 +71,7 @@ class ReusableCredentialsForProviderTest {
         val editingId = MediaProviderId("media-video-draft")
         val credentials =
             reusableCredentialsForProvider(
-                provider = ApiProvider.FAL,
+                provider = ApiProvider.FAL.toAssignmentUi(),
                 apiAssets = emptyList(),
                 mediaAssets =
                     listOf(
@@ -90,7 +90,7 @@ class ReusableCredentialsForProviderTest {
                             credentialAlias = "media-video-key",
                         ),
                     ),
-                excludeMediaProviderId = editingId,
+                excludeMediaProviderId = editingId.value,
             )
 
         assertEquals(1, credentials.size)

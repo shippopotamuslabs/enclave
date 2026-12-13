@@ -30,7 +30,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.component.byok.resolveSelectedReusableCredential
-import com.browntowndev.enclave.core.ui.component.byok.toUi
+import com.browntowndev.enclave.core.ui.component.assignment.toUi
 
 class SettingsUiStateAssembler
     @Inject

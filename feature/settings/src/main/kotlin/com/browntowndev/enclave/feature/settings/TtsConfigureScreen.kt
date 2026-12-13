@@ -127,11 +127,11 @@ fun TtsConfigureScreen(
 
         val reusableCredentials =
             reusableCredentialsForProvider(
-                provider = draft.provider.toDomain(),
+                provider = draft.provider,
                 apiAssets = uiState.apiProvidersSheet.assets,
                 mediaAssets = uiState.mediaProvidersSheet.assets,
                 ttsAssets = uiState.ttsProvidersSheet.assets,
-                excludeTtsProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { TtsProviderId(it) },
+                excludeTtsProviderId = draft.id.takeIf { it.isNotEmpty() },
             )
         val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 
