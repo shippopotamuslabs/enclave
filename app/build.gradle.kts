@@ -310,16 +310,24 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         val variantName = variant.name
         val capitalized = variantName.replaceFirstChar { it.uppercase() }
+        // Query the merged-native-libs artifact here, in the onVariants
+        // callback: AGP only allows artifacts.get() before the variant is
+        // finalized, not inside the lazily realized task registration
+        // (ENC-696).
+        val mergedNativeLibsDir = variant.artifacts.get(SingleArtifact.MERGED_NATIVE_LIBS)
         val verifyVariant =
             tasks.register("verifySqliteVecPackaging$capitalized") {
                 group = "verification"
                 description =
                     "Ensures libsqlite_vec.so is merged into the $variantName variant (ENC-496)."
 
-                val mergedNativeLibsDir = variant.artifacts.get(SingleArtifact.MERGED_NATIVE_LIBS)
+                // Declaring the artifact as an input wires the implicit
+                // dependency on the merge task and keeps the provider out
+                // of the doLast closure (configuration-cache safe).
+                inputs.dir(mergedNativeLibsDir)
 
                 doLast {
-                    val variantDir = mergedNativeLibsDir.get().asFile
+                    val variantDir = inputs.files.singleFile
                     if (!variantDir.isDirectory) {
                         throw GradleException(
                             "sqlite-vec packaging check found no merged native libs for " +
