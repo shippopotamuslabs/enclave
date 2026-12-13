@@ -35,7 +35,7 @@ class CacSessionProgressUseCaseTest {
     private fun runningProcess() = CacProcessInfo(processId = "p-1", command = "make build", startedAt = "2026-12-12T11:00:00Z")
 
     @Test
-    fun `ongoing detail is the running process log tail`() =
+    fun `ongoing detail is the status label even with a running process`() =
         runTest {
             bindingStore.upsert(binding())
             sessionPort.seedState(
@@ -45,11 +45,10 @@ class CacSessionProgressUseCaseTest {
                     processes = listOf(runningProcess()),
                 ),
             )
-            sessionPort.seedProcessLog("p-1", "compile step 1\ncompile step 2\n")
 
             val outcome = useCase.checkOnce(CHAT_ID)
 
-            assertEquals(CacProgressOutcome.Ongoing(detail = "compile step 2"), outcome)
+            assertEquals(CacProgressOutcome.Ongoing(detail = "Session running"), outcome)
         }
 
     @Test

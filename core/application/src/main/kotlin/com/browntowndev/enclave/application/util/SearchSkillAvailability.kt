@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.util
 
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.domain.model.settings.SearchProvider
 
 /**
  * Whether search-related tools are configured (toggle on and API key present).
@@ -16,10 +16,3 @@ fun SettingsData.isWebSearchSkillConfigured(): Boolean {
 }
 
 fun SettingsData.isXSearchSkillConfigured(): Boolean = xSearchEnabled && xApiKeyPresent
-
-/**
- * CAC remote coding is usable only with both a daemon URL configured and
- * an MCP password stored (ENC-391). Single definition of the configured
- * rule; call sites must not re-derive the conjunction.
- */
-fun SettingsData.isCacConfigured(): Boolean = cacConfig.isConfigured && cacPasswordPresent

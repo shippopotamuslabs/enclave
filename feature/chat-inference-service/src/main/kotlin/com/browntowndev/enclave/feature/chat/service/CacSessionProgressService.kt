@@ -1,14 +1,11 @@
 package com.browntowndev.enclave.feature.chat.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
@@ -64,9 +61,6 @@ class CacSessionProgressService : Service() {
     private var currentJob: Job? = null
 
     @Volatile
-    private var currentChatId: String? = null
-
-    @Volatile
     private var lastDetail: String? = null
 
     private var latestStartId: Int = -1
@@ -109,7 +103,6 @@ class CacSessionProgressService : Service() {
         startId: Int,
     ) {
         currentJob?.cancel()
-        currentChatId = chatId
         lastDetail = null
         startForeground(ONGOING_NOTIFICATION_ID, createOngoingNotification(chatId, detail = null))
         loggingPort.info(TAG, "polling started for chat $chatId")
@@ -124,6 +117,10 @@ class CacSessionProgressService : Service() {
         outcome: CacProgressOutcome,
         startId: Int,
     ) {
+        // Drop outcomes from a poll job a newer start already superseded:
+        // cancellation is only observed at the next delay, so an in-flight
+        // checkOnce can still land here after restart.
+        if (startId != latestStartId) return
         when (outcome) {
             is CacProgressOutcome.Ongoing -> {
                 if (outcome.detail != lastDetail) {
@@ -152,11 +149,9 @@ class CacSessionProgressService : Service() {
     }
 
     private fun finish(startId: Int) {
+        if (startId != latestStartId) return
         currentJob = null
-        currentChatId = null
-        if (startId == latestStartId) {
-            stopSelf(startId)
-        }
+        stopSelf(startId)
     }
 
     private fun createOngoingNotification(
@@ -182,7 +177,7 @@ class CacSessionProgressService : Service() {
             .setOngoing(true)
             .setSilent(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent)
-            .setContentIntent(deepLinkPendingIntent(chatId))
+            .setContentIntent(ChatNotificationDeepLink.pendingIntent(this, ChatId(chatId)))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
@@ -217,51 +212,24 @@ class CacSessionProgressService : Service() {
                 .setSmallIcon(CoreUiR.drawable.ic_notification)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(deepLinkPendingIntent(chatId))
+                .setContentIntent(ChatNotificationDeepLink.pendingIntent(this, ChatId(chatId)))
                 .build()
         notificationManager().notify(COMPLETION_NOTIFICATION_ID, notification)
         loggingPort.info(TAG, "completion notification posted for chat $chatId")
     }
 
-    private fun deepLinkPendingIntent(chatId: String): PendingIntent {
-        val deepLinkIntent =
-            Intent(Intent.ACTION_VIEW, Uri.parse(ChatNotificationDeepLink.uriStringFor(ChatId(chatId)))).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                setPackage(packageName)
-            }
-        return PendingIntent.getActivity(
-            this,
-            chatId.hashCode(),
-            deepLinkIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
     private fun notificationManager(): NotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     private fun createNotificationChannels() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = notificationManager()
-            val ongoingChannel =
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Remote Session Progress",
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description = "Shows ongoing remote coding session status"
-                }
-            manager.createNotificationChannel(ongoingChannel)
-
-            val completionChannel =
-                NotificationChannel(
-                    COMPLETION_CHANNEL_ID,
-                    "Remote Session Completion",
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply {
-                    description = "Notifies when a remote coding session finishes"
-                }
-            manager.createNotificationChannel(completionChannel)
-        }
+        createChatNotificationChannels(
+            manager = notificationManager(),
+            ongoingChannelId = CHANNEL_ID,
+            ongoingName = "Remote Session Progress",
+            ongoingDescription = "Shows ongoing remote coding session status",
+            completionChannelId = COMPLETION_CHANNEL_ID,
+            completionName = "Remote Session Completion",
+            completionDescription = "Notifies when a remote coding session finishes",
+        )
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

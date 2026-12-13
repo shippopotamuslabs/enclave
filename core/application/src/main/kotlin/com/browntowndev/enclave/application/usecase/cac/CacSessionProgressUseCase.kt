@@ -15,9 +15,10 @@ import javax.inject.Singleton
  * Outcome of one CAC session progress evaluation (ENC-390). The foreground
  * service renders Ongoing as its persistent notification and posts exactly
  * one completion notification on Completed/Failed; Ended stops polling
- * silently. Outcomes carry display-ready detail strings only (last log
- * line or status label) - never session ids or log/secrets payloads
- * beyond the daemon-reported completion summary/failure error.
+ * silently. Ongoing detail is a status label only: process output is never
+ * rendered into the lock-screen-visible notification (ENC-390 review), so
+ * outcomes carry no log content beyond the daemon-reported completion
+ * summary/failure error.
  */
 sealed interface CacProgressOutcome {
     data class Ongoing(
@@ -39,8 +40,7 @@ sealed interface CacProgressOutcome {
  * Polls daemon state for a bound CAC session (ENC-390): the policy half of
  * background progress reporting. There is no push channel in v1, so while
  * a binding is active the caller (foreground service) evaluates on an
- * interval; log tails of the first running process feed the ongoing
- * detail. Unreachable evaluations degrade to Ongoing carrying the last
+ * interval. Unreachable evaluations degrade to Ongoing carrying the last
  * binding-known label - polling never tears down on transport failures.
  * Polling stops on terminal outcomes and when the binding closes
  * (missing, terminal, or tombstoned).
@@ -98,36 +98,10 @@ class CacSessionProgressUseCase
                 else -> CacProgressOutcome.Ongoing(detailFor(binding, state))
             }
 
-        private suspend fun detailFor(
+        private fun detailFor(
             binding: CacChatBinding,
             state: CacSessionState?,
-        ): String {
-            val runningProcess = state?.processes?.firstOrNull { it.isRunning }
-            val logTail = runningProcess?.let { process -> lastLogLine(binding.sessionId, process.processId) }
-            return logTail ?: statusLabel(state?.status ?: binding.status)
-        }
-
-        private suspend fun lastLogLine(
-            sessionId: String,
-            processId: String,
-        ): String? =
-            try {
-                sessionPort
-                    .readProcessLog(sessionId, processId, lines = LOG_TAIL_LINES)
-                    .lines()
-                    .lastOrNull { it.isNotBlank() }
-                    ?.trim()
-                    ?.take(MAX_DETAIL_LENGTH)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: CacRemoteException) {
-                // Log tail is best-effort detail (ENC-390): any daemon failure
-                // falls back to the status label in detailFor.
-                when (error) {
-                    is CacRemoteException.SessionGone -> null
-                    else -> null
-                }
-            }
+        ): String = statusLabel(state?.status ?: binding.status)
 
         private fun statusLabel(status: CacSessionStatus): String =
             when (status) {
@@ -144,7 +118,5 @@ class CacSessionProgressUseCase
 
         private companion object {
             const val DEFAULT_POLL_INTERVAL_MS = 15_000L
-            const val LOG_TAIL_LINES = 5
-            const val MAX_DETAIL_LENGTH = 120
         }
     }
