@@ -15,6 +15,16 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="on-device AI inference for generating chat responses"/>
         </service>
+
+        <!-- CAC session progress polling (ENC-390) -->
+        <service
+            android:name=".CacSessionProgressService"
+            android:foregroundServiceType="specialUse"
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="polling remote coding session progress and notifying on completion" />
+        </service>
     </application>
 
 </manifest>
