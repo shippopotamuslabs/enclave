@@ -43,8 +43,8 @@ PR titles follow the house format enforced by
 ## 3. Quarantine
 
 Tests that cannot pass on CI runners (e.g. they need an arm64
-native library) are listed in `.github/quarantine.json`. The
-quarantine generator (`.github/scripts/quarantine.py`) excludes
+native library) are listed in `.github/agentflow-quarantine.json`. The
+quarantine generator (`.github/scripts/agentflow_quarantine.py`) excludes
 them from the gating legs; the nightly `quarantine-sidecar` job
 runs them non-blocking and attributes failures to their entries.
 The generator and the list are extracted from the trusted base sha

@@ -2,11 +2,11 @@
 """Run quarantined tests as a non-blocking CI sidecar (ENC-528).
 
 Land-gate unit legs exclude every entry in
-.github/quarantine.json on all events. This script runs
+.github/agentflow-quarantine.json on all events. This script runs
 the quarantined classes separately (one Gradle invocation per
 module) and attributes any failures to their quarantine entries
 and fix tickets, so known-unrunnable tests stay visible post-merge
-without blocking landing or reddening main (contracts/WORKFLOW.md section 3).
+without blocking landing or reddening main (AGENTFLOW.md §7).
 
 Always exits 0: the sidecar is reporting-only. A broken quarantine
 file still fails loudly via load_quarantine.
@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import quarantine as aq
+import agentflow_quarantine as aq
 
 FAILED_RE = re.compile(r"^([A-Za-z0-9_$]+) > .+ FAILED$", re.M)
 GRADLE_PROPS = [
