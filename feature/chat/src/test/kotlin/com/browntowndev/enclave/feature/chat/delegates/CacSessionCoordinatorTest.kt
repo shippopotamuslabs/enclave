@@ -3,7 +3,9 @@ package com.browntowndev.enclave.feature.chat.delegates
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
+import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
+import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
@@ -11,6 +13,7 @@ import com.browntowndev.enclave.core.testing.FakeCacConnectionTesterPort
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
+import com.browntowndev.enclave.core.testing.FakeCacSessionProgressStarterPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -39,6 +42,7 @@ class CacSessionCoordinatorTest {
     private val testerPort = FakeCacConnectionTesterPort()
     private val errorHandler = FakeViewModelErrorHandler()
     private val bindingStore = FakeCacChatBindingStorePort()
+    private val starterPort = FakeCacSessionProgressStarterPort()
     private val sessionPort = FakeCacSessionPort()
     private val coordinator =
         CacSessionCoordinator(
@@ -48,6 +52,8 @@ class CacSessionCoordinatorTest {
             listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(testerPort),
             stopIdleCacSessionsUseCase =
                 StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
+            startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),
+            stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(starterPort),
             errorHandler = errorHandler,
             loggingPort = FakeLoggingPort(),
         )
@@ -433,5 +439,21 @@ class CacSessionCoordinatorTest {
             runCurrent()
 
             assertTrue(lifecyclePort.calls.contains("stop:chat-1"))
+        }
+
+    @Test
+    fun `polling starts when the binding activates and stops when it ends`() =
+        runTest {
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            assertTrue(starterPort.starts.isEmpty())
+
+            lifecyclePort.seed(binding(status = CacSessionStatus.RUNNING))
+            runCurrent()
+            assertEquals(listOf("chat-1"), starterPort.starts)
+
+            lifecyclePort.seed(binding(status = CacSessionStatus.STOPPED))
+            runCurrent()
+            assertEquals(listOf("chat-1"), starterPort.stops)
         }
 }

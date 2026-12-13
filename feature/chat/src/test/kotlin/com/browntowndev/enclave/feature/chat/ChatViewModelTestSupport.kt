@@ -196,6 +196,16 @@ object ChatViewModelTestSupport {
                         com.browntowndev.enclave.domain.util
                             .SystemClock(),
                     ),
+                startCacProgressPollingUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase(
+                        com.browntowndev.enclave.core.testing
+                            .FakeCacSessionProgressStarterPort(),
+                    ),
+                stopCacProgressPollingUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase(
+                        com.browntowndev.enclave.core.testing
+                            .FakeCacSessionProgressStarterPort(),
+                    ),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
             )
