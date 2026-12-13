@@ -52,7 +52,7 @@ runs:
       with:
         path: |
           .gradle/configuration-cache
-        key: ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+        key: ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', '.github/workflows/ci.yml', '.github/scripts/ci-test-init-base.gradle') }}
         restore-keys: |
           ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-
           ${{ runner.os }}-gradle-configcache-
