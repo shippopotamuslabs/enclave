@@ -637,7 +637,7 @@ jobs:
             esac
           fi
           echo "Unit test tasks: $TASKS"
-          ./gradlew -Ptest.maxParallelForks=1 -Ptest.maxHeapSize=3g -Ptest.maxConcurrentTestTasks=4 -I "$RUNNER_TEMP/ci-test-init.gradle" $TASKS
+          ./gradlew -Dorg.gradle.configureondemand=true -Ptest.maxParallelForks=1 -Ptest.maxHeapSize=3g -Ptest.maxConcurrentTestTasks=4 -I "$RUNNER_TEMP/ci-test-init.gradle" $TASKS
       - name: Publish test results
         if: always()
         uses: mikepenz/action-junit-report@v5
