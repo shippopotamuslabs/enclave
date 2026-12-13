@@ -35,7 +35,7 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.freshApiPresetDraft
-import com.browntowndev.enclave.core.ui.component.byok.toUi
+import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
@@ -242,6 +242,8 @@ class OnboardingViewModel
         fun onDiscoverModels() {
             val state = _uiState.value
             val provider = state.selectedProvider?.toDomain() ?: return
+            val providerAtLaunch = state.selectedProvider
+            val baseUrlAtLaunch = state.apiModelAssetDraft.baseUrl
             _uiState.update { it.copy(apiModelDiscovery = it.apiModelDiscovery.copy(isLoading = true), discoveryError = null) }
             viewModelScope.launch {
                 try {
@@ -256,6 +258,11 @@ class OnboardingViewModel
                     val result = discoverApiModelsUseCase(request)
                     val models = result.models.filter { it.isChatCapable }.map { it.toUi() }
                     _uiState.update { current ->
+                        if (current.selectedProvider != providerAtLaunch ||
+                            current.apiModelAssetDraft.baseUrl != baseUrlAtLaunch
+                        ) {
+                            return@update current
+                        }
                         val preset = normalizeOnboardingPreset(current.apiModelPresetDraft, models)
                         current.copy(
                             apiModelDiscovery =
@@ -271,11 +278,17 @@ class OnboardingViewModel
                     }
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Model discovery failed", e)
-                    _uiState.update {
-                        it.copy(
-                            apiModelDiscovery = it.apiModelDiscovery.copy(isLoading = false),
-                            discoveryError = e.message,
-                        )
+                    _uiState.update { current ->
+                        if (current.selectedProvider != providerAtLaunch ||
+                            current.apiModelAssetDraft.baseUrl != baseUrlAtLaunch
+                        ) {
+                            current
+                        } else {
+                            current.copy(
+                                apiModelDiscovery = current.apiModelDiscovery.copy(isLoading = false),
+                                discoveryError = e.message,
+                            )
+                        }
                     }
                 }
             }
@@ -327,6 +340,8 @@ class OnboardingViewModel
             val state = _uiState.value
             val provider = state.selectedProvider?.toDomain() ?: return
             if (state.apiKey.isBlank()) return
+            val keyAtLaunch = state.apiKey
+            val baseUrlAtLaunch = state.apiModelAssetDraft.baseUrl
             _uiState.update { it.copy(connectionTestStatus = ApiConnectionTestStatus.TESTING) }
             viewModelScope.launch {
                 val result =
@@ -336,10 +351,18 @@ class OnboardingViewModel
                         credentialAlias = null,
                         baseUrl = state.apiModelAssetDraft.baseUrl,
                     )
-                _uiState.update {
-                    it.copy(
+                _uiState.update { current ->
+                    val stale =
+                        current.apiKey != keyAtLaunch ||
+                            current.apiModelAssetDraft.baseUrl != baseUrlAtLaunch ||
+                            current.selectedProvider?.toDomain() != provider
+                    current.copy(
                         connectionTestStatus =
-                            if (result.isSuccess) ApiConnectionTestStatus.SUCCESS else ApiConnectionTestStatus.IDLE,
+                            if (!stale && result.isSuccess) {
+                                ApiConnectionTestStatus.SUCCESS
+                            } else {
+                                ApiConnectionTestStatus.IDLE
+                            },
                     )
                 }
             }
@@ -557,7 +580,20 @@ class OnboardingViewModel
                     previous.baseUrl != asset.baseUrl ||
                     previous.credentialAlias != asset.credentialAlias ||
                     previous.capability != asset.capability
-            _uiState.update { it.copy(mediaProviderAssetDraft = asset) }
+            val providerOrCapabilityChanged =
+                previous.provider != asset.provider || previous.capability != asset.capability
+            val storedAsset =
+                if (providerOrCapabilityChanged) {
+                    asset.copy(modelName = "", tasks = emptySet())
+                } else {
+                    asset
+                }
+            _uiState.update {
+                it.copy(
+                    mediaProviderAssetDraft = storedAsset,
+                    isMediaConfigured = false,
+                )
+            }
             if (scopeChanged) {
                 _uiState.update { it.copy(mediaDiscovery = ApiModelDiscoveryUiState()) }
                 launchFetchMediaModels()
@@ -575,7 +611,7 @@ class OnboardingViewModel
         }
 
         fun onMediaApiKeyChanged(key: String) {
-            _uiState.update { it.copy(mediaApiKey = key) }
+            _uiState.update { it.copy(mediaApiKey = key, isMediaConfigured = false) }
         }
 
         fun onMediaProviderConfirmed() {
@@ -665,7 +701,15 @@ class OnboardingViewModel
             val draft = state.mediaProviderAssetDraft
             val credentialAlias = draft.credentialAlias.takeIf { it.isNotBlank() }
             if (state.mediaApiKey.isBlank() && credentialAlias == null) return
-            _uiState.update { it.copy(mediaDiscovery = it.mediaDiscovery.copy(isLoading = true)) }
+            val providerAtLaunch = draft.provider
+            val capabilityAtLaunch = draft.capability
+            val baseUrlAtLaunch = draft.baseUrl
+            _uiState.update {
+                it.copy(
+                    mediaDiscovery = it.mediaDiscovery.copy(isLoading = true),
+                    mediaDiscoveryError = null,
+                )
+            }
             viewModelScope.launch {
                 try {
                     val result =
@@ -685,6 +729,13 @@ class OnboardingViewModel
                             draft.provider.toDomain(),
                         ).map { it.toUi() }
                     _uiState.update { current ->
+                        val currentDraft = current.mediaProviderAssetDraft
+                        if (currentDraft.provider != providerAtLaunch ||
+                            currentDraft.capability != capabilityAtLaunch ||
+                            currentDraft.baseUrl != baseUrlAtLaunch
+                        ) {
+                            return@update current
+                        }
                         current.copy(
                             mediaDiscovery =
                                 current.mediaDiscovery.copy(
@@ -702,8 +753,19 @@ class OnboardingViewModel
                     }
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Media model discovery failed", e)
-                    _uiState.update {
-                        it.copy(mediaDiscovery = it.mediaDiscovery.copy(isLoading = false))
+                    _uiState.update { current ->
+                        val currentDraft = current.mediaProviderAssetDraft
+                        if (currentDraft.provider != providerAtLaunch ||
+                            currentDraft.capability != capabilityAtLaunch ||
+                            currentDraft.baseUrl != baseUrlAtLaunch
+                        ) {
+                            current
+                        } else {
+                            current.copy(
+                                mediaDiscovery = current.mediaDiscovery.copy(isLoading = false),
+                                mediaDiscoveryError = e.message,
+                            )
+                        }
                     }
                 }
             }
@@ -740,7 +802,15 @@ class OnboardingViewModel
                                 state.mediaDiscovery.copy(models = state.mediaDiscovery.models + detail.toUi())
                             }
                         state.copy(
-                            mediaDiscovery = updatedDiscovery,
+                            mediaDiscovery =
+                                updatedDiscovery.copy(
+                                    filteredModels =
+                                        filterOnboardingDiscoveredModels(
+                                            updatedDiscovery.models,
+                                            updatedDiscovery,
+                                            requireChatCapability = false,
+                                        ),
+                                ),
                             mediaProviderAssetDraft =
                                 if (current.modelName == asset.modelName) {
                                     current.copy(tasks = detail.tasks.map { it.toAssignmentUi() }.toSet())
@@ -796,7 +866,13 @@ class OnboardingViewModel
                         bulkAssignApiProviderUseCase(
                             credentials = credentials,
                             apiKey = latestState.apiKey,
-                            configuration = latestState.apiModelPresetDraft.toDomain(),
+                            configuration =
+                                latestState.apiModelPresetDraft
+                                    .copy(
+                                        displayName =
+                                            latestState.apiModelPresetDraft.displayName
+                                                .ifBlank { latestState.apiModelPresetDraft.modelId },
+                                    ).toDomain(),
                         )
                     if (result.isFailure) {
                         _uiState.update {
@@ -887,7 +963,12 @@ class OnboardingViewModel
         private fun applyConfigChange(config: ApiModelConfigUi) {
             _uiState.update { state ->
                 val modelChanged = config.modelId != state.apiModelPresetDraft.modelId
-                val normalized = normalizeOnboardingPreset(config.copy(isFreshPreset = false), state.apiModelDiscovery.models)
+                val normalized =
+                    if (modelChanged) {
+                        normalizeOnboardingPreset(config.copy(isFreshPreset = false), state.apiModelDiscovery.models)
+                    } else {
+                        config.copy(isFreshPreset = false)
+                    }
                 val updated = if (modelChanged) applyMetadataDefaults(normalized, state) else normalized
                 val provider = state.selectedProvider ?: state.apiModelAssetDraft.provider
                 state.copy(

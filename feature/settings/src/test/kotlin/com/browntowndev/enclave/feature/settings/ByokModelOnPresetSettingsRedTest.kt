@@ -120,7 +120,7 @@ class ByokModelOnPresetSettingsRedTest {
 
         val result =
             reusableCredentialsForProvider(
-                provider = ApiProvider.OPENAI,
+                provider = ApiProvider.OPENAI.toAssignmentUi(),
                 apiAssets = listOf(matching, otherProvider, blankAlias),
             )
 

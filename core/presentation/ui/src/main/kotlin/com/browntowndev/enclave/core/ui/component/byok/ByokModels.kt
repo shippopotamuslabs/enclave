@@ -3,12 +3,6 @@ package com.browntowndev.enclave.core.ui.component.byok
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
-import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
-import com.browntowndev.enclave.domain.model.inference.ApiReasoningControlStyle
-import com.browntowndev.enclave.domain.model.inference.ApiReasoningPolicy
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 
 @Immutable
 data class DiscoveredApiModelUi(
@@ -125,62 +119,3 @@ data class OpenRouterModelEndpointUi(
     val latency30m: Double?,
     val throughput30m: Double?,
 )
-
-fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
-    val provider = if (id.contains("/")) id.substringBefore("/") else null
-    return DiscoveredApiModelUi(
-        modelId = id,
-        name = name,
-        contextWindowTokens = contextWindowTokens,
-        maxOutputTokens = maxOutputTokens,
-        created = created,
-        promptPrice = promptPrice,
-        completionPrice = completionPrice,
-        cachedPromptPrice = cachedPromptPrice,
-        providerName = provider,
-        isMultimodal = isMultimodal,
-        isChatCapable = isChatCapable,
-        isImageGenerationCapable = isImageGenerationCapable,
-        isVideoGenerationCapable = isVideoGenerationCapable,
-        isAudioGenerationCapable = isAudioGenerationCapable,
-        tasks = tasks.map { it.toAssignmentUi() }.toSet(),
-    )
-}
-
-fun ApiReasoningPolicy.toUi(): ApiReasoningPolicyUi =
-    ApiReasoningPolicyUi(
-        controlStyle =
-            when (controlStyle) {
-                ApiReasoningControlStyle.STANDARD -> ApiReasoningControlStyleUi.STANDARD
-                ApiReasoningControlStyle.XAI_MULTI_AGENT -> ApiReasoningControlStyleUi.XAI_MULTI_AGENT
-            },
-        supportedEfforts = supportedEfforts.map { it.toAssignmentUi() },
-        defaultEffort = defaultEffort.toAssignmentUi(),
-    )
-
-fun ApiModelParameterSupport.toUi(): ApiModelParameterSupportUi =
-    ApiModelParameterSupportUi(
-        reasoningPolicy = reasoningPolicy.toUi(),
-        supportsMaxTokens = supportsMaxTokens,
-        supportsTemperature = supportsTemperature,
-        supportsTopP = supportsTopP,
-        supportsTopK = supportsTopK,
-        supportsMinP = supportsMinP,
-        supportsFrequencyPenalty = supportsFrequencyPenalty,
-        supportsPresencePenalty = supportsPresencePenalty,
-        supportsReasoningEffort = supportsReasoningEffort,
-    )
-
-fun OpenRouterModelEndpoint.toUi(): OpenRouterModelEndpointUi =
-    OpenRouterModelEndpointUi(
-        providerName = providerName,
-        providerSlug = providerSlug,
-        contextLength = contextLength,
-        promptPriceUsdPerMillion = promptPriceUsdPerMillion,
-        completionPriceUsdPerMillion = completionPriceUsdPerMillion,
-        quantization = quantization,
-        isOperational = isOperational,
-        uptime1d = uptime1d,
-        latency30m = latency30m,
-        throughput30m = throughput30m,
-    )

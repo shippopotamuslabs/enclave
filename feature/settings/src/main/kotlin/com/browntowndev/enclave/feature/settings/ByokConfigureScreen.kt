@@ -317,11 +317,11 @@ fun ByokConfigureScreen(
                 asset = draftAsset,
                 reusableCredentials =
                     reusableCredentialsForProvider(
-                        provider = draftAsset.provider.toDomain(),
+                        provider = draftAsset.provider,
                         apiAssets = uiState.apiProvidersSheet.assets,
                         mediaAssets = uiState.mediaProvidersSheet.assets,
                         ttsAssets = uiState.ttsProvidersSheet.assets,
-                        excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.isNotEmpty() }?.let { ApiCredentialsId(it) },
+                        excludeApiCredentialsId = draftAsset.credentialsId.takeIf { it.isNotEmpty() },
                     ),
                 selectedReusableCredential = uiState.apiProviderEditor.selectedReusableCredential,
                 apiKey = uiState.currentApiKey,

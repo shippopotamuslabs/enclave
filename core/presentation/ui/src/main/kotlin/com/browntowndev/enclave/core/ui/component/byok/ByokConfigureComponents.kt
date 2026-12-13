@@ -242,30 +242,21 @@ internal data class ReasoningOptionUi(
 internal fun reasoningOptions(policy: ApiReasoningPolicyUi): List<ReasoningOptionUi> =
     policy.supportedEfforts.map { effort ->
         ReasoningOptionUi(
-            label =
-                if (policy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) {
-                    if (effort == ApiReasoningEffortUi.HIGH || effort == ApiReasoningEffortUi.XHIGH) {
-                        "16 agents"
-                    } else {
-                        "4 agents"
-                    }
-                } else {
-                    effort.displayName
-                },
+            label = reasoningLabel(effort, policy),
             effort = effort,
         )
     }
 
 internal fun reasoningSelectionLabel(
-    effort: ApiReasoningEffort?,
+    effort: ApiReasoningEffortUi?,
     policy: ApiReasoningPolicyUi,
-): String {
-    if (effort == null) {
-        return ""
-    }
+): String = effort?.let { reasoningLabel(it, policy) } ?: ""
 
-    val effortUi = effort.toAssignmentUi()
-    return if (policy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) {
+private fun reasoningLabel(
+    effortUi: ApiReasoningEffortUi,
+    policy: ApiReasoningPolicyUi,
+): String =
+    if (policy.controlStyle == ApiReasoningControlStyleUi.XAI_MULTI_AGENT) {
         if (effortUi == ApiReasoningEffortUi.HIGH || effortUi == ApiReasoningEffortUi.XHIGH) {
             "16 agents"
         } else {
@@ -274,7 +265,6 @@ internal fun reasoningSelectionLabel(
     } else {
         effortUi.displayName
     }
-}
 
 @Composable
 fun CustomHeadersList(

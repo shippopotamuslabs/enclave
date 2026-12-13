@@ -130,11 +130,11 @@ fun MediaConfigureScreen(
             discovery = uiState.mediaProviderEditor.discovery,
             reusableCredentials =
                 reusableCredentialsForProvider(
-                    provider = draft.provider.toDomain(),
+                    provider = draft.provider,
                     apiAssets = uiState.apiProvidersSheet.assets,
                     mediaAssets = uiState.mediaProvidersSheet.assets,
                     ttsAssets = uiState.ttsProvidersSheet.assets,
-                    excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) },
+                    excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() },
                 ),
             selectedReusableCredential = uiState.mediaProviderEditor.selectedReusableCredential,
             apiKey = apiKey,

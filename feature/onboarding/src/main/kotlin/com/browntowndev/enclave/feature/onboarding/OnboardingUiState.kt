@@ -44,6 +44,7 @@ data class OnboardingUiState(
     val ttsApiKey: String = "",
     val mediaProviderAssetDraft: MediaProviderAssetUi = MediaProviderAssetUi(),
     val mediaDiscovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
+    val mediaDiscoveryError: String? = null,
     val mediaApiKey: String = "",
     val isTtsConfigured: Boolean = false,
     val isMediaConfigured: Boolean = false,

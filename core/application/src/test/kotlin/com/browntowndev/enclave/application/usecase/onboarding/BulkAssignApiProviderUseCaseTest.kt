@@ -155,6 +155,7 @@ class BulkAssignApiProviderUseCaseTest {
                 )
             val configuration =
                 ApiModelConfiguration(
+                    id = ApiModelConfigurationId("stale-config-id"),
                     apiCredentialsId = ApiCredentialsId("stale-id"),
                     modelId = "openrouter/gpt-4o",
                     isMultimodal = true,
@@ -208,7 +209,7 @@ class BulkAssignApiProviderUseCaseTest {
             // Every supplied field survives; only the credentials id is replaced
             // with the persisted one.
             assertEquals(
-                configuration.copy(apiCredentialsId = ApiCredentialsId("creds-abc")),
+                configuration.copy(id = ApiModelConfigurationId(""), apiCredentialsId = ApiCredentialsId("creds-abc")),
                 fakeSaveConfig.recordedConfigurations.single(),
             )
             assertEquals(BulkAssignApiProviderUseCase.TEXT_SLOTS, fakeSetDefault.recordedCalls.map { it.modelType })

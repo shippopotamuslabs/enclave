@@ -90,11 +90,11 @@ fun TtsConfigureScreen(
             discovery = uiState.ttsProviderEditor.discovery,
             reusableCredentials =
                 reusableCredentialsForProvider(
-                    provider = draft.provider.toDomain(),
+                    provider = draft.provider,
                     apiAssets = uiState.apiProvidersSheet.assets,
                     mediaAssets = uiState.mediaProvidersSheet.assets,
                     ttsAssets = uiState.ttsProvidersSheet.assets,
-                    excludeTtsProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { TtsProviderId(it) },
+                    excludeTtsProviderId = draft.id.takeIf { it.isNotEmpty() },
                 ),
             selectedReusableCredential = uiState.ttsProviderEditor.selectedReusableCredential,
             apiKey = apiKey,

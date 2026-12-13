@@ -152,6 +152,7 @@ fun OnboardingScreen(
                                 mediaProviderAssetDraft = uiState.mediaProviderAssetDraft,
                                 mediaDiscovery = uiState.mediaDiscovery,
                                 mediaApiKey = uiState.mediaApiKey,
+                                mediaDiscoveryError = uiState.mediaDiscoveryError,
                                 ttsProviderAssetDraft = uiState.ttsProviderAssetDraft,
                                 ttsDiscovery = uiState.ttsDiscovery,
                                 ttsApiKey = uiState.ttsApiKey,
