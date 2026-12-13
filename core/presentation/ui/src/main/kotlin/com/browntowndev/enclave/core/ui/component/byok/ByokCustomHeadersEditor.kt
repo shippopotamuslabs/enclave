@@ -73,7 +73,7 @@ fun ColumnScope.ByokCustomHeadersEditor(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = topPadding + 16.dp, bottom = 16.dp),
         ) {
-            itemsIndexed(headers) { index, header ->
+            itemsIndexed(headers, key = { index, _ -> index }) { index, header ->
                 CustomHeaderRow(
                     header = header,
                     onHeaderChange = { onHeaderChange(index, it) },

@@ -44,6 +44,7 @@ import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.feature.onboarding.ModelChoice
+import androidx.compose.runtime.saveable.rememberSaveable
 
 @Composable
 fun ModelChoiceStep(
@@ -72,7 +73,7 @@ fun ModelChoiceStep(
 ) {
     val borderColor = enclaveBorderColor()
     val scrollState = rememberScrollState()
-    var showConfigureStep by remember { mutableStateOf(false) }
+    var showConfigureStep by rememberSaveable { mutableStateOf(false) }
 
     if (showConfigureStep && selectedProvider != null) {
         ApiProviderConfigureStep(
