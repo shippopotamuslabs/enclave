@@ -6,6 +6,9 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.core.ui.component.byok.isMediaProviderSaveEnabled
+import com.browntowndev.enclave.core.ui.component.byok.locksMediaTaskToggles
+import com.browntowndev.enclave.core.ui.component.byok.showsMediaBaseUrlOverride
 
 class MediaConfigurePolicyTest {
     @Test

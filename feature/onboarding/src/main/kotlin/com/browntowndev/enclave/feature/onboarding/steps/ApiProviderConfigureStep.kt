@@ -212,7 +212,7 @@ fun ApiProviderConfigureStep(
 }
 
 @Composable
-private fun ConfigureStepHeader(
+internal fun ConfigureStepHeader(
     title: String,
     onBack: () -> Unit,
 ) {

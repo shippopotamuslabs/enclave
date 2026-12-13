@@ -37,6 +37,17 @@ fun OnboardingRoute(
             )
         }
 
+    val mediaDiscoveryCallbacks =
+        remember(viewModel) {
+            ModelDiscoveryFieldCallbacks(
+                onFetchModels = viewModel::onFetchMediaModels,
+                onUpdateSearchQuery = viewModel::onUpdateMediaModelSearchQuery,
+                onToggleProviderFilter = viewModel::onToggleMediaModelProviderFilter,
+                onClearProviderFilters = viewModel::onClearMediaModelProviderFilters,
+                onUpdateSortOption = viewModel::onUpdateMediaModelSortOption,
+            )
+        }
+
     OnboardingScreen(
         uiState = uiState,
         onAgeConfirmedChange = viewModel::onAgeConfirmedChange,
@@ -55,7 +66,11 @@ fun OnboardingRoute(
         onShowOpenRouterProvidersSheet = viewModel::onShowOpenRouterProvidersSheet,
         onSkipMedia = viewModel::onSkipMedia,
         onSaveTtsProvider = viewModel::onSaveTtsProvider,
-        onSaveMediaProvider = viewModel::onSaveMediaProvider,
+        onMediaAssetFieldChange = viewModel::onMediaAssetFieldChange,
+        onMediaApiKeyChanged = viewModel::onMediaApiKeyChanged,
+        onMediaProviderConfirmed = viewModel::onMediaProviderConfirmed,
+        onMediaCapabilitySelected = viewModel::onMediaCapabilitySelected,
+        mediaDiscoveryCallbacks = mediaDiscoveryCallbacks,
         onCompleteOnboarding = viewModel::onCompleteOnboarding,
         modifier = modifier,
     )

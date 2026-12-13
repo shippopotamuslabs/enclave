@@ -36,19 +36,28 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.feature.onboarding.MediaProviderDraftUi
-import com.browntowndev.enclave.feature.onboarding.MediaTypeUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.feature.onboarding.TtsProviderDraftUi
 
-private enum class ActiveSheet { TTS, IMAGE_VIDEO, MUSIC }
+private enum class ActiveSheet { TTS }
 
-@Suppress("UnusedParameter")
+@Suppress("UnusedParameter", "LongParameterList")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,
     isMediaConfigured: Boolean,
+    mediaProviderAssetDraft: MediaProviderAssetUi,
+    mediaDiscovery: ApiModelDiscoveryUiState,
+    mediaApiKey: String,
     onSaveTtsProvider: (TtsProviderDraftUi) -> Unit,
-    onSaveMediaProvider: (MediaProviderDraftUi) -> Unit,
+    onMediaAssetFieldChange: (MediaProviderAssetUi) -> Unit,
+    onMediaApiKeyChanged: (String) -> Unit,
+    onMediaProviderConfirmed: () -> Unit,
+    onMediaCapabilitySelected: (MediaCapabilityUi) -> Unit,
+    mediaDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onSkipMedia: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -57,6 +66,25 @@ fun MediaStep(
     val scrollState = rememberScrollState()
     val borderColor = enclaveBorderColor()
     var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
+    var showMediaConfigure by remember { mutableStateOf(false) }
+
+    if (showMediaConfigure) {
+        MediaConfigureStep(
+            draft = mediaProviderAssetDraft,
+            discovery = mediaDiscovery,
+            apiKey = mediaApiKey,
+            discoveryCallbacks = mediaDiscoveryCallbacks,
+            onAssetChange = onMediaAssetFieldChange,
+            onApiKeyChange = onMediaApiKeyChanged,
+            onConfirm = {
+                onMediaProviderConfirmed()
+                showMediaConfigure = false
+            },
+            onBack = { showMediaConfigure = false },
+            modifier = modifier,
+        )
+        return
+    }
 
     Column(
         modifier =
@@ -113,7 +141,10 @@ fun MediaStep(
                             "directly inside your chats via xAI integration.",
                     isConfigured = isMediaConfigured,
                     borderColor = borderColor,
-                    onClick = { activeSheet = ActiveSheet.IMAGE_VIDEO },
+                    onClick = {
+                        onMediaCapabilitySelected(MediaCapabilityUi.IMAGE)
+                        showMediaConfigure = true
+                    },
                 )
 
                 PluginCard(
@@ -123,7 +154,10 @@ fun MediaStep(
                             "powered by Google AI model capabilities.",
                     isConfigured = isMediaConfigured,
                     borderColor = borderColor,
-                    onClick = { activeSheet = ActiveSheet.MUSIC },
+                    onClick = {
+                        onMediaCapabilitySelected(MediaCapabilityUi.MUSIC)
+                        showMediaConfigure = true
+                    },
                 )
             }
 
@@ -156,24 +190,6 @@ fun MediaStep(
                 onDismiss = { activeSheet = null },
                 onSave = { draft ->
                     onSaveTtsProvider(draft)
-                    activeSheet = null
-                },
-            )
-        ActiveSheet.IMAGE_VIDEO ->
-            MediaConfigureBottomSheet(
-                initialCapability = MediaTypeUi.IMAGE,
-                onDismiss = { activeSheet = null },
-                onSave = { draft ->
-                    onSaveMediaProvider(draft)
-                    activeSheet = null
-                },
-            )
-        ActiveSheet.MUSIC ->
-            MediaConfigureBottomSheet(
-                initialCapability = MediaTypeUi.MUSIC,
-                onDismiss = { activeSheet = null },
-                onSave = { draft ->
-                    onSaveMediaProvider(draft)
                     activeSheet = null
                 },
             )
@@ -242,8 +258,22 @@ internal fun MediaStepLightPreview() {
         MediaStep(
             isTtsConfigured = false,
             isMediaConfigured = false,
+            mediaProviderAssetDraft = MediaProviderAssetUi(),
+            mediaDiscovery = ApiModelDiscoveryUiState(),
+            mediaApiKey = "",
             onSaveTtsProvider = {},
-            onSaveMediaProvider = {},
+            onMediaAssetFieldChange = {},
+            onMediaApiKeyChanged = {},
+            onMediaProviderConfirmed = {},
+            onMediaCapabilitySelected = {},
+            mediaDiscoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
             onSkipMedia = {},
             onNext = {},
             onPrevious = {},
@@ -258,8 +288,22 @@ internal fun MediaStepDarkPreview() {
         MediaStep(
             isTtsConfigured = true,
             isMediaConfigured = false,
+            mediaProviderAssetDraft = MediaProviderAssetUi(),
+            mediaDiscovery = ApiModelDiscoveryUiState(),
+            mediaApiKey = "",
             onSaveTtsProvider = {},
-            onSaveMediaProvider = {},
+            onMediaAssetFieldChange = {},
+            onMediaApiKeyChanged = {},
+            onMediaProviderConfirmed = {},
+            onMediaCapabilitySelected = {},
+            mediaDiscoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
             onSkipMedia = {},
             onNext = {},
             onPrevious = {},

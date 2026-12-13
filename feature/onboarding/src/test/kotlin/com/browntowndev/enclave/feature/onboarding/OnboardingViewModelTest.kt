@@ -9,6 +9,9 @@ import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseC
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi as CoreApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
@@ -99,6 +102,7 @@ class OnboardingViewModelTest {
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                 applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
+                fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                 loggingPort = fakeLogging,
             )
     }
@@ -117,6 +121,7 @@ class OnboardingViewModelTest {
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
+                fetchApiProviderModelDetailUseCase = fakeFetchDetail,
             loggingPort = fakeLogging,
         )
     }
@@ -544,17 +549,17 @@ class OnboardingViewModelTest {
             viewModel.onSaveTtsProvider(ttsDraft)
 
             val mediaDraft =
-                MediaProviderDraftUi(
+                MediaProviderAssetUi(
                     id = "media-id",
                     displayName = "My Media",
-                    provider = ApiProviderUi.OPENAI,
-                    modelId = "dall-e-3",
-                    capability = MediaTypeUi.IMAGE,
-                    baseUrl = null,
+                    provider = CoreApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.IMAGE,
+                    modelName = "dall-e-3",
                     credentialAlias = "openai",
-                    apiKey = "media-key",
                 )
-            viewModel.onSaveMediaProvider(mediaDraft)
+            viewModel.onMediaAssetFieldChange(mediaDraft)
+            viewModel.onMediaApiKeyChanged("media-key")
+            viewModel.onMediaProviderConfirmed()
             advanceUntilIdle()
 
             // Verify no immediate save
@@ -586,8 +591,11 @@ class OnboardingViewModelTest {
                     fakeTtsRepository.savedCalls,
                 )
                 assertEquals(1, fakeMediaRepository.savedCalls.size)
-                assertEquals(mediaDraft.id, fakeMediaRepository.savedCalls.single().first.id.value)
-                assertEquals("media-key", fakeMediaRepository.savedCalls.single().second)
+                val (savedMediaAsset, savedMediaKey) = fakeMediaRepository.savedCalls.single()
+                assertEquals(mediaDraft.id, savedMediaAsset.id.value)
+                assertEquals("media-key", savedMediaKey)
+                assertEquals("dall-e-3", savedMediaAsset.modelName)
+                assertEquals("openai", savedMediaAsset.credentialAlias)
 
                 assertTrue(fakeSettingsRepository.onboardingCompleted)
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
@@ -952,5 +960,64 @@ class OnboardingViewModelTest {
 
             viewModel.onShowOpenRouterProvidersSheet(false)
             assertFalse(viewModel.uiState.value.isOpenRouterProvidersSheetOpen)
+        }
+
+    // -------- ENC-725 shared media form state --------
+
+    @Test
+    fun `fetchMediaModels filters discovery to the draft capability`() =
+        runTest {
+            fakeFetchModels.result =
+                ApiModelCatalogResult(
+                    models =
+                        listOf(
+                            DiscoveredApiModel(id = "img-model", isImageGenerationCapable = true),
+                            DiscoveredApiModel(id = "vid-model", isVideoGenerationCapable = true),
+                            DiscoveredApiModel(id = "plain-model"),
+                        ),
+                )
+            viewModel.onMediaApiKeyChanged("sk-test")
+            viewModel.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    provider = CoreApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.IMAGE,
+                ),
+            )
+            viewModel.onFetchMediaModels()
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("img-model"),
+                viewModel.uiState.value.mediaDiscovery.models.map { it.modelId },
+            )
+            assertFalse(viewModel.uiState.value.mediaDiscovery.isLoading)
+        }
+
+    @Test
+    fun `fal model change enriches tasks from model detail fetch`() =
+        runTest {
+            fakeFetchDetail.detail =
+                DiscoveredApiModel(
+                    id = "fal-ai/flux",
+                    tasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE),
+                )
+            viewModel.onMediaApiKeyChanged("fal-key")
+            viewModel.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    provider = CoreApiProviderUi.FAL,
+                    capability = MediaCapabilityUi.IMAGE,
+                ),
+            )
+            advanceUntilIdle()
+
+            viewModel.onMediaAssetFieldChange(
+                viewModel.uiState.value.mediaProviderAssetDraft.copy(modelName = "fal-ai/flux"),
+            )
+            advanceUntilIdle()
+
+            assertEquals(
+                setOf(MediaTaskUi.TEXT_TO_IMAGE),
+                viewModel.uiState.value.mediaProviderAssetDraft.tasks,
+            )
         }
 }

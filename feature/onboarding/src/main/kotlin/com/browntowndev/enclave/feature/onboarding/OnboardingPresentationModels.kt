@@ -43,18 +43,6 @@ data class TtsProviderDraftUi(
     val sourceCredentialAlias: String? = null,
 )
 
-@Immutable
-data class MediaProviderDraftUi(
-    val id: String = "",
-    val displayName: String,
-    val provider: ApiProviderUi,
-    val modelId: String,
-    val capability: MediaTypeUi,
-    val baseUrl: String? = null,
-    val credentialAlias: String,
-    val apiKey: String,
-    val sourceCredentialAlias: String? = null,
-)
 
 @Immutable
 data class TtsVoiceUi(

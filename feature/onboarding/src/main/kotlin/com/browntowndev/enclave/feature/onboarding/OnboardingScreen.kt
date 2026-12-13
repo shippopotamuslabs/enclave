@@ -11,6 +11,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -42,7 +44,11 @@ fun OnboardingScreen(
     onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
     onSkipMedia: () -> Unit,
     onSaveTtsProvider: (TtsProviderDraftUi) -> Unit,
-    onSaveMediaProvider: (MediaProviderDraftUi) -> Unit,
+    onMediaAssetFieldChange: (MediaProviderAssetUi) -> Unit,
+    onMediaApiKeyChanged: (String) -> Unit,
+    onMediaProviderConfirmed: () -> Unit,
+    onMediaCapabilitySelected: (MediaCapabilityUi) -> Unit,
+    mediaDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onCompleteOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -139,8 +145,15 @@ fun OnboardingScreen(
                             MediaStep(
                                 isTtsConfigured = uiState.isTtsConfigured,
                                 isMediaConfigured = uiState.isMediaConfigured,
+                                mediaProviderAssetDraft = uiState.mediaProviderAssetDraft,
+                                mediaDiscovery = uiState.mediaDiscovery,
+                                mediaApiKey = uiState.mediaApiKey,
                                 onSaveTtsProvider = onSaveTtsProvider,
-                                onSaveMediaProvider = onSaveMediaProvider,
+                                onMediaAssetFieldChange = onMediaAssetFieldChange,
+                                onMediaApiKeyChanged = onMediaApiKeyChanged,
+                                onMediaProviderConfirmed = onMediaProviderConfirmed,
+                                onMediaCapabilitySelected = onMediaCapabilitySelected,
+                                mediaDiscoveryCallbacks = mediaDiscoveryCallbacks,
                                 onSkipMedia = onSkipMedia,
                                 onNext = onNextStep,
                                 onPrevious = onPreviousStep,
@@ -189,7 +202,18 @@ internal fun OnboardingScreenLightPreview() {
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
             onSaveTtsProvider = {},
-            onSaveMediaProvider = {},
+            onMediaAssetFieldChange = {},
+            onMediaApiKeyChanged = {},
+            onMediaProviderConfirmed = {},
+            onMediaCapabilitySelected = {},
+            mediaDiscoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
             onCompleteOnboarding = {},
         )
     }
@@ -228,7 +252,18 @@ internal fun OnboardingScreenDarkPreview() {
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
             onSaveTtsProvider = {},
-            onSaveMediaProvider = {},
+            onMediaAssetFieldChange = {},
+            onMediaApiKeyChanged = {},
+            onMediaProviderConfirmed = {},
+            onMediaCapabilitySelected = {},
+            mediaDiscoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
             onCompleteOnboarding = {},
         )
     }

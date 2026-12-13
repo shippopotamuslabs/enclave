@@ -1,20 +1,20 @@
-package com.browntowndev.enclave.feature.settings
+package com.browntowndev.enclave.core.ui.component.byok
 
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
-internal fun ApiProvider.showsMediaBaseUrlOverride(): Boolean = this == ApiProvider.OPENAI
+fun ApiProvider.showsMediaBaseUrlOverride(): Boolean = this == ApiProvider.OPENAI
 
 /** fal.ai task support is defined by discovery; manual toggles would break generation. */
-internal fun ApiProvider.locksMediaTaskToggles(discoveredTasks: Set<MediaTask>): Boolean =
+fun ApiProvider.locksMediaTaskToggles(discoveredTasks: Set<MediaTask>): Boolean =
     this == ApiProvider.FAL && discoveredTasks.isNotEmpty()
 
-internal fun MediaCapability.requiresMediaTaskSelection(): Boolean = this == MediaCapability.IMAGE || this == MediaCapability.VIDEO
+fun MediaCapability.requiresMediaTaskSelection(): Boolean = this == MediaCapability.IMAGE || this == MediaCapability.VIDEO
 
-internal fun Set<MediaTask>.hasRelevantTaskFor(capability: MediaCapability): Boolean = any { it.kind == capability }
+fun Set<MediaTask>.hasRelevantTaskFor(capability: MediaCapability): Boolean = any { it.kind == capability }
 
-internal fun isMediaProviderSaveEnabled(
+fun isMediaProviderSaveEnabled(
     displayName: String,
     modelName: String,
     capability: MediaCapability,
@@ -28,7 +28,7 @@ internal fun isMediaProviderSaveEnabled(
     return true
 }
 
-internal fun mediaTaskDisplayLabel(task: MediaTask): String =
+fun mediaTaskDisplayLabel(task: MediaTask): String =
     when (task) {
         MediaTask.TEXT_TO_IMAGE -> "Text to Image"
         MediaTask.EDIT_IMAGE -> "Image Edit"

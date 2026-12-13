@@ -58,28 +58,4 @@ fun TtsProviderDraftUi.toDomain(): TtsProviderDraft =
         sourceCredentialAlias = sourceCredentialAlias,
     )
 
-fun MediaProviderDraft.toUi(): MediaProviderDraftUi =
-    MediaProviderDraftUi(
-        id = id.value,
-        displayName = displayName,
-        provider = provider.toUi(),
-        modelId = modelId,
-        capability = capability.toUi(),
-        baseUrl = baseUrl,
-        credentialAlias = credentialAlias,
-        apiKey = apiKey,
-        sourceCredentialAlias = sourceCredentialAlias,
-    )
 
-fun MediaProviderDraftUi.toDomain(): MediaProviderDraft =
-    MediaProviderDraft(
-        id = MediaProviderId(id),
-        displayName = displayName,
-        provider = provider.toDomain(),
-        modelId = modelId,
-        capability = capability.toDomain(),
-        baseUrl = baseUrl,
-        credentialAlias = credentialAlias,
-        apiKey = apiKey,
-        sourceCredentialAlias = sourceCredentialAlias,
-    )

@@ -39,9 +39,13 @@ import com.browntowndev.enclave.core.ui.component.byok.toUi
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
+@Suppress("TooManyFunctions", "LargeClass")
 @HiltViewModel
 class OnboardingViewModel
     @Inject
@@ -57,6 +61,7 @@ class OnboardingViewModel
         private val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase,
         private val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
         private val fetchOpenRouterModelEndpointsUseCase: FetchOpenRouterModelEndpointsUseCase,
+        private val fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase,
         private val loggingPort: LoggingPort,
     ) : ViewModel() {
         companion object {
@@ -72,7 +77,6 @@ class OnboardingViewModel
         val events = _events.receiveAsFlow()
 
         private var ttsProviderDraftDomain: TtsProviderDraft? = null
-        private var mediaProviderDraftDomain: MediaProviderDraft? = null
 
         init {
             viewModelScope.launch {
@@ -394,9 +398,209 @@ class OnboardingViewModel
             _uiState.update { it.copy(ttsProviderDraft = draft, isTtsConfigured = true) }
         }
 
-        fun onSaveMediaProvider(draft: MediaProviderDraftUi) {
-            mediaProviderDraftDomain = draft.toDomain()
-            _uiState.update { it.copy(mediaProviderDraft = draft, isMediaConfigured = true) }
+        fun onMediaAssetFieldChange(asset: MediaProviderAssetUi) {
+            val previous = _uiState.value.mediaProviderAssetDraft
+            val scopeChanged =
+                previous.provider != asset.provider ||
+                    previous.baseUrl != asset.baseUrl ||
+                    previous.credentialAlias != asset.credentialAlias ||
+                    previous.capability != asset.capability
+            _uiState.update { it.copy(mediaProviderAssetDraft = asset) }
+            if (scopeChanged) {
+                _uiState.update { it.copy(mediaDiscovery = ApiModelDiscoveryUiState()) }
+                launchFetchMediaModels()
+            } else if (
+                previous.modelName != asset.modelName &&
+                asset.provider == com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.FAL &&
+                asset.modelName.isNotBlank()
+            ) {
+                enrichFalMediaTasks(asset)
+            }
+        }
+
+        fun onMediaCapabilitySelected(capability: MediaCapabilityUi) {
+            onMediaAssetFieldChange(_uiState.value.mediaProviderAssetDraft.copy(capability = capability))
+        }
+
+        fun onMediaApiKeyChanged(key: String) {
+            _uiState.update { it.copy(mediaApiKey = key) }
+        }
+
+        fun onMediaProviderConfirmed() {
+            _uiState.update { it.copy(isMediaConfigured = true) }
+        }
+
+        fun onFetchMediaModels() {
+            launchFetchMediaModels()
+        }
+
+        fun onUpdateMediaModelSearchQuery(query: String) {
+            _uiState.update { state ->
+                val discovery = state.mediaDiscovery.copy(searchQuery = query)
+                state.copy(
+                    mediaDiscovery =
+                        discovery.copy(
+                            filteredModels =
+                                filterOnboardingDiscoveredModels(
+                                    discovery.models,
+                                    discovery,
+                                    requireChatCapability = false,
+                                ),
+                        ),
+                )
+            }
+        }
+
+        fun onToggleMediaModelProviderFilter(providerName: String) {
+            _uiState.update { state ->
+                val filters =
+                    if (providerName in state.mediaDiscovery.providerFilters) {
+                        state.mediaDiscovery.providerFilters - providerName
+                    } else {
+                        state.mediaDiscovery.providerFilters + providerName
+                    }
+                val discovery = state.mediaDiscovery.copy(providerFilters = filters)
+                state.copy(
+                    mediaDiscovery =
+                        discovery.copy(
+                            filteredModels =
+                                filterOnboardingDiscoveredModels(
+                                    discovery.models,
+                                    discovery,
+                                    requireChatCapability = false,
+                                ),
+                        ),
+                )
+            }
+        }
+
+        fun onClearMediaModelProviderFilters() {
+            _uiState.update { state ->
+                val discovery = state.mediaDiscovery.copy(providerFilters = emptySet())
+                state.copy(
+                    mediaDiscovery =
+                        discovery.copy(
+                            filteredModels =
+                                filterOnboardingDiscoveredModels(
+                                    discovery.models,
+                                    discovery,
+                                    requireChatCapability = false,
+                                ),
+                        ),
+                )
+            }
+        }
+
+        fun onUpdateMediaModelSortOption(sortOption: ModelSortOption) {
+            _uiState.update { state ->
+                val discovery = state.mediaDiscovery.copy(sortOption = sortOption)
+                state.copy(
+                    mediaDiscovery =
+                        discovery.copy(
+                            filteredModels =
+                                filterOnboardingDiscoveredModels(
+                                    discovery.models,
+                                    discovery,
+                                    requireChatCapability = false,
+                                ),
+                        ),
+                )
+            }
+        }
+
+        private fun launchFetchMediaModels() {
+            val state = _uiState.value
+            val draft = state.mediaProviderAssetDraft
+            val credentialAlias = draft.credentialAlias.takeIf { it.isNotBlank() }
+            if (state.mediaApiKey.isBlank() && credentialAlias == null) return
+            _uiState.update { it.copy(mediaDiscovery = it.mediaDiscovery.copy(isLoading = true)) }
+            viewModelScope.launch {
+                try {
+                    val result =
+                        discoverApiModelsUseCase(
+                            ApiModelDiscoveryRequest(
+                                provider = draft.provider.toDomain(),
+                                currentApiKey = state.mediaApiKey,
+                                credentialAlias = credentialAlias,
+                                baseUrl = draft.baseUrl,
+                                selectedModelId = draft.modelName.takeIf { it.isNotBlank() },
+                            ),
+                        )
+                    val models =
+                        filterMediaModelsForOnboarding(
+                            result.models,
+                            draft.capability.toDomain(),
+                            draft.provider.toDomain(),
+                        ).map { it.toUi() }
+                    _uiState.update { current ->
+                        current.copy(
+                            mediaDiscovery =
+                                current.mediaDiscovery.copy(
+                                    models = models,
+                                    filteredModels =
+                                        filterOnboardingDiscoveredModels(
+                                            models,
+                                            current.mediaDiscovery,
+                                            requireChatCapability = false,
+                                        ),
+                                    isLoading = false,
+                                    isTruncated = result.isTruncated,
+                                ),
+                        )
+                    }
+                } catch (e: Exception) {
+                    loggingPort.error(TAG, "Media model discovery failed", e)
+                    _uiState.update {
+                        it.copy(mediaDiscovery = it.mediaDiscovery.copy(isLoading = false))
+                    }
+                }
+            }
+        }
+
+        private fun enrichFalMediaTasks(asset: MediaProviderAssetUi) {
+            if (asset.provider.toDomain() != ApiProvider.FAL) return
+            val catalogModel =
+                _uiState.value.mediaDiscovery.models.find { it.modelId == asset.modelName }
+            if (catalogModel != null && catalogModel.tasks.isNotEmpty()) return
+            if (_uiState.value.mediaApiKey.isBlank() && asset.credentialAlias.isBlank()) return
+            viewModelScope.launch {
+                try {
+                    val detail =
+                        fetchApiProviderModelDetailUseCase(
+                            provider = ApiProvider.FAL,
+                            modelId = asset.modelName,
+                            currentApiKey = _uiState.value.mediaApiKey,
+                            credentialAlias = asset.credentialAlias.takeIf { it.isNotBlank() },
+                            baseUrl = asset.baseUrl,
+                        ) ?: return@launch
+                    if (detail.tasks.isEmpty()) return@launch
+                    _uiState.update { state ->
+                        val current = state.mediaProviderAssetDraft
+                        val updatedDiscovery =
+                            if (state.mediaDiscovery.models.any { it.modelId == detail.id }) {
+                                state.mediaDiscovery.copy(
+                                    models =
+                                        state.mediaDiscovery.models.map { model ->
+                                            if (model.modelId == detail.id) detail.toUi() else model
+                                        },
+                                )
+                            } else {
+                                state.mediaDiscovery.copy(models = state.mediaDiscovery.models + detail.toUi())
+                            }
+                        state.copy(
+                            mediaDiscovery = updatedDiscovery,
+                            mediaProviderAssetDraft =
+                                if (current.modelName == asset.modelName) {
+                                    current.copy(tasks = detail.tasks.map { it.toAssignmentUi() }.toSet())
+                                } else {
+                                    current
+                                },
+                        )
+                    }
+                } catch (e: Exception) {
+                    loggingPort.error(TAG, "fal.ai model detail fetch failed", e)
+                }
+            }
         }
 
         fun onCompleteOnboarding() {
@@ -469,19 +673,23 @@ class OnboardingViewModel
                 }
 
                 // Save deferred Media provider if configured
-                (mediaProviderDraftDomain ?: latestState.mediaProviderDraft?.toDomain())?.let { mediaDraft ->
+                if (latestState.isMediaConfigured) {
+                    val draft = latestState.mediaProviderAssetDraft
                     try {
                         val asset =
                             com.browntowndev.enclave.domain.model.config.MediaProviderAsset(
-                                id = mediaDraft.id,
-                                displayName = mediaDraft.displayName,
-                                provider = mediaDraft.provider,
-                                modelName = mediaDraft.modelId,
-                                capability = mediaDraft.capability,
-                                baseUrl = mediaDraft.baseUrl,
-                                credentialAlias = mediaDraft.credentialAlias,
+                                id = com.browntowndev.enclave.domain.model.config.MediaProviderId(draft.id),
+                                displayName = draft.displayName,
+                                provider = draft.provider.toDomain(),
+                                capability = draft.capability.toDomain(),
+                                tasks = draft.tasks.map { it.toDomain() }.toSet(),
+                                modelName = draft.modelName,
+                                baseUrl = draft.baseUrl,
+                                credentialAlias =
+                                    draft.credentialAlias.takeIf { it.isNotBlank() }
+                                        ?: draft.provider.toDomain().name.lowercase(),
                             )
-                        saveMediaProviderUseCase(asset, mediaDraft.apiKey.takeIf { it.isNotBlank() })
+                        saveMediaProviderUseCase(asset, latestState.mediaApiKey.takeIf { it.isNotBlank() })
                     } catch (e: Exception) {
                         loggingPort.error(TAG, "Failed to save media provider during completion", e)
                         _uiState.update {
@@ -499,7 +707,7 @@ class OnboardingViewModel
                     apiSlots.addAll(BulkAssignApiProviderUseCase.TEXT_SLOTS)
                     apiSlots.add(ModelType.VISION)
                 }
-                if (mediaProviderDraftDomain != null || latestState.mediaProviderDraft != null) {
+                if (latestState.isMediaConfigured) {
                     apiSlots.add(ModelType.IMAGE_GENERATION)
                     apiSlots.add(ModelType.IMAGE_EDIT)
                 }
