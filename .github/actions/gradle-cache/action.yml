@@ -63,15 +63,18 @@ runs:
     # dir (.gradle/configuration-cache), outside GRADLE_USER_HOME, so the
     # caches above never persisted it and every CI job reconfigures from
     # scratch. Opt-in via persist-config-cache (unit-test legs only; see
-    # the input description). Keyed per job + matrix index over the build
-    # inputs the fingerprint depends on, mirroring the build-cache key.
-    # A wrong-key restore is safe: Gradle fingerprint-checks the entry
-    # and recalculates on mismatch.
+    # the input description). Keyed per job + matrix index and run-scoped
+    # (save-always): an exact-content key would skip the save on every
+    # hit, so a fingerprint-mismatched entry would be restored and
+    # discarded forever. Restore takes the most recent per-leg entry
+    # (previous run); a stale restore is safe — Gradle fingerprint-checks
+    # the entry and recalculates on mismatch, and the recalculated entry
+    # is then saved under the new run key for the next run.
     - uses: actions/cache@v4
       if: ${{ inputs.persist-config-cache == 'true' }}
       with:
         path: |
           .gradle/configuration-cache
-        key: ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', '.github/workflows/ci.yml', '.github/scripts/ci-test-init-base.gradle') }}
+        key: ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
           ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-
