@@ -24,4 +24,4 @@ runs:
         GRADLE_TARGET: ${{ inputs.gradle_target }}
         EXTRA_ARGS: ${{ inputs.extra_args }}
       run: |
-        ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" "$GRADLE_TARGET" $EXTRA_ARGS
+        ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseG1GC -XX:G1PeriodicGCInterval=10000 -XX:+G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=20 -XX:MinHeapFreeRatio=10 -Dfile.encoding=UTF-8" "$GRADLE_TARGET" $EXTRA_ARGS -Penclave.diffusion.requireMnn=false
