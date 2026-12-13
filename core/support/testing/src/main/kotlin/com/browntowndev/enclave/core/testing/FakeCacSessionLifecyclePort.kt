@@ -25,6 +25,8 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
 
     var onChatDeletedFailure: CacRemoteException? = null
 
+    var completeAndStopFailure: CacRemoteException? = null
+
     var pendingStopOutcome: CacPendingStopOutcome = CacPendingStopOutcome.Cleared
 
     var nextSessionNumber = 1
@@ -78,6 +80,7 @@ class FakeCacSessionLifecyclePort : CacSessionLifecyclePort {
         summary: String?,
     ) {
         calls += "completeAndStop:$chatId"
+        completeAndStopFailure?.let { throw it }
         updateStatus(chatId, CacSessionStatus.DONE)
     }
 

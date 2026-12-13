@@ -59,6 +59,11 @@ sealed interface CacToolOutcome {
         val processId: String,
     ) : CacToolOutcome
 
+    /** Todos replaced on the daemon session; [count] entries now set. */
+    data class TodosUpdated(
+        val count: Int,
+    ) : CacToolOutcome
+
     /**
      * Host projection of the folded session state for
      * coding_session_status. Workdir comes from the persisted binding

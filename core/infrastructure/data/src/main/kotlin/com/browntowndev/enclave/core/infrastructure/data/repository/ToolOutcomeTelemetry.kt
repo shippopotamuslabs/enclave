@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.util.UUID
 
@@ -52,7 +52,11 @@ internal fun telemetryToolName(rawToolName: String): String =
         else -> rawToolName.removePrefix("web_")
     }
 
-internal fun toolResultIndicatesFailure(resultJson: String): Boolean = resultJson.contains("\"success\":false")
+// Failure conventions: {"success":false,...} results, and error-coded soft
+// failures such as the CAC family's {"error":<code>,"message":<text>} (ENC-395),
+// whose error value is the failure code recorded in telemetry.
+internal fun toolResultIndicatesFailure(resultJson: String): Boolean =
+    resultJson.contains("\"success\":false") || !toolResultErrorMessage(resultJson).isNullOrEmpty()
 
 internal fun toolResultErrorMessage(resultJson: String): String? {
     val marker = "\"error\":\""

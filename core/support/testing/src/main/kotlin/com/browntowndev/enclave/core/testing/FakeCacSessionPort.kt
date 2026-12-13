@@ -61,6 +61,7 @@ class FakeCacSessionPort : CacSessionPort {
     var listProcessesFailure: CacRemoteException? = null
     var readProcessLogFailure: CacRemoteException? = null
     var killProcessFailure: CacRemoteException? = null
+    var setTodosFailure: CacRemoteException? = null
 
     private val processLogs = mutableMapOf<String, String>()
 
@@ -242,6 +243,8 @@ class FakeCacSessionPort : CacSessionPort {
         todos: List<CacTodoItem>,
     ) {
         synchronized(lock) {
+            toolCalls += "setTodos"
+            setTodosFailure?.let { throw it }
             sessions[sessionId] = requireSession(sessionId).copy(todos = todos)
         }
     }

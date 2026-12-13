@@ -33,4 +33,23 @@ class ToolOutcomeTelemetryTest {
                     .contains("db exploded"),
             )
         }
+
+    @Test
+    fun `error-coded results indicate failure and extract the code`() {
+        val resultJson = """{"error":"cac_unauthorized","message":"Tell the user"}"""
+
+        assertTrue(toolResultIndicatesFailure(resultJson))
+        assertEquals("cac_unauthorized", toolResultErrorMessage(resultJson))
+    }
+
+    @Test
+    fun `success false results still indicate failure`() {
+        assertTrue(toolResultIndicatesFailure("""{"success":false,"error":"boom"}"""))
+    }
+
+    @Test
+    fun `plain and null-error results do not indicate failure`() {
+        assertTrue(!toolResultIndicatesFailure("""{"ok":true,"count":2}"""))
+        assertTrue(!toolResultIndicatesFailure("""{"error":null}"""))
+    }
 }

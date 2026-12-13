@@ -22,6 +22,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
+import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
@@ -103,6 +104,8 @@ class CacCodingToolExecutorTest {
     private fun CacToolOutcome.backgroundProcessId(): String = (this as CacToolOutcome.CommandBackground).processId
 
     private fun CacToolOutcome.processList(): List<CacProcessInfo> = (this as CacToolOutcome.ProcessList).processes
+
+    private fun CacToolOutcome.todosUpdated(): CacToolOutcome.TodosUpdated = this as CacToolOutcome.TodosUpdated
 
     @Test
     fun `run_command completed shapes exit code and streams`() =
@@ -315,14 +318,15 @@ class CacCodingToolExecutorTest {
         }
 
     @Test
-    fun `unauthorized maps to daemon error with settings hint`() =
+    fun `unauthorized maps to cac unauthorized with settings hint`() =
         runTest {
             configure()
             bindActive()
             sessionPort.executeFailure = CacRemoteException.Unauthorized
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
-            assertEquals("coding_daemon_error", result.failureCode())
-            assertTrue(result.failure().message.contains("rejected"), result.toString())
+            assertEquals("cac_unauthorized", result.failureCode())
+            assertTrue(result.failure().message.contains("Settings"), result.toString())
+            assertTrue(result.failure().message.contains("password"), result.toString())
         }
 
     @Test
@@ -343,6 +347,80 @@ class CacCodingToolExecutorTest {
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "  ")))
             assertEquals("invalid_argument", result.failureCode())
             assertEquals(emptyList<String>(), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `set_coding_todos maps strings to pending todos and returns count`() =
+        runTest {
+            configure()
+            bindActive()
+            val result =
+                executor.execute(
+                    request(
+                        ToolDefinition.SET_CODING_TODOS.name,
+                        SetCodingTodosParams(todos = listOf("write tests", "ship it")),
+                    ),
+                )
+            assertEquals(2, result.todosUpdated().count)
+            assertEquals(listOf("setTodos"), sessionPort.toolCalls)
+            assertEquals(
+                listOf(CacTodoItem.normalized("write tests"), CacTodoItem.normalized("ship it")),
+                sessionPort.getState(SESSION_ID).todos,
+            )
+            assertFalse(result.toString().contains(SESSION_ID), result.toString())
+        }
+
+    @Test
+    fun `set_coding_todos with blank entry soft-fails as invalid argument without port call`() =
+        runTest {
+            configure()
+            bindActive()
+            val result =
+                executor.execute(
+                    request(
+                        ToolDefinition.SET_CODING_TODOS.name,
+                        SetCodingTodosParams(todos = listOf("ok", "  ")),
+                    ),
+                )
+            assertEquals("invalid_argument", result.failureCode())
+            assertEquals(emptyList<String>(), sessionPort.toolCalls)
+        }
+
+    @Test
+    fun `set_coding_todos with empty list clears todos`() =
+        runTest {
+            configure()
+            bindActive()
+            executor.execute(
+                request(ToolDefinition.SET_CODING_TODOS.name, SetCodingTodosParams(todos = listOf("one"))),
+            )
+            val cleared =
+                executor.execute(
+                    request(ToolDefinition.SET_CODING_TODOS.name, SetCodingTodosParams(todos = emptyList())),
+                )
+            assertEquals(0, cleared.todosUpdated().count)
+            assertEquals(emptyList<CacTodoItem>(), sessionPort.getState(SESSION_ID).todos)
+        }
+
+    @Test
+    fun `unreachable maps to cac unreachable`() =
+        runTest {
+            configure()
+            bindActive()
+            sessionPort.executeFailure = CacRemoteException.Unreachable()
+            val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
+            assertEquals("cac_unreachable", result.failureCode())
+        }
+
+    @Test
+    fun `invalid daemon url maps to cac invalid configuration`() =
+        runTest {
+            configure()
+            bindActive()
+            sessionPort.readFileFailure = CacRemoteException.InvalidUrl
+            val result = executor.execute(request(ToolDefinition.READ_FILE.name, ReadFileParams(path = "a.txt")))
+            assertEquals("cac_invalid_configuration", result.failureCode())
+            assertTrue(result.failure().message.contains("Settings"), result.toString())
         }
 
     @Test

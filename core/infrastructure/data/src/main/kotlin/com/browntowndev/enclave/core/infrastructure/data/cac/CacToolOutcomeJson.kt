@@ -69,6 +69,11 @@ internal fun CacToolOutcome.toResultJson(): String =
                 put("process_id", processId)
                 put("killed", true)
             }
+        is CacToolOutcome.TodosUpdated ->
+            buildJsonObject {
+                put("ok", true)
+                put("count", count)
+            }
         is CacToolOutcome.SessionStatusView ->
             buildJsonObject {
                 put("status", status.name.lowercase())
