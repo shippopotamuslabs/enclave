@@ -18,6 +18,7 @@ runs:
         path: |
           .ci-gradle-home/caches/modules-2
           .ci-gradle-home/wrapper
+          .ci-gradle-home/jdks
         key: ${{ runner.os }}-gradle-deps-${{ hashFiles('gradle/libs.versions.toml') }}
         restore-keys: |
           ${{ runner.os }}-gradle-deps-
@@ -42,3 +43,16 @@ runs:
         restore-keys: |
           ${{ runner.os }}-gradle-buildcache-${{ github.job }}-${{ strategy.job-index }}-
           ${{ runner.os }}-gradle-buildcache-
+
+    # ENC-764 draft measurement: persist Gradle configuration cache.
+    # Stored under the project dir .gradle/configuration-cache (Gradle 9.8);
+    # keyed per job + matrix index like the build cache. Key mismatch is
+    # safe: Gradle fingerprint-checks and recalculates.
+    - uses: actions/cache@v4
+      with:
+        path: |
+          .gradle/configuration-cache
+        key: ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}
+        restore-keys: |
+          ${{ runner.os }}-gradle-configcache-${{ github.job }}-${{ strategy.job-index }}-
+          ${{ runner.os }}-gradle-configcache-
