@@ -37,21 +37,17 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
-import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
+import com.browntowndev.enclave.feature.onboarding.MediaConfigureCallbacks
+import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 
 
 @Suppress("UnusedParameter", "LongParameterList")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,
-    isMediaConfigured: Boolean,
-    mediaProviderAssetDraft: MediaProviderAssetUi,
-    mediaDiscovery: ApiModelDiscoveryUiState,
-    mediaApiKey: String,
-    mediaDiscoveryError: String?,
     ttsProviderAssetDraft: TtsProviderAssetUi,
     ttsDiscovery: ApiModelDiscoveryUiState,
     ttsApiKey: String,
@@ -60,11 +56,7 @@ fun MediaStep(
     onTtsApiKeyChanged: (String) -> Unit,
     onTtsProviderConfirmed: () -> Unit,
     ttsDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
-    onMediaAssetFieldChange: (MediaProviderAssetUi) -> Unit,
-    onMediaApiKeyChanged: (String) -> Unit,
-    onMediaProviderConfirmed: () -> Unit,
-    onMediaCapabilitySelected: (MediaCapabilityUi) -> Unit,
-    mediaDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    mediaState: MediaConfigureUiState,
     onSkipMedia: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -96,15 +88,9 @@ fun MediaStep(
 
     if (showMediaConfigure) {
         MediaConfigureStep(
-            draft = mediaProviderAssetDraft,
-            discovery = mediaDiscovery,
-            apiKey = mediaApiKey,
-            discoveryError = mediaDiscoveryError,
-            discoveryCallbacks = mediaDiscoveryCallbacks,
-            onAssetChange = onMediaAssetFieldChange,
-            onApiKeyChange = onMediaApiKeyChanged,
+            mediaState = mediaState,
             onConfirm = {
-                onMediaProviderConfirmed()
+                mediaState.callbacks.onConfirm()
                 showMediaConfigure = false
             },
             onBack = { showMediaConfigure = false },
@@ -166,10 +152,10 @@ fun MediaStep(
                     description =
                         "Allows you to dynamically create beautiful images and videos " +
                             "directly inside your chats via xAI integration.",
-                    isConfigured = isMediaConfigured,
+                    isConfigured = mediaState.isConfigured,
                     borderColor = borderColor,
                     onClick = {
-                        onMediaCapabilitySelected(MediaCapabilityUi.IMAGE)
+                        mediaState.callbacks.onCapabilitySelected(MediaCapabilityUi.IMAGE)
                         showMediaConfigure = true
                     },
                 )
@@ -179,10 +165,10 @@ fun MediaStep(
                     description =
                         "Enables dynamic music track creation in response to your prompts " +
                             "powered by Google AI model capabilities.",
-                    isConfigured = isMediaConfigured,
+                    isConfigured = mediaState.isConfigured,
                     borderColor = borderColor,
                     onClick = {
-                        onMediaCapabilitySelected(MediaCapabilityUi.MUSIC)
+                        mediaState.callbacks.onCapabilitySelected(MediaCapabilityUi.MUSIC)
                         showMediaConfigure = true
                     },
                 )
@@ -273,11 +259,6 @@ internal fun MediaStepLightPreview() {
     EnclaveTheme(darkTheme = false) {
         MediaStep(
             isTtsConfigured = false,
-            isMediaConfigured = false,
-            mediaProviderAssetDraft = MediaProviderAssetUi(),
-            mediaDiscovery = ApiModelDiscoveryUiState(),
-            mediaApiKey = "",
-            mediaDiscoveryError = null,
             ttsProviderAssetDraft = TtsProviderAssetUi(),
             ttsDiscovery = ApiModelDiscoveryUiState(),
             ttsApiKey = "",
@@ -293,17 +274,23 @@ internal fun MediaStepLightPreview() {
                     onClearProviderFilters = {},
                     onUpdateSortOption = {},
                 ),
-            onMediaAssetFieldChange = {},
-            onMediaApiKeyChanged = {},
-            onMediaProviderConfirmed = {},
-            onMediaCapabilitySelected = {},
-            mediaDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            mediaState =
+                MediaConfigureUiState(
+                    callbacks =
+                        MediaConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            onCapabilitySelected = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             onSkipMedia = {},
             onNext = {},
@@ -318,11 +305,6 @@ internal fun MediaStepDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         MediaStep(
             isTtsConfigured = true,
-            isMediaConfigured = false,
-            mediaProviderAssetDraft = MediaProviderAssetUi(),
-            mediaDiscovery = ApiModelDiscoveryUiState(),
-            mediaApiKey = "",
-            mediaDiscoveryError = null,
             ttsProviderAssetDraft = TtsProviderAssetUi(),
             ttsDiscovery = ApiModelDiscoveryUiState(),
             ttsApiKey = "",
@@ -338,17 +320,23 @@ internal fun MediaStepDarkPreview() {
                     onClearProviderFilters = {},
                     onUpdateSortOption = {},
                 ),
-            onMediaAssetFieldChange = {},
-            onMediaApiKeyChanged = {},
-            onMediaProviderConfirmed = {},
-            onMediaCapabilitySelected = {},
-            mediaDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            mediaState =
+                MediaConfigureUiState(
+                    callbacks =
+                        MediaConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            onCapabilitySelected = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             onSkipMedia = {},
             onNext = {},

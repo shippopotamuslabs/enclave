@@ -11,9 +11,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -48,11 +46,7 @@ fun OnboardingScreen(
     onTtsApiKeyChanged: (String) -> Unit,
     onTtsProviderConfirmed: () -> Unit,
     ttsDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
-    onMediaAssetFieldChange: (MediaProviderAssetUi) -> Unit,
-    onMediaApiKeyChanged: (String) -> Unit,
-    onMediaProviderConfirmed: () -> Unit,
-    onMediaCapabilitySelected: (MediaCapabilityUi) -> Unit,
-    mediaDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    mediaState: MediaConfigureUiState,
     onCompleteOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -148,11 +142,6 @@ fun OnboardingScreen(
                         2 ->
                             MediaStep(
                                 isTtsConfigured = uiState.isTtsConfigured,
-                                isMediaConfigured = uiState.isMediaConfigured,
-                                mediaProviderAssetDraft = uiState.mediaProviderAssetDraft,
-                                mediaDiscovery = uiState.mediaDiscovery,
-                                mediaApiKey = uiState.mediaApiKey,
-                                mediaDiscoveryError = uiState.mediaDiscoveryError,
                                 ttsProviderAssetDraft = uiState.ttsProviderAssetDraft,
                                 ttsDiscovery = uiState.ttsDiscovery,
                                 ttsApiKey = uiState.ttsApiKey,
@@ -161,11 +150,7 @@ fun OnboardingScreen(
                                 onTtsApiKeyChanged = onTtsApiKeyChanged,
                                 onTtsProviderConfirmed = onTtsProviderConfirmed,
                                 ttsDiscoveryCallbacks = ttsDiscoveryCallbacks,
-                                onMediaAssetFieldChange = onMediaAssetFieldChange,
-                                onMediaApiKeyChanged = onMediaApiKeyChanged,
-                                onMediaProviderConfirmed = onMediaProviderConfirmed,
-                                onMediaCapabilitySelected = onMediaCapabilitySelected,
-                                mediaDiscoveryCallbacks = mediaDiscoveryCallbacks,
+                                mediaState = mediaState,
                                 onSkipMedia = onSkipMedia,
                                 onNext = onNextStep,
                                 onPrevious = onPreviousStep,
@@ -224,17 +209,23 @@ internal fun OnboardingScreenLightPreview() {
                     onClearProviderFilters = {},
                     onUpdateSortOption = {},
                 ),
-            onMediaAssetFieldChange = {},
-            onMediaApiKeyChanged = {},
-            onMediaProviderConfirmed = {},
-            onMediaCapabilitySelected = {},
-            mediaDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            mediaState =
+                MediaConfigureUiState(
+                    callbacks =
+                        MediaConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            onCapabilitySelected = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             onCompleteOnboarding = {},
         )
@@ -284,17 +275,23 @@ internal fun OnboardingScreenDarkPreview() {
                     onClearProviderFilters = {},
                     onUpdateSortOption = {},
                 ),
-            onMediaAssetFieldChange = {},
-            onMediaApiKeyChanged = {},
-            onMediaProviderConfirmed = {},
-            onMediaCapabilitySelected = {},
-            mediaDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            mediaState =
+                MediaConfigureUiState(
+                    callbacks =
+                        MediaConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            onCapabilitySelected = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             onCompleteOnboarding = {},
         )

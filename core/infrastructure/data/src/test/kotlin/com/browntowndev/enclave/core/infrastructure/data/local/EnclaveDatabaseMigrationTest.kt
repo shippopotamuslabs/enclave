@@ -438,7 +438,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(7, db.openHelper.writableDatabase.version)
+            assertEquals(8, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -574,6 +574,58 @@ class EnclaveDatabaseMigrationTest {
         }
         assertEquals("session-1", sessionId)
         assertEquals("", workdir)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-7-8-001")
+    fun scnMigration7To8001_databaseMigration7To8DeletesImageSafetyClassifierRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-7-8",
+                7,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_7_8),
+                targetVersion = 8,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO utility_models (id, utility_type, model_file_format, " +
+                            "huggingface_model_name, remote_filename, local_filename, sha256, " +
+                            "size_in_bytes, updated_at, pending_sync, deleted) VALUES " +
+                            "('classifier-1', 'image_safety_classifier', 'ONNX', '', " +
+                            "'model_quantized.onnx', 'model_quantized.onnx', 'classifier-sha', 1, 1, 0, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO utility_models (id, utility_type, model_file_format, " +
+                            "huggingface_model_name, remote_filename, local_filename, sha256, " +
+                            "size_in_bytes, updated_at, pending_sync, deleted) VALUES " +
+                            "('whisper-1', 'whisper', 'BIN', 'ggerganov/whisper.cpp', " +
+                            "'ggml-base.en.bin', 'ggml-base.en.bin', 'whisper-sha', 1, 1, 0, 0)",
+                    )
+                },
+            )
+
+        assertEquals(8, migratedDb.version)
+
+        var classifierCount = -1
+        val classifierCursor =
+            migratedDb.query(
+                "SELECT COUNT(*) FROM utility_models WHERE utility_type='image_safety_classifier'",
+            )
+        classifierCursor.use {
+            if (it.moveToFirst()) {
+                classifierCount = it.getInt(0)
+            }
+        }
+        assertEquals(0, classifierCount)
+
+        var whisperFile: String? = null
+        val rowCursor =
+            migratedDb.query("SELECT local_filename FROM utility_models WHERE utility_type='whisper'")
+        rowCursor.use {
+            if (it.moveToFirst()) {
+                whisperFile = it.getString(0)
+            }
+        }
+        assertEquals("ggml-base.en.bin", whisperFile)
     }
 
     @Test

@@ -5,18 +5,19 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.byok.DeepSeekBaseUrlField
+import com.browntowndev.enclave.core.ui.component.byok.ProviderSelectionField
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
+import kotlin.test.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.jupiter.api.Tag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.test.assertEquals
-import com.browntowndev.enclave.core.ui.component.byok.DeepSeekBaseUrlField
-import com.browntowndev.enclave.core.ui.component.byok.ProviderSelectionField
 
 @RunWith(RobolectricTestRunner::class)
 @Tag("slow")

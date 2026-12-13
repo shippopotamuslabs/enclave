@@ -1,24 +1,27 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
-import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.ApiModelPricingFormat
-import com.browntowndev.enclave.domain.model.config.ApiModelSavedPricing
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 internal class ByokProvidersCoordinator
     @Inject
@@ -394,7 +397,7 @@ internal class ByokProvidersCoordinator
                                 provider = assetDraft.provider.toDomain(),
                                 modelId = presetDraft.modelId,
                             ),
-                        draft = presetDraft.toDomain(),
+                        draft = presetDraft.toApiPresetDraft(),
                     ).getOrThrow()
                 onSuccess()
             }
@@ -548,41 +551,6 @@ internal class ByokProvidersCoordinator
                 }
             }
         }
-
-        private fun ApiModelConfigUi.toDomain(): ApiPresetDraft =
-            ApiPresetDraft(
-                id = ApiModelConfigurationId(id),
-                credentialsId = ApiCredentialsId(credentialsId),
-                modelId = modelId,
-                isMultimodal = isMultimodal,
-                displayName = displayName,
-                maxTokens = maxTokens,
-                contextWindow = contextWindow,
-                temperature = temperature,
-                topP = topP,
-                topK = topK,
-                minP = minP,
-                frequencyPenalty = frequencyPenalty,
-                presencePenalty = presencePenalty,
-                maxTokensDisabled = maxTokensDisabled,
-                temperatureDisabled = temperatureDisabled,
-                topPDisabled = topPDisabled,
-                topKDisabled = topKDisabled,
-                minPDisabled = minPDisabled,
-                frequencyPenaltyDisabled = frequencyPenaltyDisabled,
-                presencePenaltyDisabled = presencePenaltyDisabled,
-                systemPrompt = systemPrompt,
-                reasoningEffort = reasoningEffort?.toDomain(),
-                includeReasoningContentOnRequest = includeReasoningContentOnRequest,
-                customHeaders = customHeaders.map { it.key to it.value },
-                openRouterRouting = openRouterRouting.toDomain(),
-                pricing =
-                    ApiModelSavedPricing(
-                        promptUsdPerMillion = ApiModelPricingFormat.parseUsdPerMillion(promptPriceUsdPerMillion),
-                        completionUsdPerMillion = ApiModelPricingFormat.parseUsdPerMillion(completionPriceUsdPerMillion),
-                        cachedPromptUsdPerMillion = ApiModelPricingFormat.parseUsdPerMillion(cachedPromptPriceUsdPerMillion),
-                    ),
-            )
 
         private fun connectionFingerprint(
             asset: ApiModelAssetUi,

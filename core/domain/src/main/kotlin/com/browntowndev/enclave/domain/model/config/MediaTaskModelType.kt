@@ -18,3 +18,26 @@ fun ModelType.toMediaTaskOrNull(): MediaTask? =
         ModelType.IMAGE_TO_VIDEO -> MediaTask.IMAGE_TO_VIDEO
         else -> null
     }
+
+fun MediaCapability.toModelType(): ModelType =
+    when (this) {
+        MediaCapability.IMAGE -> ModelType.IMAGE_GENERATION
+        MediaCapability.VIDEO -> ModelType.VIDEO_GENERATION
+        MediaCapability.MUSIC -> ModelType.MUSIC_GENERATION
+    }
+
+/**
+ * Model slots a media asset serves: one per selected task, falling back to
+ * the capability's legacy slot when no task is selected (e.g. MUSIC, which
+ * has no MediaTask). Shared by Settings and onboarding so default
+ * assignment and completion reporting derive slots identically.
+ */
+fun mediaModelTypesFor(
+    capability: MediaCapability,
+    tasks: Set<MediaTask>,
+): Set<ModelType> =
+    if (tasks.isNotEmpty()) {
+        tasks.map { it.toModelType() }.toSet()
+    } else {
+        setOf(capability.toModelType())
+    }

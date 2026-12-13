@@ -299,7 +299,6 @@ private fun OnboardingMediaSample(
     ) {
         MediaStep(
             isTtsConfigured = isTtsConfigured,
-            isMediaConfigured = isMediaConfigured,
             ttsProviderAssetDraft = TtsProviderAssetUi(),
             ttsDiscovery = ApiModelDiscoveryUiState(),
             ttsApiKey = "",
@@ -315,21 +314,24 @@ private fun OnboardingMediaSample(
                     onClearProviderFilters = {},
                     onUpdateSortOption = {},
                 ),
-            mediaProviderAssetDraft = MediaProviderAssetUi(),
-            mediaDiscovery = ApiModelDiscoveryUiState(),
-            mediaApiKey = "",
-            mediaDiscoveryError = null,
-            onMediaAssetFieldChange = {},
-            onMediaApiKeyChanged = {},
-            onMediaProviderConfirmed = {},
-            onMediaCapabilitySelected = {},
-            mediaDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            mediaState =
+                MediaConfigureUiState(
+                    isConfigured = isMediaConfigured,
+                    callbacks =
+                        MediaConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            onCapabilitySelected = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             onSkipMedia = {},
             onNext = {},

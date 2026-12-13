@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.domain.model.inference
 
+import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.config.MediaTask
+import com.browntowndev.enclave.domain.model.config.mediaModelTypesFor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -421,4 +424,88 @@ class ApiProviderModelPolicyTest {
         assertTrue(grok4NonReasoning.supportsFrequencyPenalty)
         assertTrue(grok4NonReasoning.supportsPresencePenalty)
     }
+    @Test
+    fun `filterMediaModels narrows by capability provider and required tasks` () {
+        val models =
+            listOf(
+                DiscoveredApiModel(id = "img-model", isImageGenerationCapable = true),
+                DiscoveredApiModel(id = "vid-model", isVideoGenerationCapable = true),
+                DiscoveredApiModel(id = "audio-model", isAudioGenerationCapable = true),
+                DiscoveredApiModel(
+                    id = "fal-ai/flux-pro/kontext",
+                    isImageGenerationCapable = true,
+                    tasks = setOf(MediaTask.EDIT_IMAGE),
+                ),
+            )
+
+        assertEquals(
+            listOf("img-model", "fal-ai/flux-pro/kontext"),
+            ApiProviderModelPolicy
+                .filterMediaModels(models, MediaCapability.IMAGE, ApiProvider.OPENAI)
+                .map { it.id },
+        )
+        assertEquals(
+            listOf("vid-model"),
+            ApiProviderModelPolicy
+                .filterMediaModels(models, MediaCapability.VIDEO, ApiProvider.OPENAI)
+                .map { it.id },
+        )
+        assertEquals(
+            listOf("audio-model"),
+            ApiProviderModelPolicy
+                .filterMediaModels(models, MediaCapability.MUSIC, ApiProvider.GOOGLE)
+                .map { it.id },
+        )
+        assertEquals(
+            listOf("fal-ai/flux-pro/kontext"),
+            ApiProviderModelPolicy
+                .filterMediaModels(
+                    models,
+                    MediaCapability.IMAGE,
+                    ApiProvider.FAL,
+                    requiredTasks = setOf(MediaTask.EDIT_IMAGE),
+                ).map { it.id },
+        )
+    }
+
+    @Test
+    fun `filterMediaModels FAL MUSIC uses id candidacy over the audio flag` () {
+        val models =
+            listOf(
+                DiscoveredApiModel(id = "fal-ai/stable-audio", isAudioGenerationCapable = true),
+                DiscoveredApiModel(id = "fal-ai/minimax/speech-02-hd", isAudioGenerationCapable = true),
+                DiscoveredApiModel(id = "fal-ai/ace-step"),
+            )
+
+        assertEquals(
+            listOf("fal-ai/stable-audio", "fal-ai/ace-step"),
+            ApiProviderModelPolicy
+                .filterMediaModels(models, MediaCapability.MUSIC, ApiProvider.FAL)
+                .map { it.id },
+        )
+    }
+
+    @Test
+    fun `mediaModelTypesFor derives slots from tasks with capability fallback` () {
+        assertEquals(
+            setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
+            mediaModelTypesFor(
+                MediaCapability.IMAGE,
+                setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
+            ),
+        )
+        assertEquals(
+            setOf(ModelType.IMAGE_TO_VIDEO),
+            mediaModelTypesFor(MediaCapability.VIDEO, setOf(MediaTask.IMAGE_TO_VIDEO)),
+        )
+        assertEquals(
+            setOf(ModelType.IMAGE_GENERATION),
+            mediaModelTypesFor(MediaCapability.IMAGE, emptySet()),
+        )
+        assertEquals(
+            setOf(ModelType.MUSIC_GENERATION),
+            mediaModelTypesFor(MediaCapability.MUSIC, emptySet()),
+        )
+    }
+
 }

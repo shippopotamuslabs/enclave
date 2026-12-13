@@ -235,37 +235,44 @@ fun OnboardingMediaConfigureNeoDarkPreview() {
 @Composable
 private fun OnboardingMediaConfigureSample() {
     MediaConfigureStep(
-        draft =
-            MediaProviderAssetUi(
-                displayName = "OpenAI Images",
-                provider = ApiProviderUi.OPENAI,
-                capability = MediaCapabilityUi.IMAGE,
-                tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE),
-                modelName = "dall-e-3",
-            ),
-        discovery =
-            ApiModelDiscoveryUiState(
-                models =
-                    listOf(
-                        DiscoveredApiModelUi(
-                            modelId = "dall-e-3",
-                            name = "DALL-E 3",
-                            tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE),
-                        ),
+        mediaState =
+            MediaConfigureUiState(
+                draft =
+                    MediaProviderAssetUi(
+                        displayName = "OpenAI Images",
+                        provider = ApiProviderUi.OPENAI,
+                        capability = MediaCapabilityUi.IMAGE,
+                        tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE),
+                        modelName = "dall-e-3",
+                    ),
+                discovery =
+                    ApiModelDiscoveryUiState(
+                        models =
+                            listOf(
+                                DiscoveredApiModelUi(
+                                    modelId = "dall-e-3",
+                                    name = "DALL-E 3",
+                                    tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE),
+                                ),
+                            ),
+                    ),
+                apiKey = "sk-test",
+                callbacks =
+                    MediaConfigureCallbacks(
+                        onAssetChange = {},
+                        onApiKeyChange = {},
+                        onConfirm = {},
+                        onCapabilitySelected = {},
+                        discoveryCallbacks =
+                            ModelDiscoveryFieldCallbacks(
+                                onFetchModels = {},
+                                onUpdateSearchQuery = {},
+                                onToggleProviderFilter = {},
+                                onClearProviderFilters = {},
+                                onUpdateSortOption = {},
+                            ),
                     ),
             ),
-        apiKey = "sk-test",
-        discoveryError = null,
-        discoveryCallbacks =
-            ModelDiscoveryFieldCallbacks(
-                onFetchModels = {},
-                onUpdateSearchQuery = {},
-                onToggleProviderFilter = {},
-                onClearProviderFilters = {},
-                onUpdateSortOption = {},
-            ),
-        onAssetChange = {},
-        onApiKeyChange = {},
         onConfirm = {},
         onBack = {},
     )

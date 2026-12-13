@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticError
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
-import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi as CoreApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
@@ -36,12 +36,18 @@ import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeFetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeLoggingPort
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -53,6 +59,48 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+
+/** Fetch fake that suspends until [gate] completes, so tests can mutate inputs mid-flight. */
+private class GatedFetchApiProviderModelsUseCase(
+    private val gatedResult: ApiModelCatalogResult,
+) : FetchApiProviderModelsUseCase {
+    val gate = CompletableDeferred<Unit>()
+
+    override suspend fun invoke(
+        provider: ApiProvider,
+        currentApiKey: String,
+        credentialAlias: String?,
+        baseUrl: String?,
+    ): ApiModelCatalogResult {
+        gate.await()
+        return gatedResult
+    }
+}
+
+/** Recording [SetDefaultModelUseCase] fake for media use-as-default assertions. */
+private class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
+    data class Args(
+        val modelType: ModelType,
+        val localConfigId: LocalModelConfigurationId?,
+        val apiConfigId: ApiModelConfigurationId?,
+        val ttsProviderId: TtsProviderId?,
+        val mediaProviderId: MediaProviderId?,
+        val liveVoiceProviderId: LiveVoiceProviderId?,
+    )
+
+    val calls = mutableListOf<Args>()
+
+    override suspend fun invoke(
+        modelType: ModelType,
+        localConfigId: LocalModelConfigurationId?,
+        apiConfigId: ApiModelConfigurationId?,
+        ttsProviderId: TtsProviderId?,
+        mediaProviderId: MediaProviderId?,
+        liveVoiceProviderId: LiveVoiceProviderId?,
+    ) {
+        calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
@@ -71,6 +119,7 @@ class OnboardingViewModelTest {
     private lateinit var discoverModels: DiscoverApiModelsUseCase
     private lateinit var saveTts: SaveTtsProviderUseCase
     private lateinit var saveMedia: SaveMediaProviderUseCase
+    private lateinit var fakeSetDefaultModel: FakeSetDefaultModelUseCase
 
     private lateinit var viewModel: OnboardingViewModel
 
@@ -89,6 +138,7 @@ class OnboardingViewModelTest {
         discoverModels = DiscoverApiModelsUseCase(fakeFetchModels, fakeFetchDetail)
         saveTts = SaveTtsProviderUseCase(fakeTtsRepository)
         saveMedia = SaveMediaProviderUseCase(fakeMediaRepository)
+        fakeSetDefaultModel = FakeSetDefaultModelUseCase()
 
         viewModel =
             OnboardingViewModel(
@@ -99,6 +149,7 @@ class OnboardingViewModelTest {
                 discoverApiModelsUseCase = discoverModels,
                 saveTtsProviderUseCase = saveTts,
                 saveMediaProviderUseCase = saveMedia,
+            setDefaultModelUseCase = fakeSetDefaultModel,
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                 applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
@@ -118,6 +169,7 @@ class OnboardingViewModelTest {
             discoverApiModelsUseCase = discoverModels,
             saveTtsProviderUseCase = saveTts,
             saveMediaProviderUseCase = saveMedia,
+                setDefaultModelUseCase = fakeSetDefaultModel,
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
@@ -190,7 +242,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-test-key")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
@@ -215,7 +267,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             // apiKey remains ""
             viewModel.onNextStep()
             advanceUntilIdle()
@@ -236,7 +288,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -294,7 +346,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -325,7 +377,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -401,7 +453,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -471,7 +523,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -530,7 +582,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -541,7 +593,7 @@ class OnboardingViewModelTest {
                 TtsProviderAssetUi(
                     id = "tts-id",
                     displayName = "My TTS",
-                    provider = CoreApiProviderUi.OPENAI,
+                    provider = ApiProviderUi.OPENAI,
                     voiceName = "voice",
                     credentialAlias = "openai",
                 )
@@ -553,14 +605,14 @@ class OnboardingViewModelTest {
                 MediaProviderAssetUi(
                     id = "media-id",
                     displayName = "My Media",
-                    provider = CoreApiProviderUi.OPENAI,
+                    provider = ApiProviderUi.OPENAI,
                     capability = MediaCapabilityUi.IMAGE,
                     modelName = "dall-e-3",
                     credentialAlias = "openai",
                 )
-            viewModel.onMediaAssetFieldChange(mediaDraft)
-            viewModel.onMediaApiKeyChanged("media-key")
-            viewModel.onMediaProviderConfirmed()
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(mediaDraft)
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
             advanceUntilIdle()
 
             // Verify no immediate save
@@ -601,7 +653,7 @@ class OnboardingViewModelTest {
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
                 assertEquals(ModelChoice.API, event.modelChoice)
                 val expectedSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
-                    ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
+                    ModelType.VISION + ModelType.IMAGE_GENERATION
                 assertEquals(expectedSlots, event.apiSlots)
                 cancelAndIgnoreRemainingEvents()
             }
@@ -717,7 +769,7 @@ class OnboardingViewModelTest {
 
             // Shared ProviderSelectionField logic: a custom base URL survives a
             // provider switch; only Zai/DeepSeek force their official defaults.
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             assertEquals("https://custom-api.com", viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
 
@@ -732,7 +784,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test-key")
             viewModel.onBaseUrlChanged("https://my-custom-endpoint.com")
             viewModel.onDiscoverModels()
@@ -756,7 +808,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onBaseUrlChanged("https://my-custom-endpoint.com")
             viewModel.onModelSelected("gpt-4o")
@@ -791,7 +843,7 @@ class OnboardingViewModelTest {
                         ),
                 )
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
@@ -848,7 +900,7 @@ class OnboardingViewModelTest {
                         ),
                 )
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
@@ -869,7 +921,7 @@ class OnboardingViewModelTest {
     fun `test connection transitions to SUCCESS then back to IDLE on key change`() =
         runTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
 
             viewModel.onTestApiProviderConnection()
@@ -884,7 +936,7 @@ class OnboardingViewModelTest {
     fun `failed test connection returns to IDLE and blank key never calls the use case`() =
         runTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
 
             viewModel.onTestApiProviderConnection()
             advanceUntilIdle()
@@ -905,22 +957,22 @@ class OnboardingViewModelTest {
             fakeFetchModels.result =
                 ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o")))
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
             viewModel.onModelSelected("gpt-4o")
 
-            viewModel.onProviderSelected(CoreApiProviderUi.ZAI)
+            viewModel.onProviderSelected(ApiProviderUi.ZAI)
 
             val zaiState = viewModel.uiState.value
-            assertEquals(CoreApiProviderUi.ZAI, zaiState.selectedProvider)
+            assertEquals(ApiProviderUi.ZAI, zaiState.selectedProvider)
             assertEquals("", zaiState.apiKey)
             assertEquals("", zaiState.apiModelPresetDraft.modelId)
             assertTrue(zaiState.apiModelDiscovery.models.isEmpty())
             assertEquals(ZaiEndpoint.PUBLIC.baseUrl, zaiState.apiModelAssetDraft.baseUrl)
 
-            viewModel.onProviderSelected(CoreApiProviderUi.DEEPSEEK)
+            viewModel.onProviderSelected(ApiProviderUi.DEEPSEEK)
             assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
 
@@ -943,7 +995,7 @@ class OnboardingViewModelTest {
                     ),
                 )
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onModelSelected("openrouter/gpt-4o")
 
@@ -976,14 +1028,14 @@ class OnboardingViewModelTest {
                             DiscoveredApiModel(id = "plain-model"),
                         ),
                 )
-            viewModel.onMediaApiKeyChanged("sk-test")
-            viewModel.onMediaAssetFieldChange(
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("sk-test")
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
                 MediaProviderAssetUi(
-                    provider = CoreApiProviderUi.OPENAI,
+                    provider = ApiProviderUi.OPENAI,
                     capability = MediaCapabilityUi.IMAGE,
                 ),
             )
-            viewModel.onFetchMediaModels()
+            viewModel.mediaCoordinator.onFetchMediaModels()
             advanceUntilIdle()
 
             assertEquals(
@@ -1001,16 +1053,16 @@ class OnboardingViewModelTest {
                     id = "fal-ai/flux",
                     tasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE),
                 )
-            viewModel.onMediaApiKeyChanged("fal-key")
-            viewModel.onMediaAssetFieldChange(
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("fal-key")
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
                 MediaProviderAssetUi(
-                    provider = CoreApiProviderUi.FAL,
+                    provider = ApiProviderUi.FAL,
                     capability = MediaCapabilityUi.IMAGE,
                 ),
             )
             advanceUntilIdle()
 
-            viewModel.onMediaAssetFieldChange(
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
                 viewModel.uiState.value.mediaProviderAssetDraft.copy(modelName = "fal-ai/flux"),
             )
             advanceUntilIdle()
@@ -1035,7 +1087,7 @@ class OnboardingViewModelTest {
                 )
             viewModel.onTtsApiKeyChanged("google-key")
             viewModel.onTtsAssetFieldChange(
-                TtsProviderAssetUi(provider = CoreApiProviderUi.GOOGLE),
+                TtsProviderAssetUi(provider = ApiProviderUi.GOOGLE),
             )
             viewModel.onFetchTtsModels()
             advanceUntilIdle()
@@ -1047,40 +1099,186 @@ class OnboardingViewModelTest {
             assertFalse(viewModel.uiState.value.ttsDiscovery.isLoading)
         }
 
+    @Test
+    fun `media provider switch clears stale model and tasks and unconfirms` () =
+        runTest {
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    id = "media-id",
+                    displayName = "My Media",
+                    provider = ApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.IMAGE,
+                    tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE),
+                    modelName = "dall-e-3",
+                    credentialAlias = "openai",
+                ),
+            )
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isMediaConfigured)
+
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                viewModel.uiState.value.mediaProviderAssetDraft.copy(provider = ApiProviderUi.FAL),
+            )
+            advanceUntilIdle()
+
+            val draft = viewModel.uiState.value.mediaProviderAssetDraft
+            assertEquals(ApiProviderUi.FAL, draft.provider)
+            assertEquals("", draft.modelName)
+            assertTrue(draft.tasks.isEmpty())
+            assertFalse(viewModel.uiState.value.isMediaConfigured)
+        }
+
+    @Test
+    fun `media useAsDefault assigns defaults per task on completion` () =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    id = "media-id",
+                    displayName = "My Media",
+                    provider = ApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.IMAGE,
+                    tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE, MediaTaskUi.EDIT_IMAGE),
+                    modelName = "dall-e-3",
+                    credentialAlias = "openai",
+                    useAsDefault = true,
+                ),
+            )
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(1, fakeMediaRepository.savedCalls.size)
+                assertEquals(
+                    setOf(
+                        FakeSetDefaultModelUseCase.Args(
+                            ModelType.IMAGE_GENERATION, null, null, null, MediaProviderId("media-id"), null,
+                        ),
+                        FakeSetDefaultModelUseCase.Args(
+                            ModelType.IMAGE_EDIT, null, null, null, MediaProviderId("media-id"), null,
+                        ),
+                    ),
+                    fakeSetDefaultModel.calls.toSet(),
+                )
+                val event = awaitItem() as OnboardingEvent.NavigateToChat
+                assertEquals(
+                    setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
+                    event.apiSlots,
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `media MUSIC capability derives MUSIC slot without image slots` () =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.mediaCoordinator.onMediaCapabilitySelected(MediaCapabilityUi.MUSIC)
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    id = "music-id",
+                    displayName = "My Music",
+                    provider = ApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.MUSIC,
+                    modelName = "music-model",
+                ),
+            )
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertTrue(fakeSetDefaultModel.calls.isEmpty())
+                val event = awaitItem() as OnboardingEvent.NavigateToChat
+                assertEquals(setOf(ModelType.MUSIC_GENERATION), event.apiSlots)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
     fun `leaving Zai adopts the new provider default base URL`() =
         runTest {
-            viewModel.onProviderSelected(CoreApiProviderUi.ZAI)
+            viewModel.onProviderSelected(ApiProviderUi.ZAI)
             viewModel.onBaseUrlChanged("https://api.z.ai/api/coding/paas/v4")
 
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
 
             assertEquals(null, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
-
     @Test
     fun `stale discovery result is discarded after provider switch`() =
         runTest {
             fakeFetchModels.result =
                 ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o")))
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onDiscoverModels()
 
             // Switch provider before the in-flight discovery completes.
-            viewModel.onProviderSelected(CoreApiProviderUi.ANTHROPIC)
+            viewModel.onProviderSelected(ApiProviderUi.ANTHROPIC)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertEquals(CoreApiProviderUi.ANTHROPIC, state.selectedProvider)
+            assertEquals(ApiProviderUi.ANTHROPIC, state.selectedProvider)
             assertTrue(state.apiModelDiscovery.models.isEmpty())
+        }
+
+    @Test
+    fun `stale discovery result is discarded after api key change`() =
+        runTest {
+            val gatedFetch =
+                GatedFetchApiProviderModelsUseCase(
+                    ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o"))),
+                )
+            val gatedViewModel =
+                OnboardingViewModel(
+                    confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
+                    setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
+                    completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
+                    bulkAssignApiProviderUseCase = fakeBulkAssign,
+                    discoverApiModelsUseCase = DiscoverApiModelsUseCase(gatedFetch, fakeFetchDetail),
+                    saveTtsProviderUseCase = saveTts,
+                    saveMediaProviderUseCase = saveMedia,
+                    setDefaultModelUseCase = fakeSetDefaultModel,
+                    resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+                    testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
+                    applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
+                    fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
+                    fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+                    loggingPort = fakeLogging,
+                )
+            gatedViewModel.onModelChoiceSelected(ModelChoice.API)
+            gatedViewModel.onProviderSelected(ApiProviderUi.OPENAI)
+            gatedViewModel.onApiKeyChanged("sk-first")
+            gatedViewModel.onDiscoverModels()
+
+            // Change the key while discovery is in flight, then let it complete.
+            gatedViewModel.onApiKeyChanged("sk-second")
+            gatedFetch.gate.complete(Unit)
+            advanceUntilIdle()
+
+            val state = gatedViewModel.uiState.value
+            assertTrue(state.apiModelDiscovery.models.isEmpty())
+            assertFalse(state.apiModelDiscovery.isLoading)
         }
 
     @Test
     fun `stale connection test result does not mark success after key change`() =
         runTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-first")
             viewModel.onTestApiProviderConnection()
 
@@ -1104,7 +1302,7 @@ class OnboardingViewModelTest {
             viewModel.onTtsAssetFieldChange(
                 TtsProviderAssetUi(
                     displayName = "Fal TTS",
-                    provider = CoreApiProviderUi.FAL,
+                    provider = ApiProviderUi.FAL,
                     voiceName = "Wise_Woman",
                 ),
             )
