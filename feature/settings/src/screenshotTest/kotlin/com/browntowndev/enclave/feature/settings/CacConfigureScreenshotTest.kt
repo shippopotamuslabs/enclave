@@ -127,6 +127,7 @@ private fun CacConfigureEmptySample() {
             onCacDefaultEnvironmentChange = {},
             onCacProjectChange = {},
             onClearCacMcpPassword = {},
+            onTestCacConnection = {},
             onRemoveCacSettings = {},
             onSaveCacSettings = {},
         )
@@ -153,6 +154,71 @@ private fun CacConfigureSample() {
             onCacDefaultEnvironmentChange = {},
             onCacProjectChange = {},
             onClearCacMcpPassword = {},
+            onTestCacConnection = {},
+            onRemoveCacSettings = {},
+            onSaveCacSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacConfigureSuccess Tonal Light", showBackground = true)
+@Composable
+fun CacConfigureSuccessTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacConfigureSuccessSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacConfigureSuccess Tonal Dark", showBackground = true)
+@Composable
+fun CacConfigureSuccessTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        EnclaveGlassHost { CacConfigureSuccessSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacConfigureSuccess Neo Light", showBackground = true)
+@Composable
+fun CacConfigureSuccessNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacConfigureSuccessSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacConfigureSuccess Neo Dark", showBackground = true)
+@Composable
+fun CacConfigureSuccessNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        EnclaveGlassHost { CacConfigureSuccessSample() }
+    }
+}
+
+@Composable
+private fun CacConfigureSuccessSample() {
+    CompositionLocalProvider(
+        LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
+    ) {
+        CacConfigureScreen(
+            editorState =
+                CacEditorUiState(
+                    url = "https://daemon.example.com",
+                    passwordPresent = true,
+                    connectionTestStatus = CacConnectionTestStatus.SUCCESS,
+                    environments = listOf("stratum", "cac-live-test", "default"),
+                    defaultEnvironment = "stratum",
+                    defaultProject = "cac-live-test",
+                ),
+            onNavigateBack = {},
+            onCacUrlChange = {},
+            onCacPasswordChange = {},
+            onCacDefaultEnvironmentChange = {},
+            onCacProjectChange = {},
+            onClearCacMcpPassword = {},
+            onTestCacConnection = {},
             onRemoveCacSettings = {},
             onSaveCacSettings = {},
         )

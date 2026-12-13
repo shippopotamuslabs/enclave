@@ -1,14 +1,20 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.cac.CacConnectionTestRequest
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.cac.TestCacConnectionUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
+import com.browntowndev.enclave.domain.model.cac.CacConnectionTestResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.net.URI
 import javax.inject.Inject
 
 /**
@@ -23,6 +29,7 @@ internal class SettingsCacDelegate
     constructor(
         private val preferencesUseCases: SettingsPreferencesUseCases,
         private val cloudSyncControlUseCase: CloudSyncControlUseCase,
+        private val testCacConnectionUseCase: TestCacConnectionUseCase,
         private val errorHandler: ViewModelErrorHandler,
     ) {
         fun buildCacEditorUiState(
@@ -36,6 +43,7 @@ internal class SettingsCacDelegate
                 passwordPresent = persisted.cacPasswordPresent,
                 connectionTestStatus = transient.connectionTestStatus,
                 connectionTestFingerprint = transient.connectionTestFingerprint,
+                connectionTestDiagnostic = transient.connectionTestDiagnostic,
                 environments = transient.environments,
                 defaultEnvironment = transient.defaultEnvironment ?: persisted.cacConfig.defaultEnvironment,
                 defaultProject = transient.defaultProject ?: persisted.cacConfig.defaultProject,
@@ -57,6 +65,7 @@ internal class SettingsCacDelegate
                 val nextStatus = state.connectionTestStatusForFingerprint(fingerprint)
                 state.copy(
                     url = url,
+                    connectionTestDiagnostic = null,
                     connectionTestStatus = nextStatus,
                     connectionTestFingerprint = if (nextStatus == CacConnectionTestStatus.SUCCESS) fingerprint else null,
                 )
@@ -79,6 +88,7 @@ internal class SettingsCacDelegate
                     )
                 val nextStatus = state.connectionTestStatusForFingerprint(fingerprint)
                 state.copy(
+                    connectionTestDiagnostic = null,
                     connectionTestStatus = nextStatus,
                     connectionTestFingerprint = if (nextStatus == CacConnectionTestStatus.SUCCESS) fingerprint else null,
                 )
@@ -104,6 +114,7 @@ internal class SettingsCacDelegate
                 it.copy(
                     connectionTestStatus = CacConnectionTestStatus.TESTING,
                     connectionTestFingerprint = null,
+                    connectionTestDiagnostic = null,
                 )
             }
         }
@@ -113,6 +124,7 @@ internal class SettingsCacDelegate
             currentCacPassword: MutableStateFlow<String>,
             editorState: CacEditorUiState,
             environments: List<String>,
+            diagnostic: CacConnectionDiagnostic? = null,
         ) {
             val fingerprint =
                 cacConnectionFingerprint(
@@ -120,21 +132,97 @@ internal class SettingsCacDelegate
                     password = currentCacPassword.value,
                     passwordPresent = editorState.passwordPresent,
                 )
-            cacState.update {
-                it.copy(
+            cacState.update { state ->
+                // Preserve the effective selection when the daemon still lists
+                // it; otherwise clear transiently (empty string overrides the
+                // persisted fallback) so the picker never shows a stale name.
+                val effectiveSelection = state.defaultEnvironment ?: editorState.defaultEnvironment
+                val preservedSelection =
+                    if (effectiveSelection in environments) state.defaultEnvironment else ""
+                state.copy(
                     environments = environments,
+                    defaultEnvironment = preservedSelection,
                     connectionTestStatus = CacConnectionTestStatus.SUCCESS,
                     connectionTestFingerprint = fingerprint,
+                    connectionTestDiagnostic = diagnostic?.toUi(),
                 )
             }
         }
 
-        fun onCacConnectionTestFailed(cacState: MutableStateFlow<CacTransientState>) {
+        fun onCacConnectionTestFailed(
+            cacState: MutableStateFlow<CacTransientState>,
+            diagnostic: CacConnectionDiagnostic? = null,
+        ) {
             cacState.update {
                 it.copy(
                     connectionTestStatus = CacConnectionTestStatus.IDLE,
                     connectionTestFingerprint = null,
+                    connectionTestDiagnostic = diagnostic?.toUi(),
                 )
+            }
+        }
+
+        /**
+         * Runs one CAC connection test against the values currently in the
+         * editor (ENC-383), mirroring the BYOK coordinator shape. Exactly
+         * one attempt: the use case owns the single-attempt policy, and the
+         * TESTING guard here keeps a double-tap from starting a second.
+         * The port contract returns typed failures instead of throwing; an
+         * escaping exception is mapped to TRANSPORT_IO so the editor never
+         * sticks in TESTING.
+         */
+        fun onCacTestConnection(
+            scope: CoroutineScope,
+            tag: String,
+            cacState: MutableStateFlow<CacTransientState>,
+            currentCacPassword: MutableStateFlow<String>,
+            editorState: CacEditorUiState,
+            onShowSnackbar: (String) -> Unit,
+        ) {
+            if (editorState.connectionTestStatus == CacConnectionTestStatus.TESTING) return
+            if (editorState.url.isBlank() || !editorState.hasPassword) return
+            onCacConnectionTestStarted(cacState)
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(tag, "Failed to test CAC connection", "Connection test failed"),
+            ) {
+                var handledByErrorHandler = false
+                val result =
+                    try {
+                        testCacConnectionUseCase(
+                            CacConnectionTestRequest(
+                                url = editorState.url.takeIf { it.isNotBlank() },
+                                enteredPassword = currentCacPassword.value.takeIf { it.isNotBlank() },
+                            ),
+                        )
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        handledByErrorHandler = true
+                        errorHandler.handleError(tag, "Failed to test CAC connection", error, "Connection test failed")
+                        CacConnectionTestResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
+                    }
+                when (result) {
+                    is CacConnectionTestResult.Success -> {
+                        onCacConnectionTestSucceeded(
+                            cacState = cacState,
+                            currentCacPassword = currentCacPassword,
+                            editorState = editorState,
+                            environments = result.environments.map { it.name },
+                            diagnostic = result.diagnostic,
+                        )
+                        result.diagnostic?.let { diagnostic ->
+                            onShowSnackbar(cacConnectionCopy(diagnostic.toUi(), cacDaemonHost(editorState.url)))
+                        }
+                    }
+                    is CacConnectionTestResult.Failure -> {
+                        onCacConnectionTestFailed(cacState, result.diagnostic)
+                        // An escaping exception was already reported (and shown)
+                        // by the error handler above; typed failures show here.
+                        if (!handledByErrorHandler) {
+                            onShowSnackbar(cacConnectionCopy(result.diagnostic.toUi(), cacDaemonHost(editorState.url)))
+                        }
+                    }
+                }
             }
         }
 
@@ -188,6 +276,7 @@ internal class SettingsCacDelegate
                     it.copy(
                         connectionTestStatus = CacConnectionTestStatus.IDLE,
                         connectionTestFingerprint = null,
+                        connectionTestDiagnostic = null,
                     )
                 }
             }
@@ -237,7 +326,46 @@ internal fun cacConnectionFingerprint(
     url: String,
     password: String,
     passwordPresent: Boolean,
-): String =
-    "${url.trim()}|${password.trim().ifBlank { if (passwordPresent) STORED_CAC_PASSWORD_PART else "" }}"
+): String = "${url.trim()}|${password.trim().ifBlank { if (passwordPresent) STORED_CAC_PASSWORD_PART else "" }}"
 
 private const val STORED_CAC_PASSWORD_PART = "<stored-cac-mcp-password>"
+
+/**
+ * Display copy for a CAC connection-test diagnostic (ENC-383). Presentation
+ * layer only: domain carries the typed code, this maps it to words. The
+ * unreachable copy names the daemon host when one can be parsed.
+ */
+internal fun cacConnectionCopy(
+    diagnostic: CacConnectionDiagnosticUi,
+    daemonHost: String?,
+): String =
+    when (diagnostic) {
+        CacConnectionDiagnosticUi.NOT_CONFIGURED -> "Enter a daemon URL and MCP password first."
+        CacConnectionDiagnosticUi.INVALID_URL -> "Enter a valid https address. The /mcp path gets added for you."
+        CacConnectionDiagnosticUi.UNAUTHORIZED ->
+            "MCP password rejected. Enter the CAC_MCP_PASSWORD value from the daemon configuration."
+        CacConnectionDiagnosticUi.UNREACHABLE ->
+            if (daemonHost.isNullOrBlank()) {
+                "Couldn't reach the daemon. Check the address, and that the daemon is running."
+            } else {
+                "Couldn't reach " + daemonHost + ". Check the address, and that the daemon is running."
+            }
+        CacConnectionDiagnosticUi.NOT_MCP_ENDPOINT -> "That address answered, but it is not a CAC daemon."
+        CacConnectionDiagnosticUi.TRANSPORT_IO -> "The connection dropped while testing. Try again."
+        CacConnectionDiagnosticUi.ENV_LIST_FAILED -> "Connected. Listing environments failed, so the picker is empty."
+    }
+
+/** Maps the domain diagnostic onto its UI-layer mirror for editor state. */
+internal fun CacConnectionDiagnostic.toUi(): CacConnectionDiagnosticUi =
+    when (this) {
+        CacConnectionDiagnostic.NOT_CONFIGURED -> CacConnectionDiagnosticUi.NOT_CONFIGURED
+        CacConnectionDiagnostic.INVALID_URL -> CacConnectionDiagnosticUi.INVALID_URL
+        CacConnectionDiagnostic.UNAUTHORIZED -> CacConnectionDiagnosticUi.UNAUTHORIZED
+        CacConnectionDiagnostic.UNREACHABLE -> CacConnectionDiagnosticUi.UNREACHABLE
+        CacConnectionDiagnostic.NOT_MCP_ENDPOINT -> CacConnectionDiagnosticUi.NOT_MCP_ENDPOINT
+        CacConnectionDiagnostic.TRANSPORT_IO -> CacConnectionDiagnosticUi.TRANSPORT_IO
+        CacConnectionDiagnostic.ENV_LIST_FAILED -> CacConnectionDiagnosticUi.ENV_LIST_FAILED
+    }
+
+/** Host portion of [url] for copy, or null when unparseable. Never carries credentials. */
+internal fun cacDaemonHost(url: String): String? = runCatching { URI(url.trim()).host }.getOrNull()

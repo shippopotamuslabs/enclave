@@ -11,8 +11,6 @@ import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.domain.model.config.*
-import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -108,9 +106,12 @@ class SettingsViewModelEventTest {
                 createVaultUseCase,
                 FakeUnlockVaultFromStoredMetadataUseCase(),
                 FakeStartCloudSyncListeningUseCase(),
-                com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase(cryptoManager),
-                com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase(vaultMetadataPort),
-                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(cloudSyncPort),
+                com.browntowndev.enclave.application.usecase.security
+                    .VaultCryptoUseCase(cryptoManager),
+                com.browntowndev.enclave.application.usecase.security
+                    .VaultMetadataUseCase(vaultMetadataPort),
+                com.browntowndev.enclave.application.usecase.sync
+                    .CloudSyncControlUseCase(cloudSyncPort),
             )
         val memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler)
         val localModelsDelegate =
@@ -128,14 +129,26 @@ class SettingsViewModelEventTest {
         val searchDelegate =
             SettingsSearchDelegate(
                 settingsUseCases.preferences,
-                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(com.browntowndev.enclave.core.testing.FakeCloudSyncPort()),
+                com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(
+                    com.browntowndev.enclave.core.testing
+                        .FakeCloudSyncPort(),
+                ),
                 errorHandler,
             )
         val cacDelegate =
             SettingsCacDelegate(
                 settingsUseCases.preferences,
                 com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase(
-                    com.browntowndev.enclave.core.testing.FakeCloudSyncPort(),
+                    com.browntowndev.enclave.core.testing
+                        .FakeCloudSyncPort(),
+                ),
+                com.browntowndev.enclave.application.usecase.cac.TestCacConnectionUseCase(
+                    com.browntowndev.enclave.core.testing
+                        .FakeSettingsPort(),
+                    com.browntowndev.enclave.core.testing
+                        .FakeCacCredentialPort(),
+                    com.browntowndev.enclave.core.testing
+                        .FakeCacConnectionTesterPort(),
                 ),
                 errorHandler,
             )

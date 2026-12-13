@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveApiKeyField
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
@@ -69,6 +72,7 @@ internal fun CacConfigureRoute(
         onCacDefaultEnvironmentChange = viewModel::onCacDefaultEnvironmentChange,
         onCacProjectChange = viewModel::onCacProjectChange,
         onClearCacMcpPassword = viewModel::onClearCacMcpPassword,
+        onTestCacConnection = viewModel::onTestCacConnection,
         onRemoveCacSettings = { onSuccess ->
             viewModel.onRemoveCacSettings(onSuccess = onSuccess)
         },
@@ -87,6 +91,7 @@ internal fun CacConfigureScreen(
     onCacDefaultEnvironmentChange: (String) -> Unit,
     onCacProjectChange: (String) -> Unit,
     onClearCacMcpPassword: () -> Unit,
+    onTestCacConnection: () -> Unit,
     onRemoveCacSettings: (onSuccess: () -> Unit) -> Unit,
     onSaveCacSettings: (onSuccess: () -> Unit) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -94,6 +99,8 @@ internal fun CacConfigureScreen(
     var environmentDropdownExpanded by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     val showRemove = editorState.passwordPresent || editorState.url.isNotBlank()
+    val isTesting = editorState.connectionTestStatus == CacConnectionTestStatus.TESTING
+    val canTestConnection = editorState.url.isNotBlank() && editorState.hasPassword && !isTesting
 
     ProviderConfigureScaffold(
         title = "Remote Coding",
@@ -110,6 +117,7 @@ internal fun CacConfigureScreen(
             placeholder = { Text("Daemon address") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            enabled = !isTesting,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -120,8 +128,52 @@ internal fun CacConfigureScreen(
             keyPresent = editorState.passwordPresent,
             onClearKey = onClearCacMcpPassword,
             hintWhenEmpty = CAC_MCP_PASSWORD_HINT,
+            enabled = !isTesting,
             modifier = Modifier.fillMaxWidth(),
         )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EnclaveTextButton(
+                onClick = onTestCacConnection,
+                enabled = canTestConnection,
+            ) {
+                when (editorState.connectionTestStatus) {
+                    CacConnectionTestStatus.TESTING -> {
+                        EnclaveCircularProgressIndicator(
+                            modifier = Modifier.padding(end = 8.dp).size(16.dp),
+                        )
+                        Text("Testing connection\u2026")
+                    }
+                    CacConnectionTestStatus.SUCCESS -> {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 4.dp).size(16.dp),
+                        )
+                        Text("Connection successful")
+                    }
+                    CacConnectionTestStatus.IDLE -> Text("Test connection")
+                }
+            }
+        }
+
+        editorState.connectionTestDiagnostic?.let { diagnostic ->
+            Text(
+                text = cacConnectionCopy(diagnostic, cacDaemonHost(editorState.url)),
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color =
+                    if (diagnostic == CacConnectionDiagnosticUi.ENV_LIST_FAILED) {
+                        EnclaveThemeAccessor.colors.textMuted
+                    } else {
+                        EnclaveThemeAccessor.colors.error
+                    },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         ExposedDropdownMenuBox(
             expanded = environmentDropdownExpanded,
@@ -227,6 +279,7 @@ fun CacConfigureScreenPreview() {
             onCacDefaultEnvironmentChange = {},
             onCacProjectChange = {},
             onClearCacMcpPassword = {},
+            onTestCacConnection = {},
             onRemoveCacSettings = {},
             onSaveCacSettings = {},
         )
