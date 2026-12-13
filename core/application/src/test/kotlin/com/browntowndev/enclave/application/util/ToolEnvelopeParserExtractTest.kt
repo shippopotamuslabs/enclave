@@ -1,12 +1,29 @@
 package com.browntowndev.enclave.application.util
 
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
+import com.browntowndev.enclave.domain.model.inference.ExtractDepth
+import com.browntowndev.enclave.domain.model.inference.ExtractFormat
+import com.browntowndev.enclave.domain.model.inference.WebExtractParams
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import kotlin.test.assertFailsWith
 
 class ToolEnvelopeParserExtractTest {
+    private val fakeCodecPort = FakeToolArgumentsCodecPort()
+
+    @BeforeEach
+    fun installFakeCodecPort() {
+        ToolEnvelopeParser.codecPortProvider = { fakeCodecPort }
+    }
+
+    @AfterEach
+    fun resetCodecPort() {
+        ToolEnvelopeParser.codecPortProvider = null
+    }
+
     @Test
     fun `requireSupportedTool accepts web_extract`() {
         assertDoesNotThrow { ToolEnvelopeParser.requireSupportedTool("web_extract") }
@@ -14,6 +31,8 @@ class ToolEnvelopeParserExtractTest {
 
     @Test
     fun `buildExtractArgumentsJson serializes urls and defaults`() {
+        // Wire JSON is owned by the infrastructure codec (ENC-686); the facade
+        // delegates to the installed codec port with defaulted params.
         val json =
             ToolEnvelopeParser.buildExtractArgumentsJson(
                 urls = listOf("https://example.com"),
@@ -21,10 +40,17 @@ class ToolEnvelopeParserExtractTest {
                 format = null,
             )
 
-        assertTrue(json.contains("\"urls\""), "JSON should contain 'urls' key")
-        assertTrue(json.contains("https://example.com"), "JSON should contain the URL")
-        assertTrue(json.contains("\"extract_depth\":\"basic\""), "extract_depth should default to 'basic'")
-        assertTrue(json.contains("\"format\":\"markdown\""), "format should default to 'markdown'")
+        assertEquals(fakeCodecPort.encodeResult, json)
+        assertEquals(
+            listOf(
+                WebExtractParams(
+                    urls = listOf("https://example.com"),
+                    extract_depth = ExtractDepth.basic,
+                    format = ExtractFormat.markdown,
+                ),
+            ),
+            fakeCodecPort.encodedParams,
+        )
     }
 
     @Test
@@ -36,10 +62,17 @@ class ToolEnvelopeParserExtractTest {
                 format = "text",
             )
 
-        assertTrue(json.contains("https://example.com"), "JSON should contain first URL")
-        assertTrue(json.contains("https://example.org"), "JSON should contain second URL")
-        assertTrue(json.contains("\"extract_depth\":\"advanced\""), "extract_depth should be 'advanced'")
-        assertTrue(json.contains("\"format\":\"text\""), "format should be 'text'")
+        assertEquals(fakeCodecPort.encodeResult, json)
+        assertEquals(
+            listOf(
+                WebExtractParams(
+                    urls = listOf("https://example.com", "https://example.org"),
+                    extract_depth = ExtractDepth.advanced,
+                    format = ExtractFormat.text,
+                ),
+            ),
+            fakeCodecPort.encodedParams,
+        )
     }
 
     @Test

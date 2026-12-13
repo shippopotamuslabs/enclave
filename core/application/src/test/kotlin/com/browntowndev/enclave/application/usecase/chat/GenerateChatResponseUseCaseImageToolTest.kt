@@ -7,22 +7,25 @@ import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerP
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.FakeInferenceFactory
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakeInferenceService
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.application.usecase.media.MediaToolDefinitionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
+import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
@@ -431,6 +434,8 @@ class GenerateChatResponseUseCaseImageToolTest {
     ): GenerateChatResponseUseCase {
         val directExecutor =
             DirectChatInferenceExecutor(
+                monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                 inferenceFactory = inferenceFactory,
                 activeModelProvider = activeModelProvider,
                 messageRepository = messageRepository,
@@ -440,7 +445,7 @@ class GenerateChatResponseUseCaseImageToolTest {
                 promptComposer = FakePromptComposer(),
                 defaultModelRepository = FakeDefaultModelPort(),
                 mediaProviderRepository = FakeMediaProviderPort(),
-                mediaToolDefinitionFactory = MediaToolDefinitionFactory(GetProviderCapabilitiesUseCase()),
+                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
                 getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
                 searchIntentClassifier = FakeSearchIntentClassifier(),
                 toolExecutor = FakeToolExecutor(),

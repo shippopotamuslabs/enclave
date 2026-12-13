@@ -4,6 +4,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeField
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
 import com.browntowndev.enclave.application.usecase.inference.InstallToolEnvelopeParserUseCase
+import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
+import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.application.util.ToolEnvelopeParser
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -13,20 +15,26 @@ class ToolEnvelopeParserFacadeInstallerTest {
     @AfterEach
     fun resetToolEnvelopeParserPort() {
         ToolEnvelopeParser.portProvider = null
+        ToolEnvelopeParser.codecPortProvider = null
     }
 
     @Test
     fun install_wiresFacadeToInjectedPort() {
         val port = RecordingToolEnvelopeParserPort()
 
+        val codecPort = FakeToolArgumentsCodecPort()
         ToolEnvelopeParserFacadeInstaller(
-            InstallToolEnvelopeParserUseCase(port),
+            InstallToolEnvelopeParserUseCase(port, codecPort),
         ).install()
 
         val envelope = ToolEnvelopeParser.extractLocalToolEnvelope("raw")
 
         assertEquals(listOf("raw"), port.parseCalls)
         assertEquals("web_search", envelope?.toolName)
+
+        // The installer also wires the codec port the facade builders delegate to.
+        ToolEnvelopeParser.buildArgumentsJson("hello")
+        assertEquals(listOf<com.browntowndev.enclave.domain.model.inference.ToolParameters>(WebSearchParams(query = "hello")), codecPort.encodedParams)
     }
 
     private class RecordingToolEnvelopeParserPort : ToolEnvelopeParserPort {
@@ -34,8 +42,7 @@ class ToolEnvelopeParserFacadeInstallerTest {
 
         override fun parse(
             raw: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): ToolEnvelopeBatch {
             parseCalls.add(raw)
             return ToolEnvelopeBatch(
@@ -57,8 +64,7 @@ class ToolEnvelopeParserFacadeInstallerTest {
         override fun coerceProviderArguments(
             toolName: String,
             argsJson: String,
-            toolSemanticsJson: String,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): ToolEnvelopeField =
             ToolEnvelopeField(
                 toolName = toolName,
@@ -67,9 +73,21 @@ class ToolEnvelopeParserFacadeInstallerTest {
                 repairs = emptyList(),
             )
 
+        override fun coerceProviderArguments(
+            toolName: String,
+            arguments: Map<String, *>,
+            toolNames: Collection<String>,
+        ): ToolEnvelopeField =
+            ToolEnvelopeField(
+                toolName = toolName,
+                argumentsJson = "{}",
+                repaired = false,
+                repairs = emptyList(),
+            )
+
         override fun hasLocalToolContract(
             systemPrompt: String?,
-            toolCatalogJson: String,
+            toolNames: Collection<String>,
         ): Boolean = false
 
         override fun buildToolResultMessage(resultJson: String): String = "<tool_result>$resultJson</tool_result>"

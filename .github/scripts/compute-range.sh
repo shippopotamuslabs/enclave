@@ -18,8 +18,10 @@
 #
 # Any diverged, unreachable, or missing-verified case fails loudly
 # (exit 1) instead of silently narrowing the range. Writes
-# ranges=<json array of {base, head}> and count=<n> to
-# $GITHUB_OUTPUT.
+# ranges=<json array of {base, head}> to $GITHUB_OUTPUT. A span of
+# more than 256 landings is batched into at most 256 ranges (each
+# batch covers consecutive landings end to end) so the caller's
+# matrix stays under GitHub's 256-job limit.
 
 set -euo pipefail
 
@@ -39,19 +41,28 @@ require_ancestor() {
 }
 
 emit_ranges() {
-  # $1..$n: "base head" pairs, in review order.
-  local json="[" pair base head first=1
-  for pair in "$@"; do
-    base="${pair%% *}"
-    head="${pair##* }"
+  # Alternating base/head arguments, in review order. More than
+  # 256 pairs are batched: consecutive pairs are grouped so each
+  # emitted range spans its group from the first pair's base to
+  # the last pair's head, capping the matrix at 256 legs while
+  # preserving full coverage.
+  local -a flat=("$@")
+  local total=$(( $# / 2 ))
+  local group=1
+  if [ "$total" -gt 256 ]; then
+    group=$(( (total + 255) / 256 ))
+  fi
+  local json="[" i base head first=1
+  for (( i = 0; i < total; i += group )); do
+    base="${flat[$(( i * 2 ))]}"
+    local last=$(( i + group - 1 ))
+    if [ "$last" -ge "$total" ]; then last=$(( total - 1 )); fi
+    head="${flat[$(( last * 2 + 1 ))]}"
     if [ "$first" -eq 1 ]; then first=0; else json+=","; fi
     json+="{\"base\":\"$base\",\"head\":\"$head\"}"
   done
   json+="]"
-  {
-    echo "ranges=$json"
-    echo "count=$#"
-  } >> "${GITHUB_OUTPUT:?GITHUB_OUTPUT is not set}"
+  echo "ranges=$json" >> "${GITHUB_OUTPUT:?GITHUB_OUTPUT is not set}"
   echo "range review ranges: $json"
 }
 
@@ -60,22 +71,20 @@ if [ -n "${BEFORE:-}" ] && [ "${BEFORE}" != "$ZERO_SHA" ]; then
     fail "push before (${BEFORE}) is not a reachable commit in this checkout; refusing to silently narrow the range-review range"
   fi
   require_ancestor "$BEFORE" "push before"
-  emit_ranges "$BEFORE $HEAD_SHA"
+  emit_ranges "$BEFORE" "$HEAD_SHA"
 else
   VERIFIED="$(git ls-remote origin refs/heads/verified | awk '{print $1}')"
   if [ -z "$VERIFIED" ]; then
     fail "verified ref missing; cannot compute the range-review range (refusing to silently narrow to HEAD~1)"
   fi
-  git fetch origin "refs/heads/verified:refs/remotes/origin/verified"
+  git fetch origin "+refs/heads/verified:refs/remotes/origin/verified"
   require_ancestor "$VERIFIED" "verified"
+  LANDINGS="$(git rev-list --first-parent --reverse --parents "$VERIFIED..$HEAD_SHA")"
   PAIRS=()
-  while IFS= read -r landing; do
-    parent="$(git rev-parse "${landing}^1")"
-    PAIRS+=("$parent $landing")
-  done < <(git rev-list --first-parent --reverse "$VERIFIED..$HEAD_SHA")
-  if [ "${#PAIRS[@]}" -eq 0 ]; then
-    emit_ranges
-  else
-    emit_ranges "${PAIRS[@]}"
+  if [ -n "$LANDINGS" ]; then
+    while read -r landing parent _rest; do
+      PAIRS+=("$parent" "$landing")
+    done <<< "$LANDINGS"
   fi
+  emit_ranges "${PAIRS[@]}"
 fi

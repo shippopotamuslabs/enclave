@@ -207,8 +207,24 @@ describe('callable entitlement boundary (wrap)', () => {
         setEntitlementFirestoreGetter(async (_uid: string, docId: string) =>
             docId === 'stripe' ? { active: true } : undefined,
         );
+        // ENC-638: the already-initialized short-circuit now drains deferred
+        // triggers via firestore.doc(...).get() plus a collection query, so
+        // the stub must model both (returning an empty deferred queue).
         stubAdminFirestore(() => ({
-            doc: (path: string) => ({ path }),
+            doc: (path: string) => ({
+                path,
+                get: async () => ({
+                    exists: true,
+                    data: () => ({ feedInitialized: true, nextSequence: 7 }),
+                }),
+            }),
+            collection: () => ({
+                orderBy: () => ({
+                    limit: () => ({
+                        get: async () => ({ docs: [] }),
+                    }),
+                }),
+            }),
             runTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
                 fn({
                     get: async () => ({

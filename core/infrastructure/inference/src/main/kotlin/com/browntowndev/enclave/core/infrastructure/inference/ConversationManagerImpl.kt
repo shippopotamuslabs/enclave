@@ -12,11 +12,12 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.application.usecase.chat.InMemoryMonotonicToolActivationStore
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
@@ -58,13 +59,15 @@ class ConversationManagerImpl
         private val loggingPort: LoggingPort,
         private val toolExecutor: ToolExecutorPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
+        private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
         private val imageToPngBytes: suspend (String) -> ByteArray,
         nativeHeapAllocatedBytes: () -> Long = { 0L },
-        private val monotonicToolActivation: MonotonicToolActivationPort = InMemoryMonotonicToolActivationStore(),
+        private val monotonicToolActivation: MonotonicToolActivationPort,
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort = Sha256ModelFileIntegrityVerifier,
+        private val toolSearchResolverPort: ToolSearchResolverPort,
     ) : ConversationManagerPort {
         private val cache = ConversationSignatureCache()
         private val memoryDiagnostics = MemoryDiagnostics(nativeHeapAllocatedBytes)
@@ -102,6 +105,7 @@ class ConversationManagerImpl
         private val searchToolsHostCoordinator =
             SearchToolsHostCoordinator(
                 embeddingEngine = embeddingEnginePort,
+                toolSearchResolver = toolSearchResolverPort,
                 embeddingCache = toolSearchEmbeddingCache,
             )
         private val toolLoop =
@@ -123,6 +127,7 @@ class ConversationManagerImpl
                 loggingPort = loggingPort,
                 memoryDiagnostics = memoryDiagnostics,
                 imageToPngBytes = imageToPngBytes,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
             )
         }
         private val mutex = Mutex()
@@ -267,6 +272,7 @@ class ConversationManagerImpl
                 chatId = null,
                 userMessageId = null,
                 toolLoop = toolLoop,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
                 turn =
                     LiteRtTurnSnapshot(
                         requestId = requestId,

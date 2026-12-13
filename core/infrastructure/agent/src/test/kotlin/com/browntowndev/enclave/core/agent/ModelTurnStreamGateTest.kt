@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateFinish
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGateHandle
 import com.browntowndev.enclave.domain.model.inference.ToolStreamGatePushResult
@@ -94,7 +95,7 @@ class ModelTurnStreamGateTest {
         private val handle = ToolStreamGateHandle(nativeHandle = Unit)
         private val buffer = StringBuilder()
 
-        override fun create(allowToolCall: Boolean): ToolStreamGateHandle = handle
+        override fun create(allowToolCall: Boolean, toolCallFormat: AgentLoopToolCallFormat): ToolStreamGateHandle = handle
 
         override fun reset(handle: ToolStreamGateHandle) {
             buffer.clear()

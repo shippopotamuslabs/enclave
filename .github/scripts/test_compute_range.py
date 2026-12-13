@@ -8,6 +8,7 @@ non-ancestor before, and the zero-before verified fallback
 (present and missing).
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -57,6 +58,8 @@ class ComputeRangeTest(unittest.TestCase):
         git(cls.seed, "push", "-q", cls.bare, "main")
         git(cls.seed, "push", "-q", cls.bare, f"{cls.shas[0]}:refs/heads/verified")
         git(cls.tmp, "clone", "-q", cls.bare, cls.clone)
+        git(cls.clone, "config", "user.email", "t@t.t")
+        git(cls.clone, "config", "user.name", "t")
         git(cls.clone, "checkout", "-q", "main")
 
     def run_script(self, before):
@@ -82,8 +85,9 @@ class ComputeRangeTest(unittest.TestCase):
     def test_ancestor_before(self):
         result, outputs = self.run_script(self.shas[1])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(outputs["base"], self.shas[1])
-        self.assertEqual(outputs["head"], self.shas[2])
+        self.assertEqual(json.loads(outputs["ranges"]),
+                         [{"base": self.shas[1], "head": self.shas[2]}])
+        self.assertNotIn("count", outputs)
 
     def test_bogus_before_fails_loudly(self):
         result, _ = self.run_script(BOGUS)
@@ -105,8 +109,44 @@ class ComputeRangeTest(unittest.TestCase):
     def test_zero_before_uses_verified(self):
         result, outputs = self.run_script(ZERO)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(outputs["base"], self.shas[0])
-        self.assertEqual(outputs["head"], self.shas[2])
+        self.assertEqual(json.loads(outputs["ranges"]),
+                         [{"base": self.shas[0], "head": self.shas[1]},
+                          {"base": self.shas[1], "head": self.shas[2]}])
+
+    def test_zero_before_empty_span_emits_no_ranges(self):
+        git(self.seed, "push", "-q", self.bare,
+            f"{self.shas[2]}:refs/heads/verified")
+        try:
+            result, outputs = self.run_script(ZERO)
+        finally:
+            git(self.seed, "push", "-q", "-f", self.bare,
+                f"{self.shas[0]}:refs/heads/verified")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(outputs["ranges"]), [])
+
+    def test_zero_before_merge_landing_uses_first_parent(self):
+        # A merge landing in the sweep span pairs with its first
+        # parent; the reusable workflow filters it to a no-op.
+        try:
+            git(self.clone, "checkout", "-q", "-b", "side2", self.shas[1])
+            with open(os.path.join(self.clone, "h"), "w",
+                      encoding="utf-8") as fh:
+                fh.write("side\n")
+            git(self.clone, "add", "h")
+            git(self.clone, "commit", "-qm", "side2")
+            git(self.clone, "checkout", "-q", "main")
+            git(self.clone, "merge", "-q", "--no-ff", "-m",
+                "merge side2", "side2")
+            merge_sha = git(self.clone, "rev-parse", "HEAD").stdout.strip()
+            result, outputs = self.run_script(ZERO)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            ranges = json.loads(outputs["ranges"])
+            self.assertEqual(ranges[-1],
+                             {"base": self.shas[2], "head": merge_sha})
+        finally:
+            git(self.clone, "checkout", "-q", "main")
+            git(self.clone, "reset", "-q", "--hard", self.shas[2])
+            git(self.clone, "branch", "-q", "-D", "side2", check=False)
 
     def test_zero_before_missing_verified_fails_loudly(self):
         git(self.tmp, "--git-dir", self.bare,

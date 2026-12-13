@@ -51,6 +51,17 @@ Root `./gradlew verifyModuleGraph` (run in CI's detekt job) fails on legacy
   ViewModels map domain → presentation models.
 - `:app` — shell, DI composition, navigation wiring, entrypoints.
 
+Wire formats are owned by adapters: `:core:domain` and `:core:application`
+return plain typed values (sealed outcomes, models); JSON/DTO encoding
+happens only in `:core:infrastructure:*` mappers/adapters. Detekt
+`ForbiddenJsonEncodingInApplication` bans `buildJsonObject`/`buildJsonArray`
+in `:core:application` main at `maxIssues: 0` — return a typed outcome and
+encode it in infrastructure instead. Sanctioned exception: tool-parameter
+JSON encoding in domain (`ToolParameters` and related tool-definition
+types) is the domain-held contract with `agent_core` and stays in
+`:core:domain`; do not add silent code-level exemptions beyond this
+contract.
+
 Forbidden imports follow the graph: domain imports nothing outward;
 application imports no infrastructure/presentation/feature/app or framework
 types in APIs; data/inference import no Compose UI.

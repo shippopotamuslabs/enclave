@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversation
+import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -20,6 +21,7 @@ internal class ConversationSessionCoordinator(
     private val loggingPort: LoggingPort,
     private val memoryDiagnostics: MemoryDiagnostics,
     private val imageToPngBytes: suspend (String) -> ByteArray,
+    private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
 ) {
     suspend fun getConversation(
         modelType: ModelType,
@@ -215,6 +217,7 @@ internal class ConversationSessionCoordinator(
                 userMessageId = options?.userMessageId,
                 toolLoop = toolLoop,
                 turn = turnSnapshot,
+                toolArgumentsCodecPort = toolArgumentsCodecPort,
             )
         // Seed the LiteRT-local active-tool set from GenerationOptions on a fresh build, and
         // preserve any tool_discovery_tool activations accumulated against the prior conversation

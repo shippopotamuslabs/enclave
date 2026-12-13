@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ class ToolSessionActivationRegistryTest {
 
     @Test
     fun applySearchActivations_appends_and_persists_monotonic() {
-        val monotonic = InMemoryMonotonicToolActivationStore()
+        val monotonic = FakeMonotonicToolActivationPort()
         var searchCallbackCount = 0
         val registry =
             ToolSessionActivationRegistry(

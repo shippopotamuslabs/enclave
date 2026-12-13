@@ -290,6 +290,59 @@ class EnclaveDatabaseMigrationTest {
     }
 
     @Test
+    fun `cac_chat_bindings table exists with expected columns and pending_stop index`() {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+
+        try {
+            val sqliteDb = db.openHelper.readableDatabase
+            val cursor = sqliteDb.query("PRAGMA table_info('cac_chat_bindings')")
+            val columnNames =
+                buildList {
+                    cursor.use {
+                        while (it.moveToNext()) {
+                            add(it.getString(it.getColumnIndexOrThrow("name")))
+                        }
+                    }
+                }
+            assertEquals(
+                listOf(
+                    "chat_id",
+                    "session_id",
+                    "daemon_url",
+                    "environment",
+                    "project",
+                    "status",
+                    "created_at",
+                    "updated_at",
+                    "pending_stop",
+                    "stop_requested_at",
+                    "workdir",
+                ),
+                columnNames,
+            )
+
+            val indexCursor = sqliteDb.query("PRAGMA index_list('cac_chat_bindings')")
+            val indexNames =
+                buildList {
+                    indexCursor.use {
+                        while (it.moveToNext()) {
+                            add(it.getString(it.getColumnIndexOrThrow("name")))
+                        }
+                    }
+                }
+            assertTrue(indexNames.contains("index_cac_chat_bindings_pending_stop"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun scnPersist001_committedInferencePromptTableStructure() {
         val db =
             Room
@@ -385,7 +438,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(5, db.openHelper.writableDatabase.version)
+            assertEquals(7, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -451,6 +504,76 @@ class EnclaveDatabaseMigrationTest {
         assertTrue(columnExists)
         assertEquals("INTEGER", columnType.uppercase())
         assertEquals("0", defaultValue)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-5-6-001")
+    fun scnMigration5To6001_databaseMigration5To6AddsCacChatBindingsAndPreservesRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-5-6",
+                5,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_5_6),
+                targetVersion = 6,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO chat (id, name, created, last_modified, pinned, pending_sync, updated_at, deleted) " +
+                            "VALUES ('chat-1', 'preserved', 1, 1, 0, 0, 1, 0)",
+                    )
+                },
+            )
+
+        assertEquals(6, migratedDb.version)
+
+        val tableCursor =
+            migratedDb.query(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                arrayOf("cac_chat_bindings"),
+            )
+        assertTrue(tableCursor.use { it.count == 1 })
+
+        var chatName: String? = null
+        val rowCursor = migratedDb.query("SELECT name FROM chat WHERE id='chat-1'")
+        rowCursor.use {
+            if (it.moveToFirst()) {
+                chatName = it.getString(0)
+            }
+        }
+        assertEquals("preserved", chatName)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-6-7-001")
+    fun scnMigration6To7001_databaseMigration6To7AddsWorkdirAndPreservesRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-6-7",
+                6,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_6_7),
+                targetVersion = 7,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO cac_chat_bindings (chat_id, session_id, daemon_url, environment, project, " +
+                            "status, created_at, updated_at, pending_stop, stop_requested_at) " +
+                            "VALUES ('chat-1', 'session-1', 'https://daemon.example.com/mcp', 'stratum', 'enclave', " +
+                            "'RUNNING', 1, 1, 0, NULL)",
+                    )
+                },
+            )
+
+        assertEquals(7, migratedDb.version)
+
+        var workdir: String? = null
+        var sessionId: String? = null
+        val cursor = migratedDb.query("SELECT session_id, workdir FROM cac_chat_bindings WHERE chat_id='chat-1'")
+        cursor.use {
+            if (it.moveToFirst()) {
+                sessionId = it.getString(0)
+                workdir = it.getString(1)
+            }
+        }
+        assertEquals("session-1", sessionId)
+        assertEquals("", workdir)
     }
 
     @Test

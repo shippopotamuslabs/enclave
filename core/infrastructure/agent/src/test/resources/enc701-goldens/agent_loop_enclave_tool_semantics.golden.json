@@ -1,0 +1,161 @@
+{
+  "catalog": { "tools": [] },
+  "discovery": {
+    "tool_name": "tool_discovery_tool",
+    "request_field_name": "capability",
+    "always_callable": true,
+    "companion_callable_tools": ["read_context_reference"]
+  },
+  "artifact": {
+    "start_tool_name": "start_artifact",
+    "append_tool_name": "append_blocks",
+    "id_field": "artifactId",
+    "append_blocks_field": "blocks",
+    "completion_field": "isComplete",
+    "status_field": "status",
+    "success_status_value": "success",
+    "synthetic_call_id_prefix": "auto-finalize-",
+    "empty_append_payload_value": []
+  },
+  "argument_repairs": [
+    {
+      "tool_name": "append_blocks",
+      "aliases": [
+        { "alias": "artifact_id", "canonical": "artifactId" },
+        { "alias": "is_complete", "canonical": "isComplete" },
+        { "alias": "complete", "canonical": "isComplete" }
+      ],
+      "special_values": [
+        { "type": "validate_stringified_json_array", "field": "blocks" }
+      ]
+    },
+    {
+      "tool_name": "search_current_artifact",
+      "aliases": [{ "alias": "artifact_id", "canonical": "artifactId" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "search_chat_history",
+      "aliases": [],
+      "special_values": [
+        { "type": "scalar_to_array", "source": "query", "target": "queries" }
+      ]
+    },
+    {
+      "tool_name": "web_extract",
+      "aliases": [],
+      "special_values": [
+        { "type": "strip_leading_bracket_from_array_strings", "field": "urls" }
+      ]
+    },
+    {
+      "tool_name": "start_coding_session",
+      "aliases": [
+        { "alias": "env", "canonical": "environment" },
+        { "alias": "repo", "canonical": "project" }
+      ],
+      "special_values": []
+    },
+    {
+      "tool_name": "run_command",
+      "aliases": [{ "alias": "timeout", "canonical": "timeout_ms" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "read_file",
+      "aliases": [{ "alias": "file_path", "canonical": "path" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "write_file",
+      "aliases": [{ "alias": "file_path", "canonical": "path" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "edit_file",
+      "aliases": [{ "alias": "file_path", "canonical": "path" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "read_process_log",
+      "aliases": [{ "alias": "processId", "canonical": "process_id" }],
+      "special_values": []
+    },
+    {
+      "tool_name": "kill_process",
+      "aliases": [{ "alias": "processId", "canonical": "process_id" }],
+      "special_values": []
+    }
+  ],
+  "canonical_shapes": [
+    { "tool_name": "web_search", "ordered_fields": ["query"] },
+    {
+      "tool_name": "web_extract",
+      "ordered_fields": ["urls", "extract_depth", "format"]
+    },
+    { "tool_name": "search_chat_history", "ordered_fields": ["queries"] },
+    {
+      "tool_name": "append_blocks",
+      "ordered_fields": ["artifactId", "blocks", "isComplete"]
+    },
+    { "tool_name": "start_coding_session", "ordered_fields": ["environment", "project"] },
+    { "tool_name": "run_command", "ordered_fields": ["command", "timeout_ms", "background"] },
+    { "tool_name": "read_file", "ordered_fields": ["path", "start_line", "max_lines"] },
+    { "tool_name": "write_file", "ordered_fields": ["path", "content"] },
+    { "tool_name": "edit_file", "ordered_fields": ["path", "old_text", "new_text"] },
+    { "tool_name": "list_processes", "ordered_fields": [] },
+    { "tool_name": "read_process_log", "ordered_fields": ["process_id", "lines"] },
+    { "tool_name": "kill_process", "ordered_fields": ["process_id"] },
+    { "tool_name": "coding_session_status", "ordered_fields": [] },
+    { "tool_name": "set_coding_todos", "ordered_fields": ["todos"] },
+    { "tool_name": "stop_coding_session", "ordered_fields": [] }
+  ],
+  "result_policies": [
+    {
+      "tool_name": "append_blocks",
+      "spill_stored_copy_only": true,
+      "skip_result_truncation": true,
+      "preserve_in_micro_compaction": true
+    },
+    {
+      "tool_name": "read_context_reference",
+      "spill_stored_copy_only": true,
+      "skip_result_truncation": true,
+      "preserve_in_micro_compaction": false
+    },
+    {
+      "tool_name": "run_command",
+      "spill_stored_copy_only": true,
+      "skip_result_truncation": false,
+      "preserve_in_micro_compaction": false
+    },
+    {
+      "tool_name": "read_process_log",
+      "spill_stored_copy_only": true,
+      "skip_result_truncation": false,
+      "preserve_in_micro_compaction": false
+    },
+    {
+      "tool_name": "read_file",
+      "spill_stored_copy_only": true,
+      "skip_result_truncation": false,
+      "preserve_in_micro_compaction": false
+    }
+  ],
+  "compaction": {
+    "artifact_squash": {
+      "append_tool_name": "append_blocks",
+      "id_field": "artifactId",
+      "blocks_field": "blocks",
+      "total_blocks_result_field": "totalBlocks",
+      "status_field": "status",
+      "success_status_value": "success",
+      "summary_template": "Artifact generation in progress. {total} blocks written so far. Last block: `{snippet}`. Continue appending.",
+      "continuation_instruction": "Continue appending.",
+      "snippet_max_chars": 200
+    }
+  },
+  "greedy_extension_tools": [
+    { "tool_name": "append_blocks", "extra_turns": 20 }
+  ]
+}
