@@ -3,7 +3,9 @@ package com.browntowndev.enclave.feature.chat.delegates
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
+import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
+import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -58,6 +60,8 @@ class CacSessionCoordinator
         private val stopCacSessionUseCase: StopCacSessionUseCase,
         private val listCacEnvironmentsUseCase: ListCacEnvironmentsUseCase,
         private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
+        private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
+        private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
     ) {
@@ -70,6 +74,7 @@ class CacSessionCoordinator
         private var derivation = CacBannerDerivation()
         private var lastBinding: CacChatBinding? = null
         private var startJob: Job? = null
+        private var pollingChatId: String? = null
 
         fun start(
             scope: CoroutineScope,
@@ -93,6 +98,7 @@ class CacSessionCoordinator
             scope.launch {
                 chatIdState
                     .onEach { chatId ->
+                        stopPollingExcept(chatId)
                         derivation = CacBannerDerivation()
                         lastBinding = null
                         startJob?.cancel()
@@ -287,7 +293,35 @@ class CacSessionCoordinator
             _uiState.update { it.copy(banner = null) }
         }
 
+        /**
+         * Background progress polling follows binding activity (ENC-390):
+         * start when this chat's binding becomes active, stop when it ends
+         * or closes. Transitions only - repeated emissions are no-ops.
+         */
+        private fun syncPolling(binding: CacChatBinding?) {
+            val activeChatId =
+                binding
+                    ?.takeIf { !it.pendingStop && !it.status.isTerminal }
+                    ?.chatId
+            // Single stop owner (ENC-390 review): stopPollingExcept ends any
+            // previous chat's polling, then start only on a fresh activation.
+            stopPollingExcept(activeChatId)
+            if (activeChatId != null && pollingChatId != activeChatId) {
+                startCacProgressPollingUseCase(activeChatId)
+                pollingChatId = activeChatId
+            }
+        }
+
+        private fun stopPollingExcept(chatIdToKeep: String?) {
+            val polling = pollingChatId
+            if (polling != null && polling != chatIdToKeep) {
+                stopCacProgressPollingUseCase(polling)
+                pollingChatId = null
+            }
+        }
+
         private fun onBinding(binding: CacChatBinding?) {
+            syncPolling(binding)
             val (banner, nextDerivation) = deriveCacBanner(binding, derivation)
             derivation = nextDerivation
             lastBinding = binding

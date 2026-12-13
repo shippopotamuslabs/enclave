@@ -1,23 +1,20 @@
 package com.browntowndev.enclave.feature.chat.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
-import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -360,18 +357,7 @@ class ChatInferenceService : Service() {
                 PendingIntent.FLAG_IMMUTABLE,
             )
 
-        val deepLinkIntent =
-            Intent(Intent.ACTION_VIEW, Uri.parse(ChatNotificationDeepLink.uriStringFor(chatId))).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                setPackage(packageName)
-            }
-        val deepLinkPendingIntent =
-            PendingIntent.getActivity(
-                this,
-                chatId.value.hashCode(),
-                deepLinkIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val deepLinkPendingIntent = ChatNotificationDeepLink.pendingIntent(this, chatId)
 
         return NotificationCompat
             .Builder(this, CHANNEL_ID)
@@ -405,18 +391,7 @@ class ChatInferenceService : Service() {
     }
 
     private fun showCompletionNotification(chatId: ChatId) {
-        val deepLinkIntent =
-            Intent(Intent.ACTION_VIEW, Uri.parse(ChatNotificationDeepLink.uriStringFor(chatId))).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                setPackage(packageName)
-            }
-        val deepLinkPendingIntent =
-            PendingIntent.getActivity(
-                this,
-                chatId.value.hashCode(),
-                deepLinkIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val deepLinkPendingIntent = ChatNotificationDeepLink.pendingIntent(this, chatId)
 
         val notification =
             NotificationCompat
@@ -434,29 +409,16 @@ class ChatInferenceService : Service() {
     }
 
     private fun createNotificationChannels() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-            val ongoingChannel =
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Chat Inference",
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description = "Shows ongoing AI generation status"
-                }
-            manager.createNotificationChannel(ongoingChannel)
-
-            val completionChannel =
-                NotificationChannel(
-                    COMPLETION_CHANNEL_ID,
-                    "Inference Completion",
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply {
-                    description = "Notifies when AI response is ready"
-                }
-            manager.createNotificationChannel(completionChannel)
-        }
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        createChatNotificationChannels(
+            manager = manager,
+            ongoingChannelId = CHANNEL_ID,
+            ongoingName = "Chat Inference",
+            ongoingDescription = "Shows ongoing AI generation status",
+            completionChannelId = COMPLETION_CHANNEL_ID,
+            completionName = "Inference Completion",
+            completionDescription = "Notifies when AI response is ready",
+        )
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
