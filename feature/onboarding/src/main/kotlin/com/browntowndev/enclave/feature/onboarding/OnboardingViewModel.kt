@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
@@ -11,11 +10,11 @@ import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticError
 import com.browntowndev.enclave.domain.model.download.LocalImagePackDownloadPolicy
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.application.usecase.settings.MediaProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,8 +43,8 @@ import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchOpenRouterModelEndpointsUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
 @HiltViewModel
 class OnboardingViewModel
@@ -57,11 +56,13 @@ class OnboardingViewModel
         private val bulkAssignApiProviderUseCase: BulkAssignApiProviderUseCase,
         private val discoverApiModelsUseCase: DiscoverApiModelsUseCase,
         private val saveTtsProviderUseCase: SaveTtsProviderUseCase,
-        private val saveMediaProviderUseCase: SaveMediaProviderUseCase,
+        saveMediaProviderUseCase: SaveMediaProviderUseCase,
+        setDefaultModelUseCase: SetDefaultModelUseCase,
         private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
         private val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase,
         private val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
         private val fetchOpenRouterModelEndpointsUseCase: FetchOpenRouterModelEndpointsUseCase,
+        fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase,
         private val loggingPort: LoggingPort,
     ) : ViewModel() {
         companion object {
@@ -76,8 +77,18 @@ class OnboardingViewModel
         private val _events = Channel<OnboardingEvent>(Channel.UNLIMITED)
         val events = _events.receiveAsFlow()
 
+        internal val mediaCoordinator =
+            OnboardingMediaCoordinator(
+                scope = viewModelScope,
+                uiState = _uiState,
+                discoverApiModelsUseCase = discoverApiModelsUseCase,
+                fetchApiProviderModelDetailUseCase = fetchApiProviderModelDetailUseCase,
+                saveMediaProviderUseCase = saveMediaProviderUseCase,
+                setDefaultModelUseCase = setDefaultModelUseCase,
+                loggingPort = loggingPort,
+            )
+
         private var ttsProviderDraftDomain: TtsProviderDraft? = null
-        private var mediaProviderDraftDomain: MediaProviderDraft? = null
 
         // Bumped on every discovery launch and whenever provider/key/baseUrl inputs
         // change mid-flight, so stale discovery completions are discarded.
@@ -423,11 +434,6 @@ class OnboardingViewModel
             _uiState.update { it.copy(ttsProviderDraft = draft, isTtsConfigured = true) }
         }
 
-        fun onSaveMediaProvider(draft: MediaProviderDraftUi) {
-            mediaProviderDraftDomain = draft.toDomain()
-            _uiState.update { it.copy(mediaProviderDraft = draft, isMediaConfigured = true) }
-        }
-
         fun onCompleteOnboarding() {
             val state = _uiState.value
             if (!state.ageConfirmed) {
@@ -503,30 +509,20 @@ class OnboardingViewModel
                     }
                 }
 
-                // Save deferred Media provider if configured
-                (mediaProviderDraftDomain ?: latestState.mediaProviderDraft?.toDomain())?.let { mediaDraft ->
-                    try {
-                        val asset =
-                            com.browntowndev.enclave.domain.model.config.MediaProviderAsset(
-                                id = mediaDraft.id,
-                                displayName = mediaDraft.displayName,
-                                provider = mediaDraft.provider,
-                                modelName = mediaDraft.modelId,
-                                capability = mediaDraft.capability,
-                                baseUrl = mediaDraft.baseUrl,
-                                credentialAlias = mediaDraft.credentialAlias,
-                            )
-                        saveMediaProviderUseCase(asset, mediaDraft.apiKey.takeIf { it.isNotBlank() })
-                    } catch (e: Exception) {
-                        loggingPort.error(TAG, "Failed to save media provider during completion", e)
-                        _uiState.update {
-                            it.copy(
-                                isSaving = false,
-                                saveError = e.message ?: "Failed to save media provider",
-                            )
-                        }
-                        return@launch
+                // Save deferred Media provider if configured (assigns defaults
+                // when the draft asks to be used as default).
+                val mediaSlots: Set<ModelType>
+                try {
+                    mediaSlots = mediaCoordinator.saveConfiguredMediaProvider(latestState)
+                } catch (e: Exception) {
+                    loggingPort.error(TAG, "Failed to save media provider during completion", e)
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            saveError = e.message ?: "Failed to save media provider",
+                        )
                     }
+                    return@launch
                 }
 
                 val apiSlots = mutableSetOf<ModelType>()
@@ -534,14 +530,12 @@ class OnboardingViewModel
                     apiSlots.addAll(BulkAssignApiProviderUseCase.TEXT_SLOTS)
                     apiSlots.add(ModelType.VISION)
                 }
-                // The API choice means no local models at all: image slots are API slots
-                // whether the user configured a cloud media provider or skipped media
-                // setup. Without this, local image packs download for API users who
-                // skipped the media step. A configured media draft implies the same.
-                if (latestState.selectedModelChoice == ModelChoice.API ||
-                    mediaProviderDraftDomain != null ||
-                    latestState.mediaProviderDraft != null
-                ) {
+                apiSlots.addAll(mediaSlots)
+                // ENC-767: the API choice means no local models at all, and a
+                // configured cloud media provider means image generation is
+                // API-supplied either way; mark the local image slots as API
+                // slots so local image packs are suppressed for these users.
+                if (latestState.selectedModelChoice == ModelChoice.API || latestState.isMediaConfigured) {
                     apiSlots.addAll(LocalImagePackDownloadPolicy.LOCAL_IMAGE_SLOTS)
                 }
 

@@ -297,9 +297,12 @@ private fun OnboardingMediaSample(
     ) {
         MediaStep(
             isTtsConfigured = isTtsConfigured,
-            isMediaConfigured = isMediaConfigured,
+            mediaState =
+                MediaConfigureUiState(
+                    isConfigured = isMediaConfigured,
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
+                ),
             onSaveTtsProvider = {},
-            onSaveMediaProvider = {},
             onSkipMedia = {},
             onNext = {},
             onPrevious = {},

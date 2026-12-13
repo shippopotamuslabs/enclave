@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.domain.model.inference
 
+import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.config.MediaTask
+
 data class ApiReasoningPolicy(
     val controlStyle: ApiReasoningControlStyle,
     val supportedEfforts: List<ApiReasoningEffort>,
@@ -323,6 +326,46 @@ object ApiProviderModelPolicy {
             !lower.contains("ace-step") &&
             !lower.contains("elevenlabs")
     }
+
+    /**
+     * Media-discovery candidacy shared by Settings and onboarding: capability
+     * flags per provider (FAL music uses the id-based music candidacy instead
+     * of the audio flag), optionally narrowed to models offering one of
+     * [requiredTasks] when the draft's tasks are known.
+     */
+    fun filterMediaModels(
+        models: List<DiscoveredApiModel>,
+        capability: MediaCapability,
+        provider: ApiProvider,
+        requiredTasks: Set<MediaTask> = emptySet(),
+    ): List<DiscoveredApiModel> =
+        models.filter { model ->
+            val matchesCapability =
+                when (capability) {
+                    MediaCapability.IMAGE -> model.isImageGenerationCapable
+                    MediaCapability.VIDEO -> model.isVideoGenerationCapable
+                    MediaCapability.MUSIC -> {
+                        if (provider == ApiProvider.FAL) {
+                            isFalMusicModelCandidate(model.id)
+                        } else {
+                            model.isAudioGenerationCapable
+                        }
+                    }
+                }
+            matchesCapability &&
+                (requiredTasks.isEmpty() || model.tasks.any { it in requiredTasks })
+        }
+
+    /** Replaces the catalog entry matching [detail], or appends it when absent. */
+    fun mergeDiscoveredModel(
+        models: List<DiscoveredApiModel>,
+        detail: DiscoveredApiModel,
+    ): List<DiscoveredApiModel> =
+        if (models.any { it.id == detail.id }) {
+            models.map { if (it.id == detail.id) detail else it }
+        } else {
+            models + detail
+        }
 
     fun isFalMusicModelCandidate(modelId: String): Boolean {
         val lower = modelId.lowercase()

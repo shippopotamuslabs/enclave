@@ -7,7 +7,7 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.onboarding.steps.ApiProviderConfigureStep
-import com.browntowndev.enclave.feature.onboarding.steps.MediaConfigureSheetContent
+import com.browntowndev.enclave.feature.onboarding.steps.MediaConfigureStep
 import com.browntowndev.enclave.feature.onboarding.steps.TtsConfigureSheetContent
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
@@ -18,11 +18,15 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 
 /**
  * Goldens for the onboarding configure surfaces, both families x Light + Dark:
  * the BYOK full-screen configure step (ENC-724, replaces the API sheet) and
- * the TTS/Media sheet bodies staged on the shared ENC-444 harness.
+ * the media configure step (ENC-725) and the TTS sheet body staged on the
+ * shared ENC-444 harness.
  */
 
 // --- ApiProvider configure step ---------------------------------------------
@@ -163,51 +167,74 @@ private fun OnboardingTtsSheetSample() {
     }
 }
 
-// --- Media configure sheet ---------------------------------------------------
+// --- Media configure step ---------------------------------------------------
+// Full-screen step (ENC-725) replaces the old media configure sheet: the
+// shared Settings media form with a pinned save footer.
 
 @PreviewTest
-@Preview(name = "OnboardingMediaSheet Tonal Light", showBackground = true)
+@Preview(name = "OnboardingMediaConfigure Tonal Light", showBackground = true)
 @Composable
-fun OnboardingMediaSheetTonalLightPreview() {
+fun OnboardingMediaConfigureTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingMediaSheetSample()
+        OnboardingMediaConfigureSample()
     }
 }
 
 @PreviewTest
-@Preview(name = "OnboardingMediaSheet Tonal Dark", showBackground = true)
+@Preview(name = "OnboardingMediaConfigure Tonal Dark", showBackground = true)
 @Composable
-fun OnboardingMediaSheetTonalDarkPreview() {
+fun OnboardingMediaConfigureTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingMediaSheetSample()
+        OnboardingMediaConfigureSample()
     }
 }
 
 @PreviewTest
-@Preview(name = "OnboardingMediaSheet Neo Light", showBackground = true)
+@Preview(name = "OnboardingMediaConfigure Neo Light", showBackground = true)
 @Composable
-fun OnboardingMediaSheetNeoLightPreview() {
+fun OnboardingMediaConfigureNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingMediaSheetSample()
+        OnboardingMediaConfigureSample()
     }
 }
 
 @PreviewTest
-@Preview(name = "OnboardingMediaSheet Neo Dark", showBackground = true)
+@Preview(name = "OnboardingMediaConfigure Neo Dark", showBackground = true)
 @Composable
-fun OnboardingMediaSheetNeoDarkPreview() {
+fun OnboardingMediaConfigureNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingMediaSheetSample()
+        OnboardingMediaConfigureSample()
     }
 }
 
 @Composable
-private fun OnboardingMediaSheetSample() {
-    EnclaveStagedSheet {
-        MediaConfigureSheetContent(
-            initialCapability = MediaTypeUi.IMAGE,
-            onDismiss = {},
-            onSave = {},
-        )
-    }
+private fun OnboardingMediaConfigureSample() {
+    MediaConfigureStep(
+        mediaState =
+            MediaConfigureUiState(
+                draft =
+                    MediaProviderAssetUi(
+                        displayName = "OpenAI Images",
+                        provider = ApiProviderUi.OPENAI,
+                        capability = MediaCapabilityUi.IMAGE,
+                        tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE),
+                        modelName = "dall-e-3",
+                    ),
+                discovery =
+                    ApiModelDiscoveryUiState(
+                        models =
+                            listOf(
+                                DiscoveredApiModelUi(
+                                    modelId = "dall-e-3",
+                                    name = "DALL-E 3",
+                                    tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE),
+                                ),
+                            ),
+                    ),
+                apiKey = "sk-test",
+                callbacks = MediaConfigureCallbacks.PREVIEW,
+            ),
+        onConfirm = {},
+        onBack = {},
+    )
 }

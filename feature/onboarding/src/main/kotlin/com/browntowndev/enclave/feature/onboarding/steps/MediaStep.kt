@@ -36,19 +36,19 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.feature.onboarding.MediaProviderDraftUi
-import com.browntowndev.enclave.feature.onboarding.MediaTypeUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.feature.onboarding.MediaConfigureCallbacks
+import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.TtsProviderDraftUi
 
-private enum class ActiveSheet { TTS, IMAGE_VIDEO, MUSIC }
+private enum class ActiveSheet { TTS }
 
 @Suppress("UnusedParameter")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,
-    isMediaConfigured: Boolean,
+    mediaState: MediaConfigureUiState,
     onSaveTtsProvider: (TtsProviderDraftUi) -> Unit,
-    onSaveMediaProvider: (MediaProviderDraftUi) -> Unit,
     onSkipMedia: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -57,6 +57,20 @@ fun MediaStep(
     val scrollState = rememberScrollState()
     val borderColor = enclaveBorderColor()
     var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
+    var showMediaConfigure by remember { mutableStateOf(false) }
+
+    if (showMediaConfigure) {
+        MediaConfigureStep(
+            mediaState = mediaState,
+            onConfirm = {
+                mediaState.callbacks.onConfirm()
+                showMediaConfigure = false
+            },
+            onBack = { showMediaConfigure = false },
+            modifier = modifier,
+        )
+        return
+    }
 
     Column(
         modifier =
@@ -111,9 +125,12 @@ fun MediaStep(
                     description =
                         "Allows you to dynamically create beautiful images and videos " +
                             "directly inside your chats via xAI integration.",
-                    isConfigured = isMediaConfigured,
+                    isConfigured = mediaState.isConfigured,
                     borderColor = borderColor,
-                    onClick = { activeSheet = ActiveSheet.IMAGE_VIDEO },
+                    onClick = {
+                        mediaState.callbacks.onCapabilitySelected(MediaCapabilityUi.IMAGE)
+                        showMediaConfigure = true
+                    },
                 )
 
                 PluginCard(
@@ -121,9 +138,12 @@ fun MediaStep(
                     description =
                         "Enables dynamic music track creation in response to your prompts " +
                             "powered by Google AI model capabilities.",
-                    isConfigured = isMediaConfigured,
+                    isConfigured = mediaState.isConfigured,
                     borderColor = borderColor,
-                    onClick = { activeSheet = ActiveSheet.MUSIC },
+                    onClick = {
+                        mediaState.callbacks.onCapabilitySelected(MediaCapabilityUi.MUSIC)
+                        showMediaConfigure = true
+                    },
                 )
             }
 
@@ -156,24 +176,6 @@ fun MediaStep(
                 onDismiss = { activeSheet = null },
                 onSave = { draft ->
                     onSaveTtsProvider(draft)
-                    activeSheet = null
-                },
-            )
-        ActiveSheet.IMAGE_VIDEO ->
-            MediaConfigureBottomSheet(
-                initialCapability = MediaTypeUi.IMAGE,
-                onDismiss = { activeSheet = null },
-                onSave = { draft ->
-                    onSaveMediaProvider(draft)
-                    activeSheet = null
-                },
-            )
-        ActiveSheet.MUSIC ->
-            MediaConfigureBottomSheet(
-                initialCapability = MediaTypeUi.MUSIC,
-                onDismiss = { activeSheet = null },
-                onSave = { draft ->
-                    onSaveMediaProvider(draft)
                     activeSheet = null
                 },
             )
@@ -241,9 +243,11 @@ internal fun MediaStepLightPreview() {
     EnclaveTheme(darkTheme = false) {
         MediaStep(
             isTtsConfigured = false,
-            isMediaConfigured = false,
+            mediaState =
+                MediaConfigureUiState(
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
+                ),
             onSaveTtsProvider = {},
-            onSaveMediaProvider = {},
             onSkipMedia = {},
             onNext = {},
             onPrevious = {},
@@ -257,9 +261,11 @@ internal fun MediaStepDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         MediaStep(
             isTtsConfigured = true,
-            isMediaConfigured = false,
+            mediaState =
+                MediaConfigureUiState(
+                    callbacks = MediaConfigureCallbacks.PREVIEW,
+                ),
             onSaveTtsProvider = {},
-            onSaveMediaProvider = {},
             onSkipMedia = {},
             onNext = {},
             onPrevious = {},

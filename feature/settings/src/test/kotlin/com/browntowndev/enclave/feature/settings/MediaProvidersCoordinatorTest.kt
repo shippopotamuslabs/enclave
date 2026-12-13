@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetU
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -292,7 +293,8 @@ class MediaProvidersCoordinatorTest {
             )
 
         val result =
-            models.filterMediaModels(
+            ApiProviderModelPolicy.filterMediaModels(
+                models = models,
                 capability = com.browntowndev.enclave.domain.model.config.MediaCapability.IMAGE,
                 provider = com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL,
                 requiredTasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.EDIT_IMAGE),
@@ -324,7 +326,7 @@ class MediaProvidersCoordinatorTest {
                 ),
             )
 
-        val result = models.filterMediaModels(MediaCapability.MUSIC, ApiProvider.FAL)
+        val result = ApiProviderModelPolicy.filterMediaModels(models, MediaCapability.MUSIC, ApiProvider.FAL)
 
         assertEquals(2, result.size)
         assertTrue(result.any { it.id == "fal-ai/stable-audio" })

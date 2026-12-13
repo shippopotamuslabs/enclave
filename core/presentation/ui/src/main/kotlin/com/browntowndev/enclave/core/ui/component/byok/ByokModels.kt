@@ -95,6 +95,17 @@ fun filterDiscoveredModels(
             }
         }
 
+/** Replaces the entry matching [detail]'s id, or appends it when absent. */
+fun mergeDiscoveredModel(
+    models: List<DiscoveredApiModelUi>,
+    detail: DiscoveredApiModelUi,
+): List<DiscoveredApiModelUi> =
+    if (models.any { it.modelId == detail.modelId }) {
+        models.map { if (it.modelId == detail.modelId) detail else it }
+    } else {
+        models + detail
+    }
+
 @Immutable
 data class ModelDiscoveryFieldCallbacks(
     val onFetchModels: () -> Unit,

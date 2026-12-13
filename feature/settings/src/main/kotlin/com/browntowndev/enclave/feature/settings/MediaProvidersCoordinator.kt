@@ -12,8 +12,9 @@ import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.toModelType
+import com.browntowndev.enclave.domain.model.config.mediaModelTypesFor
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import javax.inject.Inject
@@ -89,17 +90,10 @@ internal class MediaProvidersCoordinator
                     errorHandler.coroutineExceptionHandler(tag, "Failed to update default media provider", "Failed to update setting"),
                 ) {
                     val modelTypes =
-                        if (asset.tasks.isNotEmpty()) {
-                            asset.tasks.map { it.toDomain().toModelType() }
-                        } else {
-                            val legacyType =
-                                when (asset.capability) {
-                                    MediaCapabilityUi.IMAGE -> ModelType.IMAGE_GENERATION
-                                    MediaCapabilityUi.VIDEO -> ModelType.VIDEO_GENERATION
-                                    MediaCapabilityUi.MUSIC -> ModelType.MUSIC_GENERATION
-                                }
-                            listOf(legacyType)
-                        }
+                        mediaModelTypesFor(
+                            asset.capability.toDomain(),
+                            asset.tasks.map { it.toDomain() }.toSet(),
+                        )
                     if (asset.useAsDefault) {
                         modelTypes.forEach { modelType ->
                             assignmentsUseCases.setDefaultModel(
@@ -111,17 +105,10 @@ internal class MediaProvidersCoordinator
                         }
                     } else if (previousDraft?.useAsDefault == true) {
                         val previousModelTypes =
-                            if (previousDraft.tasks.isNotEmpty()) {
-                                previousDraft.tasks.map { it.toDomain().toModelType() }
-                            } else {
-                                val legacyType =
-                                    when (previousDraft.capability) {
-                                        MediaCapabilityUi.IMAGE -> ModelType.IMAGE_GENERATION
-                                        MediaCapabilityUi.VIDEO -> ModelType.VIDEO_GENERATION
-                                        MediaCapabilityUi.MUSIC -> ModelType.MUSIC_GENERATION
-                                    }
-                                listOf(legacyType)
-                            }
+                            mediaModelTypesFor(
+                                previousDraft.capability.toDomain(),
+                                previousDraft.tasks.map { it.toDomain() }.toSet(),
+                            )
                         previousModelTypes.forEach { modelType ->
                             assignmentsUseCases.clearDefaultModel(modelType)
                         }
@@ -173,7 +160,8 @@ internal class MediaProvidersCoordinator
                     mediaState.update { state ->
                         state.copy(
                             discoveredApiModels =
-                                result.models.filterMediaModels(
+                                ApiProviderModelPolicy.filterMediaModels(
+                                    models = result.models,
                                     capability = draft.capability.toDomain(),
                                     provider = draft.provider.toDomain(),
                                 ),
@@ -239,17 +227,10 @@ internal class MediaProvidersCoordinator
 
                 if (draft.useAsDefault) {
                     val modelTypes =
-                        if (draft.tasks.isNotEmpty()) {
-                            draft.tasks.map { it.toDomain().toModelType() }
-                        } else {
-                            val legacyType =
-                                when (draft.capability) {
-                                    MediaCapabilityUi.IMAGE -> ModelType.IMAGE_GENERATION
-                                    MediaCapabilityUi.VIDEO -> ModelType.VIDEO_GENERATION
-                                    MediaCapabilityUi.MUSIC -> ModelType.MUSIC_GENERATION
-                                }
-                            listOf(legacyType)
-                        }
+                        mediaModelTypesFor(
+                            draft.capability.toDomain(),
+                            draft.tasks.map { it.toDomain() }.toSet(),
+                        )
                     modelTypes.forEach { modelType ->
                         assignmentsUseCases.setDefaultModel(
                             modelType = modelType,
@@ -297,7 +278,7 @@ internal class MediaProvidersCoordinator
                 if (detail.tasks.isEmpty()) return@launch
 
                 mediaState.update { state ->
-                    val updatedCatalog = mergeDiscoveredModel(state.discoveredApiModels, detail)
+                    val updatedCatalog = ApiProviderModelPolicy.mergeDiscoveredModel(state.discoveredApiModels, detail)
                     val updatedDraft =
                         state.assetDraft?.takeIf { it.modelName == draft.modelName }?.copy(
                             tasks = detail.tasks.map { it.toAssignmentUi() }.toSet(),
@@ -310,16 +291,6 @@ internal class MediaProvidersCoordinator
                 }
             }
         }
-
-        private fun mergeDiscoveredModel(
-            models: List<DiscoveredApiModel>,
-            detail: DiscoveredApiModel,
-        ): List<DiscoveredApiModel> =
-            if (models.any { it.id == detail.id }) {
-                models.map { if (it.id == detail.id) detail else it }
-            } else {
-                models + detail
-            }
 
         fun onDeleteMediaProviderAsset(
             scope: CoroutineScope,

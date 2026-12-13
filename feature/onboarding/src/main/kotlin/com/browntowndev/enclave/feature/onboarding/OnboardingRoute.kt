@@ -37,6 +37,34 @@ fun OnboardingRoute(
             )
         }
 
+    val mediaCallbacks =
+        remember(viewModel) {
+            MediaConfigureCallbacks(
+                onAssetChange = viewModel.mediaCoordinator::onMediaAssetFieldChange,
+                onApiKeyChange = viewModel.mediaCoordinator::onMediaApiKeyChanged,
+                onConfirm = viewModel.mediaCoordinator::onMediaProviderConfirmed,
+                onCapabilitySelected = viewModel.mediaCoordinator::onMediaCapabilitySelected,
+                discoveryCallbacks =
+                    ModelDiscoveryFieldCallbacks(
+                        onFetchModels = viewModel.mediaCoordinator::onFetchMediaModels,
+                        onUpdateSearchQuery = viewModel.mediaCoordinator::onUpdateMediaModelSearchQuery,
+                        onToggleProviderFilter = viewModel.mediaCoordinator::onToggleMediaModelProviderFilter,
+                        onClearProviderFilters = viewModel.mediaCoordinator::onClearMediaModelProviderFilters,
+                        onUpdateSortOption = viewModel.mediaCoordinator::onUpdateMediaModelSortOption,
+                    ),
+            )
+        }
+
+    val mediaState =
+        MediaConfigureUiState(
+            draft = uiState.mediaProviderAssetDraft,
+            discovery = uiState.mediaDiscovery,
+            apiKey = uiState.mediaApiKey,
+            discoveryError = uiState.mediaDiscoveryError,
+            isConfigured = uiState.isMediaConfigured,
+            callbacks = mediaCallbacks,
+        )
+
     OnboardingScreen(
         uiState = uiState,
         onAgeConfirmedChange = viewModel::onAgeConfirmedChange,
@@ -55,7 +83,7 @@ fun OnboardingRoute(
         onShowOpenRouterProvidersSheet = viewModel::onShowOpenRouterProvidersSheet,
         onSkipMedia = viewModel::onSkipMedia,
         onSaveTtsProvider = viewModel::onSaveTtsProvider,
-        onSaveMediaProvider = viewModel::onSaveMediaProvider,
+        mediaState = mediaState,
         onCompleteOnboarding = viewModel::onCompleteOnboarding,
         modifier = modifier,
     )

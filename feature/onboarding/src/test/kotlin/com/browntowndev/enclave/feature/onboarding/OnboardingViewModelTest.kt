@@ -9,6 +9,9 @@ import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseC
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
@@ -32,6 +35,10 @@ import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
@@ -69,6 +76,31 @@ private class GatedFetchApiProviderModelsUseCase(
     }
 }
 
+/** Recording [SetDefaultModelUseCase] fake for media use-as-default assertions. */
+private class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
+    data class Args(
+        val modelType: ModelType,
+        val localConfigId: LocalModelConfigurationId?,
+        val apiConfigId: ApiModelConfigurationId?,
+        val ttsProviderId: TtsProviderId?,
+        val mediaProviderId: MediaProviderId?,
+        val liveVoiceProviderId: LiveVoiceProviderId?,
+    )
+
+    val calls = mutableListOf<Args>()
+
+    override suspend fun invoke(
+        modelType: ModelType,
+        localConfigId: LocalModelConfigurationId?,
+        apiConfigId: ApiModelConfigurationId?,
+        ttsProviderId: TtsProviderId?,
+        mediaProviderId: MediaProviderId?,
+        liveVoiceProviderId: LiveVoiceProviderId?,
+    ) {
+        calls += Args(modelType, localConfigId, apiConfigId, ttsProviderId, mediaProviderId, liveVoiceProviderId)
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
 class OnboardingViewModelTest {
@@ -86,6 +118,7 @@ class OnboardingViewModelTest {
     private lateinit var discoverModels: DiscoverApiModelsUseCase
     private lateinit var saveTts: SaveTtsProviderUseCase
     private lateinit var saveMedia: SaveMediaProviderUseCase
+    private lateinit var fakeSetDefaultModel: FakeSetDefaultModelUseCase
 
     private lateinit var viewModel: OnboardingViewModel
 
@@ -104,6 +137,7 @@ class OnboardingViewModelTest {
         discoverModels = DiscoverApiModelsUseCase(fakeFetchModels, fakeFetchDetail)
         saveTts = SaveTtsProviderUseCase(fakeTtsRepository)
         saveMedia = SaveMediaProviderUseCase(fakeMediaRepository)
+        fakeSetDefaultModel = FakeSetDefaultModelUseCase()
 
         viewModel =
             OnboardingViewModel(
@@ -114,10 +148,12 @@ class OnboardingViewModelTest {
                 discoverApiModelsUseCase = discoverModels,
                 saveTtsProviderUseCase = saveTts,
                 saveMediaProviderUseCase = saveMedia,
+            setDefaultModelUseCase = fakeSetDefaultModel,
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                 testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                 applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
+                fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                 loggingPort = fakeLogging,
             )
     }
@@ -132,10 +168,12 @@ class OnboardingViewModelTest {
             discoverApiModelsUseCase = discoverModels,
             saveTtsProviderUseCase = saveTts,
             saveMediaProviderUseCase = saveMedia,
+                setDefaultModelUseCase = fakeSetDefaultModel,
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
-            fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
+                fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
+                fetchApiProviderModelDetailUseCase = fakeFetchDetail,
             loggingPort = fakeLogging,
         )
     }
@@ -567,17 +605,17 @@ class OnboardingViewModelTest {
             viewModel.onSaveTtsProvider(ttsDraft)
 
             val mediaDraft =
-                MediaProviderDraftUi(
+                MediaProviderAssetUi(
                     id = "media-id",
                     displayName = "My Media",
                     provider = ApiProviderUi.OPENAI,
-                    modelId = "dall-e-3",
-                    capability = MediaTypeUi.IMAGE,
-                    baseUrl = null,
+                    capability = MediaCapabilityUi.IMAGE,
+                    modelName = "dall-e-3",
                     credentialAlias = "openai",
-                    apiKey = "media-key",
                 )
-            viewModel.onSaveMediaProvider(mediaDraft)
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(mediaDraft)
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
             advanceUntilIdle()
 
             // Verify no immediate save
@@ -609,8 +647,11 @@ class OnboardingViewModelTest {
                     fakeTtsRepository.savedCalls,
                 )
                 assertEquals(1, fakeMediaRepository.savedCalls.size)
-                assertEquals(mediaDraft.id, fakeMediaRepository.savedCalls.single().first.id.value)
-                assertEquals("media-key", fakeMediaRepository.savedCalls.single().second)
+                val (savedMediaAsset, savedMediaKey) = fakeMediaRepository.savedCalls.single()
+                assertEquals(mediaDraft.id, savedMediaAsset.id.value)
+                assertEquals("media-key", savedMediaKey)
+                assertEquals("dall-e-3", savedMediaAsset.modelName)
+                assertEquals("openai", savedMediaAsset.credentialAlias)
 
                 assertTrue(fakeSettingsRepository.onboardingCompleted)
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
@@ -637,17 +678,17 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             val mediaDraft =
-                MediaProviderDraftUi(
+                MediaProviderAssetUi(
                     id = "media-id",
                     displayName = "My Media",
                     provider = ApiProviderUi.OPENAI,
-                    modelId = "dall-e-3",
-                    capability = MediaTypeUi.IMAGE,
-                    baseUrl = null,
+                    capability = MediaCapabilityUi.IMAGE,
+                    modelName = "dall-e-3",
                     credentialAlias = "openai",
-                    apiKey = "media-key",
                 )
-            viewModel.onSaveMediaProvider(mediaDraft)
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(mediaDraft)
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
             advanceUntilIdle()
             viewModel.onNextStep()
             advanceUntilIdle()
@@ -1022,6 +1063,175 @@ class OnboardingViewModelTest {
             assertFalse(viewModel.uiState.value.isOpenRouterProvidersSheetOpen)
         }
 
+    // -------- ENC-725 shared media form state --------
+
+    @Test
+    fun `fetchMediaModels filters discovery to the draft capability`() =
+        runTest {
+            fakeFetchModels.result =
+                ApiModelCatalogResult(
+                    models =
+                        listOf(
+                            DiscoveredApiModel(id = "img-model", isImageGenerationCapable = true),
+                            DiscoveredApiModel(id = "vid-model", isVideoGenerationCapable = true),
+                            DiscoveredApiModel(id = "plain-model"),
+                        ),
+                )
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("sk-test")
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    provider = ApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.IMAGE,
+                ),
+            )
+            viewModel.mediaCoordinator.onFetchMediaModels()
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("img-model"),
+                viewModel.uiState.value.mediaDiscovery.models.map { it.modelId },
+            )
+            assertFalse(viewModel.uiState.value.mediaDiscovery.isLoading)
+        }
+
+    @Test
+    fun `fal model change enriches tasks from model detail fetch`() =
+        runTest {
+            fakeFetchDetail.detail =
+                DiscoveredApiModel(
+                    id = "fal-ai/flux",
+                    tasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE),
+                )
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("fal-key")
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    provider = ApiProviderUi.FAL,
+                    capability = MediaCapabilityUi.IMAGE,
+                ),
+            )
+            advanceUntilIdle()
+
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                viewModel.uiState.value.mediaProviderAssetDraft.copy(modelName = "fal-ai/flux"),
+            )
+            advanceUntilIdle()
+
+            assertEquals(
+                setOf(MediaTaskUi.TEXT_TO_IMAGE),
+                viewModel.uiState.value.mediaProviderAssetDraft.tasks,
+            )
+        }
+
+    @Test
+    fun `media provider switch clears stale model and tasks and unconfirms` () =
+        runTest {
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    id = "media-id",
+                    displayName = "My Media",
+                    provider = ApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.IMAGE,
+                    tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE),
+                    modelName = "dall-e-3",
+                    credentialAlias = "openai",
+                ),
+            )
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isMediaConfigured)
+
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                viewModel.uiState.value.mediaProviderAssetDraft.copy(provider = ApiProviderUi.FAL),
+            )
+            advanceUntilIdle()
+
+            val draft = viewModel.uiState.value.mediaProviderAssetDraft
+            assertEquals(ApiProviderUi.FAL, draft.provider)
+            assertEquals("", draft.modelName)
+            assertTrue(draft.tasks.isEmpty())
+            assertFalse(viewModel.uiState.value.isMediaConfigured)
+        }
+
+    @Test
+    fun `media useAsDefault assigns defaults per task on completion` () =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    id = "media-id",
+                    displayName = "My Media",
+                    provider = ApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.IMAGE,
+                    tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE, MediaTaskUi.EDIT_IMAGE),
+                    modelName = "dall-e-3",
+                    credentialAlias = "openai",
+                    useAsDefault = true,
+                ),
+            )
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(1, fakeMediaRepository.savedCalls.size)
+                assertEquals(
+                    setOf(
+                        FakeSetDefaultModelUseCase.Args(
+                            ModelType.IMAGE_GENERATION, null, null, null, MediaProviderId("media-id"), null,
+                        ),
+                        FakeSetDefaultModelUseCase.Args(
+                            ModelType.IMAGE_EDIT, null, null, null, MediaProviderId("media-id"), null,
+                        ),
+                    ),
+                    fakeSetDefaultModel.calls.toSet(),
+                )
+                val event = awaitItem() as OnboardingEvent.NavigateToChat
+                assertEquals(
+                    setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
+                    event.apiSlots,
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `media MUSIC capability derives MUSIC slot alongside local-image suppression slots` () =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.mediaCoordinator.onMediaCapabilitySelected(MediaCapabilityUi.MUSIC)
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    id = "music-id",
+                    displayName = "My Music",
+                    provider = ApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.MUSIC,
+                    modelName = "music-model",
+                ),
+            )
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertTrue(fakeSetDefaultModel.calls.isEmpty())
+                val event = awaitItem() as OnboardingEvent.NavigateToChat
+                assertEquals(
+                    setOf(ModelType.MUSIC_GENERATION, ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
+                    event.apiSlots,
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     @Test
     fun `leaving Zai adopts the new provider default base URL`() =
         runTest {
@@ -1032,7 +1242,6 @@ class OnboardingViewModelTest {
 
             assertEquals(null, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
-
     @Test
     fun `stale discovery result is discarded after provider switch`() =
         runTest {
@@ -1068,10 +1277,12 @@ class OnboardingViewModelTest {
                     discoverApiModelsUseCase = DiscoverApiModelsUseCase(gatedFetch, fakeFetchDetail),
                     saveTtsProviderUseCase = saveTts,
                     saveMediaProviderUseCase = saveMedia,
+                    setDefaultModelUseCase = fakeSetDefaultModel,
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                     fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
+                    fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                     loggingPort = fakeLogging,
                 )
             gatedViewModel.onModelChoiceSelected(ModelChoice.API)

@@ -9,8 +9,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
-import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
@@ -95,28 +93,6 @@ internal fun List<DiscoveredApiModel>.filterTtsModels(provider: ApiProvider): Li
     }
 
 internal fun List<DiscoveredApiModel>.filterChatModels(): List<DiscoveredApiModel> = filter { it.isChatCapable }
-
-internal fun List<DiscoveredApiModel>.filterMediaModels(
-    capability: MediaCapability,
-    provider: ApiProvider,
-    requiredTasks: Set<MediaTask> = emptySet(),
-): List<DiscoveredApiModel> =
-    filter { model ->
-        val matchesCapability =
-            when (capability) {
-                MediaCapability.IMAGE -> model.isImageGenerationCapable
-                MediaCapability.VIDEO -> model.isVideoGenerationCapable
-                MediaCapability.MUSIC -> {
-                    if (provider == ApiProvider.FAL) {
-                        ApiProviderModelPolicy.isFalMusicModelCandidate(model.id)
-                    } else {
-                        model.isAudioGenerationCapable
-                    }
-                }
-            }
-        matchesCapability &&
-            (requiredTasks.isEmpty() || model.tasks.any { it in requiredTasks })
-    }
 
 internal fun String.isGoogleTtsModelCandidate(): Boolean = endsWith("-tts") || endsWith("-tts-preview")
 
