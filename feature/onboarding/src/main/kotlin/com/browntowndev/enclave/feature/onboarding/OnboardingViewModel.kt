@@ -13,6 +13,7 @@ import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCa
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
+import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.MediaProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
@@ -26,8 +27,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 
 @HiltViewModel
 class OnboardingViewModel
@@ -266,11 +265,11 @@ class OnboardingViewModel
                         bulkAssignApiProviderUseCase(
                             credentials = credentials,
                             apiKey = latestState.apiKey,
-                            configuration =
-                                ApiModelConfigUi(
+                            presetDraft =
+                                ApiPresetDraft(
                                     modelId = latestState.selectedModelId,
                                     displayName = latestState.selectedModelId,
-                                ).toDomain(),
+                                ),
                         )
                     if (result.isFailure) {
                         _uiState.update {
