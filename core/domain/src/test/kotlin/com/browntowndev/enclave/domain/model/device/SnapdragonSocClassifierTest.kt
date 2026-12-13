@@ -30,6 +30,18 @@ class SnapdragonSocClassifierTest {
     }
 
     @Test
+    fun `CAP-007 canoe board classifies as GEN3_PLUS`() {
+        // Motorola Razr Fold 2026 (SM8845): Build.BOARD is the canoe platform codename,
+        // which must match even when SOC_MODEL does not carry the SM number.
+        assertEquals(SnapdragonTier.GEN3_PLUS, SnapdragonSocClassifier.tier("qcom canoe"))
+    }
+
+    @Test
+    fun `CAP-008 SM8850 classifies as GEN3_PLUS`() {
+        assertEquals(SnapdragonTier.GEN3_PLUS, SnapdragonSocClassifier.tier("qcom sm8850"))
+    }
+
+    @Test
     fun `CAP-004 blank hardware classifies as UNKNOWN`() {
         assertEquals(SnapdragonTier.UNKNOWN, SnapdragonSocClassifier.tier(""))
     }
