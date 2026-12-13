@@ -2,6 +2,7 @@ package com.browntowndev.enclave.domain.usecase.usecase
 
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -25,18 +26,19 @@ import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoverySc
 class FakeBulkAssignApiProviderUseCase : BulkAssignApiProviderUseCase {
     var callCount: Int = 0
     var lastCredentials: ApiCredentials? = null
+    var lastConfiguration: ApiModelConfiguration? = null
     var resultToReturn: Result<ApiCredentialsId> = Result.success(ApiCredentialsId("fake-creds"))
     val recordedSlots: MutableList<List<ModelType>> = mutableListOf()
 
     override suspend fun invoke(
         credentials: ApiCredentials,
         apiKey: String,
-        modelId: String,
-        displayName: String,
+        configuration: ApiModelConfiguration,
         targetSlots: List<ModelType>,
     ): Result<ApiCredentialsId> {
         callCount++
         lastCredentials = credentials
+        lastConfiguration = configuration
         recordedSlots.add(targetSlots)
         return resultToReturn
     }

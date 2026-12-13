@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 
 @HiltViewModel
 class OnboardingViewModel
@@ -264,8 +266,11 @@ class OnboardingViewModel
                         bulkAssignApiProviderUseCase(
                             credentials = credentials,
                             apiKey = latestState.apiKey,
-                            modelId = latestState.selectedModelId,
-                            displayName = latestState.selectedModelId,
+                            configuration =
+                                ApiModelConfigUi(
+                                    modelId = latestState.selectedModelId,
+                                    displayName = latestState.selectedModelId,
+                                ).toDomain(),
                         )
                     if (result.isFailure) {
                         _uiState.update {
