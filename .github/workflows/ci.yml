@@ -319,6 +319,14 @@ jobs:
   # check alongside the directory-prefix check.
   # (Extracted unchanged from the retired blast-radius job in
   # ENC-717; the tier classifier that shared the job is gone.)
+  # ENC-674: the gate also requires the generated UniFFI bindings to
+  # change alongside the .so — the build scripts regenerate both
+  # together, so a .so-only diff means stale or hand-copied native
+  # artifacts. A pin change with no compiled-output impact (a
+  # byte-identical rebuild, or docs/test-only submodule changes)
+  # can never produce either diff, so it declares an explicit
+  # waiver instead: a commit in the range whose message carries
+  # the line "Native-Freshness-Waiver: <submodule path>".
   native-lib-freshness:
     name: native-lib-freshness
     runs-on: ubuntu-latest
@@ -342,19 +350,29 @@ jobs:
             exit 1
           fi
           changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          range_log=$(git log --format=%B "$BASE_SHA...$HEAD_SHA")
           fail=0
           check_fresh() {
-            # $1 = submodule path, $2 = checked-in .so rebuilt from it
+            # $1 = submodule path, $2 = checked-in .so rebuilt from it,
+            # $3 = generated UniFFI bindings regenerated alongside it
             if printf '%s\n' "$changed" | grep -qFx "$1" || printf '%s\n' "$changed" | grep -q "^$1/"; then
+              if printf '%s\n' "$range_log" | grep -qFx "Native-Freshness-Waiver: $1"; then
+                echo "::notice::$1 changed; Native-Freshness-Waiver declared for it in this range, skipping the rebuilt-artifact requirement (ENC-674)."
+                return 0
+              fi
               if ! printf '%s\n' "$changed" | grep -qFx "$2"; then
-                echo "::error::$1 changed but $2 did not change in this diff. Rebuild and commit the regenerated .so (docgen_core: scripts/build-docgen-bindings.sh; agent_core: scripts/build-agent-bindings.sh; classifier_core: scripts/build-classifier-bindings.sh)."
+                echo "::error::$1 changed but $2 did not change in this diff. Rebuild and commit the regenerated .so (docgen_core: scripts/build-docgen-bindings.sh; agent_core: scripts/build-agent-bindings.sh; classifier_core: scripts/build-classifier-bindings.sh). If the pin change has no compiled-output impact, add a commit whose message carries the line 'Native-Freshness-Waiver: $1'."
+                fail=1
+              fi
+              if ! printf '%s\n' "$changed" | grep -qFx "$3"; then
+                echo "::error::$1 changed but its generated bindings $3 did not change in this diff. The build scripts regenerate the bindings and the .so together; commit both. If the pin change has no compiled-output impact, add a commit whose message carries the line 'Native-Freshness-Waiver: $1'."
                 fail=1
               fi
             fi
           }
-          check_fresh "third_party/docgen_core" "core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so"
-          check_fresh "third_party/agent_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libagent_core.so"
-          check_fresh "third_party/classifier_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libclassifier_core.so"
+          check_fresh "third_party/docgen_core" "core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so" "core/infrastructure/docgen/src/main/kotlin/com/browntowndev/enclave/core/docgen/docgen_core.kt"
+          check_fresh "third_party/agent_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libagent_core.so" "core/infrastructure/agent/src/main/kotlin/com/browntowndev/enclave/core/agent/agent_core.kt"
+          check_fresh "third_party/classifier_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libclassifier_core.so" "core/infrastructure/agent/src/main/kotlin/com/browntowndev/enclave/core/agent/classifier/classifier_core.kt"
           exit "$fail"
 
   # static-analysis (stage check) ran `detekt lintDebug` in one
