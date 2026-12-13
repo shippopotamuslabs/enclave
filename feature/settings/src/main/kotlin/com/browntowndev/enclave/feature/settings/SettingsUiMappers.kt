@@ -1,21 +1,19 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
-
+import com.browntowndev.enclave.application.usecase.settings.ReassignmentCandidate
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
+import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
-import com.browntowndev.enclave.application.usecase.settings.ReassignmentCandidate
 import javax.inject.Inject
-
-typealias ApiModelAssetUiMapper = com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
-
-typealias LocalModelAssetUiMapper = com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 
 class ApiDiscoveryUiFilter
     @Inject
@@ -159,23 +157,3 @@ internal fun blankApiModelAssetDraft(): ApiModelAssetUi =
 internal fun blankApiPresetDraft(openRouterRouting: OpenRouterRoutingConfiguration = OpenRouterRoutingConfiguration()): ApiModelConfigUi =
     ApiModelConfigUi(openRouterRouting = openRouterRouting.toAssignmentUi())
 
-internal fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
-    val provider = if (id.contains("/")) id.substringBefore("/") else null
-    return DiscoveredApiModelUi(
-        modelId = id,
-        name = name,
-        contextWindowTokens = contextWindowTokens,
-        maxOutputTokens = maxOutputTokens,
-        created = created,
-        promptPrice = promptPrice,
-        completionPrice = completionPrice,
-        cachedPromptPrice = cachedPromptPrice,
-        providerName = provider,
-        isMultimodal = isMultimodal,
-        isChatCapable = isChatCapable,
-        isImageGenerationCapable = isImageGenerationCapable,
-        isVideoGenerationCapable = isVideoGenerationCapable,
-        isAudioGenerationCapable = isAudioGenerationCapable,
-        tasks = tasks.map { it.toAssignmentUi() }.toSet(),
-    )
-}

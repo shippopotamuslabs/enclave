@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.SnackbarHostState
@@ -29,10 +29,18 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
+import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionField
+import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
+import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -204,11 +212,11 @@ fun MediaConfigureScreen(
 
         val reusableCredentials =
             reusableCredentialsForProvider(
-                provider = draft.provider.toDomain(),
+                provider = draft.provider,
                 apiAssets = uiState.apiProvidersSheet.assets,
                 mediaAssets = uiState.mediaProvidersSheet.assets,
                 ttsAssets = uiState.ttsProvidersSheet.assets,
-                excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) },
+                excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() },
             )
         val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
 

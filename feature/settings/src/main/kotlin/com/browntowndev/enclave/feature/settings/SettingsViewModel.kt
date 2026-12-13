@@ -9,7 +9,20 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementS
 import com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
+import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
+import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -21,6 +34,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -35,7 +49,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @Suppress("TooManyFunctions", "LargeClass")
 @HiltViewModel
@@ -604,15 +617,15 @@ internal class SettingsViewModel
             if (credentialAlias.isNullOrBlank()) return null
             val state = uiState.value
             return reusableCredentialsForProvider(
-                provider = provider,
+                provider = provider.toAssignmentUi(),
                 apiAssets = state.apiProvidersSheet.assets,
                 mediaAssets = state.mediaProvidersSheet.assets,
                 ttsAssets = state.ttsProvidersSheet.assets,
                 liveVoiceAssets = state.liveVoiceProvidersSheet.assets,
-                excludeApiCredentialsId = excludeApiCredentialsId,
-                excludeMediaProviderId = excludeMediaProviderId,
-                excludeTtsProviderId = excludeTtsProviderId,
-                excludeLiveVoiceProviderId = excludeLiveVoiceProviderId,
+                excludeApiCredentialsId = excludeApiCredentialsId?.value,
+                excludeMediaProviderId = excludeMediaProviderId?.value,
+                excludeTtsProviderId = excludeTtsProviderId?.value,
+                excludeLiveVoiceProviderId = excludeLiveVoiceProviderId?.value,
             ).find { it.credentialAlias == credentialAlias }
         }
 

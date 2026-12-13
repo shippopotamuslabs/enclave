@@ -2,29 +2,24 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
+import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
+import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-
-typealias TtsProviderAssetUi = com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-
-typealias LiveVoiceProviderAssetUi = com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
-
-typealias MediaProviderAssetUi = com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
-
-typealias ApiModelAssetUi = com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
-
-typealias ReusableApiCredentialUi = com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
-
-typealias CustomHeaderUi = com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
-
-typealias ApiModelConfigUi = com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-
-typealias LocalModelAssetUi = com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
-
-typealias LocalModelConfigUi = com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 
 @Immutable
 data class StoredMemory(
@@ -301,33 +296,6 @@ data class MediaProviderEditorUiState(
 )
 
 @Immutable
-data class ApiModelDiscoveryUiState(
-    val models: List<DiscoveredApiModelUi> = emptyList(),
-    val filteredModels: List<DiscoveredApiModelUi> = emptyList(),
-    val isLoading: Boolean = false,
-    val isTruncated: Boolean = false,
-    val searchQuery: String = "",
-    val providerFilters: Set<String> = emptySet(),
-    val sortOption: ModelSortOption = ModelSortOption.A_TO_Z,
-)
-
-@Immutable
-data class ModelDiscoveryFieldCallbacks(
-    val onFetchModels: () -> Unit,
-    val onUpdateSearchQuery: (String) -> Unit,
-    val onToggleProviderFilter: (String) -> Unit,
-    val onClearProviderFilters: () -> Unit,
-    val onUpdateSortOption: (ModelSortOption) -> Unit,
-)
-
-@Immutable
-data class OpenRouterEndpointsUiState(
-    val endpoints: List<OpenRouterModelEndpointUi> = emptyList(),
-    val isLoading: Boolean = false,
-    val hasError: Boolean = false,
-)
-
-@Immutable
 data class ApiProviderEditorUiState(
     val assetDraft: ApiModelAssetUi? = null,
     val selectedReusableCredential: ReusableApiCredentialUi? = null,
@@ -440,12 +408,6 @@ data class ReassignmentOptionUi(
     val localModelId: String? = null,
 )
 
-enum class ApiConnectionTestStatus {
-    IDLE,
-    TESTING,
-    SUCCESS,
-}
-
 enum class CacConnectionTestStatus {
     IDLE,
     TESTING,
@@ -478,31 +440,6 @@ internal fun CacConnectionDiagnosticUi.toDomainDiagnostic(): CacConnectionDiagno
         CacConnectionDiagnosticUi.TRANSPORT_IO -> CacConnectionDiagnostic.TRANSPORT_IO
         CacConnectionDiagnosticUi.ENV_LIST_FAILED -> CacConnectionDiagnostic.ENV_LIST_FAILED
     }
-
-enum class ModelSortOption {
-    A_TO_Z,
-    NEWEST,
-    PRICE_LOW_TO_HIGH,
-}
-
-@Immutable
-data class DiscoveredApiModelUi(
-    val modelId: String,
-    val name: String? = null,
-    val contextWindowTokens: Int? = null,
-    val maxOutputTokens: Int? = null,
-    val created: Long? = null,
-    val promptPrice: Double? = null,
-    val completionPrice: Double? = null,
-    val cachedPromptPrice: Double? = null,
-    val providerName: String? = null,
-    val isMultimodal: Boolean? = null,
-    val isChatCapable: Boolean = true,
-    val isImageGenerationCapable: Boolean = false,
-    val isVideoGenerationCapable: Boolean = false,
-    val isAudioGenerationCapable: Boolean = false,
-    val tasks: Set<MediaTaskUi> = emptySet(),
-)
 
 @Immutable
 data class DefaultModelAssignmentUi(

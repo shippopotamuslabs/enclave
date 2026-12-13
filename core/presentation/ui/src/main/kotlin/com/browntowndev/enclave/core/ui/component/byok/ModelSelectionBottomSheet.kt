@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.feature.settings
+package com.browntowndev.enclave.core.ui.component.byok
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

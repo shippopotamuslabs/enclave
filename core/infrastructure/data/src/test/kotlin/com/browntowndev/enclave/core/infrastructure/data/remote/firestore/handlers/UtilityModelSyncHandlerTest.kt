@@ -18,6 +18,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -62,7 +63,7 @@ class UtilityModelSyncHandlerTest {
             }
             every { doc.getString("utility_type") } returns UtilityType.ONNX_VOCAB.apiValue
 
-            val parsed = handler.fromFirestore(doc)
+            val parsed = requireNotNull(handler.fromFirestore(doc))
 
             assertEquals(UtilityType.ONNX_VOCAB.apiValue, parsed.utilityType.apiValue)
             assertEquals("vocab-sha", parsed.sha256)
@@ -148,6 +149,16 @@ class UtilityModelSyncHandlerTest {
 
             assertEquals("keep.bin", dao.getByUtilityType(UtilityType.WHISPER)?.localFilename)
         }
+
+    @Test
+    @DisplayName("SCN-SYNC-004")
+    fun scnSync004_unknownUtilityTypeDocIsSkipped() {
+        val doc = mockk<DocumentSnapshot>(relaxed = true)
+        every { doc.id } returns "dead-classifier-id"
+        every { doc.getString("utility_type") } returns "image_safety_classifier"
+
+        assertNull(handler.fromFirestore(doc))
+    }
 
     private fun createContext(utilityModelsDao: UtilityModelsDao): FirestoreSyncContext =
         testSyncContext(daos = testFirestoreSyncDaos(utilityModelsDao = utilityModelsDao))
