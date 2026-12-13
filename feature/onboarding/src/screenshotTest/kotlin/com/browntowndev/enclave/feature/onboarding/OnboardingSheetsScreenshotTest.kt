@@ -230,6 +230,7 @@ private fun OnboardingMediaConfigureSample() {
                     ),
             ),
         apiKey = "sk-test",
+        discoveryError = null,
         discoveryCallbacks =
             ModelDiscoveryFieldCallbacks(
                 onFetchModels = {},

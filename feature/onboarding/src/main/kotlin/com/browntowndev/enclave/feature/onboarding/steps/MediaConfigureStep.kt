@@ -21,6 +21,7 @@ import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallba
 import com.browntowndev.enclave.core.ui.component.byok.isMediaProviderSaveEnabled
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import androidx.compose.material3.Text
 
 /**
  * Full-screen media configure step (ENC-725): hosts the exact shared Settings
@@ -33,6 +34,7 @@ fun MediaConfigureStep(
     draft: MediaProviderAssetUi,
     discovery: ApiModelDiscoveryUiState,
     apiKey: String,
+    discoveryError: String?,
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onAssetChange: (MediaProviderAssetUi) -> Unit,
     onApiKeyChange: (String) -> Unit,
@@ -55,6 +57,14 @@ fun MediaConfigureStep(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
         ) {
+            discoveryError?.let { error ->
+                Text(
+                    text = error,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.error,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
             MediaConfigurationForm(
                 draft = draft,
                 discovery = discovery,

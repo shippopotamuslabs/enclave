@@ -303,6 +303,7 @@ private fun OnboardingMediaSample(
             mediaProviderAssetDraft = MediaProviderAssetUi(),
             mediaDiscovery = ApiModelDiscoveryUiState(),
             mediaApiKey = "",
+            mediaDiscoveryError = null,
             onMediaAssetFieldChange = {},
             onMediaApiKeyChanged = {},
             onMediaProviderConfirmed = {},

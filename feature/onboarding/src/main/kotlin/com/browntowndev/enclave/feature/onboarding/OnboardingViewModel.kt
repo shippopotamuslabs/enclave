@@ -428,7 +428,20 @@ class OnboardingViewModel
                     previous.baseUrl != asset.baseUrl ||
                     previous.credentialAlias != asset.credentialAlias ||
                     previous.capability != asset.capability
-            _uiState.update { it.copy(mediaProviderAssetDraft = asset) }
+            val providerOrCapabilityChanged =
+                previous.provider != asset.provider || previous.capability != asset.capability
+            val storedAsset =
+                if (providerOrCapabilityChanged) {
+                    asset.copy(modelName = "", tasks = emptySet())
+                } else {
+                    asset
+                }
+            _uiState.update {
+                it.copy(
+                    mediaProviderAssetDraft = storedAsset,
+                    isMediaConfigured = false,
+                )
+            }
             if (scopeChanged) {
                 _uiState.update { it.copy(mediaDiscovery = ApiModelDiscoveryUiState()) }
                 launchFetchMediaModels()
@@ -446,7 +459,7 @@ class OnboardingViewModel
         }
 
         fun onMediaApiKeyChanged(key: String) {
-            _uiState.update { it.copy(mediaApiKey = key) }
+            _uiState.update { it.copy(mediaApiKey = key, isMediaConfigured = false) }
         }
 
         fun onMediaProviderConfirmed() {
@@ -536,7 +549,15 @@ class OnboardingViewModel
             val draft = state.mediaProviderAssetDraft
             val credentialAlias = draft.credentialAlias.takeIf { it.isNotBlank() }
             if (state.mediaApiKey.isBlank() && credentialAlias == null) return
-            _uiState.update { it.copy(mediaDiscovery = it.mediaDiscovery.copy(isLoading = true)) }
+            val providerAtLaunch = draft.provider
+            val capabilityAtLaunch = draft.capability
+            val baseUrlAtLaunch = draft.baseUrl
+            _uiState.update {
+                it.copy(
+                    mediaDiscovery = it.mediaDiscovery.copy(isLoading = true),
+                    mediaDiscoveryError = null,
+                )
+            }
             viewModelScope.launch {
                 try {
                     val result =
@@ -556,6 +577,13 @@ class OnboardingViewModel
                             draft.provider.toDomain(),
                         ).map { it.toUi() }
                     _uiState.update { current ->
+                        val currentDraft = current.mediaProviderAssetDraft
+                        if (currentDraft.provider != providerAtLaunch ||
+                            currentDraft.capability != capabilityAtLaunch ||
+                            currentDraft.baseUrl != baseUrlAtLaunch
+                        ) {
+                            return@update current
+                        }
                         current.copy(
                             mediaDiscovery =
                                 current.mediaDiscovery.copy(
@@ -573,8 +601,19 @@ class OnboardingViewModel
                     }
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Media model discovery failed", e)
-                    _uiState.update {
-                        it.copy(mediaDiscovery = it.mediaDiscovery.copy(isLoading = false))
+                    _uiState.update { current ->
+                        val currentDraft = current.mediaProviderAssetDraft
+                        if (currentDraft.provider != providerAtLaunch ||
+                            currentDraft.capability != capabilityAtLaunch ||
+                            currentDraft.baseUrl != baseUrlAtLaunch
+                        ) {
+                            current
+                        } else {
+                            current.copy(
+                                mediaDiscovery = current.mediaDiscovery.copy(isLoading = false),
+                                mediaDiscoveryError = e.message,
+                            )
+                        }
                     }
                 }
             }
@@ -611,7 +650,15 @@ class OnboardingViewModel
                                 state.mediaDiscovery.copy(models = state.mediaDiscovery.models + detail.toUi())
                             }
                         state.copy(
-                            mediaDiscovery = updatedDiscovery,
+                            mediaDiscovery =
+                                updatedDiscovery.copy(
+                                    filteredModels =
+                                        filterOnboardingDiscoveredModels(
+                                            updatedDiscovery.models,
+                                            updatedDiscovery,
+                                            requireChatCapability = false,
+                                        ),
+                                ),
                             mediaProviderAssetDraft =
                                 if (current.modelName == asset.modelName) {
                                     current.copy(tasks = detail.tasks.map { it.toAssignmentUi() }.toSet())
