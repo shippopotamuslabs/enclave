@@ -11,15 +11,13 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.memory.MemoryCategory
-import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.theme.ThemeFamily
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -798,23 +796,39 @@ internal class SettingsViewModel
             )
 
         // --- CAC Remote Coding (ENC-381) ---
-        fun onCacUrlChange(url: String) =
-            cacDelegate.onCacUrlChange(_cacState, _currentCacPassword, uiState.value.cacEditor, url)
+        fun onCacUrlChange(url: String) = cacDelegate.onCacUrlChange(_cacState, _currentCacPassword, uiState.value.cacEditor, url)
 
         fun onCacPasswordChange(password: String) =
             cacDelegate.onCacPasswordChange(_cacState, _currentCacPassword, uiState.value.cacEditor, password)
 
-        fun onCacDefaultEnvironmentChange(environment: String) =
-            cacDelegate.onCacDefaultEnvironmentChange(_cacState, environment)
+        fun onCacDefaultEnvironmentChange(environment: String) = cacDelegate.onCacDefaultEnvironmentChange(_cacState, environment)
 
         fun onCacProjectChange(project: String) = cacDelegate.onCacProjectChange(_cacState, project)
 
         fun onCacConnectionTestStarted() = cacDelegate.onCacConnectionTestStarted(_cacState)
 
-        fun onCacConnectionTestSucceeded(environments: List<String>) =
-            cacDelegate.onCacConnectionTestSucceeded(_cacState, _currentCacPassword, uiState.value.cacEditor, environments)
+        fun onCacConnectionTestSucceeded(
+            environments: List<String>,
+            diagnostic: CacConnectionDiagnostic? = null,
+        ) = cacDelegate.onCacConnectionTestSucceeded(
+            _cacState,
+            _currentCacPassword,
+            uiState.value.cacEditor,
+            environments,
+            diagnostic,
+        )
 
-        fun onCacConnectionTestFailed() = cacDelegate.onCacConnectionTestFailed(_cacState)
+        fun onCacConnectionTestFailed(diagnostic: CacConnectionDiagnostic? = null) =
+            cacDelegate.onCacConnectionTestFailed(_cacState, diagnostic)
+
+        fun onTestCacConnection() =
+            cacDelegate.onCacTestConnection(
+                viewModelScope,
+                TAG,
+                _cacState,
+                _currentCacPassword,
+                uiState.value.cacEditor,
+            ) { message -> _snackbarMessages.trySend(message) }
 
         fun onSaveCacSettings(onSuccess: () -> Unit) =
             cacDelegate.onSaveCacSettings(viewModelScope, TAG, uiState.value.cacEditor, _currentCacPassword, onSuccess)

@@ -2,8 +2,8 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
-import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
+import com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
@@ -370,6 +370,7 @@ data class CacEditorUiState(
     val passwordPresent: Boolean = false,
     val connectionTestStatus: CacConnectionTestStatus = CacConnectionTestStatus.IDLE,
     val connectionTestFingerprint: String? = null,
+    val connectionTestDiagnostic: CacConnectionDiagnosticUi? = null,
     val environments: List<String> = emptyList(),
     val defaultEnvironment: String = "",
     val defaultProject: String = "",
@@ -448,6 +449,21 @@ enum class CacConnectionTestStatus {
     IDLE,
     TESTING,
     SUCCESS,
+}
+
+/**
+ * UI-layer mirror of the domain CAC connection diagnostic (ENC-383).
+ * Editor state never carries domain types; the delegate maps the typed
+ * domain result onto this enum when landing a test outcome.
+ */
+enum class CacConnectionDiagnosticUi {
+    NOT_CONFIGURED,
+    INVALID_URL,
+    UNAUTHORIZED,
+    UNREACHABLE,
+    NOT_MCP_ENDPOINT,
+    TRANSPORT_IO,
+    ENV_LIST_FAILED,
 }
 
 enum class ModelSortOption {

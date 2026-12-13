@@ -39,6 +39,7 @@ fun EnclaveApiKeyField(
     modifier: Modifier = Modifier,
     onClearKey: (() -> Unit)? = null,
     hintWhenEmpty: String? = null,
+    enabled: Boolean = true,
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     val showSavedIndicator = keyPresent && value.isEmpty()
@@ -71,6 +72,7 @@ fun EnclaveApiKeyField(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
             singleLine = true,
             placeholder = {
                 when {
@@ -80,7 +82,7 @@ fun EnclaveApiKeyField(
             },
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                IconButton(onClick = { passwordVisible = !passwordVisible }, enabled = enabled) {
                     Icon(
                         imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                         contentDescription = "Toggle key visibility",
@@ -102,6 +104,7 @@ fun EnclaveApiKeyField(
         if (keyPresent && onClearKey != null) {
             TextButton(
                 onClick = onClearKey,
+                enabled = enabled,
                 modifier = Modifier.align(Alignment.End),
             ) {
                 Text("Clear Saved Key", color = MaterialTheme.colorScheme.error)

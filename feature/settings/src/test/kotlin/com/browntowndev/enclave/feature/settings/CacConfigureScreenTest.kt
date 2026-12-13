@@ -36,6 +36,7 @@ class CacConfigureScreenTest {
                     onCacDefaultEnvironmentChange = {},
                     onCacProjectChange = {},
                     onClearCacMcpPassword = {},
+                    onTestCacConnection = {},
                     onRemoveCacSettings = {},
                     onSaveCacSettings = {},
                 )
@@ -67,6 +68,7 @@ class CacConfigureScreenTest {
                     onCacDefaultEnvironmentChange = {},
                     onCacProjectChange = {},
                     onClearCacMcpPassword = {},
+                    onTestCacConnection = {},
                     onRemoveCacSettings = { onSuccess ->
                         removed = true
                         onSuccess()
@@ -98,5 +100,103 @@ class CacConfigureScreenTest {
             .assertIsDisplayed()
             .performClick()
         assertTrue(removed)
+    }
+
+    @Test
+    fun `test button is disabled until url and password exist then fires once`() {
+        val editorState = mutableStateOf(CacEditorUiState())
+        var testAttempts = 0
+        composeTestRule.setContent {
+            EnclaveTheme {
+                CacConfigureScreen(
+                    editorState = editorState.value,
+                    onNavigateBack = {},
+                    onCacUrlChange = {},
+                    onCacPasswordChange = {},
+                    onCacDefaultEnvironmentChange = {},
+                    onCacProjectChange = {},
+                    onClearCacMcpPassword = {},
+                    onTestCacConnection = { testAttempts++ },
+                    onRemoveCacSettings = {},
+                    onSaveCacSettings = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Test connection").assertIsNotEnabled()
+
+        editorState.value = CacEditorUiState(url = "https://daemon.example.com", passwordPresent = true)
+        composeTestRule.onNodeWithText("Test connection").assertIsEnabled().performClick()
+        assertTrue(testAttempts == 1)
+    }
+
+    @Test
+    fun `testing state shows the progress label disabled and success shows the check label`() {
+        val editorState =
+            mutableStateOf(
+                CacEditorUiState(
+                    url = "https://daemon.example.com",
+                    passwordPresent = true,
+                    connectionTestStatus = CacConnectionTestStatus.TESTING,
+                ),
+            )
+        composeTestRule.setContent {
+            EnclaveTheme {
+                CacConfigureScreen(
+                    editorState = editorState.value,
+                    onNavigateBack = {},
+                    onCacUrlChange = {},
+                    onCacPasswordChange = {},
+                    onCacDefaultEnvironmentChange = {},
+                    onCacProjectChange = {},
+                    onClearCacMcpPassword = {},
+                    onTestCacConnection = {},
+                    onRemoveCacSettings = {},
+                    onSaveCacSettings = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Testing connection\u2026").assertIsDisplayed().assertIsNotEnabled()
+
+        editorState.value =
+            CacEditorUiState(
+                url = "https://daemon.example.com",
+                passwordPresent = true,
+                connectionTestStatus = CacConnectionTestStatus.SUCCESS,
+                environments = listOf("stratum"),
+                defaultEnvironment = "stratum",
+            )
+        composeTestRule.onNodeWithText("Connection successful").assertIsDisplayed()
+    }
+
+    @Test
+    fun `failure diagnostic renders inline next to the test button`() {
+        composeTestRule.setContent {
+            EnclaveTheme {
+                CacConfigureScreen(
+                    editorState =
+                        CacEditorUiState(
+                            url = "https://daemon.example.com",
+                            passwordPresent = true,
+                            connectionTestDiagnostic = CacConnectionDiagnosticUi.UNAUTHORIZED,
+                        ),
+                    onNavigateBack = {},
+                    onCacUrlChange = {},
+                    onCacPasswordChange = {},
+                    onCacDefaultEnvironmentChange = {},
+                    onCacProjectChange = {},
+                    onClearCacMcpPassword = {},
+                    onTestCacConnection = {},
+                    onRemoveCacSettings = {},
+                    onSaveCacSettings = {},
+                )
+            }
+        }
+
+        composeTestRule
+            .onNodeWithText("MCP password rejected. Enter the CAC_MCP_PASSWORD value from the daemon configuration.")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }
