@@ -74,7 +74,10 @@ class CacCodingToolDefinitionTest {
     @Test
     fun `definitions carry repairs and spill policies formerly in semantics JSON`() {
         fun aliasesOf(toolName: String): Map<String, String> =
-            ToolDefinition.fromName(toolName)!!.argumentRepairs.aliases.associate { it.alias to it.canonical }
+            ToolDefinition
+                .fromName(toolName)!!
+                .argumentRepairs.aliases
+                .associate { it.alias to it.canonical }
 
         assertEquals("environment", aliasesOf("start_coding_session")["env"])
         assertEquals("project", aliasesOf("start_coding_session")["repo"])
@@ -84,6 +87,13 @@ class CacCodingToolDefinitionTest {
         assertEquals("path", aliasesOf("edit_file")["file_path"])
         assertEquals("process_id", aliasesOf("read_process_log")["processId"])
         assertEquals("process_id", aliasesOf("kill_process")["processId"])
+        // ENC-396 evaluation: camelCase slips have no generic engine repair for
+        // argument keys, so every snake_case coding param carries an alias.
+        assertEquals("timeout_ms", aliasesOf("run_command")["timeoutMs"])
+        assertEquals("start_line", aliasesOf("read_file")["startLine"])
+        assertEquals("max_lines", aliasesOf("read_file")["maxLines"])
+        assertEquals("old_text", aliasesOf("edit_file")["oldText"])
+        assertEquals("new_text", aliasesOf("edit_file")["newText"])
 
         listOf("run_command", "read_process_log", "read_file").forEach { toolName ->
             val policy = ToolDefinition.fromName(toolName)!!.resultPolicy!!
@@ -95,16 +105,18 @@ class CacCodingToolDefinitionTest {
         // Schema property order is declaration order (canonical shapes derive from it).
         assertEquals(
             listOf("command", "timeout_ms", "background"),
-            ToolDefinition.RUN_COMMAND.schema.properties.keys.toList(),
+            ToolDefinition.RUN_COMMAND.schema.properties.keys
+                .toList(),
         )
         assertEquals(
             listOf("path", "old_text", "new_text"),
-            ToolDefinition.EDIT_FILE.schema.properties.keys.toList(),
+            ToolDefinition.EDIT_FILE.schema.properties.keys
+                .toList(),
         )
         assertEquals(
             emptyList<String>(),
-            ToolDefinition.LIST_PROCESSES.schema.properties.keys.toList(),
+            ToolDefinition.LIST_PROCESSES.schema.properties.keys
+                .toList(),
         )
     }
-
 }
