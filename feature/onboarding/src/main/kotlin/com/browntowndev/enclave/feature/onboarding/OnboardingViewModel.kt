@@ -282,7 +282,7 @@ class OnboardingViewModel
                     val result = discoverApiModelsUseCase(request)
                     val models = result.models.filter { it.isChatCapable }.map { it.toUi() }
                     _uiState.update { current ->
-                        if (isStaleDiscovery(current, generation, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
+                        if (isStaleDiscovery(current, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
                             current
                         } else {
                             val preset = current.apiModelPresetDraft.normalizeFromDiscoveredModels(models)
@@ -300,10 +300,10 @@ class OnboardingViewModel
                         }
                     }
                 } catch (e: Exception) {
-                    if (!isStaleDiscovery(_uiState.value, generation, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
+                    if (!isStaleDiscovery(_uiState.value, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
                         loggingPort.error(TAG, "Model discovery failed", e)
                         _uiState.update { current ->
-                            if (isStaleDiscovery(current, generation, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
+                            if (isStaleDiscovery(current, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
                                 current
                             } else {
                                 current.copy(
@@ -577,24 +577,6 @@ class OnboardingViewModel
             }
         }
 
-        /**
-         * A discovery completion is stale when a newer launch or a
-         * provider/key/baseUrl change superseded it (generation), or when the
-         * current inputs no longer match the launch fingerprint.
-         */
-        private fun isStaleDiscovery(
-            state: OnboardingUiState,
-            generation: Int,
-            providerUi: ApiProviderUi,
-            apiKeyAtLaunch: String,
-            baseUrlAtLaunch: String?,
-        ): Boolean =
-            generation != discoveryGeneration ||
-                !state.hasSelectedProvider ||
-                state.apiModelAssetDraft.provider != providerUi ||
-                state.apiKey != apiKeyAtLaunch ||
-                state.apiModelAssetDraft.baseUrl != baseUrlAtLaunch
-
         private fun applyConfigChange(config: ApiModelConfigUi) {
             _uiState.update { state ->
                 val modelChanged = config.modelId != state.apiModelPresetDraft.modelId
@@ -638,3 +620,25 @@ class OnboardingViewModel
         }
 
     }
+
+/**
+ * A discovery completion is stale when a newer launch or a
+ * provider/key/baseUrl change superseded it ([generation] !=
+ * [currentGeneration]), or when the current inputs no longer match the
+ * launch fingerprint. Top-level so the ViewModel stays under the
+ * TooManyFunctions threshold after the ENC-723 discovery-guard helpers
+ * merged onto the ENC-724 handlers.
+ */
+internal fun isStaleDiscovery(
+    state: OnboardingUiState,
+    generation: Int,
+    currentGeneration: Int,
+    providerUi: ApiProviderUi,
+    apiKeyAtLaunch: String,
+    baseUrlAtLaunch: String?,
+): Boolean =
+    generation != currentGeneration ||
+        !state.hasSelectedProvider ||
+        state.apiModelAssetDraft.provider != providerUi ||
+        state.apiKey != apiKeyAtLaunch ||
+        state.apiModelAssetDraft.baseUrl != baseUrlAtLaunch

@@ -135,7 +135,7 @@ class OnboardingViewModelTest {
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
             testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
             applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
-                fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
+            fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
             loggingPort = fakeLogging,
         )
     }
@@ -954,7 +954,7 @@ class OnboardingViewModelTest {
                     ),
                 )
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onModelSelected("openrouter/gpt-4o")
 
@@ -1022,6 +1022,7 @@ class OnboardingViewModelTest {
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
                     testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
                     applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
+                    fetchOpenRouterModelEndpointsUseCase = fakeOpenRouterEndpoints,
                     loggingPort = fakeLogging,
                 )
             gatedViewModel.onModelChoiceSelected(ModelChoice.API)
