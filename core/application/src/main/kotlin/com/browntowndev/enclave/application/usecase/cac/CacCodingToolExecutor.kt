@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.cac
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.util.isCacConfigured
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -58,7 +59,7 @@ class CacCodingToolExecutor
             val (params, chatId) = decodedParamsAndChatId(request)
             val settings = settingsPort.settingsFlow.first()
             val outcome =
-                if (!settings.isCacConfigured) {
+                if (!settings.isCacConfigured()) {
                     CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
                 } else {
                     codingOutcome(params, chatId)

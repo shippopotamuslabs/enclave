@@ -5,6 +5,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEPS="$ROOT/local-image-gen-android/src/main/cpp/engine/thirdparty"
 
+# Shared pins (STB_COMMIT): scripts/native-deps-pins.sh (ENC-716).
+# shellcheck source=scripts/native-deps-pins.sh
+source "$ROOT/scripts/native-deps-pins.sh"
+
 clone_if_missing() {
   local url="$1"
   local dir="$2"
@@ -33,8 +37,6 @@ pin_commit() {
 mkdir -p "$DEPS"
 MNN_ONLY=0
 [[ "${1:-}" == "--mnn-only" ]] && MNN_ONLY=1
-# stb pin — must match STB_COMMIT in scripts/fetch-native-deps.sh.
-STB_COMMIT="003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5"
 # MNN 3.2.1 — matches the Local Dream pin; 3.0.0 lacks int8 unary table support
 # needed by current xororz CPU (MNN) model packs.
 MNN_COMMIT="3db3cc904dfea55286972b472b040ad5525aa083"

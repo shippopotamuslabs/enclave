@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.port.repository
 
+import com.browntowndev.enclave.application.util.isCacConfigured
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -17,9 +18,9 @@ class SettingsDataTest {
 
     @Test
     fun `isCacConfigured requires both daemon url and stored password`() {
-        assertFalse(settings().isCacConfigured)
-        assertFalse(settings(daemonUrl = "https://daemon.example.com").isCacConfigured)
-        assertFalse(settings(passwordPresent = true).isCacConfigured)
-        assertTrue(settings(daemonUrl = "https://daemon.example.com", passwordPresent = true).isCacConfigured)
+        assertFalse(settings().isCacConfigured())
+        assertFalse(settings(daemonUrl = "https://daemon.example.com").isCacConfigured())
+        assertFalse(settings(passwordPresent = true).isCacConfigured())
+        assertTrue(settings(daemonUrl = "https://daemon.example.com", passwordPresent = true).isCacConfigured())
     }
 }

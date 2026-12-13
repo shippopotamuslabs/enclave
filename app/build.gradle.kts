@@ -288,25 +288,61 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         val variantName = variant.name
         val capitalized = variantName.replaceFirstChar { it.uppercase() }
+        // Query the merged-native-libs artifact here, in the onVariants
+        // callback: AGP only allows artifacts.get() before the variant is
+        // finalized, not inside the lazily realized task registration
+        // (ENC-696).
+        val mergedNativeLibsDir = variant.artifacts.get(SingleArtifact.MERGED_NATIVE_LIBS)
         val verifyVariant =
             tasks.register("verifySqliteVecPackaging$capitalized") {
                 group = "verification"
                 description =
                     "Ensures libsqlite_vec.so is merged into the $variantName variant (ENC-496)."
 
-                val mergedNativeLibsDir = variant.artifacts.get(SingleArtifact.MERGED_NATIVE_LIBS)
+                // Declaring the artifact as an input wires the implicit
+                // dependency on the merge task and keeps the provider out
+                // of the doLast closure (configuration-cache safe).
+                inputs.dir(mergedNativeLibsDir)
 
                 doLast {
-                    val variantDir = mergedNativeLibsDir.get().asFile
-                    if (!variantDir.isDirectory) {
+                    // Little-endian ELF field readers (ENC-697): the
+                    // header and program-header decodes below are
+                    // one-line reads through these instead of repeated
+                    // byte-loop scaffolding. They are local to the task
+                    // action on purpose: a configuration-cache-restored
+                    // action cannot call script-level functions.
+                    fun u16le(bytes: ByteArray, offset: Int): Int =
+                        (bytes[offset].toInt() and 0xFF) or
+                            ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+
+                    fun u32le(bytes: ByteArray, offset: Int): Long {
+                        var value = 0L
+                        for (i in 0 until 4) {
+                            value = value or ((bytes[offset + i].toLong() and 0xFF) shl (8 * i))
+                        }
+                        return value
+                    }
+
+                    fun u64le(bytes: ByteArray, offset: Int): Long {
+                        var value = 0L
+                        for (i in 0 until 8) {
+                            value = value or ((bytes[offset + i].toLong() and 0xFF) shl (8 * i))
+                        }
+                        return value
+                    }
+
+                    // The declared input is the merged directory; Gradle
+                    // flattens a directory input to the files under it,
+                    // which is exactly the set this check walks.
+                    val mergedFiles = inputs.files.files
+                    if (mergedFiles.isEmpty()) {
                         throw GradleException(
                             "sqlite-vec packaging check found no merged native libs for " +
-                                "variant $variantName under $variantDir",
+                                "variant $variantName (the merged-native-libs input is empty)",
                         )
                     }
                     val packagedFiles =
-                        variantDir
-                            .walkTopDown()
+                        mergedFiles
                             .filter { it.isFile && it.name == "libsqlite_vec.so" }
                             .toList()
                     if (packagedFiles.isEmpty()) {
@@ -318,6 +354,14 @@ androidComponents {
                     }
                     for (packagedFile in packagedFiles) {
                         val elf = packagedFile.readBytes()
+                        // Every packaging failure names the same file the
+                        // same way (ENC-697); fail() keeps that prefix in
+                        // one place.
+                        val fail: (String) -> Nothing = { detail ->
+                            throw GradleException(
+                                "libsqlite_vec.so in variant $variantName at $packagedFile $detail",
+                            )
+                        }
                         val elfMagicOk =
                             elf.size >= 64 &&
                                 elf[0] == 0x7f.toByte() &&
@@ -325,99 +369,50 @@ androidComponents {
                                 elf[2] == 'L'.code.toByte() &&
                                 elf[3] == 'F'.code.toByte()
                         if (!elfMagicOk) {
-                            throw GradleException(
-                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                    "is not a valid ELF file (bad magic or truncated header, ENC-644).",
-                            )
+                            fail("is not a valid ELF file (bad magic or truncated header, ENC-644).")
                         }
                         val eiClass = elf[4].toInt() and 0xFF
                         if (eiClass != 2) {
-                            throw GradleException(
-                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                    "is not ELF64 (EI_CLASS=$eiClass, expected 2, ENC-644).",
-                            )
+                            fail("is not ELF64 (EI_CLASS=$eiClass, expected 2, ENC-644).")
                         }
                         val eiData = elf[5].toInt() and 0xFF
                         if (eiData != 1) {
-                            throw GradleException(
-                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                    "is not little-endian (EI_DATA=$eiData, expected 1, ENC-644).",
-                            )
+                            fail("is not little-endian (EI_DATA=$eiData, expected 1, ENC-644).")
                         }
-                        val eType =
-                            (elf[16].toInt() and 0xFF) or
-                                ((elf[17].toInt() and 0xFF) shl 8)
+                        val eType = u16le(elf, 16)
                         if (eType != 3) {
-                            throw GradleException(
-                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                    "is not a shared library (e_type=$eType, expected ET_DYN=3, ENC-644).",
-                            )
+                            fail("is not a shared library (e_type=$eType, expected ET_DYN=3, ENC-644).")
                         }
-                        val eMachine =
-                            (elf[18].toInt() and 0xFF) or
-                                ((elf[19].toInt() and 0xFF) shl 8)
+                        val eMachine = u16le(elf, 18)
                         if (eMachine != 183) {
-                            throw GradleException(
-                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                    "is not AArch64 (e_machine=$eMachine, expected EM_AARCH64=183, ENC-644).",
-                            )
+                            fail("is not AArch64 (e_machine=$eMachine, expected EM_AARCH64=183, ENC-644).")
                         }
-                        var phoff = 0L
-                        for (i in 0 until 8) {
-                            phoff =
-                                phoff or
-                                    ((elf[32 + i].toLong() and 0xFF) shl (8 * i))
-                        }
-                        val phentsize =
-                            (elf[54].toInt() and 0xFF) or
-                                ((elf[55].toInt() and 0xFF) shl 8)
-                        val phnum =
-                            (elf[56].toInt() and 0xFF) or
-                                ((elf[57].toInt() and 0xFF) shl 8)
+                        val phoff = u64le(elf, 32)
+                        val phentsize = u16le(elf, 54)
+                        val phnum = u16le(elf, 56)
                         if (phnum == 0xFFFF) {
-                            throw GradleException(
-                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                    "uses the extended program-header count (PN_XNUM, ENC-644); " +
+                            fail(
+                                "uses the extended program-header count (PN_XNUM, ENC-644); " +
                                     "this packaging check does not support it.",
                             )
                         }
                         if (phentsize < 56) {
-                            throw GradleException(
-                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                    "has invalid e_phentsize=$phentsize (Elf64_Phdr is 56 bytes, ENC-644).",
-                            )
+                            fail("has invalid e_phentsize=$phentsize (Elf64_Phdr is 56 bytes, ENC-644).")
                         }
                         var loadSegmentCount = 0
                         for (index in 0 until phnum) {
                             val headerOffset = phoff + index.toLong() * phentsize
                             if (headerOffset < 0 || headerOffset > elf.size - 56L) {
-                                throw GradleException(
-                                    "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                        "has a truncated program header at offset $headerOffset (ENC-644).",
-                                )
+                                fail("has a truncated program header at offset $headerOffset (ENC-644).")
                             }
                             val headerStart = headerOffset.toInt()
-                            var segmentType = 0L
-                            for (i in 0 until 4) {
-                                segmentType =
-                                    segmentType or
-                                        ((elf[headerStart + i].toLong() and 0xFF) shl (8 * i))
-                            }
+                            val segmentType = u32le(elf, headerStart)
                             if (segmentType == 1L) {
                                 loadSegmentCount++
-                                var alignment = 0L
-                                for (i in 0 until 8) {
-                                    alignment =
-                                        alignment or
-                                            (
-                                                (elf[headerStart + 48 + i].toLong() and 0xFF) shl
-                                                    (8 * i)
-                                            )
-                                }
+                                val alignment = u64le(elf, headerStart + 48)
                                 if (alignment < 0x4000L) {
-                                    throw GradleException(
-                                        "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                            "has PT_LOAD segment $index with p_align=0x${alignment.toString(16)} " +
+                                    fail(
+                                        "has PT_LOAD segment $index with p_align=0x${alignment.toString(16)} " +
                                             "($alignment), below the 0x4000 (16384) minimum required for " +
                                             "16 KB page devices (ENC-644). Rebuild it with " +
                                             "-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384.",
@@ -426,10 +421,7 @@ androidComponents {
                             }
                         }
                         if (loadSegmentCount == 0) {
-                            throw GradleException(
-                                "libsqlite_vec.so in variant $variantName at $packagedFile " +
-                                    "has no PT_LOAD segments (ENC-644).",
-                            )
+                            fail("has no PT_LOAD segments (ENC-644).")
                         }
                     }
                     logger.lifecycle(
@@ -439,13 +431,21 @@ androidComponents {
             }
 
         verifySqliteVecPackaging.configure { dependsOn(verifyVariant) }
+    }
+}
 
-        // Finalize only this variant's merge task, so the check sees that
-        // variant's completed output and never stale dirs (ENC-601).
-        tasks.withType<MergeNativeLibsTask>().configureEach {
-            if (name == "merge${capitalized}NativeLibs") {
-                finalizedBy(verifyVariant)
-            }
-        }
+// Finalize each variant's merge task with that variant's packaging
+// check, so the check sees the variant's completed output and never
+// stale dirs (ENC-601). Registered once (ENC-700): the verify task
+// name derives from the merge task name (merge<Variant>NativeLibs
+// -> verifySqliteVecPackaging<Variant>); the names guard keeps the
+// old no-op behavior for any merge task whose variant registered no
+// verify task.
+tasks.withType<MergeNativeLibsTask>().configureEach {
+    val verifyTaskName =
+        "verifySqliteVecPackaging" +
+            name.removePrefix("merge").removeSuffix("NativeLibs")
+    if (tasks.names.contains(verifyTaskName)) {
+        finalizedBy(tasks.named(verifyTaskName))
     }
 }
