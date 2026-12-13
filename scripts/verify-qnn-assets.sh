@@ -23,7 +23,7 @@ for lib in "${QNN_REQUIRED_APK_LIBS[@]}"; do
 done
 
 if (( ${#missing[@]} > 0 )); then
-  echo "::error::Release APK is missing QNN runtime libraries: ${missing[*]}. The QNN NPU backend would be dark on-device (ENC-766). Provision a QAIRT SDK on the runner (QNN_SDK_ROOT repository variable) so scripts/sync-qnn-jniLibs.sh can populate assets/qnnlibs, then rebuild." >&2
+  echo "::error::Release APK is missing QNN runtime libraries: ${missing[*]}. The QNN NPU backend would be dark on-device (ENC-766). Re-run scripts/provision-qairt-sdk.sh + scripts/sync-qnn-jniLibs.sh so assets/qnnlibs is populated, then rebuild." >&2
   exit 1
 fi
 

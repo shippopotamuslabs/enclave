@@ -16,20 +16,18 @@ ASSETS_DIR="$ROOT/local-image-gen-android/src/main/assets/qnnlibs"
 # shellcheck source=scripts/qnn-libs.sh
 source "$ROOT/scripts/qnn-libs.sh"
 
+# Discovery order and sources live in qnn_sdk_candidates (qnn-libs.sh,
+# ENC-824 review); sync keeps its fallthrough semantics: first candidate
+# that is an existing directory wins, completeness is enforced strictly
+# by the copy below.
 resolve_sdk() {
-  if [[ -n "${QNN_SDK_ROOT:-}" && -d "$QNN_SDK_ROOT" ]]; then
-    echo "$QNN_SDK_ROOT"
-    return 0
-  fi
-  local prop="$ROOT/local.properties"
-  if [[ -f "$prop" ]]; then
-    local dir
-    dir="$(grep -E '^qnn\.sdk\.dir=' "$prop" | head -1 | cut -d= -f2- | tr -d '\r')"
-    if [[ -n "$dir" && -d "$dir" ]]; then
+  local source dir
+  while IFS=$'\t' read -r source dir; do
+    if [[ -d "$dir" ]]; then
       echo "$dir"
       return 0
     fi
-  fi
+  done < <(qnn_sdk_candidates "" "" "")
   return 1
 }
 
@@ -55,21 +53,11 @@ install_so() {
   cp -f "$src" "$ASSETS_DIR/"
 }
 
-copy_android() {
-  local name
-  for name in "${QNN_CORE_LIBS[@]}" "${QNN_STUB_LIBS[@]}"; do
-    install_so "$ANDROID_LIB/$name"
-  done
-}
-
-copy_hexagon() {
-  local pair folder lib1 lib2 unsigned
-  for pair in "${QNN_HEXAGON_PAIRS[@]}"; do
-    IFS=: read -r folder lib1 lib2 <<< "$pair"
-    unsigned="$SDK/lib/$folder/unsigned"
-    install_so "$unsigned/$lib1"
-    install_so "$unsigned/$lib2"
-  done
+copy_sdk_libs() {
+  local rel
+  while read -r rel; do
+    install_so "$SDK/$rel"
+  done < <(qnn_sdk_lib_rel_paths)
 }
 
 remove_bundled_cdsp_rpc() {
@@ -79,12 +67,11 @@ remove_bundled_cdsp_rpc() {
 remove_stale_jnilibs_copies() {
   # Remove QNN .so files left in jniLibs by older versions of this script
   # (they duplicated ~221 MB into lib/arm64-v8a/ in the APK).
-  local stale=("${QNN_CORE_LIBS[@]}" "${QNN_STUB_LIBS[@]}")
-  local pair folder lib1 lib2
-  for pair in "${QNN_HEXAGON_PAIRS[@]}"; do
-    IFS=: read -r folder lib1 lib2 <<< "$pair"
-    stale+=("$lib1" "$lib2")
-  done
+  local stale=()
+  local rel
+  while read -r rel; do
+    stale+=("$(basename "$rel")")
+  done < <(qnn_sdk_lib_rel_paths)
   local removed=0
   for f in "${stale[@]}"; do
     if [[ -f "$JNILIBS_DIR/$f" ]]; then
@@ -97,8 +84,7 @@ remove_stale_jnilibs_copies() {
   fi
 }
 
-copy_android
-copy_hexagon
+copy_sdk_libs
 remove_bundled_cdsp_rpc
 remove_stale_jnilibs_copies
 

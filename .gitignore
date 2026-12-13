@@ -20,6 +20,9 @@ local.properties
 .aider*
 /.proxyai
 /.keystore
+# QAIRT SDK provisioned by scripts/provision-qairt-sdk.sh (ENC-824)
+/.ci-qairt-cache/
+/.ci-qairt/
 .idea/
 app/release/app-release.aab
 /.kotlin
