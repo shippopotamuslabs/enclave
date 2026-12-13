@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticError
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
-import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi as CoreApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
@@ -33,11 +33,13 @@ import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProv
 import com.browntowndev.enclave.application.usecase.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeFetchOpenRouterModelEndpointsUseCase
 import com.browntowndev.enclave.domain.usecase.usecase.FakeLoggingPort
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -49,6 +51,23 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+
+/** Fetch fake that suspends until [gate] completes, so tests can mutate inputs mid-flight. */
+private class GatedFetchApiProviderModelsUseCase(
+    private val gatedResult: ApiModelCatalogResult,
+) : FetchApiProviderModelsUseCase {
+    val gate = CompletableDeferred<Unit>()
+
+    override suspend fun invoke(
+        provider: ApiProvider,
+        currentApiKey: String,
+        credentialAlias: String?,
+        baseUrl: String?,
+    ): ApiModelCatalogResult {
+        gate.await()
+        return gatedResult
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
@@ -184,7 +203,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-test-key")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
@@ -209,7 +228,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             // apiKey remains ""
             viewModel.onNextStep()
             advanceUntilIdle()
@@ -230,7 +249,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -288,7 +307,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -319,7 +338,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -395,7 +414,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -465,7 +484,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -524,7 +543,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENROUTER)
+            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onModelSelected("openrouter/gpt-4o")
             viewModel.onNextStep()
@@ -709,7 +728,7 @@ class OnboardingViewModelTest {
 
             // Shared ProviderSelectionField logic: a custom base URL survives a
             // provider switch; only Zai/DeepSeek force their official defaults.
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             assertEquals("https://custom-api.com", viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
 
@@ -724,7 +743,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test-key")
             viewModel.onBaseUrlChanged("https://my-custom-endpoint.com")
             viewModel.onDiscoverModels()
@@ -748,7 +767,7 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-valid-key")
             viewModel.onBaseUrlChanged("https://my-custom-endpoint.com")
             viewModel.onModelSelected("gpt-4o")
@@ -783,7 +802,7 @@ class OnboardingViewModelTest {
                         ),
                 )
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
@@ -840,7 +859,7 @@ class OnboardingViewModelTest {
                         ),
                 )
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
@@ -861,7 +880,7 @@ class OnboardingViewModelTest {
     fun `test connection transitions to SUCCESS then back to IDLE on key change`() =
         runTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
 
             viewModel.onTestApiProviderConnection()
@@ -876,7 +895,7 @@ class OnboardingViewModelTest {
     fun `failed test connection returns to IDLE and blank key never calls the use case`() =
         runTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
 
             viewModel.onTestApiProviderConnection()
             advanceUntilIdle()
@@ -897,22 +916,22 @@ class OnboardingViewModelTest {
             fakeFetchModels.result =
                 ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o")))
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
             viewModel.onModelSelected("gpt-4o")
 
-            viewModel.onProviderSelected(CoreApiProviderUi.ZAI)
+            viewModel.onProviderSelected(ApiProviderUi.ZAI)
 
             val zaiState = viewModel.uiState.value
-            assertEquals(CoreApiProviderUi.ZAI, zaiState.selectedProvider)
+            assertEquals(ApiProviderUi.ZAI, zaiState.selectedProvider)
             assertEquals("", zaiState.apiKey)
             assertEquals("", zaiState.apiModelPresetDraft.modelId)
             assertTrue(zaiState.apiModelDiscovery.models.isEmpty())
             assertEquals(ZaiEndpoint.PUBLIC.baseUrl, zaiState.apiModelAssetDraft.baseUrl)
 
-            viewModel.onProviderSelected(CoreApiProviderUi.DEEPSEEK)
+            viewModel.onProviderSelected(ApiProviderUi.DEEPSEEK)
             assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
 
@@ -957,10 +976,10 @@ class OnboardingViewModelTest {
     @Test
     fun `leaving Zai adopts the new provider default base URL`() =
         runTest {
-            viewModel.onProviderSelected(CoreApiProviderUi.ZAI)
+            viewModel.onProviderSelected(ApiProviderUi.ZAI)
             viewModel.onBaseUrlChanged("https://api.z.ai/api/coding/paas/v4")
 
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
 
             assertEquals(null, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
         }
@@ -971,24 +990,60 @@ class OnboardingViewModelTest {
             fakeFetchModels.result =
                 ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o")))
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onDiscoverModels()
 
             // Switch provider before the in-flight discovery completes.
-            viewModel.onProviderSelected(CoreApiProviderUi.ANTHROPIC)
+            viewModel.onProviderSelected(ApiProviderUi.ANTHROPIC)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertEquals(CoreApiProviderUi.ANTHROPIC, state.selectedProvider)
+            assertEquals(ApiProviderUi.ANTHROPIC, state.selectedProvider)
             assertTrue(state.apiModelDiscovery.models.isEmpty())
+        }
+
+    @Test
+    fun `stale discovery result is discarded after api key change`() =
+        runTest {
+            val gatedFetch =
+                GatedFetchApiProviderModelsUseCase(
+                    ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o"))),
+                )
+            val gatedViewModel =
+                OnboardingViewModel(
+                    confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
+                    setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
+                    completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
+                    bulkAssignApiProviderUseCase = fakeBulkAssign,
+                    discoverApiModelsUseCase = DiscoverApiModelsUseCase(gatedFetch, fakeFetchDetail),
+                    saveTtsProviderUseCase = saveTts,
+                    saveMediaProviderUseCase = saveMedia,
+                    resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+                    testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
+                    applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
+                    loggingPort = fakeLogging,
+                )
+            gatedViewModel.onModelChoiceSelected(ModelChoice.API)
+            gatedViewModel.onProviderSelected(ApiProviderUi.OPENAI)
+            gatedViewModel.onApiKeyChanged("sk-first")
+            gatedViewModel.onDiscoverModels()
+
+            // Change the key while discovery is in flight, then let it complete.
+            gatedViewModel.onApiKeyChanged("sk-second")
+            gatedFetch.gate.complete(Unit)
+            advanceUntilIdle()
+
+            val state = gatedViewModel.uiState.value
+            assertTrue(state.apiModelDiscovery.models.isEmpty())
+            assertFalse(state.apiModelDiscovery.isLoading)
         }
 
     @Test
     fun `stale connection test result does not mark success after key change`() =
         runTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(CoreApiProviderUi.OPENAI)
+            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-first")
             viewModel.onTestApiProviderConnection()
 

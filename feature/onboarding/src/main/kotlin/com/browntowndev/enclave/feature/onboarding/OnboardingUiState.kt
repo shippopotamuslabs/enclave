@@ -16,7 +16,7 @@ data class OnboardingUiState(
     val tosReviewed: Boolean = false,
     val tosAccepted: Boolean = false,
     val selectedModelChoice: ModelChoice = ModelChoice.UNDECIDED,
-    val selectedProvider: ApiProviderUi? = null,
+    val hasSelectedProvider: Boolean = false,
     val apiModelAssetDraft: ApiModelAssetUi =
         ApiModelAssetUi(
             credentialsId = "",
@@ -40,7 +40,15 @@ data class OnboardingUiState(
     val mediaProviderDraft: MediaProviderDraftUi? = null,
     val isTtsConfigured: Boolean = false,
     val isMediaConfigured: Boolean = false,
-)
+) {
+    /**
+     * The selected provider, derived from the single source of truth
+     * ([apiModelAssetDraft]'s provider, gated by [hasSelectedProvider]) so the
+     * two can never disagree. Null until the user picks a provider.
+     */
+    val selectedProvider: ApiProviderUi?
+        get() = if (hasSelectedProvider) apiModelAssetDraft.provider else null
+}
 
 enum class ModelChoice {
     UNDECIDED,

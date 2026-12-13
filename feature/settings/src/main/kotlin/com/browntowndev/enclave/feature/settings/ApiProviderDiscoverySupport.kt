@@ -1,8 +1,14 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
-import com.browntowndev.enclave.domain.model.config.ApiModelPricingFormat
+import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -48,22 +54,8 @@ internal fun ApiProvidersTransientState.normalizeVisionCapability(
 internal fun ApiProvidersTransientState.normalizePresetFromDiscovery(
     preset: ApiModelConfigUi?,
     models: List<DiscoveredApiModel> = discoveredApiModels,
-): ApiModelConfigUi? {
-    if (preset == null) return null
-    val discovered = models.find { it.id == preset.modelId } ?: return preset
-    return preset.copy(
-        isMultimodal = discovered.isMultimodal ?: preset.isMultimodal,
-        contextWindow = discovered.contextWindowTokens?.toString() ?: preset.contextWindow,
-        promptPriceUsdPerMillion =
-            discovered.promptPrice?.let(ApiModelPricingFormat::formatUsdPerMillion) ?: preset.promptPriceUsdPerMillion,
-        completionPriceUsdPerMillion =
-            discovered.completionPrice?.let(ApiModelPricingFormat::formatUsdPerMillion)
-                ?: preset.completionPriceUsdPerMillion,
-        cachedPromptPriceUsdPerMillion =
-            discovered.cachedPromptPrice?.let(ApiModelPricingFormat::formatUsdPerMillion)
-                ?: preset.cachedPromptPriceUsdPerMillion,
-    )
-}
+): ApiModelConfigUi? =
+    preset?.normalizeFromDiscoveredModels(models.map { it.toUi() })
 
 internal fun ApiModelAssetUi?.matchesDiscoveryScope(other: ApiModelAssetUi?): Boolean {
     if (this == null || other == null) return false

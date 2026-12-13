@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
-
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import javax.inject.Inject
 
