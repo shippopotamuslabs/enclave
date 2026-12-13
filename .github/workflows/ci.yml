@@ -300,8 +300,8 @@ jobs:
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
-      - name: Write CI test init script (base only, no quarantine excludes)
-        run: cp .github/scripts/ci-test-init-base.gradle "$RUNNER_TEMP/ci-test-init.gradle"
+      - name: Write CI test init script (empty; no quarantine excludes)
+        run: : > "$RUNNER_TEMP/ci-test-init.gradle"
       - name: Run quarantined tests (non-blocking sidecar, ENC-528)
         continue-on-error: true
         run: |
@@ -538,12 +538,7 @@ jobs:
       #   processors/2). This runner keeps one fork, a 3g heap, and up to 4
       #   Test tasks so a multi-module leg stays parallel. Local runs do not
       #   pass these properties.
-      # - :core:infrastructure:data test tasks use Gradle's default
-      #   forkEvery=0 (shared JVM; ENC-759 superseded ENC-253's fresh-JVM
-      #   rule — SqliteSandboxPrimeApplication primes native SQLite in
-      #   every sandbox). Policy lives in root build.gradle.kts; the init
-      #   file copied below is comment-only and exists as the source the
-      #   quarantine generator appends excludes to.
+      # - Data-module forkEvery policy: root build.gradle.kts (ENC-759).
       # - Quarantine (ENC-498, ENC-528): tests listed in
       #   .github/agentflow-quarantine.json are excluded from the gating legs
       #   on every event (agentflow_quarantine.py appends the
@@ -555,9 +550,9 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # ENC-642 trust split: ci-test-init-base.gradle stays a head
-          # copy — it is build configuration for the test run itself,
-          # and running the PR's tests inherently executes head code
+          # ENC-642 trust split: the init script holds only the generated
+          # quarantine excludes below (no head-copy base file; ENC-828).
+          # Running the PR's tests inherently executes head code
           # through Gradle. But the quarantine EXCLUDES are a gate
           # decision (they remove tests from the gating legs), so
           # agentflow_quarantine.py and agentflow-quarantine.json are
@@ -577,7 +572,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/trusted-quarantine"
           git show "$BASE_SHA:.github/scripts/agentflow_quarantine.py" > "$RUNNER_TEMP/trusted-quarantine/agentflow_quarantine.py" || { echo "::error::failed to extract trusted agentflow_quarantine.py from base $BASE_SHA" >&2; exit 1; }
           git show "$BASE_SHA:.github/agentflow-quarantine.json" > "$RUNNER_TEMP/trusted-quarantine/agentflow-quarantine.json" || { echo "::error::failed to extract trusted agentflow-quarantine.json from base $BASE_SHA" >&2; exit 1; }
-          cp .github/scripts/ci-test-init-base.gradle "$RUNNER_TEMP/ci-test-init.gradle"
           python3 "$RUNNER_TEMP/trusted-quarantine/agentflow_quarantine.py" \
             --quarantine "$RUNNER_TEMP/trusted-quarantine/agentflow-quarantine.json" \
             --event "${{ github.event_name }}" \

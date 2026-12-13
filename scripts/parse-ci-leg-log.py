@@ -107,7 +107,8 @@ def parse_artifact_dir(adir):
 
 
 def parse_log(text, job, job_substr):
-    marks = {}
+    times = {}
+    tasks_line = build_result = build_declared = None
     first = last = None
     from_cache = 0
     junit_report = None
@@ -125,24 +126,21 @@ def parse_log(text, job, job_substr):
         first = first or ts
         last = ts
 
-        def mark(name):
-            marks.setdefault(name, ts)
-
         if "Unit test tasks:" in body:
-            mark("gradle_invoked")
-            marks["tasks_line"] = body.split("Unit test tasks:", 1)[1].strip()
+            times.setdefault("gradle_invoked", ts)
+            tasks_line = body.split("Unit test tasks:", 1)[1].strip()
         if "Starting a Gradle Daemon" in body:
-            mark("daemon_start")
+            times.setdefault("daemon_start", ts)
         if "Calculating task graph as no cached configuration" in body:
-            mark("config_start")
+            times.setdefault("config_start", ts)
             config_cache = "miss"
         if "Reusing configuration cache" in body or "Configuration cache entry reused" in body:
-            mark("config_start")
+            times.setdefault("config_start", ts)
             config_cache = "hit"
         if "Configuration cache entry stored" in body:
-            marks["config_stored"] = ts
+            times["config_stored"] = ts
         if body.startswith("> Task "):
-            mark("first_task")
+            times.setdefault("first_task", ts)
             if "FROM-CACHE" in body:
                 from_cache += 1
             tm = re.match(r"> Task :(core:infrastructure:data:(\S+))\s*$", body)
@@ -150,9 +148,9 @@ def parse_log(text, job, job_substr):
                 test_task_starts.setdefault(tm.group(2), ts)
         bm = re.search(r"BUILD (SUCCESSFUL|FAILED) in ([\dhm s]+)", body)
         if bm:
-            mark("build_end")
-            marks["build_result"] = bm.group(1)
-            marks["build_declared"] = bm.group(2).strip()
+            times.setdefault("build_end", ts)
+            build_result = bm.group(1)
+            build_declared = bm.group(2).strip()
         jm = re.search(r"(\d+) tests run, (\d+) passed, (\d+) skipped, (\d+) failed", body)
         if jm:
             junit_report = {"run": int(jm.group(1)), "passed": int(jm.group(2)),
@@ -179,14 +177,14 @@ def parse_log(text, job, job_substr):
         "job_started": job.get("startedAt"),
         "job_completed": job.get("completedAt"),
         "job_wall_s": dur(first, last),
-        "setup_s": dur(first, marks.get("gradle_invoked")),
-        "daemon_to_config_s": dur(marks.get("daemon_start"), marks.get("config_start")),
-        "configure_s": dur(marks.get("config_start") or marks.get("daemon_start"), marks.get("first_task")),
-        "compile_s": dur(marks.get("first_task"), test_start),
-        "execute_s": dur(test_start, marks.get("build_end")),
-        "build_result": marks.get("build_result"),
-        "build_declared": marks.get("build_declared"),
-        "tasks": marks.get("tasks_line"),
+        "setup_s": dur(first, times.get("gradle_invoked")),
+        "daemon_to_config_s": dur(times.get("daemon_start"), times.get("config_start")),
+        "configure_s": dur(times.get("config_start") or times.get("daemon_start"), times.get("first_task")),
+        "compile_s": dur(times.get("first_task"), test_start),
+        "execute_s": dur(test_start, times.get("build_end")),
+        "build_result": build_result,
+        "build_declared": build_declared,
+        "tasks": tasks_line,
         "test_task_starts": {k: v.isoformat() for k, v in test_task_starts.items()},
         "configuration_cache": config_cache,
         "build_cache": build_cache,
