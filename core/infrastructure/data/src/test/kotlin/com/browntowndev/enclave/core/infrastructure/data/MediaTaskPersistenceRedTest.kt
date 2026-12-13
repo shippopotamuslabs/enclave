@@ -4,6 +4,7 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabaseMigrations
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
@@ -132,7 +133,7 @@ class MediaTaskPersistenceRedTest {
 
     @Test
     fun `DB-01 EnclaveDatabase version matches current schema`() {
-        assertEquals(7, databaseAnnotationVersion())
+        assertEquals(EnclaveDatabaseMigrations.CURRENT_VERSION, databaseAnnotationVersion())
     }
 
     @Test

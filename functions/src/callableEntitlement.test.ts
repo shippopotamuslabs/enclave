@@ -70,6 +70,37 @@ function fakeTransactionalFirestore(
     };
 }
 
+// ENC-638/ENC-714: the already-initialized backfill path reads the sync-feed
+// meta document through two surfaces — the lease transaction's tx.get() and,
+// on the short-circuit, drainDeferredSyncTriggersFromFirestore's
+// firestore.doc(...).get() plus a deferred-docs collection query. Both reads
+// must serve the same snapshot, so the meta document is defined once here
+// and shared by both surfaces; the deferred queue is empty.
+function fakeInitializedSyncFeedFirestore(nextSequence: number): unknown {
+    const metaSnapshot = {
+        exists: true,
+        data: () => ({ feedInitialized: true, nextSequence }),
+    };
+    return {
+        doc: (path: string) => ({
+            path,
+            get: async () => metaSnapshot,
+        }),
+        collection: () => ({
+            orderBy: () => ({
+                limit: () => ({
+                    get: async () => ({ docs: [] }),
+                }),
+            }),
+        }),
+        runTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+            fn({
+                get: async () => metaSnapshot,
+                set: () => undefined,
+            }),
+    };
+}
+
 async function expectUnauthenticated(call: () => Promise<unknown>): Promise<void> {
     try {
         await call();
@@ -207,33 +238,7 @@ describe('callable entitlement boundary (wrap)', () => {
         setEntitlementFirestoreGetter(async (_uid: string, docId: string) =>
             docId === 'stripe' ? { active: true } : undefined,
         );
-        // ENC-638: the already-initialized short-circuit now drains deferred
-        // triggers via firestore.doc(...).get() plus a collection query, so
-        // the stub must model both (returning an empty deferred queue).
-        stubAdminFirestore(() => ({
-            doc: (path: string) => ({
-                path,
-                get: async () => ({
-                    exists: true,
-                    data: () => ({ feedInitialized: true, nextSequence: 7 }),
-                }),
-            }),
-            collection: () => ({
-                orderBy: () => ({
-                    limit: () => ({
-                        get: async () => ({ docs: [] }),
-                    }),
-                }),
-            }),
-            runTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
-                fn({
-                    get: async () => ({
-                        exists: true,
-                        data: () => ({ feedInitialized: true, nextSequence: 7 }),
-                    }),
-                    set: () => undefined,
-                }),
-        }));
+        stubAdminFirestore(() => fakeInitializedSyncFeedFirestore(7));
 
         const result = await wrappedBackfill({}, authed('alice') as never);
         expect(result).to.deep.equal({

@@ -18,6 +18,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
+# Shared pins (STB_COMMIT): scripts/native-deps-pins.sh (ENC-716).
+# shellcheck source=scripts/native-deps-pins.sh
+source "$ROOT/scripts/native-deps-pins.sh"
+
 LLAMA_COMMIT="62b8143ad217fc7d3404119a9440be4a18ce31e0"
 LLAMA_TARBALL="https://codeload.github.com/ggml-org/llama.cpp/tar.gz/${LLAMA_COMMIT}"
 LLAMA_DIR="$ROOT/third_party/llama.cpp"
@@ -68,7 +72,6 @@ fetch_tree "$KLEIDIAI_TARBALL" "$KLEIDIAI_DIR" "$KLEIDIAI_STAMP" "kleidiai $KLEI
 # The rest of engine/thirdparty (MNN, tokenizers-cpp, xtensor) stays a
 # manual checkout: those deps are optional (the build degrades with
 # warnings and stubs without them) and their pins are recorded nowhere.
-STB_COMMIT="003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5"
 STB_DIR="$ROOT/local-image-gen-android/src/main/cpp/engine/thirdparty/stb"
 if [[ -f "$STB_DIR/stb_image.h" ]]; then
     echo "OK (already present): $STB_DIR/stb_image.h"
