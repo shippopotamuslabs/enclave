@@ -11,7 +11,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -42,10 +41,7 @@ fun OnboardingScreen(
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
     onSkipMedia: () -> Unit,
-    onTtsAssetFieldChange: (TtsProviderAssetUi) -> Unit,
-    onTtsApiKeyChanged: (String) -> Unit,
-    onTtsProviderConfirmed: () -> Unit,
-    ttsDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
     onCompleteOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
@@ -142,14 +138,7 @@ fun OnboardingScreen(
                         2 ->
                             MediaStep(
                                 isTtsConfigured = uiState.isTtsConfigured,
-                                ttsProviderAssetDraft = uiState.ttsProviderAssetDraft,
-                                ttsDiscovery = uiState.ttsDiscovery,
-                                ttsApiKey = uiState.ttsApiKey,
-                                ttsDiscoveryError = uiState.ttsDiscoveryError,
-                                onTtsAssetFieldChange = onTtsAssetFieldChange,
-                                onTtsApiKeyChanged = onTtsApiKeyChanged,
-                                onTtsProviderConfirmed = onTtsProviderConfirmed,
-                                ttsDiscoveryCallbacks = ttsDiscoveryCallbacks,
+                                ttsState = ttsState,
                                 mediaState = mediaState,
                                 onSkipMedia = onSkipMedia,
                                 onNext = onNextStep,
@@ -198,16 +187,22 @@ internal fun OnboardingScreenLightPreview() {
                 ),
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
-            onTtsAssetFieldChange = {},
-            onTtsApiKeyChanged = {},
-            onTtsProviderConfirmed = {},
-            ttsDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            ttsState =
+                TtsConfigureUiState(
+                    callbacks =
+                        TtsConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             mediaState =
                 MediaConfigureUiState(
@@ -264,16 +259,22 @@ internal fun OnboardingScreenDarkPreview() {
                 ),
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
-            onTtsAssetFieldChange = {},
-            onTtsApiKeyChanged = {},
-            onTtsProviderConfirmed = {},
-            ttsDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            ttsState =
+                TtsConfigureUiState(
+                    callbacks =
+                        TtsConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             mediaState =
                 MediaConfigureUiState(

@@ -38,8 +38,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
-import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
-import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
+import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
+import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 
@@ -48,14 +48,7 @@ import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,
-    ttsProviderAssetDraft: TtsProviderAssetUi,
-    ttsDiscovery: ApiModelDiscoveryUiState,
-    ttsApiKey: String,
-    ttsDiscoveryError: String?,
-    onTtsAssetFieldChange: (TtsProviderAssetUi) -> Unit,
-    onTtsApiKeyChanged: (String) -> Unit,
-    onTtsProviderConfirmed: () -> Unit,
-    ttsDiscoveryCallbacks: ModelDiscoveryFieldCallbacks,
+    ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
     onSkipMedia: () -> Unit,
     onNext: () -> Unit,
@@ -69,15 +62,9 @@ fun MediaStep(
 
     if (showTtsConfigure) {
         TtsConfigureStep(
-            draft = ttsProviderAssetDraft,
-            discovery = ttsDiscovery,
-            apiKey = ttsApiKey,
-            discoveryError = ttsDiscoveryError,
-            discoveryCallbacks = ttsDiscoveryCallbacks,
-            onAssetChange = onTtsAssetFieldChange,
-            onApiKeyChange = onTtsApiKeyChanged,
+            ttsState = ttsState,
             onConfirm = {
-                onTtsProviderConfirmed()
+                ttsState.callbacks.onConfirm()
                 showTtsConfigure = false
             },
             onBack = { showTtsConfigure = false },
@@ -259,20 +246,22 @@ internal fun MediaStepLightPreview() {
     EnclaveTheme(darkTheme = false) {
         MediaStep(
             isTtsConfigured = false,
-            ttsProviderAssetDraft = TtsProviderAssetUi(),
-            ttsDiscovery = ApiModelDiscoveryUiState(),
-            ttsApiKey = "",
-            ttsDiscoveryError = null,
-            onTtsAssetFieldChange = {},
-            onTtsApiKeyChanged = {},
-            onTtsProviderConfirmed = {},
-            ttsDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            ttsState =
+                TtsConfigureUiState(
+                    callbacks =
+                        TtsConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             mediaState =
                 MediaConfigureUiState(
@@ -305,20 +294,22 @@ internal fun MediaStepDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         MediaStep(
             isTtsConfigured = true,
-            ttsProviderAssetDraft = TtsProviderAssetUi(),
-            ttsDiscovery = ApiModelDiscoveryUiState(),
-            ttsApiKey = "",
-            ttsDiscoveryError = null,
-            onTtsAssetFieldChange = {},
-            onTtsApiKeyChanged = {},
-            onTtsProviderConfirmed = {},
-            ttsDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            ttsState =
+                TtsConfigureUiState(
+                    callbacks =
+                        TtsConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             mediaState =
                 MediaConfigureUiState(

@@ -14,14 +14,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
-import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
-import androidx.compose.material3.Text
 import com.browntowndev.enclave.core.ui.component.byok.TtsConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.isTtsProviderSaveEnabled
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
+import androidx.compose.material3.Text
 
 /**
  * Full-screen TTS configure step (ENC-727): hosts the exact shared Settings
@@ -32,17 +30,12 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  */
 @Composable
 fun TtsConfigureStep(
-    draft: TtsProviderAssetUi,
-    discovery: ApiModelDiscoveryUiState,
-    apiKey: String,
-    discoveryError: String?,
-    discoveryCallbacks: ModelDiscoveryFieldCallbacks,
-    onAssetChange: (TtsProviderAssetUi) -> Unit,
-    onApiKeyChange: (String) -> Unit,
+    ttsState: TtsConfigureUiState,
     onConfirm: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val draft = ttsState.draft
     Column(modifier = modifier.fillMaxSize()) {
         ConfigureStepHeader(
             title = "TTS Provider",
@@ -59,7 +52,7 @@ fun TtsConfigureStep(
                     .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            discoveryError?.let { error ->
+            ttsState.discoveryError?.let { error ->
                 Text(
                     text = error,
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
@@ -68,15 +61,14 @@ fun TtsConfigureStep(
             }
             TtsConfigurationForm(
                 draft = draft,
-                discovery = discovery,
+                discovery = ttsState.discovery,
                 reusableCredentials = emptyList(),
                 selectedReusableCredential = null,
-                apiKey = apiKey,
-                onAssetChange = onAssetChange,
-                onApiKeyChange = onApiKeyChange,
+                apiKey = ttsState.apiKey,
+                onAssetChange = ttsState.callbacks.onAssetChange,
+                onApiKeyChange = ttsState.callbacks.onApiKeyChange,
                 onSelectReusableApiCredential = {},
-                discoveryCallbacks = discoveryCallbacks,
-                showUseAsDefault = false,
+                discoveryCallbacks = ttsState.callbacks.discoveryCallbacks,
             )
             Spacer(modifier = Modifier.height(32.dp))
         }
@@ -88,7 +80,7 @@ fun TtsConfigureStep(
                 isTtsProviderSaveEnabled(
                     displayName = draft.displayName,
                     voiceName = draft.voiceName,
-                    apiKeyPresent = apiKey.isNotBlank(),
+                    apiKeyPresent = ttsState.apiKey.isNotBlank(),
                 ),
             modifier =
                 Modifier

@@ -290,7 +290,9 @@ class OnboardingViewModelTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onModelSelected("openrouter/gpt-4o")
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
+            )
             viewModel.onNextStep()
             advanceUntilIdle()
 
@@ -348,7 +350,9 @@ class OnboardingViewModelTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onModelSelected("openrouter/gpt-4o")
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
+            )
             viewModel.onNextStep()
             advanceUntilIdle()
 
@@ -379,7 +383,9 @@ class OnboardingViewModelTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onModelSelected("openrouter/gpt-4o")
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
+            )
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onSkipMedia()
@@ -455,7 +461,9 @@ class OnboardingViewModelTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onModelSelected("openrouter/gpt-4o")
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
+            )
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onSkipMedia()
@@ -525,7 +533,9 @@ class OnboardingViewModelTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onModelSelected("openrouter/gpt-4o")
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
+            )
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onSkipMedia()
@@ -584,7 +594,9 @@ class OnboardingViewModelTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onModelSelected("openrouter/gpt-4o")
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
+            )
             viewModel.onNextStep()
             advanceUntilIdle()
 
@@ -764,7 +776,7 @@ class OnboardingViewModelTest {
     @DisplayName("OB-BASEURL-01 — Base URL updates and resets correctly")
     fun `OB-BASEURL-01 base url updates in state and resets on provider selected`() =
         runTest {
-            viewModel.onBaseUrlChanged("https://custom-api.com")
+            viewModel.onApiModelAssetFieldChange(viewModel.uiState.value.apiModelAssetDraft.copy(baseUrl = "https://custom-api.com"))
             assertEquals("https://custom-api.com", viewModel.uiState.value.apiModelAssetDraft.baseUrl)
 
             // Shared ProviderSelectionField logic: a custom base URL survives a
@@ -786,7 +798,7 @@ class OnboardingViewModelTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-test-key")
-            viewModel.onBaseUrlChanged("https://my-custom-endpoint.com")
+            viewModel.onApiModelAssetFieldChange(viewModel.uiState.value.apiModelAssetDraft.copy(baseUrl = "https://my-custom-endpoint.com"))
             viewModel.onDiscoverModels()
             advanceUntilIdle()
 
@@ -810,8 +822,10 @@ class OnboardingViewModelTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENAI)
             viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onBaseUrlChanged("https://my-custom-endpoint.com")
-            viewModel.onModelSelected("gpt-4o")
+            viewModel.onApiModelAssetFieldChange(viewModel.uiState.value.apiModelAssetDraft.copy(baseUrl = "https://my-custom-endpoint.com"))
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "gpt-4o"),
+            )
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onSkipMedia()
@@ -905,7 +919,9 @@ class OnboardingViewModelTest {
             viewModel.onDiscoverModels()
             advanceUntilIdle()
 
-            viewModel.onModelSelected("gpt-4o")
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "gpt-4o"),
+            )
 
             val preset = viewModel.uiState.value.apiModelPresetDraft
             assertEquals("gpt-4o", preset.modelId)
@@ -961,7 +977,9 @@ class OnboardingViewModelTest {
             viewModel.onApiKeyChanged("sk-test")
             viewModel.onDiscoverModels()
             advanceUntilIdle()
-            viewModel.onModelSelected("gpt-4o")
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "gpt-4o"),
+            )
 
             viewModel.onProviderSelected(ApiProviderUi.ZAI)
 
@@ -997,7 +1015,9 @@ class OnboardingViewModelTest {
             viewModel.onModelChoiceSelected(ModelChoice.API)
             viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
             viewModel.onApiKeyChanged("sk-test")
-            viewModel.onModelSelected("openrouter/gpt-4o")
+            viewModel.onApiModelConfigFieldChange(
+                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
+            )
 
             viewModel.onShowOpenRouterProvidersSheet(true)
             advanceUntilIdle()
@@ -1210,7 +1230,7 @@ class OnboardingViewModelTest {
     fun `leaving Zai adopts the new provider default base URL`() =
         runTest {
             viewModel.onProviderSelected(ApiProviderUi.ZAI)
-            viewModel.onBaseUrlChanged("https://api.z.ai/api/coding/paas/v4")
+            viewModel.onApiModelAssetFieldChange(viewModel.uiState.value.apiModelAssetDraft.copy(baseUrl = "https://api.z.ai/api/coding/paas/v4"))
 
             viewModel.onProviderSelected(ApiProviderUi.OPENAI)
 
@@ -1317,5 +1337,73 @@ class OnboardingViewModelTest {
                 "fal-ai/minimax/speech-02-hd",
                 fakeTtsRepository.savedCalls.single().first.modelName,
             )
+        }
+
+    @Test
+    fun `tts useAsDefault assigns default TTS provider on completion`() =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onTtsAssetFieldChange(
+                TtsProviderAssetUi(
+                    id = "tts-id",
+                    displayName = "My TTS",
+                    provider = ApiProviderUi.OPENAI,
+                    voiceName = "voice",
+                    credentialAlias = "openai",
+                    useAsDefault = true,
+                ),
+            )
+            viewModel.onTtsApiKeyChanged("tts-key")
+            viewModel.onTtsProviderConfirmed()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(1, fakeTtsRepository.savedCalls.size)
+                assertEquals(
+                    listOf(
+                        FakeSetDefaultModelUseCase.Args(
+                            ModelType.TTS, null, null, TtsProviderId("tts-id"), null, null,
+                        ),
+                    ),
+                    fakeSetDefaultModel.calls,
+                )
+                awaitItem() as OnboardingEvent.NavigateToChat
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `tts provider switch clears stale model and base url and unconfirms`() =
+        runTest {
+            viewModel.onTtsApiKeyChanged("tts-key")
+            viewModel.onTtsAssetFieldChange(
+                TtsProviderAssetUi(
+                    id = "tts-id",
+                    displayName = "My TTS",
+                    provider = ApiProviderUi.GOOGLE,
+                    voiceName = "Puck",
+                    modelName = "gemini-2.5-flash-tts",
+                    baseUrl = "https://stale.example.com",
+                    credentialAlias = "google",
+                ),
+            )
+            viewModel.onTtsProviderConfirmed()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isTtsConfigured)
+
+            viewModel.onTtsAssetFieldChange(
+                viewModel.uiState.value.ttsProviderAssetDraft.copy(provider = ApiProviderUi.FAL),
+            )
+            advanceUntilIdle()
+
+            val draft = viewModel.uiState.value.ttsProviderAssetDraft
+            assertEquals(ApiProviderUi.FAL, draft.provider)
+            assertEquals(null, draft.modelName)
+            assertEquals(null, draft.baseUrl)
+            assertFalse(viewModel.uiState.value.isTtsConfigured)
         }
 }

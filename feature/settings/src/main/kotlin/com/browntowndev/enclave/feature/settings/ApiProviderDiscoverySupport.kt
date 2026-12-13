@@ -88,8 +88,6 @@ internal fun List<DiscoveredApiModel>.filterTtsModels(provider: ApiProvider): Li
 
 internal fun List<DiscoveredApiModel>.filterChatModels(): List<DiscoveredApiModel> = filter { it.isChatCapable }
 
-internal fun String.isGoogleTtsModelCandidate(): Boolean = ApiProviderModelPolicy.isGoogleTtsModelCandidate(this)
-
 internal fun String.isFalTtsModelCandidate(): Boolean = ApiProviderModelPolicy.isFalTtsModelCandidate(this)
 
 internal fun String.isFalMusicModelCandidate(): Boolean = ApiProviderModelPolicy.isFalMusicModelCandidate(this)

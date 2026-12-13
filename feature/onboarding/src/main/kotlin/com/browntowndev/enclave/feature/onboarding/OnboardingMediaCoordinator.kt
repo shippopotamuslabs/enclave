@@ -15,6 +15,10 @@ import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
+import com.browntowndev.enclave.core.ui.component.byok.withClearedProviderFilters
+import com.browntowndev.enclave.core.ui.component.byok.withProviderFilterToggled
+import com.browntowndev.enclave.core.ui.component.byok.withSearchQuery
+import com.browntowndev.enclave.core.ui.component.byok.withSortOption
 import com.browntowndev.enclave.core.ui.component.byok.mergeDiscoveredModel
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -92,23 +96,32 @@ internal class OnboardingMediaCoordinator(
         launchFetchMediaModels()
     }
 
-    fun onUpdateMediaModelSearchQuery(query: String) = updateMediaDiscovery { it.copy(searchQuery = query) }
-
-    fun onToggleMediaModelProviderFilter(providerName: String) =
-        updateMediaDiscovery { discovery ->
-            val filters =
-                if (providerName in discovery.providerFilters) {
-                    discovery.providerFilters - providerName
-                } else {
-                    discovery.providerFilters + providerName
-                }
-            discovery.copy(providerFilters = filters)
+    fun onUpdateMediaModelSearchQuery(query: String) {
+        uiState.update {
+            it.copy(mediaDiscovery = it.mediaDiscovery.withSearchQuery(query, requireChatCapability = false))
         }
+    }
 
-    fun onClearMediaModelProviderFilters() = updateMediaDiscovery { it.copy(providerFilters = emptySet()) }
+    fun onToggleMediaModelProviderFilter(providerName: String) {
+        uiState.update {
+            it.copy(
+                mediaDiscovery =
+                    it.mediaDiscovery.withProviderFilterToggled(providerName, requireChatCapability = false),
+            )
+        }
+    }
 
-    fun onUpdateMediaModelSortOption(sortOption: ModelSortOption) =
-        updateMediaDiscovery { it.copy(sortOption = sortOption) }
+    fun onClearMediaModelProviderFilters() {
+        uiState.update {
+            it.copy(mediaDiscovery = it.mediaDiscovery.withClearedProviderFilters(requireChatCapability = false))
+        }
+    }
+
+    fun onUpdateMediaModelSortOption(sortOption: ModelSortOption) {
+        uiState.update {
+            it.copy(mediaDiscovery = it.mediaDiscovery.withSortOption(sortOption, requireChatCapability = false))
+        }
+    }
 
     /**
      * Persists the confirmed media draft and, when the draft asks to be used
@@ -146,23 +159,6 @@ internal class OnboardingMediaCoordinator(
             }
         }
         return modelTypes
-    }
-
-    private fun updateMediaDiscovery(transform: (ApiModelDiscoveryUiState) -> ApiModelDiscoveryUiState) {
-        uiState.update { state ->
-            val discovery = transform(state.mediaDiscovery)
-            state.copy(
-                mediaDiscovery =
-                    discovery.copy(
-                        filteredModels =
-                            filterDiscoveredModels(
-                                discovery.models,
-                                discovery,
-                                requireChatCapability = false,
-                            ),
-                    ),
-            )
-        }
     }
 
     private fun launchFetchMediaModels() {

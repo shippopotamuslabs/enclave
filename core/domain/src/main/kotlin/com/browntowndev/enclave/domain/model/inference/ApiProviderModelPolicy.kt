@@ -322,17 +322,28 @@ object ApiProviderModelPolicy {
     fun isGoogleTtsModelCandidate(modelId: String): Boolean =
         modelId.endsWith("-tts") || modelId.endsWith("-tts-preview")
 
+    /**
+     * Provider-level TTS candidacy for a single model id: Google matches the
+     * `-tts`/`-tts-preview` suffixes, fal.ai matches its speech endpoints,
+     * and every other provider accepts a Google-shaped id or an
+     * audio-generation-capable model.
+     */
+    fun isTtsModelCandidate(
+        provider: ApiProvider,
+        modelId: String,
+        isAudioGenerationCapable: Boolean = false,
+    ): Boolean =
+        when (provider) {
+            ApiProvider.GOOGLE -> isGoogleTtsModelCandidate(modelId)
+            ApiProvider.FAL -> isFalTtsModelCandidate(modelId)
+            else -> isGoogleTtsModelCandidate(modelId) || isAudioGenerationCapable
+        }
+
     fun filterTtsModels(
         models: List<DiscoveredApiModel>,
         provider: ApiProvider,
     ): List<DiscoveredApiModel> =
-        models.filter { model ->
-            when (provider) {
-                ApiProvider.GOOGLE -> isGoogleTtsModelCandidate(model.id)
-                ApiProvider.FAL -> isFalTtsModelCandidate(model.id)
-                else -> isGoogleTtsModelCandidate(model.id) || model.isAudioGenerationCapable
-            }
-        }
+        models.filter { model -> isTtsModelCandidate(provider, model.id, model.isAudioGenerationCapable) }
 
     fun isFalTtsModelCandidate(modelId: String): Boolean {
         val lower = modelId.lowercase()

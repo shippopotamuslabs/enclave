@@ -65,6 +65,25 @@ fun OnboardingRoute(
                 onUpdateSortOption = viewModel::onUpdateTtsModelSortOption,
             )
         }
+    val ttsCallbacks =
+        remember(viewModel) {
+            TtsConfigureCallbacks(
+                onAssetChange = viewModel::onTtsAssetFieldChange,
+                onApiKeyChange = viewModel::onTtsApiKeyChanged,
+                onConfirm = viewModel::onTtsProviderConfirmed,
+                discoveryCallbacks = ttsDiscoveryCallbacks,
+            )
+        }
+
+    val ttsState =
+        TtsConfigureUiState(
+            draft = uiState.ttsProviderAssetDraft,
+            discovery = uiState.ttsDiscovery,
+            apiKey = uiState.ttsApiKey,
+            discoveryError = uiState.ttsDiscoveryError,
+            callbacks = ttsCallbacks,
+        )
+
     val mediaState =
         MediaConfigureUiState(
             draft = uiState.mediaProviderAssetDraft,
@@ -92,10 +111,7 @@ fun OnboardingRoute(
         discoveryCallbacks = discoveryCallbacks,
         onShowOpenRouterProvidersSheet = viewModel::onShowOpenRouterProvidersSheet,
         onSkipMedia = viewModel::onSkipMedia,
-        onTtsAssetFieldChange = viewModel::onTtsAssetFieldChange,
-        onTtsApiKeyChanged = viewModel::onTtsApiKeyChanged,
-        onTtsProviderConfirmed = viewModel::onTtsProviderConfirmed,
-        ttsDiscoveryCallbacks = ttsDiscoveryCallbacks,
+        ttsState = ttsState,
         mediaState = mediaState,
         onCompleteOnboarding = viewModel::onCompleteOnboarding,
         modifier = modifier,

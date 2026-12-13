@@ -43,6 +43,66 @@ class ApiProviderModelPolicyTest {
     }
 
     @Test
+    fun `tts model candidacy is provider specific`() {
+        // Google: `-tts` / `-tts-preview` suffixes only.
+        assertTrue(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.GOOGLE, "gemini-3.1-flash-tts-preview"))
+        assertTrue(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.GOOGLE, "gemini-2.5-flash-tts"))
+        assertFalse(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.GOOGLE, "gemini-2.5-flash"))
+        assertFalse(
+            ApiProviderModelPolicy.isTtsModelCandidate(
+                ApiProvider.GOOGLE,
+                "gemini-2.5-flash",
+                isAudioGenerationCapable = true,
+            ),
+        )
+        // fal.ai: speech/TTS endpoints only, regardless of the audio flag.
+        assertTrue(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.FAL, "fal-ai/minimax/speech-02-hd"))
+        assertFalse(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.FAL, "fal-ai/stable-audio"))
+        assertFalse(
+            ApiProviderModelPolicy.isTtsModelCandidate(
+                ApiProvider.FAL,
+                "fal-ai/stable-audio",
+                isAudioGenerationCapable = true,
+            ),
+        )
+        // Other providers: Google-shaped ids or audio-capable models.
+        assertTrue(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.OPENAI, "gpt-4o-mini-tts"))
+        assertTrue(
+            ApiProviderModelPolicy.isTtsModelCandidate(
+                ApiProvider.XAI,
+                "grok-voice",
+                isAudioGenerationCapable = true,
+            ),
+        )
+        assertFalse(ApiProviderModelPolicy.isTtsModelCandidate(ApiProvider.XAI, "grok-voice"))
+    }
+
+    @Test
+    fun `filterTtsModels applies the shared provider candidacy`() {
+        val models =
+            listOf(
+                DiscoveredApiModel(id = "gemini-3.1-flash-tts-preview"),
+                DiscoveredApiModel(id = "gemini-2.5-flash"),
+                DiscoveredApiModel(id = "fal-ai/minimax/speech-02-hd"),
+                DiscoveredApiModel(id = "grok-voice", isAudioGenerationCapable = true),
+            )
+        assertEquals(
+            listOf("gemini-3.1-flash-tts-preview"),
+            ApiProviderModelPolicy.filterTtsModels(models, ApiProvider.GOOGLE).map { it.id },
+        )
+        // fal candidacy is substring-based, so the Gemini tts-preview id
+        // (contains "tts") also matches; that is the pre-existing policy.
+        assertEquals(
+            listOf("gemini-3.1-flash-tts-preview", "fal-ai/minimax/speech-02-hd"),
+            ApiProviderModelPolicy.filterTtsModels(models, ApiProvider.FAL).map { it.id },
+        )
+        assertEquals(
+            listOf("gemini-3.1-flash-tts-preview", "grok-voice"),
+            ApiProviderModelPolicy.filterTtsModels(models, ApiProvider.XAI).map { it.id },
+        )
+    }
+
+    @Test
     fun `provider defaults include hosted endpoints for google openrouter xai fal and zai`() {
         assertEquals("https://generativelanguage.googleapis.com", ApiProvider.GOOGLE.defaultBaseUrl())
         assertEquals("https://openrouter.ai/api/v1", ApiProvider.OPENROUTER.defaultBaseUrl())

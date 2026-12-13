@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -35,6 +36,10 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
+import com.browntowndev.enclave.core.ui.component.byok.withClearedProviderFilters
+import com.browntowndev.enclave.core.ui.component.byok.withProviderFilterToggled
+import com.browntowndev.enclave.core.ui.component.byok.withSearchQuery
+import com.browntowndev.enclave.core.ui.component.byok.withSortOption
 import com.browntowndev.enclave.core.ui.component.byok.freshApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.byok.nextBaseUrlForProviderSwitch
 import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
@@ -60,7 +65,7 @@ class OnboardingViewModel
         private val discoverApiModelsUseCase: DiscoverApiModelsUseCase,
         private val saveTtsProviderUseCase: SaveTtsProviderUseCase,
         saveMediaProviderUseCase: SaveMediaProviderUseCase,
-        setDefaultModelUseCase: SetDefaultModelUseCase,
+        private val setDefaultModelUseCase: SetDefaultModelUseCase,
         private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
         private val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase,
         private val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
@@ -98,26 +103,7 @@ class OnboardingViewModel
 
         init {
             viewModelScope.launch {
-                refreshFlowMode()
-            }
-        }
-
-        private suspend fun refreshFlowMode() {
-            val flowMode = resolveOnboardingFlowModeUseCase().toUi()
-            _uiState.update { state ->
-                state.copy(
-                    flowMode = flowMode,
-                    selectedModelChoice =
-                        when (flowMode) {
-                            OnboardingFlowModeUi.RESTORED -> ModelChoice.RESTORED
-                            OnboardingFlowModeUi.FULL ->
-                                if (state.selectedModelChoice == ModelChoice.RESTORED) {
-                                    ModelChoice.UNDECIDED
-                                } else {
-                                    state.selectedModelChoice
-                                }
-                        },
-                )
+                refreshOnboardingFlowMode(_uiState, resolveOnboardingFlowModeUseCase)
             }
         }
 
@@ -208,6 +194,7 @@ class OnboardingViewModel
                                     provider,
                                 ),
                         ),
+                        applyApiModelMetadataDefaultsUseCase,
                     )
                 }
             }
@@ -222,7 +209,7 @@ class OnboardingViewModel
             }
             _uiState.update { state ->
                 if (asset.provider != state.apiModelAssetDraft.provider) {
-                    resetByokDraftsForProvider(state, asset)
+                    resetByokDraftsForProvider(state, asset, applyApiModelMetadataDefaultsUseCase)
                 } else {
                     state.copy(
                         apiModelAssetDraft = asset,
@@ -254,24 +241,8 @@ class OnboardingViewModel
             }
         }
 
-        fun onBaseUrlChanged(url: String) {
-            if (url != _uiState.value.apiModelAssetDraft.baseUrl) discoveryGeneration++
-            _uiState.update { state ->
-                state.copy(
-                    apiModelAssetDraft = state.apiModelAssetDraft.copy(baseUrl = url),
-                    apiModelDiscovery =
-                        if (url != state.apiModelAssetDraft.baseUrl) {
-                            state.apiModelDiscovery.copy(isLoading = false)
-                        } else {
-                            state.apiModelDiscovery
-                        },
-                    connectionTestStatus = state.connectionTestStatus.resetIfSucceeded(),
-                )
-            }
-        }
-
         fun onApiModelConfigFieldChange(config: ApiModelConfigUi) {
-            applyConfigChange(config)
+            applyConfigChange(config, _uiState, applyApiModelMetadataDefaultsUseCase)
         }
 
         fun onDiscoverModels() {
@@ -331,22 +302,23 @@ class OnboardingViewModel
             }
         }
 
-        fun onUpdateModelSearchQuery(query: String) = updateDiscovery { it.copy(searchQuery = query) }
+        fun onUpdateModelSearchQuery(query: String) {
+            _uiState.update { it.copy(apiModelDiscovery = it.apiModelDiscovery.withSearchQuery(query)) }
+        }
 
-        fun onToggleModelProviderFilter(providerName: String) =
-            updateDiscovery { discovery ->
-                val filters =
-                    if (providerName in discovery.providerFilters) {
-                        discovery.providerFilters - providerName
-                    } else {
-                        discovery.providerFilters + providerName
-                    }
-                discovery.copy(providerFilters = filters)
+        fun onToggleModelProviderFilter(providerName: String) {
+            _uiState.update {
+                it.copy(apiModelDiscovery = it.apiModelDiscovery.withProviderFilterToggled(providerName))
             }
+        }
 
-        fun onClearModelProviderFilters() = updateDiscovery { it.copy(providerFilters = emptySet()) }
+        fun onClearModelProviderFilters() {
+            _uiState.update { it.copy(apiModelDiscovery = it.apiModelDiscovery.withClearedProviderFilters()) }
+        }
 
-        fun onUpdateModelSortOption(sortOption: ModelSortOption) = updateDiscovery { it.copy(sortOption = sortOption) }
+        fun onUpdateModelSortOption(sortOption: ModelSortOption) {
+            _uiState.update { it.copy(apiModelDiscovery = it.apiModelDiscovery.withSortOption(sortOption)) }
+        }
 
         fun onTestApiProviderConnection() {
             val state = _uiState.value
@@ -423,10 +395,6 @@ class OnboardingViewModel
             }
         }
 
-        fun onModelSelected(modelId: String) {
-            applyConfigChange(_uiState.value.apiModelPresetDraft.copy(modelId = modelId))
-        }
-
         fun onSkipMedia() {
             _uiState.update { it.copy(currentStep = 3) }
         }
@@ -451,7 +419,7 @@ class OnboardingViewModel
             }
             if (scopeChanged) {
                 _uiState.update { it.copy(ttsDiscovery = ApiModelDiscoveryUiState()) }
-                launchFetchTtsModels()
+                launchFetchTtsModels(viewModelScope, _uiState, discoverApiModelsUseCase, loggingPort, TAG)
             }
         }
 
@@ -464,162 +432,46 @@ class OnboardingViewModel
         }
 
         fun onFetchTtsModels() {
-            launchFetchTtsModels()
+            launchFetchTtsModels(viewModelScope, _uiState, discoverApiModelsUseCase, loggingPort, TAG)
         }
 
         fun onUpdateTtsModelSearchQuery(query: String) {
-            _uiState.update { state ->
-                val discovery = state.ttsDiscovery.copy(searchQuery = query)
-                state.copy(
-                    ttsDiscovery =
-                        discovery.copy(
-                            filteredModels =
-                                filterDiscoveredModels(
-                                    discovery.models,
-                                    discovery,
-                                    requireChatCapability = false,
-                                ),
-                        ),
+            _uiState.update {
+                it.copy(
+                    ttsDiscovery = it.ttsDiscovery.withSearchQuery(query, requireChatCapability = false),
                 )
             }
         }
 
         fun onToggleTtsModelProviderFilter(providerName: String) {
-            _uiState.update { state ->
-                val filters =
-                    if (providerName in state.ttsDiscovery.providerFilters) {
-                        state.ttsDiscovery.providerFilters - providerName
-                    } else {
-                        state.ttsDiscovery.providerFilters + providerName
-                    }
-                val discovery = state.ttsDiscovery.copy(providerFilters = filters)
-                state.copy(
+            _uiState.update {
+                it.copy(
                     ttsDiscovery =
-                        discovery.copy(
-                            filteredModels =
-                                filterDiscoveredModels(
-                                    discovery.models,
-                                    discovery,
-                                    requireChatCapability = false,
-                                ),
+                        it.ttsDiscovery.withProviderFilterToggled(
+                            providerName,
+                            requireChatCapability = false,
                         ),
                 )
             }
         }
 
         fun onClearTtsModelProviderFilters() {
-            _uiState.update { state ->
-                val discovery = state.ttsDiscovery.copy(providerFilters = emptySet())
-                state.copy(
-                    ttsDiscovery =
-                        discovery.copy(
-                            filteredModels =
-                                filterDiscoveredModels(
-                                    discovery.models,
-                                    discovery,
-                                    requireChatCapability = false,
-                                ),
-                        ),
+            _uiState.update {
+                it.copy(
+                    ttsDiscovery = it.ttsDiscovery.withClearedProviderFilters(requireChatCapability = false),
                 )
             }
         }
 
         fun onUpdateTtsModelSortOption(sortOption: ModelSortOption) {
-            _uiState.update { state ->
-                val discovery = state.ttsDiscovery.copy(sortOption = sortOption)
-                state.copy(
-                    ttsDiscovery =
-                        discovery.copy(
-                            filteredModels =
-                                filterDiscoveredModels(
-                                    discovery.models,
-                                    discovery,
-                                    requireChatCapability = false,
-                                ),
-                        ),
+            _uiState.update {
+                it.copy(
+                    ttsDiscovery = it.ttsDiscovery.withSortOption(sortOption, requireChatCapability = false),
                 )
             }
         }
 
-        private fun launchFetchTtsModels() {
-            val state = _uiState.value
-            val draft = state.ttsProviderAssetDraft
-            val credentialAlias = draft.credentialAlias.takeIf { it.isNotBlank() }
-            if (state.ttsApiKey.isBlank() && credentialAlias == null) return
-            val provider = draft.provider.toDomain()
-            val selectedModelId =
-                draft.modelName
-                    ?.takeIf { it.isNotBlank() }
-                    ?.takeIf { modelId ->
-                        when (provider) {
-                            ApiProvider.GOOGLE -> ApiProviderModelPolicy.isGoogleTtsModelCandidate(modelId)
-                            ApiProvider.FAL ->
-                                ApiProviderModelPolicy.isFalTtsModelCandidate(modelId)
-                            else -> ApiProviderModelPolicy.isGoogleTtsModelCandidate(modelId) || modelId.isNotBlank()
-                        }
-                    }
-            val providerAtLaunch = draft.provider
-            val baseUrlAtLaunch = draft.baseUrl
-            _uiState.update {
-                it.copy(
-                    ttsDiscovery = it.ttsDiscovery.copy(isLoading = true),
-                    ttsDiscoveryError = null,
-                )
-            }
-            viewModelScope.launch {
-                try {
-                    val result =
-                        discoverApiModelsUseCase(
-                            ApiModelDiscoveryRequest(
-                                provider = provider,
-                                currentApiKey = state.ttsApiKey,
-                                credentialAlias = credentialAlias,
-                                baseUrl = draft.baseUrl,
-                                selectedModelId = selectedModelId,
-                            ),
-                        )
-                    val models =
-                        ApiProviderModelPolicy.filterTtsModels(result.models, provider).map { it.toUi() }
-                    _uiState.update { current ->
-                        val currentDraft = current.ttsProviderAssetDraft
-                        if (currentDraft.provider != providerAtLaunch ||
-                            currentDraft.baseUrl != baseUrlAtLaunch
-                        ) {
-                            return@update current
-                        }
-                        current.copy(
-                            ttsDiscovery =
-                                current.ttsDiscovery.copy(
-                                    models = models,
-                                    filteredModels =
-                                        filterDiscoveredModels(
-                                            models,
-                                            current.ttsDiscovery,
-                                            requireChatCapability = false,
-                                        ),
-                                    isLoading = false,
-                                    isTruncated = result.isTruncated,
-                                ),
-                        )
-                    }
-                } catch (e: Exception) {
-                    loggingPort.error(TAG, "TTS model discovery failed", e)
-                    _uiState.update { current ->
-                        val currentDraft = current.ttsProviderAssetDraft
-                        if (currentDraft.provider != providerAtLaunch ||
-                            currentDraft.baseUrl != baseUrlAtLaunch
-                        ) {
-                            current
-                        } else {
-                            current.copy(
-                                ttsDiscovery = current.ttsDiscovery.copy(isLoading = false),
-                                ttsDiscoveryError = e.message,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+
 
         fun onCompleteOnboarding() {
             val state = _uiState.value
@@ -634,7 +486,7 @@ class OnboardingViewModel
 
             viewModelScope.launch {
                 if (state.flowMode == OnboardingFlowModeUi.FULL) {
-                    refreshFlowMode()
+                    refreshOnboardingFlowMode(_uiState, resolveOnboardingFlowModeUseCase)
                 }
                 val latestState = _uiState.value
                 _uiState.update { it.copy(isSaving = true, saveError = null) }
@@ -718,6 +570,26 @@ class OnboardingViewModel
                         }
                         return@launch
                     }
+                    // Honor the form's Use as Default toggle, mirroring Settings.
+                    if (draft.useAsDefault) {
+                        try {
+                            setDefaultModelUseCase(
+                                modelType = ModelType.TTS,
+                                localConfigId = null,
+                                apiConfigId = null,
+                                ttsProviderId = result.getOrThrow(),
+                            )
+                        } catch (e: Exception) {
+                            loggingPort.error(TAG, "Failed to set default TTS provider during completion", e)
+                            _uiState.update {
+                                it.copy(
+                                    isSaving = false,
+                                    saveError = e.message ?: "Failed to set default TTS provider",
+                                )
+                            }
+                            return@launch
+                        }
+                    }
                 }
 
                 // Save deferred Media provider if configured (assigns defaults
@@ -749,81 +621,6 @@ class OnboardingViewModel
             }
         }
 
-        /**
-         * Shared reset for provider changes: fresh preset/discovery drafts, empty-model
-         * parameter support (invoked here in the ViewModel), idle connection status,
-         * and cleared key/error. [asset] already carries the switched provider/baseUrl.
-         */
-        private fun resetByokDraftsForProvider(
-            state: OnboardingUiState,
-            asset: ApiModelAssetUi,
-        ): OnboardingUiState =
-            state.copy(
-                hasSelectedProvider = true,
-                apiModelAssetDraft = asset,
-                apiModelPresetDraft = freshApiPresetDraft(asset.provider),
-                apiModelDiscovery = ApiModelDiscoveryUiState(),
-                apiModelParameterSupport =
-                    applyApiModelMetadataDefaultsUseCase
-                        .parameterSupport(provider = asset.provider.toDomain(), modelId = "")
-                        .toUi(),
-                connectionTestStatus = ApiConnectionTestStatus.IDLE,
-                apiKey = "",
-                discoveryError = null,
-            )
-
-        private fun updateDiscovery(transform: (ApiModelDiscoveryUiState) -> ApiModelDiscoveryUiState) {
-            _uiState.update { state ->
-                val discovery = transform(state.apiModelDiscovery)
-                state.copy(
-                    apiModelDiscovery =
-                        discovery.copy(filteredModels = filterDiscoveredModels(discovery.models, discovery)),
-                )
-            }
-        }
-
-        private fun applyConfigChange(config: ApiModelConfigUi) {
-            _uiState.update { state ->
-                val modelChanged = config.modelId != state.apiModelPresetDraft.modelId
-                val normalized =
-                    if (modelChanged) {
-                        config.copy(isFreshPreset = false).normalizeFromDiscoveredModels(state.apiModelDiscovery.models)
-                    } else {
-                        config.copy(isFreshPreset = false)
-                    }
-                val updated = if (modelChanged) applyMetadataDefaults(normalized, state) else normalized
-                state.copy(
-                    apiModelPresetDraft = updated,
-                    apiModelParameterSupport =
-                        applyApiModelMetadataDefaultsUseCase
-                            .parameterSupport(provider = state.apiModelAssetDraft.provider.toDomain(), modelId = updated.modelId)
-                            .toUi(),
-                )
-            }
-        }
-
-        private fun applyMetadataDefaults(
-            preset: ApiModelConfigUi,
-            state: OnboardingUiState,
-        ): ApiModelConfigUi {
-            val provider = state.apiModelAssetDraft.provider.toDomain()
-            val discovered = state.apiModelDiscovery.models.find { it.modelId == preset.modelId }
-            val defaults =
-                applyApiModelMetadataDefaultsUseCase(
-                    provider = provider,
-                    modelId = preset.modelId,
-                    currentReasoningEffort = preset.reasoningEffort?.toDomain(),
-                    currentMaxTokens = preset.maxTokens.toIntOrNull(),
-                    currentContextWindow = preset.contextWindow.toIntOrNull(),
-                    discoveredModel = discovered?.toDomain(),
-                )
-            return preset.copy(
-                reasoningEffort = defaults.reasoningEffort?.toAssignmentUi(),
-                maxTokens = defaults.maxTokens?.toString() ?: preset.maxTokens,
-                contextWindow = defaults.contextWindow?.toString() ?: preset.contextWindow,
-            )
-        }
-
     }
 
 /**
@@ -847,3 +644,188 @@ internal fun isStaleDiscovery(
         state.apiModelAssetDraft.provider != providerUi ||
         state.apiKey != apiKeyAtLaunch ||
         state.apiModelAssetDraft.baseUrl != baseUrlAtLaunch
+
+/**
+ * Private onboarding helpers kept top-level (like [isStaleDiscovery] below)
+ * so the ViewModel stays under the detekt LargeClass / TooManyFunctions
+ * thresholds without a class-level suppression.
+ */
+private suspend fun refreshOnboardingFlowMode(
+    uiState: MutableStateFlow<OnboardingUiState>,
+    resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
+) {
+    val flowMode = resolveOnboardingFlowModeUseCase().toUi()
+    uiState.update { state ->
+        state.copy(
+            flowMode = flowMode,
+            selectedModelChoice =
+                when (flowMode) {
+                    OnboardingFlowModeUi.RESTORED -> ModelChoice.RESTORED
+                    OnboardingFlowModeUi.FULL ->
+                        if (state.selectedModelChoice == ModelChoice.RESTORED) {
+                            ModelChoice.UNDECIDED
+                        } else {
+                            state.selectedModelChoice
+                        }
+                },
+        )
+    }
+}
+
+/**
+ * Shared reset for provider changes: fresh preset/discovery drafts, empty-model
+ * parameter support (invoked here in the ViewModel), idle connection status,
+ * and cleared key/error. [asset] already carries the switched provider/baseUrl.
+ */
+private fun resetByokDraftsForProvider(
+    state: OnboardingUiState,
+    asset: ApiModelAssetUi,
+    applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
+): OnboardingUiState =
+    state.copy(
+        hasSelectedProvider = true,
+        apiModelAssetDraft = asset,
+        apiModelPresetDraft = freshApiPresetDraft(asset.provider),
+        apiModelDiscovery = ApiModelDiscoveryUiState(),
+        apiModelParameterSupport =
+            applyApiModelMetadataDefaultsUseCase
+                .parameterSupport(provider = asset.provider.toDomain(), modelId = "")
+                .toUi(),
+        connectionTestStatus = ApiConnectionTestStatus.IDLE,
+        apiKey = "",
+        discoveryError = null,
+    )
+
+private fun applyConfigChange(
+    config: ApiModelConfigUi,
+    uiState: MutableStateFlow<OnboardingUiState>,
+    applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
+) {
+    uiState.update { state ->
+        val modelChanged = config.modelId != state.apiModelPresetDraft.modelId
+        val normalized =
+            if (modelChanged) {
+                config.copy(isFreshPreset = false).normalizeFromDiscoveredModels(state.apiModelDiscovery.models)
+            } else {
+                config.copy(isFreshPreset = false)
+            }
+        val updated = if (modelChanged) applyMetadataDefaults(normalized, state, applyApiModelMetadataDefaultsUseCase) else normalized
+        state.copy(
+            apiModelPresetDraft = updated,
+            apiModelParameterSupport =
+                applyApiModelMetadataDefaultsUseCase
+                    .parameterSupport(provider = state.apiModelAssetDraft.provider.toDomain(), modelId = updated.modelId)
+                    .toUi(),
+        )
+    }
+}
+
+private fun applyMetadataDefaults(
+    preset: ApiModelConfigUi,
+    state: OnboardingUiState,
+    applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
+): ApiModelConfigUi {
+    val provider = state.apiModelAssetDraft.provider.toDomain()
+    val discovered = state.apiModelDiscovery.models.find { it.modelId == preset.modelId }
+    val defaults =
+        applyApiModelMetadataDefaultsUseCase(
+            provider = provider,
+            modelId = preset.modelId,
+            currentReasoningEffort = preset.reasoningEffort?.toDomain(),
+            currentMaxTokens = preset.maxTokens.toIntOrNull(),
+            currentContextWindow = preset.contextWindow.toIntOrNull(),
+            discoveredModel = discovered?.toDomain(),
+        )
+    return preset.copy(
+        reasoningEffort = defaults.reasoningEffort?.toAssignmentUi(),
+        maxTokens = defaults.maxTokens?.toString() ?: preset.maxTokens,
+        contextWindow = defaults.contextWindow?.toString() ?: preset.contextWindow,
+    )
+}
+
+private fun launchFetchTtsModels(
+    scope: CoroutineScope,
+    uiState: MutableStateFlow<OnboardingUiState>,
+    discoverApiModelsUseCase: DiscoverApiModelsUseCase,
+    loggingPort: LoggingPort,
+    tag: String,
+) {
+    val state = uiState.value
+    val draft = state.ttsProviderAssetDraft
+    val credentialAlias = draft.credentialAlias.takeIf { it.isNotBlank() }
+    if (state.ttsApiKey.isBlank() && credentialAlias == null) return
+    val provider = draft.provider.toDomain()
+    // Shared domain candidacy; other providers keep any non-blank
+    // selected id (capability unknown for a bare id), as before.
+    val selectedModelId =
+        draft.modelName
+            ?.takeIf { it.isNotBlank() }
+            ?.takeIf { modelId ->
+                ApiProviderModelPolicy.isTtsModelCandidate(
+                    provider,
+                    modelId,
+                    isAudioGenerationCapable = true,
+                )
+            }
+    val providerAtLaunch = draft.provider
+    val baseUrlAtLaunch = draft.baseUrl
+    uiState.update {
+        it.copy(
+            ttsDiscovery = it.ttsDiscovery.copy(isLoading = true),
+            ttsDiscoveryError = null,
+        )
+    }
+    scope.launch {
+        try {
+            val result =
+                discoverApiModelsUseCase(
+                    ApiModelDiscoveryRequest(
+                        provider = provider,
+                        currentApiKey = state.ttsApiKey,
+                        credentialAlias = credentialAlias,
+                        baseUrl = draft.baseUrl,
+                        selectedModelId = selectedModelId,
+                    ),
+                )
+            val models =
+                ApiProviderModelPolicy.filterTtsModels(result.models, provider).map { it.toUi() }
+            uiState.update { current ->
+                val currentDraft = current.ttsProviderAssetDraft
+                if (currentDraft.provider != providerAtLaunch ||
+                    currentDraft.baseUrl != baseUrlAtLaunch
+                ) {
+                    return@update current
+                }
+                current.copy(
+                    ttsDiscovery =
+                        current.ttsDiscovery.copy(
+                            models = models,
+                            filteredModels =
+                                filterDiscoveredModels(
+                                    models,
+                                    current.ttsDiscovery,
+                                    requireChatCapability = false,
+                                ),
+                            isLoading = false,
+                            isTruncated = result.isTruncated,
+                        ),
+                )
+            }
+        } catch (e: Exception) {
+            loggingPort.error(tag, "TTS model discovery failed", e)
+            uiState.update { current ->
+                val currentDraft = current.ttsProviderAssetDraft
+                if (currentDraft.provider != providerAtLaunch ||
+                    currentDraft.baseUrl != baseUrlAtLaunch
+                ) {
+                    current
+                } else {
+                    current.copy(
+                        ttsDiscovery = current.ttsDiscovery.copy(isLoading = false),
+                        ttsDiscoveryError = e.message,
+                    )
+                }
+            }
+        }
+    }
+}

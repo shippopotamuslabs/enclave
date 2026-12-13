@@ -299,20 +299,22 @@ private fun OnboardingMediaSample(
     ) {
         MediaStep(
             isTtsConfigured = isTtsConfigured,
-            ttsProviderAssetDraft = TtsProviderAssetUi(),
-            ttsDiscovery = ApiModelDiscoveryUiState(),
-            ttsApiKey = "",
-            ttsDiscoveryError = null,
-            onTtsAssetFieldChange = {},
-            onTtsApiKeyChanged = {},
-            onTtsProviderConfirmed = {},
-            ttsDiscoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
-                    onFetchModels = {},
-                    onUpdateSearchQuery = {},
-                    onToggleProviderFilter = {},
-                    onClearProviderFilters = {},
-                    onUpdateSortOption = {},
+            ttsState =
+                TtsConfigureUiState(
+                    callbacks =
+                        TtsConfigureCallbacks(
+                            onAssetChange = {},
+                            onApiKeyChange = {},
+                            onConfirm = {},
+                            discoveryCallbacks =
+                                ModelDiscoveryFieldCallbacks(
+                                    onFetchModels = {},
+                                    onUpdateSearchQuery = {},
+                                    onToggleProviderFilter = {},
+                                    onClearProviderFilters = {},
+                                    onUpdateSortOption = {},
+                                ),
+                        ),
                 ),
             mediaState =
                 MediaConfigureUiState(

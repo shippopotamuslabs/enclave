@@ -99,7 +99,18 @@ fun TtsConfigurationForm(
                 DropdownMenuItem(
                     text = { Text(provider.displayName) },
                     onClick = {
-                        onAssetChange(draft.copy(provider = provider.toAssignmentUi(), voiceName = ""))
+                        // Provider changed: previous provider's model/voice/URL/
+                        // credential must not leak into the new provider;
+                        // null model + null baseUrl fall back to its defaults.
+                        onAssetChange(
+                            draft.copy(
+                                provider = provider.toAssignmentUi(),
+                                voiceName = "",
+                                modelName = null,
+                                baseUrl = null,
+                                credentialAlias = "",
+                            ),
+                        )
                         providerDropdownExpanded = false
                     },
                 )

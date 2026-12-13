@@ -162,31 +162,37 @@ fun OnboardingTtsConfigureNeoDarkPreview() {
 @Composable
 private fun OnboardingTtsConfigureSample() {
     TtsConfigureStep(
-        draft =
-            TtsProviderAssetUi(
-                displayName = "My xAI TTS",
-                provider = ApiProviderUi.XAI,
-                voiceName = "eve",
-            ),
-        discovery =
-            ApiModelDiscoveryUiState(
-                models =
-                    listOf(
-                        DiscoveredApiModelUi(modelId = "gemini-3.1-flash-tts-preview", name = "Gemini TTS"),
+        ttsState =
+            TtsConfigureUiState(
+                draft =
+                    TtsProviderAssetUi(
+                        displayName = "My xAI TTS",
+                        provider = ApiProviderUi.XAI,
+                        voiceName = "eve",
+                    ),
+                discovery =
+                    ApiModelDiscoveryUiState(
+                        models =
+                            listOf(
+                                DiscoveredApiModelUi(modelId = "gemini-3.1-flash-tts-preview", name = "Gemini TTS"),
+                            ),
+                    ),
+                apiKey = "sk-test",
+                callbacks =
+                    TtsConfigureCallbacks(
+                        onAssetChange = {},
+                        onApiKeyChange = {},
+                        onConfirm = {},
+                        discoveryCallbacks =
+                            ModelDiscoveryFieldCallbacks(
+                                onFetchModels = {},
+                                onUpdateSearchQuery = {},
+                                onToggleProviderFilter = {},
+                                onClearProviderFilters = {},
+                                onUpdateSortOption = {},
+                            ),
                     ),
             ),
-        apiKey = "sk-test",
-        discoveryError = null,
-        discoveryCallbacks =
-            ModelDiscoveryFieldCallbacks(
-                onFetchModels = {},
-                onUpdateSearchQuery = {},
-                onToggleProviderFilter = {},
-                onClearProviderFilters = {},
-                onUpdateSortOption = {},
-            ),
-        onAssetChange = {},
-        onApiKeyChange = {},
         onConfirm = {},
         onBack = {},
     )
