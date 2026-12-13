@@ -6,7 +6,6 @@ import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
-import com.browntowndev.enclave.application.util.isCacConfigured
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -85,7 +84,7 @@ class CacSessionCoordinator
                 settingsFlow.collect { settings ->
                     _uiState.update { state ->
                         state.copy(
-                            isConfigured = settings.isCacConfigured(),
+                            isConfigured = settings.isCacConfigured,
                             daemonHost = cacDaemonHost(settings.cacConfig.daemonUrl),
                         )
                     }

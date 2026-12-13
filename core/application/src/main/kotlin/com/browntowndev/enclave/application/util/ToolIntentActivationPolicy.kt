@@ -22,7 +22,7 @@ object ToolIntentActivationPolicy {
     ): ToolIntentActivationDecision {
         val activateArtifactTools = ArtifactIntentPolicy.needsArtifactTools(prompt)
 
-        if (embedding == null || !settings.isWebSearchSkillConfigured()) {
+        if (embedding == null || !settings.isWebSearchSkillConfigured) {
             return ToolIntentActivationDecision(
                 activateArtifactTools = activateArtifactTools,
                 activateSearchX = false,
@@ -49,7 +49,7 @@ object ToolIntentActivationPolicy {
 
         return ToolIntentActivationDecision(
             activateArtifactTools = activateArtifactTools,
-            activateSearchX = needsSearch && settings.isXSearchSkillConfigured(),
+            activateSearchX = needsSearch && settings.isXSearchSkillConfigured,
             runWebPreRetrieval = needsSearch,
         )
     }

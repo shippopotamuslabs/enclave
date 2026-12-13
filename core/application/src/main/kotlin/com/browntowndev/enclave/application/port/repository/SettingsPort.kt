@@ -29,7 +29,32 @@ data class SettingsData(
     val automaticErrorTrackingEnabled: Boolean = false,
     val cacConfig: CacConfig = CacConfig(),
     val cacPasswordPresent: Boolean = false,
-)
+) {
+    /**
+     * Whether the selected web-search backend can run: the toggle is on and
+     * that provider's API key is present. The model must not be told a search
+     * backend exists when it cannot run.
+     */
+    val isWebSearchSkillConfigured: Boolean
+        get() {
+            if (!searchEnabled) return false
+            return when (searchProvider) {
+                SearchProvider.TAVILY -> tavilyKeyPresent
+                SearchProvider.EXA -> exaKeyPresent
+            }
+        }
+
+    val isXSearchSkillConfigured: Boolean
+        get() = xSearchEnabled && xApiKeyPresent
+
+    /**
+     * CAC remote coding is usable only with both a daemon URL configured and
+     * an MCP password stored (ENC-391). Single definition of the configured
+     * rule; call sites must not re-derive the conjunction.
+     */
+    val isCacConfigured: Boolean
+        get() = cacConfig.isConfigured && cacPasswordPresent
+}
 
 /**
  * Port (interface) for settings persistence.
