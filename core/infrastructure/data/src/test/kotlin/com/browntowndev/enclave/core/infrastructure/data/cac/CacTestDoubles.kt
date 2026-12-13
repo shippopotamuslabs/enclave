@@ -26,6 +26,7 @@ internal data class RecordedCacRequest(
 internal data class StubResponse(
     val code: Int = 200,
     val body: String? = null,
+    val delayMs: Long = 0,
 )
 
 /**
@@ -58,6 +59,7 @@ internal class StubCacServer {
                     ),
                 )
                 val spec = responses.removeAt(0)
+                if (spec.delayMs > 0) Thread.sleep(spec.delayMs)
                 Response
                     .Builder()
                     .request(request)

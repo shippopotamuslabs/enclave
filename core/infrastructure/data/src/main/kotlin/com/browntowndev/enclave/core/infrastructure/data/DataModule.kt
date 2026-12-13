@@ -12,9 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.auth.AuthManager
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
+import com.browntowndev.enclave.application.port.cac.CacConnectionTesterPort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
-import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
@@ -82,8 +82,10 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
+import com.browntowndev.enclave.application.services.cac.CacSessionLifecycleService
 import com.browntowndev.enclave.core.infrastructure.data.auth.FirebaseGoogleAuthManager
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacChatBindingStore
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacConnectionTesterPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
 import com.browntowndev.enclave.core.infrastructure.data.device.AndroidDeviceMemoryProbePort
@@ -285,12 +287,10 @@ object DataModule {
     fun provideChatDao(database: EnclaveDatabase): ChatDao = database.chatDao()
 
     @Provides
-    fun provideMessageQueryDao(database: EnclaveDatabase): MessageQueryDao =
-        database.messageQueryDao()
+    fun provideMessageQueryDao(database: EnclaveDatabase): MessageQueryDao = database.messageQueryDao()
 
     @Provides
-    fun provideMessageCommandDao(database: EnclaveDatabase): MessageCommandDao =
-        database.messageCommandDao()
+    fun provideMessageCommandDao(database: EnclaveDatabase): MessageCommandDao = database.messageCommandDao()
 
     @Provides
     fun provideMessageSyncCommandDao(
@@ -859,6 +859,10 @@ abstract class DataRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacSessionPort(impl: CacSessionPortImpl): CacSessionPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacConnectionTesterPort(impl: CacConnectionTesterPortImpl): CacConnectionTesterPort
 
     @Binds
     @Singleton
