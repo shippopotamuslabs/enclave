@@ -62,7 +62,7 @@ for pattern reference only. Prefer tracked precedents: the fakes in
   (`testDebugScreenshotTestDefaultTestSuite`). Re-record only via the
   documented `screenshot-record` flow and review every regenerated PNG.
   Screenshot tests are tier-gated in `AGENTFLOW.md` (Tier 2 PRs with UI paths;
-  every push to `main`); device/emulator tests are nightly-only.
+  every push to `main`); there is no CI device-test lane (cut in ENC-568); the androidTest harnesses (e.g. the ChatTitleGenerator harness and MainScreenErrorTest) are manual-only, run by hand per their KDoc.
 - Coverage is opt-in: plain runs attach no JaCoCo agent; use `-Pcoverage` or
   a `jacoco*Report` task. CI does not request coverage reports.
 - Firestore sync test coverage stays as-is; don't replace Enclave sync patterns with upstream examples.

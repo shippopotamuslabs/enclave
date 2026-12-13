@@ -1,5 +1,5 @@
 name: Emulator AVD setup
-description: Enable KVM and create the ci-test AVD (shared by nightly emulator jobs). Caller boots the emulator itself.
+description: Enable KVM and create the ci-test AVD (used by nightly-soak). Caller boots the emulator itself.
 runs:
   using: composite
   steps:

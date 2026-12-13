@@ -13,6 +13,19 @@ import org.junit.Rule
 import org.junit.Test
 import javax.inject.Inject
 
+/**
+ * Manual-only device/emulator test: there is no CI device-test lane
+ * (the nightly emulator job was cut in ENC-568), so nothing runs this
+ * automatically. Run it by hand against a device or emulator:
+ * ```
+ * ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+ * adb install -r app/build/outputs/apk/debug/app-debug.apk
+ * adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+ * adb shell am instrument -w \
+ *   -e class com.browntowndev.enclave.ui.MainScreenErrorTest \
+ *   com.browntowndev.enclave.test/androidx.test.runner.AndroidJUnitRunner
+ * ```
+ */
 @HiltAndroidTest
 class MainScreenErrorTest {
     @get:Rule(order = 0)
