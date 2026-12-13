@@ -9,6 +9,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.onboarding.steps.ApiProviderConfigureSheetContent
 import com.browntowndev.enclave.feature.onboarding.steps.MediaConfigureSheetContent
 import com.browntowndev.enclave.feature.onboarding.steps.TtsConfigureSheetContent
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 
 /**
  * Staged-sheet goldens for the three onboarding configure sheets (ENC-440):
@@ -65,8 +67,8 @@ private fun OnboardingApiSheetSample() {
             baseUrl = "",
             discoveredModels =
                 listOf(
-                    DiscoveredApiModelUi(id = "openrouter/gpt-4o"),
-                    DiscoveredApiModelUi(id = "openrouter/claude-sonnet"),
+                    DiscoveredApiModelUi(modelId = "openrouter/gpt-4o"),
+                    DiscoveredApiModelUi(modelId = "openrouter/claude-sonnet"),
                 ),
             selectedModelId = "openrouter/gpt-4o",
             isDiscoveringModels = false,

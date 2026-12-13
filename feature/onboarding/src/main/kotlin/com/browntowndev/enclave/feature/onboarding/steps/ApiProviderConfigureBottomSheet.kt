@@ -24,8 +24,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.feature.onboarding.ApiProviderUi
-import com.browntowndev.enclave.feature.onboarding.DiscoveredApiModelUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,7 +159,7 @@ internal fun ApiProviderConfigureSheetContent(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     discoveredModels.forEach { model ->
-                        val isSelected = selectedModelId == model.id
+                        val isSelected = selectedModelId == model.modelId
                         val bgSelected = EnclaveThemeAccessor.colors.accent.copy(alpha = 0.12f)
                         Row(
                             modifier =
@@ -168,11 +168,11 @@ internal fun ApiProviderConfigureSheetContent(
                                     .enclaveSurface(
                                         backgroundColor = if (isSelected) bgSelected else EnclaveThemeAccessor.colors.surfaceRaised,
                                         borderColor = if (isSelected) EnclaveThemeAccessor.colors.accent else borderColor,
-                                    ).clickable { onModelSelected(model.id) }
+                                    ).clickable { onModelSelected(model.modelId) }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                         ) {
                             Text(
-                                text = model.id,
+                                text = model.modelId,
                                 style =
                                     EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,

@@ -5,8 +5,10 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
+import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
@@ -18,7 +20,6 @@ import javax.inject.Inject
 class ApiDiscoveryUiFilter
     @Inject
     constructor() {
-        @Suppress("CyclomaticComplexMethod")
         fun filter(
             models: List<DiscoveredApiModelUi>,
             query: String,
@@ -26,55 +27,16 @@ class ApiDiscoveryUiFilter
             sortOption: ModelSortOption,
             requireChatCapability: Boolean = false,
         ): List<DiscoveredApiModelUi> =
-            models
-                .filter { model ->
-                    if (requireChatCapability && !model.isChatCapable) {
-                        false
-                    } else if (query.isBlank()) {
-                        true
-                    } else {
-                        model.name?.contains(query, ignoreCase = true) == true ||
-                            model.modelId.contains(query, ignoreCase = true)
-                    }
-                }.filter { model ->
-                    providerFilters.isEmpty() || providerFilters.contains(model.providerName)
-                }.sortedWith { a, b ->
-                    when (sortOption) {
-                        ModelSortOption.NEWEST -> {
-                            val aCreated = a.created ?: 0L
-                            val bCreated = b.created ?: 0L
-                            if (aCreated != bCreated) {
-                                bCreated.compareTo(aCreated)
-                            } else {
-                                (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
-                            }
-                        }
-
-                        ModelSortOption.PRICE_LOW_TO_HIGH -> {
-                            val aHasPrice = a.promptPrice != null || a.completionPrice != null
-                            val bHasPrice = b.promptPrice != null || b.completionPrice != null
-                            when {
-                                aHasPrice && bHasPrice -> {
-                                    val aPrice = (a.promptPrice ?: 0.0) + (a.completionPrice ?: 0.0)
-                                    val bPrice = (b.promptPrice ?: 0.0) + (b.completionPrice ?: 0.0)
-                                    if (aPrice != bPrice) {
-                                        aPrice.compareTo(bPrice)
-                                    } else {
-                                        (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
-                                    }
-                                }
-
-                                aHasPrice -> -1
-                                bHasPrice -> 1
-                                else -> (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
-                            }
-                        }
-
-                        ModelSortOption.A_TO_Z -> {
-                            (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
-                        }
-                    }
-                }
+            filterDiscoveredModels(
+                models = models,
+                discovery =
+                    ApiModelDiscoveryUiState(
+                        searchQuery = query,
+                        providerFilters = providerFilters,
+                        sortOption = sortOption,
+                    ),
+                requireChatCapability = requireChatCapability,
+            )
     }
 
 class ReassignmentOptionUiMapper

@@ -1,24 +1,11 @@
 package com.browntowndev.enclave.feature.onboarding
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 
 enum class OnboardingFlowModeUi {
     FULL,
     RESTORED,
-}
-
-enum class ApiProviderUi(
-    val displayName: String,
-    val supportsChat: Boolean = true,
-) {
-    ANTHROPIC("Anthropic"),
-    OPENAI("OpenAI"),
-    OPENROUTER("OpenRouter"),
-    XAI("xAI"),
-    GOOGLE("Google"),
-    FAL("fal.ai", supportsChat = false),
-    ZAI("Z.ai"),
-    DEEPSEEK("DeepSeek"),
 }
 
 enum class MediaTypeUi(
@@ -29,23 +16,6 @@ enum class MediaTypeUi(
     MUSIC("Music"),
 }
 
-@Immutable
-data class DiscoveredApiModelUi(
-    val id: String,
-    val name: String? = null,
-    val contextWindowTokens: Int? = null,
-    val maxOutputTokens: Int? = null,
-    val created: Long? = null,
-    val promptPrice: Double? = null,
-    val completionPrice: Double? = null,
-    val cachedPromptPrice: Double? = null,
-    val isMultimodal: Boolean? = null,
-    val isChatCapable: Boolean = true,
-    val isImageGenerationCapable: Boolean = false,
-    val isVideoGenerationCapable: Boolean = false,
-    val isAudioGenerationCapable: Boolean = false,
-    val tasks: Set<String> = emptySet(),
-)
 
 @Immutable
 data class TtsProviderDraftUi(

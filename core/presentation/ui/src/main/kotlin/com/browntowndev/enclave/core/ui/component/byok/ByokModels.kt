@@ -34,6 +34,67 @@ data class ApiModelDiscoveryUiState(
     val sortOption: ModelSortOption = ModelSortOption.A_TO_Z,
 )
 
+/**
+ * Chat-capability (when [requireChatCapability]) + search/provider-filter/sort over
+ * discovered models: the single implementation shared by onboarding and settings
+ * discovery UI, so sort/search semantics cannot drift between features.
+ */
+@Suppress("CyclomaticComplexMethod")
+fun filterDiscoveredModels(
+    models: List<DiscoveredApiModelUi>,
+    discovery: ApiModelDiscoveryUiState,
+    requireChatCapability: Boolean = true,
+): List<DiscoveredApiModelUi> =
+    models
+        .filter { model ->
+            if (requireChatCapability && !model.isChatCapable) {
+                false
+            } else if (discovery.searchQuery.isBlank()) {
+                true
+            } else {
+                model.name?.contains(discovery.searchQuery, ignoreCase = true) == true ||
+                    model.modelId.contains(discovery.searchQuery, ignoreCase = true)
+            }
+        }.filter { model ->
+            discovery.providerFilters.isEmpty() || discovery.providerFilters.contains(model.providerName)
+        }.sortedWith { a, b ->
+            when (discovery.sortOption) {
+                ModelSortOption.NEWEST -> {
+                    val aCreated = a.created ?: 0L
+                    val bCreated = b.created ?: 0L
+                    if (aCreated != bCreated) {
+                        bCreated.compareTo(aCreated)
+                    } else {
+                        (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
+                    }
+                }
+
+                ModelSortOption.PRICE_LOW_TO_HIGH -> {
+                    val aHasPrice = a.promptPrice != null || a.completionPrice != null
+                    val bHasPrice = b.promptPrice != null || b.completionPrice != null
+                    when {
+                        aHasPrice && bHasPrice -> {
+                            val aPrice = (a.promptPrice ?: 0.0) + (a.completionPrice ?: 0.0)
+                            val bPrice = (b.promptPrice ?: 0.0) + (b.completionPrice ?: 0.0)
+                            if (aPrice != bPrice) {
+                                aPrice.compareTo(bPrice)
+                            } else {
+                                (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
+                            }
+                        }
+
+                        aHasPrice -> -1
+                        bHasPrice -> 1
+                        else -> (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
+                    }
+                }
+
+                ModelSortOption.A_TO_Z -> {
+                    (a.name ?: a.modelId).compareTo(b.name ?: b.modelId, ignoreCase = true)
+                }
+            }
+        }
+
 @Immutable
 data class ModelDiscoveryFieldCallbacks(
     val onFetchModels: () -> Unit,

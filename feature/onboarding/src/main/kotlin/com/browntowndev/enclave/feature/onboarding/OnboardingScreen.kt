@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.onboarding.steps.CompletionStep
@@ -109,10 +110,10 @@ fun OnboardingScreen(
                                 selectedModelChoice = uiState.selectedModelChoice,
                                 selectedProvider = uiState.selectedProvider,
                                 apiKey = uiState.apiKey,
-                                baseUrl = uiState.baseUrl,
-                                discoveredModels = uiState.discoveredModels,
-                                selectedModelId = uiState.selectedModelId,
-                                isDiscoveringModels = uiState.isDiscoveringModels,
+                                baseUrl = uiState.apiModelAssetDraft.baseUrl.orEmpty(),
+                                discoveredModels = uiState.apiModelDiscovery.models,
+                                selectedModelId = uiState.apiModelPresetDraft.modelId,
+                                isDiscoveringModels = uiState.apiModelDiscovery.isLoading,
                                 discoveryError = uiState.discoveryError,
                                 onModelChoiceSelected = onModelChoiceSelected,
                                 onProviderSelected = onProviderSelected,
@@ -184,7 +185,6 @@ internal fun OnboardingScreenDarkPreview() {
                 OnboardingUiState(
                     currentStep = 1,
                     selectedModelChoice = ModelChoice.LOCAL,
-                    discoveredModels = listOf(DiscoveredApiModelUi(id = "model-1")),
                 ),
             onAgeConfirmedChange = {},
             onAutomaticErrorTrackingChange = {},

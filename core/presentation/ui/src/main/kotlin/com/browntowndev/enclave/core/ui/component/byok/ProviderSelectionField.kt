@@ -23,6 +23,26 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
 import com.browntowndev.enclave.domain.model.inference.ZaiEndpoint
 
+/**
+ * Base-URL outcome of a provider switch: DeepSeek/Z.ai force their official endpoints;
+ * leaving Z.ai (or a blank/previous-provider-default URL) adopts the new provider
+ * default; a custom URL is kept. Single owner shared by the settings provider field
+ * and onboarding's provider-change handling.
+ */
+fun nextBaseUrlForProviderSwitch(
+    previousProvider: ApiProviderUi,
+    currentBaseUrl: String?,
+    newProvider: ApiProviderUi,
+): String? =
+    when {
+        newProvider == ApiProviderUi.DEEPSEEK -> DeepSeekEndpoint.OFFICIAL.baseUrl
+        newProvider == ApiProviderUi.ZAI -> ZaiEndpoint.PUBLIC.baseUrl
+        previousProvider == ApiProviderUi.ZAI -> newProvider.defaultBaseUrl
+        currentBaseUrl.isNullOrBlank() || currentBaseUrl == previousProvider.defaultBaseUrl ->
+            newProvider.defaultBaseUrl
+        else -> currentBaseUrl
+    }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProviderSelectionField(
@@ -57,16 +77,7 @@ fun ProviderSelectionField(
                 DropdownMenuItem(
                     text = { Text(provider.displayName) },
                     onClick = {
-                        val nextBaseUrl =
-                            when {
-                                provider == ApiProviderUi.DEEPSEEK -> DeepSeekEndpoint.OFFICIAL.baseUrl
-                                provider == ApiProviderUi.ZAI -> ZaiEndpoint.PUBLIC.baseUrl
-                                asset.provider == ApiProviderUi.ZAI -> provider.defaultBaseUrl
-                                asset.baseUrl.isNullOrBlank() ||
-                                    asset.baseUrl == asset.provider.defaultBaseUrl ->
-                                    provider.defaultBaseUrl
-                                else -> asset.baseUrl
-                            }
+                        val nextBaseUrl = nextBaseUrlForProviderSwitch(asset.provider, asset.baseUrl, provider)
                         onAssetChange(
                             asset.copy(
                                 provider = provider,

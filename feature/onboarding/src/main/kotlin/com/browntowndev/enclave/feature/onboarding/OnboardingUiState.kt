@@ -1,5 +1,12 @@
 package com.browntowndev.enclave.feature.onboarding
 
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
+import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
+
 data class OnboardingUiState(
     val flowMode: OnboardingFlowModeUi = OnboardingFlowModeUi.FULL,
     val currentStep: Int = 0,
@@ -8,12 +15,21 @@ data class OnboardingUiState(
     val tosReviewed: Boolean = false,
     val tosAccepted: Boolean = false,
     val selectedModelChoice: ModelChoice = ModelChoice.UNDECIDED,
-    val selectedProvider: ApiProviderUi? = null,
+    val hasSelectedProvider: Boolean = false,
+    val apiModelAssetDraft: ApiModelAssetUi =
+        ApiModelAssetUi(
+            credentialsId = "",
+            displayName = "",
+            provider = ApiProviderUi.ANTHROPIC,
+            baseUrl = null,
+            credentialAlias = "",
+            configurations = emptyList(),
+        ),
+    val apiModelPresetDraft: ApiModelConfigUi = ApiModelConfigUi(),
+    val apiModelDiscovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
+    val apiModelParameterSupport: ApiModelParameterSupportUi = ApiModelParameterSupportUi.DEFAULT,
+    val connectionTestStatus: ApiConnectionTestStatus = ApiConnectionTestStatus.IDLE,
     val apiKey: String = "",
-    val baseUrl: String = "",
-    val discoveredModels: List<DiscoveredApiModelUi> = emptyList(),
-    val selectedModelId: String = "",
-    val isDiscoveringModels: Boolean = false,
     val discoveryError: String? = null,
     val isSaving: Boolean = false,
     val saveError: String? = null,
@@ -21,7 +37,15 @@ data class OnboardingUiState(
     val mediaProviderDraft: MediaProviderDraftUi? = null,
     val isTtsConfigured: Boolean = false,
     val isMediaConfigured: Boolean = false,
-)
+) {
+    /**
+     * The selected provider, derived from the single source of truth
+     * ([apiModelAssetDraft]'s provider, gated by [hasSelectedProvider]) so the
+     * two can never disagree. Null until the user picks a provider.
+     */
+    val selectedProvider: ApiProviderUi?
+        get() = if (hasSelectedProvider) apiModelAssetDraft.provider else null
+}
 
 enum class ModelChoice {
     UNDECIDED,
