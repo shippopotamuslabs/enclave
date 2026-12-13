@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 
@@ -37,7 +38,11 @@ data class OnboardingUiState(
     val discoveryError: String? = null,
     val isSaving: Boolean = false,
     val saveError: String? = null,
-    val ttsProviderDraft: TtsProviderDraftUi? = null,
+    val ttsProviderAssetDraft: TtsProviderAssetUi =
+        TtsProviderAssetUi(provider = ApiProviderUi.XAI),
+    val ttsDiscovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
+    val ttsDiscoveryError: String? = null,
+    val ttsApiKey: String = "",
     val mediaProviderAssetDraft: MediaProviderAssetUi = MediaProviderAssetUi(),
     val mediaDiscovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
     val mediaDiscoveryError: String? = null,

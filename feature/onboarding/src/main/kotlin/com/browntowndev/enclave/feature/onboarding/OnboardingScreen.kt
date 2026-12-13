@@ -41,7 +41,7 @@ fun OnboardingScreen(
     discoveryCallbacks: ModelDiscoveryFieldCallbacks,
     onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
     onSkipMedia: () -> Unit,
-    onSaveTtsProvider: (TtsProviderDraftUi) -> Unit,
+    ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
     onCompleteOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
@@ -138,8 +138,8 @@ fun OnboardingScreen(
                         2 ->
                             MediaStep(
                                 isTtsConfigured = uiState.isTtsConfigured,
+                                ttsState = ttsState,
                                 mediaState = mediaState,
-                                onSaveTtsProvider = onSaveTtsProvider,
                                 onSkipMedia = onSkipMedia,
                                 onNext = onNextStep,
                                 onPrevious = onPreviousStep,
@@ -187,7 +187,7 @@ internal fun OnboardingScreenLightPreview() {
                 ),
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
-            onSaveTtsProvider = {},
+            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
             mediaState =
                 MediaConfigureUiState(
                     callbacks = MediaConfigureCallbacks.PREVIEW,
@@ -229,7 +229,7 @@ internal fun OnboardingScreenDarkPreview() {
                 ),
             onShowOpenRouterProvidersSheet = {},
             onSkipMedia = {},
-            onSaveTtsProvider = {},
+            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
             mediaState =
                 MediaConfigureUiState(
                     callbacks = MediaConfigureCallbacks.PREVIEW,

@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -62,11 +62,11 @@ internal class TtsProvidersCoordinator
                                     draft.modelName
                                         ?.takeIf(String::isNotBlank)
                                         ?.takeIf { modelId ->
-                                            when (draft.provider.toDomain()) {
-                                                ApiProvider.GOOGLE -> modelId.isGoogleTtsModelCandidate()
-                                                ApiProvider.FAL -> modelId.isFalTtsModelCandidate()
-                                                else -> modelId.isGoogleTtsModelCandidate() || modelId.isNotBlank()
-                                            }
+                                            ApiProviderModelPolicy.isTtsModelCandidate(
+                                                draft.provider.toDomain(),
+                                                modelId,
+                                                isAudioGenerationCapable = true,
+                                            )
                                         },
                             ),
                         )

@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeId
 import com.browntowndev.enclave.feature.onboarding.steps.ApiProviderConfigureStep
 import com.browntowndev.enclave.feature.onboarding.steps.MediaConfigureStep
-import com.browntowndev.enclave.feature.onboarding.steps.TtsConfigureSheetContent
+import com.browntowndev.enclave.feature.onboarding.steps.TtsConfigureStep
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -21,12 +21,12 @@ import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiStat
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 
 /**
  * Goldens for the onboarding configure surfaces, both families x Light + Dark:
  * the BYOK full-screen configure step (ENC-724, replaces the API sheet) and
- * the media configure step (ENC-725) and the TTS sheet body staged on the
- * shared ENC-444 harness.
+ * the media (ENC-725) and TTS (ENC-727) configure steps.
  */
 
 // --- ApiProvider configure step ---------------------------------------------
@@ -119,52 +119,71 @@ private fun OnboardingApiConfigureSample() {
     )
 }
 
-// --- TTS configure sheet -----------------------------------------------------
+// --- TTS configure step -----------------------------------------------------
+// Full-screen step (ENC-727) replaces the old TTS configure sheet: the
+// shared Settings TTS form with a pinned save footer.
 
 @PreviewTest
-@Preview(name = "OnboardingTtsSheet Tonal Light", showBackground = true)
+@Preview(name = "OnboardingTtsConfigure Tonal Light", showBackground = true)
 @Composable
-fun OnboardingTtsSheetTonalLightPreview() {
+fun OnboardingTtsConfigureTonalLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingTtsSheetSample()
+        OnboardingTtsConfigureSample()
     }
 }
 
 @PreviewTest
-@Preview(name = "OnboardingTtsSheet Tonal Dark", showBackground = true)
+@Preview(name = "OnboardingTtsConfigure Tonal Dark", showBackground = true)
 @Composable
-fun OnboardingTtsSheetTonalDarkPreview() {
+fun OnboardingTtsConfigureTonalDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
-        OnboardingTtsSheetSample()
+        OnboardingTtsConfigureSample()
     }
 }
 
 @PreviewTest
-@Preview(name = "OnboardingTtsSheet Neo Light", showBackground = true)
+@Preview(name = "OnboardingTtsConfigure Neo Light", showBackground = true)
 @Composable
-fun OnboardingTtsSheetNeoLightPreview() {
+fun OnboardingTtsConfigureNeoLightPreview() {
     EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingTtsSheetSample()
+        OnboardingTtsConfigureSample()
     }
 }
 
 @PreviewTest
-@Preview(name = "OnboardingTtsSheet Neo Dark", showBackground = true)
+@Preview(name = "OnboardingTtsConfigure Neo Dark", showBackground = true)
 @Composable
-fun OnboardingTtsSheetNeoDarkPreview() {
+fun OnboardingTtsConfigureNeoDarkPreview() {
     EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
-        OnboardingTtsSheetSample()
+        OnboardingTtsConfigureSample()
     }
 }
 
 @Composable
-private fun OnboardingTtsSheetSample() {
-    EnclaveStagedSheet {
-        TtsConfigureSheetContent(
-            onDismiss = {},
-            onSave = {},
-        )
-    }
+private fun OnboardingTtsConfigureSample() {
+    TtsConfigureStep(
+        ttsState =
+            TtsConfigureUiState(
+                draft =
+                    TtsProviderAssetUi(
+                        displayName = "My xAI TTS",
+                        provider = ApiProviderUi.XAI,
+                        voiceName = "eve",
+                    ),
+                discovery =
+                    ApiModelDiscoveryUiState(
+                        models =
+                            listOf(
+                                DiscoveredApiModelUi(modelId = "gemini-3.1-flash-tts-preview", name = "Gemini TTS"),
+                            ),
+                    ),
+                apiKey = "sk-test",
+                callbacks =
+                    TtsConfigureCallbacks.PREVIEW,
+            ),
+        onConfirm = {},
+        onBack = {},
+    )
 }
 
 // --- Media configure step ---------------------------------------------------
@@ -232,7 +251,8 @@ private fun OnboardingMediaConfigureSample() {
                             ),
                     ),
                 apiKey = "sk-test",
-                callbacks = MediaConfigureCallbacks.PREVIEW,
+                callbacks =
+                    MediaConfigureCallbacks.PREVIEW,
             ),
         onConfirm = {},
         onBack = {},

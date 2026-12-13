@@ -39,16 +39,15 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
-import com.browntowndev.enclave.feature.onboarding.TtsProviderDraftUi
-
-private enum class ActiveSheet { TTS }
+import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
+import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 
 @Suppress("UnusedParameter")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,
+    ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
-    onSaveTtsProvider: (TtsProviderDraftUi) -> Unit,
     onSkipMedia: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -56,8 +55,21 @@ fun MediaStep(
 ) {
     val scrollState = rememberScrollState()
     val borderColor = enclaveBorderColor()
-    var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
+    var showTtsConfigure by remember { mutableStateOf(false) }
     var showMediaConfigure by remember { mutableStateOf(false) }
+
+    if (showTtsConfigure) {
+        TtsConfigureStep(
+            ttsState = ttsState,
+            onConfirm = {
+                ttsState.callbacks.onConfirm()
+                showTtsConfigure = false
+            },
+            onBack = { showTtsConfigure = false },
+            modifier = modifier,
+        )
+        return
+    }
 
     if (showMediaConfigure) {
         MediaConfigureStep(
@@ -117,7 +129,7 @@ fun MediaStep(
                             "to read messages and interact with you audibly.",
                     isConfigured = isTtsConfigured,
                     borderColor = borderColor,
-                    onClick = { activeSheet = ActiveSheet.TTS },
+                    onClick = { showTtsConfigure = true },
                 )
 
                 PluginCard(
@@ -170,17 +182,6 @@ fun MediaStep(
         }
     }
 
-    when (activeSheet) {
-        ActiveSheet.TTS ->
-            TtsConfigureBottomSheet(
-                onDismiss = { activeSheet = null },
-                onSave = { draft ->
-                    onSaveTtsProvider(draft)
-                    activeSheet = null
-                },
-            )
-        null -> Unit
-    }
 }
 
 @Composable
@@ -243,11 +244,11 @@ internal fun MediaStepLightPreview() {
     EnclaveTheme(darkTheme = false) {
         MediaStep(
             isTtsConfigured = false,
+            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
             mediaState =
                 MediaConfigureUiState(
                     callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
-            onSaveTtsProvider = {},
             onSkipMedia = {},
             onNext = {},
             onPrevious = {},
@@ -261,11 +262,11 @@ internal fun MediaStepDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         MediaStep(
             isTtsConfigured = true,
+            ttsState = TtsConfigureUiState(callbacks = TtsConfigureCallbacks.PREVIEW),
             mediaState =
                 MediaConfigureUiState(
                     callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
-            onSaveTtsProvider = {},
             onSkipMedia = {},
             onNext = {},
             onPrevious = {},

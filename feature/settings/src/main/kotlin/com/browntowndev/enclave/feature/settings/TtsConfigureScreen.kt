@@ -40,6 +40,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiKeyWithReuseSection
 import com.browntowndev.enclave.core.ui.component.byok.ModelSelectionBottomSheet
+import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
@@ -52,9 +53,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.TtsVoices
-
-private const val DEFAULT_GOOGLE_TTS_MODEL_ID = "gemini-3.1-flash-tts-preview"
-private const val DEFAULT_FAL_TTS_MODEL_ID = "fal-ai/minimax/speech-02-hd"
+import com.browntowndev.enclave.core.ui.component.byok.TtsConfigurationForm
+import com.browntowndev.enclave.core.ui.component.byok.isTtsProviderSaveEnabled
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("CyclomaticComplexMethod")
@@ -76,14 +76,13 @@ fun TtsConfigureScreen(
 ) {
     val draft = uiState.ttsProviderEditor.assetDraft ?: TtsProviderAssetUi()
     val isKeySaved = uiState.ttsProviderEditor.selectedReusableCredential != null || draft.id.isNotEmpty()
-    var providerDropdownExpanded by remember { mutableStateOf(false) }
-    var voiceDropdownExpanded by remember { mutableStateOf(false) }
-    var showModelSelectionSheet by remember { mutableStateOf(false) }
 
     val isSaveEnabled =
-        draft.displayName.isNotBlank() &&
-            draft.voiceName.isNotBlank() &&
-            (apiKey.isNotBlank() || isKeySaved)
+        isTtsProviderSaveEnabled(
+            displayName = draft.displayName,
+            voiceName = draft.voiceName,
+            apiKeyPresent = apiKey.isNotBlank() || isKeySaved,
+        )
 
     ProviderConfigureScaffold(
         title = "TTS Provider",
@@ -93,251 +92,33 @@ fun TtsConfigureScreen(
         onSave = onSaveTtsProvider,
         snackbarHostState = snackbarHostState,
     ) {
-        // Provider Selection
-        ExposedDropdownMenuBox(
-            expanded = providerDropdownExpanded,
-            onExpandedChange = { providerDropdownExpanded = it },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = draft.provider.displayName,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("API Provider") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerDropdownExpanded) },
-                modifier =
-                    Modifier
-                        .padding(top = 16.dp)
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
-                expanded = providerDropdownExpanded,
-                onDismissRequest = { providerDropdownExpanded = false },
-                modifier = Modifier.enclaveMenuSurface(),
-            ) {
-                listOf(ApiProvider.OPENAI, ApiProvider.XAI, ApiProvider.GOOGLE, ApiProvider.FAL).forEach { provider ->
-                    DropdownMenuItem(
-                        text = { Text(provider.displayName) },
-                        onClick = {
-                            onTtsAssetFieldChange(draft.copy(provider = provider.toAssignmentUi(), voiceName = ""))
-                            providerDropdownExpanded = false
-                        },
-                    )
-                }
-            }
-        }
-
-        val reusableCredentials =
-            reusableCredentialsForProvider(
-                provider = draft.provider,
-                apiAssets = uiState.apiProvidersSheet.assets,
-                mediaAssets = uiState.mediaProvidersSheet.assets,
-                ttsAssets = uiState.ttsProvidersSheet.assets,
-                excludeTtsProviderId = draft.id.takeIf { it.isNotEmpty() },
-            )
-        val canUseStoredCredential = draft.id.isEmpty() && reusableCredentials.isNotEmpty()
-
-        ApiKeyWithReuseSection(
-            reusableCredentials = reusableCredentials,
+        TtsConfigurationForm(
+            draft = draft,
+            discovery = uiState.ttsProviderEditor.discovery,
+            reusableCredentials =
+                reusableCredentialsForProvider(
+                    provider = draft.provider,
+                    apiAssets = uiState.apiProvidersSheet.assets,
+                    mediaAssets = uiState.mediaProvidersSheet.assets,
+                    ttsAssets = uiState.ttsProvidersSheet.assets,
+                    excludeTtsProviderId = draft.id.takeIf { it.isNotEmpty() },
+                ),
             selectedReusableCredential = uiState.ttsProviderEditor.selectedReusableCredential,
-            canUseStoredCredential = canUseStoredCredential,
             apiKey = apiKey,
-            keyPresent = isKeySaved,
+            onAssetChange = onTtsAssetFieldChange,
             onApiKeyChange = onApiKeyChange,
-            onSelectReusableCredential = onSelectReusableApiCredential,
-        )
-
-        // Display Name
-        EnclaveOutlinedTextField(
-            value = draft.displayName,
-            onValueChange = { onTtsAssetFieldChange(draft.copy(displayName = it)) },
-            label = { Text("Display Name (e.g. My OpenAI TTS)") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        if (draft.provider.toDomain() == ApiProvider.GOOGLE || draft.provider.toDomain() == ApiProvider.FAL) {
-            val discovery = uiState.ttsProviderEditor.discovery
-            val hasModels = discovery.models.isNotEmpty()
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val modelHint =
-                    when {
-                        discovery.isLoading -> "Fetching models..."
-                        hasModels -> "${discovery.models.size} models discovered"
-                        else -> "Discover models or enter a model ID manually"
-                    }
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .then(if (hasModels) Modifier.clickable { showModelSelectionSheet = true } else Modifier),
-                ) {
-                    EnclaveOutlinedTextField(
-                        value = draft.modelName ?: draft.provider.toDomain().defaultTtsModelId(),
-                        onValueChange = { onTtsAssetFieldChange(draft.copy(modelName = it)) },
-                        readOnly = hasModels,
-                        enabled = !hasModels,
-                        label = { Text("Model ID") },
-                        trailingIcon =
-                            if (hasModels) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowDropDown,
-                                        contentDescription = "Select model",
-                                        tint = EnclaveThemeAccessor.colors.textMuted,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = enclaveOutlinedTextFieldColors(),
-                    )
-                }
-                Text(
-                    text = modelHint,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, top = 4.dp, end = 16.dp),
-                )
-                if (discovery.isTruncated) {
-                    Text(
-                        text = "Model list may be incomplete (provider catalog truncated). You can still enter a model ID manually.",
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.error,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, top = 4.dp, end = 16.dp),
-                    )
-                }
-
-                EnclaveTextButton(
-                    onClick = onFetchApiModels,
-                    enabled = !uiState.ttsProviderEditor.discovery.isLoading && (apiKey.isNotBlank() || isKeySaved),
-                    modifier = Modifier.align(Alignment.End),
-                ) {
-                    if (uiState.ttsProviderEditor.discovery.isLoading) {
-                        EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Loading models\u2026")
-                    } else {
-                        Icon(
-                            imageVector = if (hasModels) Icons.Default.Refresh else Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (hasModels) "Refresh Models" else "Discover Models")
-                    }
-                }
-            }
-        }
-
-        // Base URL (for proxies)
-        if (draft.provider.toDomain() == ApiProvider.OPENAI || draft.provider.toDomain() == ApiProvider.FAL) {
-            EnclaveOutlinedTextField(
-                value = draft.baseUrl ?: "",
-                onValueChange = { onTtsAssetFieldChange(draft.copy(baseUrl = it)) },
-                label = { Text("Base URL (Optional)") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        // Voice Selection
-        val voices = TtsVoices.getVoicesForProvider(draft.provider.toDomain())
-        ExposedDropdownMenuBox(
-            expanded = voiceDropdownExpanded,
-            onExpandedChange = { voiceDropdownExpanded = it },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            EnclaveOutlinedTextField(
-                value = voices.find { it.id == draft.voiceName }?.displayName ?: "Select a voice",
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Voice") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceDropdownExpanded) },
-                modifier =
-                    Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
-                expanded = voiceDropdownExpanded,
-                onDismissRequest = { voiceDropdownExpanded = false },
-                modifier = Modifier.enclaveMenuSurface(),
-            ) {
-                voices.forEach { voice ->
-                    DropdownMenuItem(
-                        text = { Text(voice.displayName) },
-                        onClick = {
-                            onTtsAssetFieldChange(draft.copy(voiceName = voice.id))
-                            voiceDropdownExpanded = false
-                        },
-                    )
-                }
-            }
-        }
-
-        // Use as Default Toggle
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Use as Default",
-                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Set this as the default voice model for synthesized responses.",
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Switch(
-                checked = draft.useAsDefault,
-                onCheckedChange = { onTtsAssetFieldChange(draft.copy(useAsDefault = it)) },
-            )
-        }
-
-    }
-
-    if (showModelSelectionSheet) {
-        val discovery = uiState.ttsProviderEditor.discovery
-        ModelSelectionBottomSheet(
-            availableModels = discovery.models,
-            filteredModels = discovery.filteredModels,
-            searchQuery = discovery.searchQuery,
-            providerFilters = discovery.providerFilters,
-            sortOption = discovery.sortOption,
-            onUpdateSearchQuery = onUpdateModelSearchQuery,
-            onToggleProviderFilter = onToggleModelProviderFilter,
-            onClearProviderFilters = onClearModelProviderFilters,
-            onUpdateSortOption = onUpdateModelSortOption,
-            onModelSelected = { selectedModelId ->
-                onTtsAssetFieldChange(draft.copy(modelName = selectedModelId))
-            },
-            onDismissRequest = { showModelSelectionSheet = false },
+            onSelectReusableApiCredential = onSelectReusableApiCredential,
+            discoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = onFetchApiModels,
+                    onUpdateSearchQuery = onUpdateModelSearchQuery,
+                    onToggleProviderFilter = onToggleModelProviderFilter,
+                    onClearProviderFilters = onClearModelProviderFilters,
+                    onUpdateSortOption = onUpdateModelSortOption,
+                ),
         )
     }
 }
-
-private fun ApiProvider.defaultTtsModelId(): String =
-    when (this) {
-        ApiProvider.FAL -> DEFAULT_FAL_TTS_MODEL_ID
-        else -> DEFAULT_GOOGLE_TTS_MODEL_ID
-    }
 
 // ==================== PREVIEWS ====================
 
