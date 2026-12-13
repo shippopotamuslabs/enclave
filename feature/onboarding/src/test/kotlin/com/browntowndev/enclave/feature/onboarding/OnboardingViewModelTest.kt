@@ -395,7 +395,9 @@ class OnboardingViewModelTest {
 
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
                 assertEquals(ModelChoice.API, event.modelChoice)
-                val expectedSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() + ModelType.VISION
+                val expectedSlots =
+                    BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
+                        ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
                 assertEquals(expectedSlots, event.apiSlots)
 
                 val state = viewModel.uiState.value
@@ -536,7 +538,9 @@ class OnboardingViewModelTest {
 
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
                 assertEquals(ModelChoice.API, event.modelChoice)
-                val expectedSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() + ModelType.VISION
+                val expectedSlots =
+                    BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
+                        ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
                 assertEquals(expectedSlots, event.apiSlots)
 
                 cancelAndIgnoreRemainingEvents()
@@ -653,8 +657,53 @@ class OnboardingViewModelTest {
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
                 assertEquals(ModelChoice.API, event.modelChoice)
                 val expectedSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS.toSet() +
-                    ModelType.VISION + ModelType.IMAGE_GENERATION
+                    ModelType.VISION + ModelType.IMAGE_GENERATION + ModelType.IMAGE_EDIT
                 assertEquals(expectedSlots, event.apiSlots)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    // -------- ENC-767 LOCAL + media draft --------
+
+    @Test
+    @DisplayName("ENC-767 — LOCAL choice with media draft emits image apiSlots")
+    fun `ENC-767 LOCAL with media draft emits image apiSlots`() =
+        runTest {
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            val mediaDraft =
+                MediaProviderAssetUi(
+                    id = "media-id",
+                    displayName = "My Media",
+                    provider = ApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.IMAGE,
+                    modelName = "dall-e-3",
+                    credentialAlias = "openai",
+                )
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(mediaDraft)
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                val event = awaitItem() as OnboardingEvent.NavigateToChat
+                assertEquals(ModelChoice.LOCAL, event.modelChoice)
+                assertEquals(
+                    setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
+                    event.apiSlots,
+                )
+
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -1151,7 +1200,7 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    fun `media MUSIC capability derives MUSIC slot without image slots` () =
+    fun `media MUSIC capability derives MUSIC slot alongside local-image suppression slots` () =
         runTest {
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
@@ -1175,7 +1224,10 @@ class OnboardingViewModelTest {
 
                 assertTrue(fakeSetDefaultModel.calls.isEmpty())
                 val event = awaitItem() as OnboardingEvent.NavigateToChat
-                assertEquals(setOf(ModelType.MUSIC_GENERATION), event.apiSlots)
+                assertEquals(
+                    setOf(ModelType.MUSIC_GENERATION, ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
+                    event.apiSlots,
+                )
                 cancelAndIgnoreRemainingEvents()
             }
         }

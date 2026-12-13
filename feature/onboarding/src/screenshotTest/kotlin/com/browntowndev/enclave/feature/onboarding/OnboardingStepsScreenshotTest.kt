@@ -21,7 +21,6 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
-import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 
 /**
  * Per-step goldens for the onboarding pager steps covered by ENC-440
