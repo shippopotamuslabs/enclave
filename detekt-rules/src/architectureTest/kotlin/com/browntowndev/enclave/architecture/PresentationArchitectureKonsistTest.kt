@@ -396,10 +396,10 @@ class PresentationArchitectureKonsistTest {
         packageName: String,
         typeParameterNames: Set<String>,
     ): String? {
-        val windowStart = maxOf(0, match.range.first - 300)
-        val window = sanitizedText.substring(windowStart, match.range.first)
+        val precedingStart = maxOf(0, match.range.first - 300)
+        val precedingText = sanitizedText.substring(precedingStart, match.range.first)
         val assignmentRegex = Regex("""\b(?:val|var)\s+\w+\s*:\s*([A-Za-z_][\w.]*(?:\s*<[^=;{}]*>)?)\s*=\s*\(?\s*$""")
-        val typeText = assignmentRegex.find(window)?.groupValues?.get(1) ?: return null
+        val typeText = assignmentRegex.find(precedingText)?.groupValues?.get(1) ?: return null
         return viewModelKeyFromTypeText(typeText, imports, packageName, typeParameterNames)
     }
 
@@ -411,9 +411,9 @@ class PresentationArchitectureKonsistTest {
         packageName: String,
         typeParameterNames: Set<String>,
     ): String? {
-        val windowStart = maxOf(0, match.range.first - 120)
-        val window = sanitizedText.substring(windowStart, match.range.first)
-        val isReturn = Regex("""\breturn\s*\(?\s*$""").containsMatchIn(window)
+        val precedingStart = maxOf(0, match.range.first - 120)
+        val precedingText = sanitizedText.substring(precedingStart, match.range.first)
+        val isReturn = Regex("""\breturn\s*\(?\s*$""").containsMatchIn(precedingText)
         if (!isReturn && !fn.hasExpressionBody) return null
         val returnTypeText = fn.returnType?.text ?: return null
         return viewModelKeyFromTypeText(returnTypeText, imports, packageName, typeParameterNames)
