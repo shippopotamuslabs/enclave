@@ -14,7 +14,6 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -78,7 +77,6 @@ class ModelDownloadWorker
             val specs = parseDownloadSpecs()
             if (specs == null) {
                 logger.error(TAG, "No download files specified (key ${DownloadWorkKeys.KEY_DOWNLOAD_FILES} not found)")
-                logger.recordExceptionalFailure(TAG, "No files specified", FileDownloadException("No files specified"))
                 return Result.failure(workDataOf(DownloadWorkKeys.KEY_ERROR_MESSAGE to "No files specified"))
             }
 
@@ -184,14 +182,10 @@ class ModelDownloadWorker
                             } else {
                                 logger.error(TAG, "Max retry attempts ($currentAttempt) exceeded, failing permanently")
                             }
-                            val terminalMessage = buildTerminalFailureMessage(progressTracker, currentAttempt + 1)
-                            // Terminal boundary (ENC-834): record exactly once so the failure
-                            // reaches Crashlytics/OTLP when opted in. Retryable attempts
-                            // above stay local-only.
-                            logger.recordExceptionalFailure(TAG, terminalMessage, FileDownloadException(terminalMessage))
                             Result.failure(
                                 workDataOf(
-                                    DownloadWorkKeys.KEY_ERROR_MESSAGE to terminalMessage,
+                                    DownloadWorkKeys.KEY_ERROR_MESSAGE to
+                                        buildTerminalFailureMessage(progressTracker, currentAttempt + 1),
                                     DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
                                     DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
                                     DownloadWorkKeys.KEY_SESSION_ID to sessionId,
@@ -224,11 +218,10 @@ class ModelDownloadWorker
                 } catch (e: Exception) {
                     logger.error(TAG, "Download error: ${e.message}", e)
                     if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
-                        val terminalMessage = "Download failed after ${runAttemptCount + 1} attempts: ${e.message}"
-                        logger.recordExceptionalFailure(TAG, terminalMessage, e)
                         Result.failure(
                             workDataOf(
-                                DownloadWorkKeys.KEY_ERROR_MESSAGE to terminalMessage,
+                                DownloadWorkKeys.KEY_ERROR_MESSAGE to
+                                    "Download failed after ${runAttemptCount + 1} attempts: ${e.message}",
                                 DownloadWorkKeys.KEY_REQUEST_KIND to requestKind,
                                 DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
                                 DownloadWorkKeys.KEY_SESSION_ID to sessionId,
@@ -279,16 +272,14 @@ class ModelDownloadWorker
         private fun failWithError(
             errorMessage: String,
             sessionId: String? = null,
-        ): Result {
-            logger.recordExceptionalFailure(TAG, errorMessage, FileDownloadException(errorMessage))
-            return Result.failure(
+        ): Result =
+            Result.failure(
                 workDataOf(
                     DownloadWorkKeys.KEY_ERROR_MESSAGE to errorMessage,
                     DownloadWorkKeys.KEY_WORKER_STAGE to STAGE_DOWNLOAD,
                     DownloadWorkKeys.KEY_SESSION_ID to (sessionId ?: ""),
                 ),
             )
-        }
 
         private suspend fun updateNotificationForeground() {
             val snapshot = progressTracker.computeOverallProgress()

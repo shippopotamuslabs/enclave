@@ -130,7 +130,6 @@ class DownloadFinalizeWorker
                 if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
                     failWithError(
                         "Finalization failed after ${runAttemptCount + 1} attempts: ${e.message}",
-                        throwable = e,
                     )
                 } else {
                     Result.retry()
@@ -211,12 +210,8 @@ class DownloadFinalizeWorker
             errorMessage: String,
             sessionId: String = "",
             requestKind: String = "",
-            throwable: Throwable? = null,
-        ): Result {
-            // Terminal boundary (ENC-834): record exactly once so the failure
-            // reaches Crashlytics/OTLP when opted in.
-            logger.recordExceptionalFailure(TAG, errorMessage, throwable ?: IllegalStateException(errorMessage))
-            return Result.failure(
+        ): Result =
+            Result.failure(
                 workDataOf(
                     DownloadWorkKeys.KEY_ERROR_MESSAGE to errorMessage,
                     DownloadWorkKeys.KEY_SESSION_ID to sessionId,
@@ -224,5 +219,4 @@ class DownloadFinalizeWorker
                     DownloadWorkKeys.KEY_WORKER_STAGE to DownloadWorkKeys.STAGE_FINALIZE,
                 ),
             )
-        }
     }
