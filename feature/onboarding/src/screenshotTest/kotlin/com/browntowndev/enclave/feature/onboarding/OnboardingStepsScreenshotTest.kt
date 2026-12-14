@@ -210,6 +210,93 @@ private fun OnboardingModelChoiceApiSample() {
     }
 }
 
+// --- ModelChoiceStep: set up later selected --------------------------------
+
+@PreviewTest
+@Preview(name = "OnboardingModelChoiceLater Tonal Light", showBackground = true)
+@Composable
+fun OnboardingModelChoiceLaterTonalLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.Tonal) {
+        OnboardingModelChoiceLaterSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingModelChoiceLater Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingModelChoiceLaterTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.Tonal) {
+        OnboardingModelChoiceLaterSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingModelChoiceLater Neo Light", showBackground = true)
+@Composable
+fun OnboardingModelChoiceLaterNeoLightPreview() {
+    EnclaveTheme(darkTheme = false, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        OnboardingModelChoiceLaterSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingModelChoiceLater Neo Dark", showBackground = true)
+@Composable
+fun OnboardingModelChoiceLaterNeoDarkPreview() {
+    EnclaveTheme(darkTheme = true, themeFamily = EnclaveThemeId.NeoBrutalist) {
+        OnboardingModelChoiceLaterSample()
+    }
+}
+
+@Composable
+private fun OnboardingModelChoiceLaterSample() {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(EnclaveThemeAccessor.colors.surfaceBase),
+    ) {
+        ModelChoiceStep(
+            selectedModelChoice = ModelChoice.SET_UP_LATER,
+            selectedProvider = null,
+            apiModelAssetDraft =
+                ApiModelAssetUi(
+                    credentialsId = "",
+                    displayName = "",
+                    provider = ApiProviderUi.ANTHROPIC,
+                    baseUrl = null,
+                    credentialAlias = "",
+                    configurations = emptyList(),
+                ),
+            apiModelPresetDraft = ApiModelConfigUi(),
+            apiModelDiscovery = ApiModelDiscoveryUiState(),
+            apiModelParameterSupport = ApiModelParameterSupportUi.DEFAULT,
+            connectionTestStatus = ApiConnectionTestStatus.IDLE,
+            apiKey = "",
+            discoveryError = null,
+            openRouterEndpointsState = OpenRouterEndpointsUiState(),
+            isOpenRouterProvidersSheetOpen = false,
+            onModelChoiceSelected = {},
+            onProviderSelected = {},
+            onApiKeyChanged = {},
+            onApiModelAssetFieldChange = {},
+            onApiModelConfigFieldChange = {},
+            onTestApiProviderConnection = {},
+            discoveryCallbacks =
+                ModelDiscoveryFieldCallbacks(
+                    onFetchModels = {},
+                    onUpdateSearchQuery = {},
+                    onToggleProviderFilter = {},
+                    onClearProviderFilters = {},
+                    onUpdateSortOption = {},
+                ),
+            onShowOpenRouterProvidersSheet = {},
+            onNext = {},
+            onPrevious = {},
+        )
+    }
+}
+
 // --- MediaStep: nothing configured ------------------------------------------
 
 @PreviewTest

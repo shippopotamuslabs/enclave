@@ -110,6 +110,7 @@ fun ModelChoiceStep(
         when (selectedModelChoice) {
             ModelChoice.LOCAL -> true
             ModelChoice.API -> selectedProvider != null
+            ModelChoice.SET_UP_LATER -> true
             else -> false
         }
 
@@ -209,6 +210,43 @@ fun ModelChoiceStep(
                     text =
                         "Connect to premium cloud-based providers (like OpenAI, xAI, " +
                             "OpenRouter) for advanced capabilities.",
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Set up later card
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .enclaveSurface(
+                            backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
+                            borderColor =
+                                if (selectedModelChoice == ModelChoice.SET_UP_LATER) {
+                                    EnclaveThemeAccessor.colors.accent
+                                } else {
+                                    borderColor
+                                },
+                        ).clickable { onModelChoiceSelected(ModelChoice.SET_UP_LATER) }
+                        .semantics { contentDescription = "Set up later in Settings" }
+                        .padding(16.dp),
+            ) {
+                Text(
+                    text = "Set Up Later",
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color =
+                        if (selectedModelChoice == ModelChoice.SET_UP_LATER) {
+                            EnclaveThemeAccessor.colors.accent
+                        } else {
+                            EnclaveThemeAccessor.colors.textPrimary
+                        },
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Choose a local model or connect a provider in Settings when you're ready.",
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
