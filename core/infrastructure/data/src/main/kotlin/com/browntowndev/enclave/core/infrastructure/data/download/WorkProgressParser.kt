@@ -81,7 +81,7 @@ class WorkProgressParser
                         parseRunning(workInfo, currentDownloads)
                     }
                 }
-                ObservedDownloadState.ENQUEUED -> parseEnqueued(workInfo, workerStage)
+                ObservedDownloadState.ENQUEUED -> parseEnqueued(workInfo, workerStage, currentDownloads)
                 ObservedDownloadState.BLOCKED -> {
                     // BLOCKED = chain prerequisite not satisfied (always the finalizer waiting on the
                     // downloader, never a network-constraint issue). Return null so the UI preserves
@@ -162,6 +162,11 @@ class WorkProgressParser
 
         private fun requiresPostProcessing(file: FileProgress): Boolean = file.filename.endsWith(".zip", ignoreCase = true)
 
+        private fun firstFailedFile(files: List<FileProgress>): FileProgress? =
+            files.firstOrNull { it.status == FileStatus.FAILED }
+
+        private fun failedDownloadMessage(file: FileProgress): String = "Failed to download ${file.filename}"
+
         private fun parseRunning(
             workInfo: ObservedDownloadWork,
             currentDownloads: List<FileProgress>,
@@ -180,16 +185,22 @@ class WorkProgressParser
             // Only pass a list when the worker has explicitly set file progress data.
             if (filesData == null) {
                 val etaString = if (etaSeconds > 0) formatEta(etaSeconds) else null
+                // A retry attempt may report aggregate progress before per-file data
+                // while the preserved list still carries a FAILED file. Stay in
+                // ERROR so the Retry action does not flicker away between attempts
+                // (ENC-835); otherwise pass null for currentDownloads so
+                // applyProgressUpdate preserves the existing list.
+                val failedFile = firstFailedFile(currentDownloads)
                 return DownloadProgressUpdate(
-                    status = DownloadStatus.DOWNLOADING,
+                    status = if (failedFile != null) DownloadStatus.ERROR else DownloadStatus.DOWNLOADING,
                     overallProgress = overallProgress,
                     modelsComplete = modelsComplete,
                     modelsTotal = modelsTotal,
-                    currentDownloads = null,
+                    currentDownloads = if (failedFile != null) currentDownloads else null,
                     estimatedTimeRemaining = etaString,
                     currentSpeedMBs = speedMBs.takeIf { it > 0 },
                     waitingForUnmeteredNetwork = false,
-                    errorMessage = null,
+                    errorMessage = failedFile?.let { failedDownloadMessage(it) },
                 )
             }
 
@@ -216,7 +227,7 @@ class WorkProgressParser
                         }
                     }.sortedBy { it.filename }
             val etaString = if (etaSeconds > 0) formatEta(etaSeconds) else null
-            val failedFile = fileProgressList.firstOrNull { it.status == FileStatus.FAILED }
+            val failedFile = firstFailedFile(fileProgressList)
 
             return DownloadProgressUpdate(
                 status = if (failedFile != null) DownloadStatus.ERROR else DownloadStatus.DOWNLOADING,
@@ -227,10 +238,7 @@ class WorkProgressParser
                 estimatedTimeRemaining = etaString,
                 currentSpeedMBs = speedMBs.takeIf { it > 0 },
                 waitingForUnmeteredNetwork = false,
-                errorMessage =
-                    failedFile?.let { file ->
-                        "Failed to download ${file.filename}"
-                    },
+                errorMessage = failedFile?.let { failedDownloadMessage(it) },
             )
         }
 
@@ -332,7 +340,20 @@ class WorkProgressParser
         private fun parseEnqueued(
             workInfo: ObservedDownloadWork,
             workerStage: String?,
+            currentDownloads: List<FileProgress>,
         ): DownloadProgressUpdate {
+            // WorkManager re-enqueues the work during retry backoff. While a file
+            // is FAILED the UI must stay in ERROR (Retry visible); flipping to
+            // CHECKING/WIFI_BLOCKED here made the Retry action vanish between
+            // attempts even though nothing had resolved (ENC-835).
+            val failedFile = firstFailedFile(currentDownloads)
+            if (failedFile != null) {
+                return DownloadProgressUpdate(
+                    status = DownloadStatus.ERROR,
+                    currentDownloads = currentDownloads,
+                    errorMessage = failedDownloadMessage(failedFile),
+                )
+            }
             if (workerStage != DownloadWorkKeys.STAGE_DOWNLOAD) {
                 return DownloadProgressUpdate(status = DownloadStatus.CHECKING)
             }
