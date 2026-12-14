@@ -3,6 +3,7 @@ package com.browntowndev.enclave.app
 import com.browntowndev.enclave.application.port.inference.LlamaEnginePort
 import com.browntowndev.enclave.core.infrastructure.inference.llama.JniLlamaEngine
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
+import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -34,7 +35,8 @@ object LlamaEngineModule {
     @Provides
     fun provideLlamaEngine(
         ioDispatcher: CoroutineDispatcher,
-    ): LlamaEnginePort = JniLlamaEngine(ioDispatcher)
+        loggingPort: LoggingPort,
+    ): LlamaEnginePort = JniLlamaEngine(ioDispatcher, loggingPort)
 
     @Provides
     fun provideLlamaChatSessionManager(engine: LlamaEnginePort): LlamaChatSessionManager = LlamaChatSessionManager(engine)

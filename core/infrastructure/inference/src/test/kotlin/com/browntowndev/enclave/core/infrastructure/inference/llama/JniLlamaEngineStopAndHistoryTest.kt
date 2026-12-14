@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.llama
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -29,7 +30,7 @@ class JniLlamaEngineStopAndHistoryTest {
      * signals, and completes (or optionally blocks) generations through the
      * supplied callback.
      */
-    private class FakeJniLlamaEngine : JniLlamaEngine() {
+    private class FakeJniLlamaEngine : JniLlamaEngine(loggingPort = FakeLoggingPort()) {
         val stopSignalCount = AtomicInteger(0)
         val clearKvCacheCount = AtomicInteger(0)
         val unloadModelCount = AtomicInteger(0)

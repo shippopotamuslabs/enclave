@@ -49,6 +49,7 @@ internal class Lfm2UtilityOnnxRunner(
                                 tokenizer = tokenizer,
                                 config = config,
                                 userMessage = userMessage,
+                                loggingPort = loggingPort,
                             )
                         result.rawDecode?.trim()?.takeIf { it.isNotBlank() }
                     } finally {

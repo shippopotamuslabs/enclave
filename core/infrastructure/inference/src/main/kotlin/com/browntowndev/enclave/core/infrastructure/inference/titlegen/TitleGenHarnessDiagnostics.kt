@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
-import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
@@ -69,6 +69,7 @@ object TitleGenHarnessDiagnostics {
         utilityModelFilePort: UtilityModelFilePort,
         userPrompt: String,
         portGenerateTitle: suspend (String) -> String?,
+        loggingPort: LoggingPort,
     ): Report {
         // encoder = graph file (model_q4.onnx), decoder = external weights file (model_q4.onnx_data)
         val encoderPath = utilityModelFilePort.resolveUtilityModelPath(UtilityType.TITLE_GENERATOR_ENCODER)
@@ -159,6 +160,7 @@ object TitleGenHarnessDiagnostics {
                         tokenizer = tokenizer,
                         config = config,
                         userMessage = userPrompt,
+                        loggingPort = loggingPort,
                     )
                 val sanitized = ChatTitleSanitizer.sanitize(generation.rawDecode)
                 val portTitle = portGenerateTitle(userPrompt)
@@ -200,7 +202,7 @@ object TitleGenHarnessDiagnostics {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(LOG_TAG, "Harness run failed", e)
+            loggingPort.warning(LOG_TAG, "Harness run failed", e)
             Report(
                 userPrompt = userPrompt,
                 encoderPath = resolvedEncoderPath,

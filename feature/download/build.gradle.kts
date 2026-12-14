@@ -55,6 +55,8 @@ dependencies {
     // Navigation
     implementation(libs.navigation.compose)
 
+    implementation(project(":core:infrastructure:logging"))
+
     // Hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

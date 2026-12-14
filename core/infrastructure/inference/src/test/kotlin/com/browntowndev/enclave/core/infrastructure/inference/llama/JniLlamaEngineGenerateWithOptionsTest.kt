@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.llama
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.LlamaModelConfig
@@ -18,7 +19,7 @@ class JniLlamaEngineGenerateWithOptionsTest {
      * `startCompletion` invocation instead of crossing into native code, and
      * completes the generation synchronously through the supplied callback.
      */
-    private class RecordingJniLlamaEngine : JniLlamaEngine() {
+    private class RecordingJniLlamaEngine : JniLlamaEngine(loggingPort = FakeLoggingPort()) {
         data class CompletionCall(
             val roles: List<String>,
             val contents: List<String>,

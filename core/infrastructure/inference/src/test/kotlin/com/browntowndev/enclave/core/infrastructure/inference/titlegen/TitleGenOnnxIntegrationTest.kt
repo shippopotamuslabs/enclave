@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import ai.onnxruntime.OrtEnvironment
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -47,6 +48,7 @@ class TitleGenOnnxIntegrationTest {
                     tokenizer = tokenizer,
                     config = config,
                     userMessage = "How do I bake sourdough bread at home?",
+                    loggingPort = FakeLoggingPort(),
                 )
             println("Integration test title: '${generation.rawDecode}'")
             assertFalse(generation.rawDecode.isNullOrBlank(), "Expected a non-blank title")

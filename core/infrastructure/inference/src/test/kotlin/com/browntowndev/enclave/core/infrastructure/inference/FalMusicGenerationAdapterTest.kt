@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalRequest
 import com.browntowndev.enclave.core.infrastructure.inference.media.FalMusicGenerationAdapter
@@ -19,6 +20,7 @@ class FalMusicGenerationAdapterTest {
             falService = falService,
             outputSchemaResolver = outputSchemaResolver,
             pollDelayMillis = 0L,
+            loggingPort = FakeLoggingPort(),
         )
 
     @Test

@@ -822,6 +822,7 @@ class RecordingInferenceOrchestrator(
         savedStateHandle = savedStateHandle,
         stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(pipelineExecutor),
         applicationScope = applicationScope,
+        loggingPort = FakeLoggingPort(),
     ) {
     var clearOptimisticUserCalls = 0
 

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
-import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
@@ -106,6 +106,7 @@ private val featuredFalModelIds =
     )
 
 private fun fetchFalModels(
+    loggingPort: LoggingPort,
     httpClient: Call.Factory,
     apiKey: String,
     baseUrl: String?,
@@ -146,7 +147,7 @@ private fun fetchFalModels(
             return Pair(mergeFalFeaturedModels(discovered), false)
         }
         if (pageIndex == FAL_MAX_PAGES - 1) {
-            Log.w("ApiModelCatalog", "FAL model discovery truncated at $FAL_MAX_PAGES pages. Some models might be missing.")
+            loggingPort.warning("ApiModelCatalog", "FAL model discovery truncated at $FAL_MAX_PAGES pages. Some models might be missing.")
         }
     }
     return Pair(mergeFalFeaturedModels(discovered), true)
@@ -304,6 +305,7 @@ class ApiModelCatalogRepositoryImpl
         private val openAiClientProvider: OpenAiClientProvider,
         private val googleGenAiClientProvider: GoogleGenAiClientProvider,
         private val httpClient: Call.Factory,
+        private val loggingPort: LoggingPort,
     ) : ApiModelCatalogPort {
         override suspend fun fetchModels(
             provider: ApiProvider,
@@ -353,12 +355,14 @@ class ApiModelCatalogRepositoryImpl
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = checkNotNull(resolvedBaseUrl),
+                                loggingPort = loggingPort,
                             ),
                         )
 
                     ApiProvider.FAL -> {
                         val (models, isTruncated) =
                             fetchFalModels(
+                                loggingPort = loggingPort,
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = resolvedBaseUrl,
@@ -416,6 +420,7 @@ class ApiModelCatalogRepositoryImpl
                                 httpClient = httpClient,
                                 apiKey = apiKey,
                                 baseUrl = checkNotNull(resolvedBaseUrl),
+                                loggingPort = loggingPort,
                                 modelId = modelId,
                             )?.applyCatalogCapabilities(provider)
 

@@ -6,7 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
-import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -44,6 +44,7 @@ object ImageDownscaler {
         imageUri: String,
         reqWidth: Int = DEFAULT_REQ_WIDTH,
         reqHeight: Int = DEFAULT_REQ_HEIGHT,
+        loggingPort: LoggingPort,
         decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): Bitmap =
         withContext(Dispatchers.IO) {
@@ -122,7 +123,7 @@ object ImageDownscaler {
                     rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to read or apply Exif orientation for $imageUri", e)
+                loggingPort.warning(TAG, "Failed to read or apply Exif orientation for $imageUri", e)
             }
 
             val resizedBitmap = resizeToFit(rotatedBitmap, reqWidth, reqHeight)
@@ -141,10 +142,11 @@ object ImageDownscaler {
         imageUri: String,
         reqWidth: Int = DEFAULT_REQ_WIDTH,
         reqHeight: Int = DEFAULT_REQ_HEIGHT,
+        loggingPort: LoggingPort,
         decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): ByteArray =
         withContext(Dispatchers.IO) {
-            val bitmap = downscale(context, imageUri, reqWidth, reqHeight, decryptBytes = decryptBytes)
+            val bitmap = downscale(context, imageUri, reqWidth, reqHeight, loggingPort = loggingPort, decryptBytes = decryptBytes)
             val pngBytes =
                 ByteArrayOutputStream().use { stream ->
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
@@ -161,10 +163,11 @@ object ImageDownscaler {
         imageUri: String,
         reqWidth: Int = DEFAULT_REQ_WIDTH,
         reqHeight: Int = DEFAULT_REQ_HEIGHT,
+        loggingPort: LoggingPort,
         decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): String =
         withContext(Dispatchers.IO) {
-            val bytes = downscaleToPngBytes(context, imageUri, reqWidth, reqHeight, decryptBytes = decryptBytes)
+            val bytes = downscaleToPngBytes(context, imageUri, reqWidth, reqHeight, loggingPort = loggingPort, decryptBytes = decryptBytes)
             val tempFile = File.createTempFile("downscaled_", ".png", context.cacheDir)
             tempFile.writeBytes(bytes)
             tempFile.absolutePath

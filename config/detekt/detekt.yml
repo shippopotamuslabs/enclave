@@ -42,6 +42,8 @@ enclave:
     active: true
   ForbiddenTelemetrySdkOutsideRouter:
     active: true
+  ForbiddenDirectAndroidLog:
+    active: true
 
 potential-bugs:
   active: true

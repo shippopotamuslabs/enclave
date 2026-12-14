@@ -2,13 +2,13 @@ package com.browntowndev.enclave.titlegen
 
 import android.content.Intent
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenHarnessDiagnostics
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenHarnessSeed
+import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -34,23 +34,27 @@ class TitleGenHarnessActivity : ComponentActivity() {
     @Inject
     lateinit var utilityModelRepository: UtilityModelPort
 
+    @Inject
+    lateinit var loggingPort: LoggingPort
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prompt = intent.getStringExtra(EXTRA_PROMPT) ?: DEFAULT_PROMPT
         val exitCode =
             runBlocking(Dispatchers.IO) {
                 TitleGenHarnessSeed.ensureRegistry(utilityModelRepository)
-                TitleGenHarnessSeed.ensureAssets(applicationContext)
-                Log.i(TitleGenHarnessDiagnostics.LOG_TAG, "Registry seeded; staged assets copied if needed")
+                TitleGenHarnessSeed.ensureAssets(applicationContext, loggingPort)
+                loggingPort.info(TitleGenHarnessDiagnostics.LOG_TAG, "Registry seeded; staged assets copied if needed")
                 val report =
                     TitleGenHarnessDiagnostics.run(
                         context = applicationContext,
                         utilityModelFilePort = utilityModelFilePort,
                         userPrompt = prompt,
                         portGenerateTitle = { userPrompt -> titleGenerator.generateTitle(userPrompt) },
+                        loggingPort = loggingPort,
                     )
                 report.toLogString().lines().forEach { line ->
-                    Log.i(TitleGenHarnessDiagnostics.LOG_TAG, line)
+                    loggingPort.info(TitleGenHarnessDiagnostics.LOG_TAG, line)
                 }
                 if (report.sanitizedTitle != null) 0 else 1
             }

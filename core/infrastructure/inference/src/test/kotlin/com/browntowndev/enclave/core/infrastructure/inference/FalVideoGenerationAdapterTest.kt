@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalRequest
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService
@@ -30,6 +31,7 @@ class FalVideoGenerationAdapterTest {
             falService = falService,
             outputSchemaResolver = outputSchemaResolver,
             pollDelayMillis = 0L,
+            loggingPort = FakeLoggingPort(),
         )
 
     @BeforeEach
@@ -254,6 +256,7 @@ class FalVideoGenerationAdapterTest {
                     falService = falService,
                     outputSchemaResolver = outputSchemaResolver,
                     pollDelayMillis = 10_000L,
+                    loggingPort = FakeLoggingPort(),
                 )
             val status = buildJsonObject { put("status", "IN_QUEUE") }
             val statusPolled = CompletableDeferred<Unit>()

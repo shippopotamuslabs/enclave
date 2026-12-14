@@ -9,9 +9,9 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllThirteenRules() {
+    fun provider_registersAllFourteenRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(13, ruleSet.rules.size)
+        assertEquals(14, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
     }
 
@@ -806,6 +806,103 @@ class EnclaveRulesTest {
                 """
                 import com.google.firebase.crashlytics.FirebaseCrashlytics
                 fun f() { FirebaseCrashlytics.getInstance() }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-777 ForbiddenDirectAndroidLog ----
+
+    private fun directAndroidLogFindings(
+        relativePath: String,
+        code: String,
+    ): Int {
+        val ktFile = compileSnippet(relativePath, code)
+        val rule = ForbiddenDirectAndroidLog(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun directAndroidLog_flagsLogCallInFeatureMain() {
+        val findings =
+            directAndroidLogFindings(
+                "feature/download/src/main/kotlin/Probe.kt",
+                """
+                import android.util.Log
+                fun f() { Log.d("Probe", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
+    }
+
+    @Test
+    fun directAndroidLog_flagsAndroidLogImportInInfraMain() {
+        val findings =
+            directAndroidLogFindings(
+                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                """
+                import android.util.Log
+                fun f(): Int = Log.hashCode()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun directAndroidLog_flagsFullyQualifiedLogCallInMain() {
+        val findings =
+            directAndroidLogFindings(
+                "core/infrastructure/inference/src/main/kotlin/Probe.kt",
+                """
+                fun f() { android.util.Log.w("Probe", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun directAndroidLog_allowsLoggingPortCallInMain() {
+        val findings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun f(loggingPort: LoggingPort) { loggingPort.error("Probe", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun directAndroidLog_allowsAllowlistedAdapterFiles() {
+        val adapterFindings =
+            directAndroidLogFindings(
+                "core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/inference/AndroidLoggingAdapter.kt",
+                """
+                import android.util.Log
+                fun f() { Log.e("Probe", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(0, adapterFindings)
+        val handlerFindings =
+            directAndroidLogFindings(
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/error/GlobalErrorHandler.kt",
+                """
+                import android.util.Log
+                fun f() { Log.e("Probe", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(0, handlerFindings)
+    }
+
+    @Test
+    fun directAndroidLog_skipsLogCallInTestSources() {
+        val findings =
+            directAndroidLogFindings(
+                "feature/chat/src/test/kotlin/ProbeTest.kt",
+                """
+                import android.util.Log
+                fun f() { Log.d("Probe", "hello") }
                 """.trimIndent(),
             )
         assertEquals(0, findings)

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
-import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import kotlinx.coroutines.async
@@ -44,6 +44,7 @@ internal object XaiModelCatalogSupport {
         httpClient: Call.Factory,
         apiKey: String,
         baseUrl: String,
+        loggingPort: LoggingPort,
     ): List<DiscoveredApiModel> =
         coroutineScope {
             val trimmedApiKey = apiKey.trim()
@@ -53,6 +54,7 @@ internal object XaiModelCatalogSupport {
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
+                        loggingPort = loggingPort,
                         endpointPath = LANGUAGE_MODELS_PATH,
                         isChat = true,
                     )
@@ -63,6 +65,7 @@ internal object XaiModelCatalogSupport {
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
+                        loggingPort = loggingPort,
                         endpointPath = IMAGE_MODELS_PATH,
                         isImageGen = true,
                     )
@@ -73,6 +76,7 @@ internal object XaiModelCatalogSupport {
                         httpClient = httpClient,
                         apiKey = trimmedApiKey,
                         baseUrl = baseUrl,
+                        loggingPort = loggingPort,
                         endpointPath = VIDEO_MODELS_PATH,
                         isVideoGen = true,
                     )
@@ -99,6 +103,7 @@ internal object XaiModelCatalogSupport {
         apiKey: String,
         baseUrl: String,
         modelId: String,
+        loggingPort: LoggingPort,
     ): DiscoveredApiModel? {
         val trimmedApiKey = apiKey.trim()
         val endpoints = listOf(LANGUAGE_MODELS_PATH, IMAGE_MODELS_PATH, VIDEO_MODELS_PATH)
@@ -140,7 +145,7 @@ internal object XaiModelCatalogSupport {
             }
         }
 
-        Log.e(TAG, "xAI model detail fetch failed for $modelId across all endpoints")
+        loggingPort.error(TAG, "xAI model detail fetch failed for $modelId across all endpoints")
         return null
     }
 
@@ -220,6 +225,7 @@ internal object XaiModelCatalogSupport {
         isChat: Boolean = false,
         isImageGen: Boolean = false,
         isVideoGen: Boolean = false,
+        loggingPort: LoggingPort,
     ): List<DiscoveredApiModel> {
         val httpUrl = baseUrl.trimEnd('/').toHttpUrl()
         val url =
@@ -246,7 +252,7 @@ internal object XaiModelCatalogSupport {
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 val errorBody = response.body.string()
-                Log.e(TAG, "xAI model discovery ($endpointPath) failed with HTTP ${response.code}: $errorBody")
+                loggingPort.error(TAG, "xAI model discovery ($endpointPath) failed with HTTP ${response.code}: $errorBody")
                 return emptyList()
             }
             val body = response.body.string()

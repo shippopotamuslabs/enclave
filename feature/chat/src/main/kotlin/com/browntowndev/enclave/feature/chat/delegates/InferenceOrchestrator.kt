@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
-import android.util.Log
 import androidx.lifecycle.SavedStateHandle
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -62,6 +62,7 @@ open class InferenceOrchestrator
         private val savedStateHandle: SavedStateHandle,
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
+        private val loggingPort: LoggingPort,
     ) {
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
         val currentChatId: StateFlow<ChatId?> = _currentChatId.asStateFlow()
@@ -359,7 +360,7 @@ open class InferenceOrchestrator
             update { keys ->
                 val newKeys = transform(keys)
                 if (BuildConfig.DEBUG) {
-                    Log.d(
+                    loggingPort.debug(
                         "InfOrch",
                         "ackUpdate from=${keys.map { it.assistantMessageId.value.take(4) }} " +
                             "to=${newKeys.map { it.assistantMessageId.value.take(4) }} via=$via",

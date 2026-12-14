@@ -69,6 +69,7 @@ internal fun runTitleGeneration(
     tokenizer: Lfm2BpeTokenizer,
     config: TitleGenAssetConfig,
     userMessage: String,
+    loggingPort: LoggingPort,
 ): GenerationDebug {
     val bosId = tokenizer.specialTokenId("<|startoftext|>")
     val imStartId = tokenizer.specialTokenId("<|im_start|>")
@@ -151,6 +152,7 @@ internal fun runTitleGeneration(
                     convCaches = convCaches,
                     kvCaches = kvCaches,
                     step = step,
+                    loggingPort = loggingPort,
                 )
             if (stepResult == null) {
                 decoding = false
@@ -162,7 +164,7 @@ internal fun runTitleGeneration(
                 val logits: FloatArray? = lastStepLogits(logitsValue)
                 when {
                     logits == null -> {
-                        android.util.Log.w(
+                        loggingPort.warning(
                             GENERATION_TAG,
                             "Decoder output not [1, seq, vocab] float logits: ${describeLogitsShape(logitsValue)}",
                         )
@@ -171,7 +173,7 @@ internal fun runTitleGeneration(
                     else -> {
                         outputShape = "[1, 1, ${logits.size}]"
                         if (step == 0) {
-                            android.util.Log.d(GENERATION_TAG, "First-step logits: ${describeLogitsHealth(logits)}")
+                            loggingPort.debug(GENERATION_TAG, "First-step logits: ${describeLogitsHealth(logits)}")
                         }
                         val nextToken = argmax(logits)
                         if (nextToken == config.eosTokenId) {
@@ -196,7 +198,7 @@ internal fun runTitleGeneration(
     }
 
     if (generatedIds.isEmpty()) {
-        android.util.Log.w(GENERATION_TAG, "Greedy decode produced no tokens (inputTokens=${promptIds.size})")
+        loggingPort.warning(GENERATION_TAG, "Greedy decode produced no tokens (inputTokens=${promptIds.size})")
     }
 
     val rawDecode: String? =
@@ -254,6 +256,7 @@ private fun runDecoderStep(
     convCaches: Map<String, ai.onnxruntime.OnnxTensor>,
     kvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
     step: Int,
+    loggingPort: LoggingPort,
 ): ai.onnxruntime.OrtSession.Result? {
     val inputIdsTensor =
         ai.onnxruntime.OnnxTensor.createTensor(
@@ -278,7 +281,7 @@ private fun runDecoderStep(
     return try {
         session.run(stepInputs)
     } catch (e: Exception) {
-        android.util.Log.w(GENERATION_TAG, "Decoder step failed (step=$step)", e)
+        loggingPort.warning(GENERATION_TAG, "Decoder step failed (step=$step)", e)
         null
     } finally {
         inputIdsTensor.close()

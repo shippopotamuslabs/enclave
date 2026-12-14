@@ -2,6 +2,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.core.infrastructure.inference.FakeGoogleGenAiClientProvider
@@ -47,6 +48,7 @@ class ApiModelCatalogRepositoryImplTest {
                 openAiClientProvider = openAiClientProvider,
                 googleGenAiClientProvider = googleGenAiClientProvider,
                 httpClient = httpClient,
+                loggingPort = FakeLoggingPort(),
             )
 
         googleGenAiClientProvider.modelsResult = listOf(googleModelA, googleModelB)
