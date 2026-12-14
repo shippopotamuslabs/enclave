@@ -54,17 +54,23 @@ export async function runCleanupExpiredShares(
     const orphanGraceMs = options.orphanGraceMs ?? ORPHAN_GRACE_MS;
 
     const expiredIds = await deps.listExpiredShareIds(nowMs);
+    let expiredSharesDeleted = 0;
+    const failedShareIds: string[] = [];
     for (const shareId of expiredIds) {
         try {
             await deps.deletePrefix(`${SHARED_MEDIA_PREFIX}${shareId}/`);
         } catch (e) {
             console.error(`Failed to delete media for share ${shareId}`, e);
+            failedShareIds.push(shareId);
+            continue;
         }
         await deps.deleteShareDoc(shareId);
+        expiredSharesDeleted += 1;
     }
 
     const existsCache = new Map<string, boolean>();
     let orphanedFilesDeleted = 0;
+    const failedOrphanFiles: string[] = [];
     let pageToken: string | undefined;
 
     do {
@@ -91,16 +97,41 @@ export async function runCleanupExpiredShares(
                 orphanedFilesDeleted += 1;
             } catch (e) {
                 console.error(`Failed to delete orphaned media ${file.name}`, e);
+                failedOrphanFiles.push(file.name);
             }
         }
         pageToken = page.nextPageToken;
     } while (pageToken);
 
     console.log(
-        `Cleaned up ${expiredIds.length} expired shares and ${orphanedFilesDeleted} orphaned media files.`,
+        `Cleaned up ${expiredSharesDeleted} expired shares and ${orphanedFilesDeleted} orphaned media files.`,
     );
+    if (failedShareIds.length > 0 || failedOrphanFiles.length > 0) {
+        console.error(
+            'scheduledCleanup expired shares summary',
+            JSON.stringify({
+                attempted: expiredIds.length,
+                succeeded: expiredSharesDeleted,
+                failed: failedShareIds.length,
+                failedShareIds,
+                failedOrphanFiles,
+            }),
+        );
+        const failures: string[] = [];
+        if (failedShareIds.length > 0) {
+            failures.push(
+                `Failed to delete media for ${failedShareIds.length} expired share(s): ${failedShareIds.join(', ')}`,
+            );
+        }
+        if (failedOrphanFiles.length > 0) {
+            failures.push(
+                `Failed to delete ${failedOrphanFiles.length} orphaned file(s): ${failedOrphanFiles.join(', ')}`,
+            );
+        }
+        throw new Error(failures.join('; '));
+    }
     return {
-        expiredSharesDeleted: expiredIds.length,
+        expiredSharesDeleted,
         orphanedFilesDeleted,
     };
 }
