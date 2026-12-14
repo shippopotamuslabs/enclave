@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use enclave_desktop_domain::vault::{UnlockedVault, VaultRepository, VaultStatus};
-use rand::RngCore;
+use rand::Rng;
 use rusqlite::Connection;
 use std::any::Any;
 use std::path::PathBuf;
@@ -263,7 +263,7 @@ impl SqlCipherVaultRepository {
     fn create_sync(&self, password: &str) -> Result<UnlockedVault, VaultError> {
         self.ensure_parent_dir()?;
         let mut salt = [0u8; SALT_LEN];
-        rand::thread_rng().fill_bytes(&mut salt);
+        rand::rng().fill_bytes(&mut salt);
         let meta = VaultMeta::new(&salt);
         let meta_json = serde_json::to_string(&meta)?;
         std::fs::write(&self.meta_path, meta_json)?;
