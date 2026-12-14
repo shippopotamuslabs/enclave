@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 class PipelineStateTest {
     @Test
     fun `createInitial creates state with DRAFT_ONE step`() {
-        val state = PipelineState.createInitial("chat123", "Hello")
+        val state = PipelineState.createInitial("chat123", "Hello", nowMs = System.currentTimeMillis())
 
         assertEquals("chat123", state.chatId)
         assertEquals(PipelineStep.DRAFT_ONE, state.currentStep)
@@ -50,7 +50,7 @@ class PipelineStateTest {
 
     @Test
     fun `withStepOutput adds output to stepOutputs and thinkingSteps`() {
-        val initial = PipelineState.createInitial("chat123", "Hello")
+        val initial = PipelineState.createInitial("chat123", "Hello", nowMs = System.currentTimeMillis())
         val updated = initial.withStepOutput(PipelineStep.DRAFT_ONE, "Creative draft content")
 
         assertEquals(1, updated.stepOutputs.size)
@@ -66,7 +66,7 @@ class PipelineStateTest {
                 chatId = "chat123",
                 currentStep = PipelineStep.DRAFT_ONE,
                 userMessage = "Hello",
-            )
+                startTimeMs = 0L,)
         val next = state.withNextStep()
 
         assertNotNull(next)
@@ -80,7 +80,7 @@ class PipelineStateTest {
                 chatId = "chat123",
                 currentStep = PipelineStep.FINAL,
                 userMessage = "Hello",
-            )
+                startTimeMs = 0L,)
         val next = state.withNextStep()
 
         assertNull(next)
@@ -98,7 +98,7 @@ class PipelineStateTest {
                         PipelineStep.DRAFT_ONE to "Creative draft",
                         PipelineStep.DRAFT_TWO to "Analytical draft",
                     ),
-            )
+                startTimeMs = 0L,)
 
         val accumulated = state.accumulatedThinking()
 
@@ -119,9 +119,8 @@ class PipelineStateTest {
                 startTimeMs = startTime,
             )
 
-        val duration = state.durationSeconds()
+        val duration = state.durationSeconds(startTime + 5000)
 
-        // Should be approximately 5 seconds (allow some tolerance)
-        assertTrue(duration >= 4 && duration <= 6)
+        assertEquals(5, duration)
     }
 }

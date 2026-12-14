@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -299,7 +301,7 @@ class FakeShareRepositoryPort : SharePort {
 /** Recording [SubmitPromptUseCase] fake (ENC-28). */
 class FakeSubmitPromptUseCase :
     SubmitPromptUseCase(
-        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessagePort(), FakeChatPort()),
+        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessagePort(), FakeChatPort(), clock = SystemClock()),
         FakeCreateAssistantPlaceholderUseCase(),
         RollbackPromptSubmissionUseCase(FakeMessagePort(), FakeChatPort(), FakeTransactionProvider()),
         FakeCloudSyncPort(),
@@ -357,7 +359,7 @@ class FakeGenerateChatResponseUseCase :
         embeddingEngine = FakeEmbeddingEngine(),
         activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
         inferenceLockManager = FakeInferenceLockManager(),
-    ) {
+        clock = SystemClock(),) {
     data class Args(
         val prompt: String,
         val userMessageId: MessageId,
@@ -505,10 +507,11 @@ class FakeLiveVoiceSessionUseCase :
 /** Recording [PersistVoiceTurnUseCase] fake (ENC-28). */
 class FakePersistVoiceTurnUseCase :
     PersistVoiceTurnUseCase(
-        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessagePort(), FakeChatPort()),
+        CreateUserMessageUseCase(FakeTransactionProvider(), FakeMessagePort(), FakeChatPort(), clock = SystemClock()),
         FakeMessagePort(),
         FakeChatPort(),
         FakeGenerateChatTitleUseCase(),
+        clock = SystemClock(),
     ) {
     data class Args(
         val chatId: ChatId?,
@@ -603,7 +606,7 @@ class FakeExportArtifactDocumentsUseCase :
 }
 
 /** Recording [ImportSharedChatUseCase] fake (ENC-28). */
-class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatPort(), FakeMessagePort()) {
+class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatPort(), FakeMessagePort(), clock = SystemClock()) {
     val calls = mutableListOf<SharedChat>()
     var result: ChatId = ChatId("imported-chat")
 
@@ -807,6 +810,7 @@ class RecordingInferenceOrchestrator(
     savedStateHandle: androidx.lifecycle.SavedStateHandle,
     pipelineExecutor: PipelineExecutorPort,
     applicationScope: kotlinx.coroutines.CoroutineScope,
+    loggingPort: com.browntowndev.enclave.core.logging.LoggingPort = FakeLoggingPort(),
 ) : com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator(
         chatUseCases = chatUseCases,
         settingsUseCases = settingsUseCases,
@@ -817,6 +821,7 @@ class RecordingInferenceOrchestrator(
         savedStateHandle = savedStateHandle,
         stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(pipelineExecutor),
         applicationScope = applicationScope,
+        loggingPort = loggingPort,
     ) {
     var clearOptimisticUserCalls = 0
 

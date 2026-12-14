@@ -584,7 +584,6 @@ private const val USER_CAPTION_MAX_LINES = 3
     showSystemUi = true,
 )
 @Composable
-@Suppress("UnusedPrivateMember")
 private fun LiveVoiceOverlayListeningPreview() {
     EnclaveTheme {
         LiveVoiceOverlay(
@@ -608,7 +607,6 @@ private fun LiveVoiceOverlayListeningPreview() {
     showSystemUi = true,
 )
 @Composable
-@Suppress("UnusedPrivateMember")
 private fun LiveVoiceOverlayAssistantSpeakingPreview() {
     EnclaveTheme {
         LiveVoiceOverlay(
@@ -632,7 +630,6 @@ private fun LiveVoiceOverlayAssistantSpeakingPreview() {
     showSystemUi = true,
 )
 @Composable
-@Suppress("UnusedPrivateMember")
 private fun LiveVoiceOverlayLongAssistantCaptionPreview() {
     EnclaveTheme {
         LiveVoiceOverlay(
@@ -661,7 +658,6 @@ private fun LiveVoiceOverlayLongAssistantCaptionPreview() {
     showSystemUi = true,
 )
 @Composable
-@Suppress("UnusedPrivateMember")
 private fun LiveVoiceOverlayConnectingPreview() {
     EnclaveTheme {
         LiveVoiceOverlay(
@@ -679,7 +675,6 @@ private fun LiveVoiceOverlayConnectingPreview() {
     showSystemUi = true,
 )
 @Composable
-@Suppress("UnusedPrivateMember")
 private fun LiveVoiceOverlayLongUserCaptionPreview() {
     EnclaveTheme {
         LiveVoiceOverlay(
@@ -706,7 +701,6 @@ private fun LiveVoiceOverlayLongUserCaptionPreview() {
     showSystemUi = true,
 )
 @Composable
-@Suppress("UnusedPrivateMember")
 private fun LiveVoiceOverlayLongUserAndAssistantPreview() {
     EnclaveTheme {
         LiveVoiceOverlay(
@@ -735,7 +729,6 @@ private fun LiveVoiceOverlayLongUserAndAssistantPreview() {
     showSystemUi = true,
 )
 @Composable
-@Suppress("UnusedPrivateMember")
 private fun LiveVoiceOverlayEmptyCaptionsPreview() {
     EnclaveTheme {
         LiveVoiceOverlay(

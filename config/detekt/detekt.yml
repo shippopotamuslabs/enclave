@@ -38,6 +38,41 @@ enclave:
     active: true
   ForbiddenJsonEncodingInApplication:
     active: true
+  ForbiddenNonNullAssertion:
+    active: true
+  ForbiddenSystemClockInCore:
+    active: true
+  ForbiddenDirectAndroidLog:
+    active: true
+    # ENC-777: named files with no LoggingPort injection path. AndroidLoggingAdapter
+    # and GlobalErrorHandler are allowlisted inside the rule itself (bootstrap
+    # adapters that legitimately wrap android.util.Log). The files below are
+    # static/companion/native-bootstrap contexts: ImageDownscaler is a static
+    # utility object called across modules; TitleGenHarnessDiagnostics is the
+    # on-device harness bridge (it hosts the harness LoggingPort that forwards
+    # to logcat); JniLlamaEngine's companion init loads the native library
+    # before any instance exists (all instance logging in that file is
+    # migrated to LoggingPort); LocalImageGenNative and QnnRuntimeBootstrap
+    # are native bootstrap objects in the leaf local-image-gen module, which
+    # has no DI graph or logging dependency.
+    excludes:
+      - '**/ImageDownscaler.kt'
+      - '**/TitleGenHarnessDiagnostics.kt'
+      - '**/JniLlamaEngine.kt'
+      - '**/LocalImageGenNative.kt'
+      - '**/QnnRuntimeBootstrap.kt'
+  ForbiddenBlanketSuppression:
+    # ENC-778: @file:Suppress is capped at 3 rule IDs and custom enclave rules
+    # may not be suppressed outside the rule's test-source allowlist
+    # (ForbiddenMockKInTests in tests, for third-party SDK mocks).
+    active: true
+  ForbiddenInlineJsonCreation:
+    # ENC-782: Json { ... } only in top-level/object/companion singletons.
+    active: true
+  ForbiddenRawTypographyAndShapeLiteralsInFeatures:
+    # ENC-782: no raw .sp or RoundedCornerShape(<n>.dp) in features; the
+    # rule itself exempts the §4 locked input-bar files.
+    active: true
 
 potential-bugs:
   active: true
@@ -121,6 +156,18 @@ style:
     active: true
   UnusedParameter:
     active: true
+  UnusedPrivateMember:
+    active: true
+    # Preview composables are entry points for the Compose preview tooling,
+    # never called from production code (ENC-774).
+    ignoreAnnotated: ['Preview', 'EnclavePreview']
+  ForbiddenImport:
+    active: true
+    imports:
+      # SimpleDateFormat is not thread-safe; use java.time DateTimeFormatter.
+      - 'java.text.SimpleDateFormat'
+      # Deprecated; use androidx.compose.ui.platform.LocalClipboard.
+      - 'androidx.compose.ui.platform.LocalClipboardManager'
   UseCheckOrError:
     active: false
     # Disabled: Hilt/Dagger modules, Room DAOs, and Android framework code
@@ -184,6 +231,12 @@ naming:
 
 empty-blocks:
   active: true
+  EmptyCatchBlock:
+    active: true
+    # Intentional ignores name the exception `ignored` (or `ignore`/`expected`)
+    # and carry a comment saying why ignoring is correct (ENC-774). `_` is
+    # detekt's default allowance for unnamed catch parameters.
+    allowedExceptionNameRegex: '^(_|ignore|ignored|expected)$'
   EmptyFunctionBlock:
     # Allow empty blocks in test fakes and overridden methods with no-op behavior
     excludes:

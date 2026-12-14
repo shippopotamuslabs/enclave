@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import android.content.Context
-import android.util.Log
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
@@ -36,13 +35,13 @@ object TitleGenHarnessSeed {
     fun ensureAssets(context: Context) {
         val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
         if (!modelsDir.exists() && !modelsDir.mkdirs()) {
-            Log.w(TitleGenHarnessDiagnostics.LOG_TAG, "Failed to create modelsDir=${modelsDir.absolutePath}")
+            LogcatLoggingPort.warning(TitleGenHarnessDiagnostics.LOG_TAG, "Failed to create modelsDir=${modelsDir.absolutePath}")
             return
         }
         harnessCatalog.forEach { metadata ->
             val destination = File(modelsDir, metadata.localFileName)
             if (destination.length() == metadata.sizeInBytes) {
-                Log.i(
+                LogcatLoggingPort.info(
                     TitleGenHarnessDiagnostics.LOG_TAG,
                     "Asset already present: ${destination.name} (${destination.length()}b)",
                 )
@@ -50,14 +49,14 @@ object TitleGenHarnessSeed {
             }
             val staging = File(STAGING_DIR, metadata.remoteFileName)
             if (!staging.isFile || staging.length() != metadata.sizeInBytes) {
-                Log.w(
+                LogcatLoggingPort.warning(
                     TitleGenHarnessDiagnostics.LOG_TAG,
                     "Staging missing or wrong size for ${metadata.remoteFileName}: " +
                         "path=${staging.absolutePath} exists=${staging.exists()} size=${staging.length()}",
                 )
                 return@forEach
             }
-            Log.i(
+            LogcatLoggingPort.info(
                 TitleGenHarnessDiagnostics.LOG_TAG,
                 "Copying ${metadata.localFileName} from staging (${metadata.sizeInBytes}b)...",
             )
@@ -68,14 +67,14 @@ object TitleGenHarnessSeed {
                     }
                 }
             }.onFailure { error ->
-                Log.w(
+                LogcatLoggingPort.warning(
                     TitleGenHarnessDiagnostics.LOG_TAG,
                     "Copy failed for ${metadata.localFileName}: ${error.message}",
                     error,
                 )
                 destination.delete()
             }.onSuccess {
-                Log.i(
+                LogcatLoggingPort.info(
                     TitleGenHarnessDiagnostics.LOG_TAG,
                     "Copied ${metadata.localFileName} -> ${destination.absolutePath} (${destination.length()}b)",
                 )

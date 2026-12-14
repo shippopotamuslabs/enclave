@@ -1,7 +1,8 @@
 package com.browntowndev.enclave.feature.history
 
 import com.browntowndev.enclave.domain.model.chat.Chat
-import java.text.SimpleDateFormat
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -25,22 +26,24 @@ private fun formatLastModified(date: Date): String {
     val dateCal = Calendar.getInstance().apply { time = date }
     val todayCal = Calendar.getInstance()
 
+    val instant = date.toInstant()
+    val zone = ZoneId.systemDefault()
     return when {
         isSameDay(dateCal, todayCal) -> {
-            val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
-            "Today, ${timeFormat.format(date)}"
+            val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()).withZone(zone)
+            "Today, ${timeFormat.format(instant)}"
         }
         isYesterday(dateCal, todayCal) -> {
-            val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
-            "Yesterday, ${timeFormat.format(date)}"
+            val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()).withZone(zone)
+            "Yesterday, ${timeFormat.format(instant)}"
         }
         isSameYear(dateCal, todayCal) -> {
-            val dateFormat = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
-            dateFormat.format(date)
+            val dateFormat = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault()).withZone(zone)
+            dateFormat.format(instant)
         }
         else -> {
-            val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-            dateFormat.format(date)
+            val dateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()).withZone(zone)
+            dateFormat.format(instant)
         }
     }
 }

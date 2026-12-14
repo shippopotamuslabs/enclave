@@ -38,12 +38,6 @@ class XAiMediaStreamService
         private val apiKey: String,
         private val logger: LoggingPort,
     ) : TtsMediaStreamServicePort {
-        private val json =
-            Json {
-                ignoreUnknownKeys = true
-                encodeDefaults = true
-            }
-
         override suspend fun openStream(
             text: String,
             voice: String,
@@ -237,6 +231,12 @@ class XAiMediaStreamService
         )
 
         companion object {
+            // ENC-782: singleton Json (identical config to the former per-instance property).
+            private val json =
+                Json {
+                    ignoreUnknownKeys = true
+                    encodeDefaults = true
+                }
             private const val TAG = "XAiMediaStream"
             private const val MIME_TYPE_MP3 = "audio/mpeg"
             private const val PIPE_BUFFER_SIZE = 64 * 1024

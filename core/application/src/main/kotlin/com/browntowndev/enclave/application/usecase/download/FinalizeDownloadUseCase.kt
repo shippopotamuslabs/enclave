@@ -305,7 +305,7 @@ class FinalizeDownloadUseCase
                                 )
                             }
                         }
-                    } catch (_: Exception) {
+                    } catch (ignored: Exception) {
                         // Per-slot failures are isolated between slots.
                     }
                 }

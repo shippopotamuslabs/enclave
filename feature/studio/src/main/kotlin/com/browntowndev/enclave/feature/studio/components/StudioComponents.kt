@@ -22,9 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
@@ -39,12 +37,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveStepper
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.component.shimmerEffect
@@ -915,7 +915,7 @@ private fun ImageSettingsSection(
                 label = "Generative Scrolling",
                 subLabel = "Generate new images as you scroll.",
             ) {
-                Switch(
+                EnclaveSwitch(
                     checked = continualMode,
                     onCheckedChange = onContinualModeChange,
                 )
@@ -1061,7 +1061,7 @@ private fun GroupedSettingsCard(
 
 @Composable
 private fun SettingsGroupDivider() {
-    HorizontalDivider(
+    EnclaveDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
         thickness = EnclaveThemeAccessor.spec.surfacePolicy.outlinedBorderWidth,
         color = enclaveBorderColor(),
@@ -1135,7 +1135,7 @@ fun AspectRatioSelector(
                             .background(
                                 color =
                                     if (isSelected) {
-                                        Color.White
+                                        EnclaveThemeAccessor.colors.textPrimary
                                     } else {
                                         EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.3f)
                                     },

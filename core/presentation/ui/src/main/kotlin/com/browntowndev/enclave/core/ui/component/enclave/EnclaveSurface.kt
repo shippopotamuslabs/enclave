@@ -43,7 +43,6 @@ fun EnclaveSurface(
     )
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSurfaceTonalLightPreview() {
@@ -52,7 +51,6 @@ private fun EnclaveSurfaceTonalLightPreview() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSurfaceTonalDarkPreview() {
@@ -61,7 +59,6 @@ private fun EnclaveSurfaceTonalDarkPreview() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSurfaceNeoLightPreview() {
@@ -70,7 +67,6 @@ private fun EnclaveSurfaceNeoLightPreview() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveSurfaceNeoDarkPreview() {

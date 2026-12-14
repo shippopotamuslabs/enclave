@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,11 +37,13 @@ internal fun StudioInputDock(
     isContinualGenerationActive: Boolean,
     hasImageEditModel: Boolean,
     hasImageToVideoModel: Boolean,
+    isImageGenerationConfigured: Boolean,
     onPromptChange: (String) -> Unit,
     onReferenceImageClick: () -> Unit,
     onClearReferenceImage: () -> Unit,
     onMicClick: () -> Unit,
     onGenerateClick: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
@@ -70,27 +73,46 @@ internal fun StudioInputDock(
                     null
                 },
             inputContent = {
-                StudioPromptField(
-                    prompt = prompt,
-                    speechState = speechState,
-                    isExpanded = isExpanded,
-                    onPromptChange = {
-                        onPromptChange(it)
-                    },
-                )
+                if (isImageGenerationConfigured) {
+                    StudioPromptField(
+                        prompt = prompt,
+                        speechState = speechState,
+                        isExpanded = isExpanded,
+                        onPromptChange = {
+                            onPromptChange(it)
+                        },
+                    )
+                } else {
+                    Text(
+                        text = STUDIO_IMAGE_UNCONFIGURED_DOCK_HINT,
+                        style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                        color = EnclaveThemeAccessor.colors.textMuted,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
             },
             actionContent =
-                if (speechState.isActiveVoiceInput) {
-                    null
-                } else {
-                    {
-                        ReferenceImageAction(
-                            mediaType = mediaType,
-                            hasReferenceImage = referenceImageUri != null,
-                            hasImageEditModel = hasImageEditModel,
-                            hasImageToVideoModel = hasImageToVideoModel,
-                            onReferenceImageClick = onReferenceImageClick,
-                        )
+                when {
+                    !isImageGenerationConfigured -> {
+                        {
+                            EnclaveIconButton(
+                                onClick = onNavigateToSettings,
+                                icon = Icons.Default.Settings,
+                                contentDescription = STUDIO_IMAGE_UNCONFIGURED_CTA,
+                            )
+                        }
+                    }
+                    speechState.isActiveVoiceInput -> null
+                    else -> {
+                        {
+                            ReferenceImageAction(
+                                mediaType = mediaType,
+                                hasReferenceImage = referenceImageUri != null,
+                                hasImageEditModel = hasImageEditModel,
+                                hasImageToVideoModel = hasImageToVideoModel,
+                                onReferenceImageClick = onReferenceImageClick,
+                            )
+                        }
                     }
                 },
             trailingAction = {
@@ -99,6 +121,7 @@ internal fun StudioInputDock(
                     speechState = speechState.toDomain(),
                     isGenerating = isGenerating || isContinualGenerationActive,
                     canStop = true,
+                    isGlobalInferenceBlocked = !isImageGenerationConfigured,
                     onSend = { onGenerateClick() },
                     onStop = onGenerateClick,
                     onMicClick = onMicClick,

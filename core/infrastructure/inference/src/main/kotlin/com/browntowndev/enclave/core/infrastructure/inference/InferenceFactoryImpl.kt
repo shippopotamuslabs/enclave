@@ -288,13 +288,18 @@ class InferenceFactoryImpl
 
             return mutex.withLock {
                 if (activeIdentities[overrideSlot] == requestedIdentity) {
-                    return@withLock activeServices[overrideSlot]!!
+                    return@withLock requireNotNull(activeServices[overrideSlot]) {
+                        "Active service for the override slot was checked present above"
+                    }
                 }
 
                 // Check if ANY other modelType is already using this exact local identity
                 val existingEntry = activeIdentities.entries.find { it.value == requestedIdentity }
                 if (existingEntry != null) {
-                    val existingService = activeServices[existingEntry.key]!!
+                    val existingService =
+                        requireNotNull(activeServices[existingEntry.key]) {
+                            "Active service for the existing identity was checked present above"
+                        }
                     removeServiceFor(overrideSlot)
                     activeServices[overrideSlot] = existingService
                     activeIdentities[overrideSlot] = requestedIdentity
@@ -400,7 +405,9 @@ class InferenceFactoryImpl
 
                 return mutex.withLock {
                     if (activeIdentities[modelType] == requestedIdentity) {
-                        return@withLock activeServices[modelType]!!
+                        return@withLock requireNotNull(activeServices[modelType]) {
+                            "Active service for $modelType was checked present above"
+                        }
                     }
 
                     removeServiceFor(modelType)
@@ -450,7 +457,9 @@ class InferenceFactoryImpl
 
                     return mutex.withLock {
                         if (activeIdentities[modelType] == requestedIdentity) {
-                            return@withLock activeServices[modelType]!!
+                            return@withLock requireNotNull(activeServices[modelType]) {
+                                "Active service for $modelType was checked present above"
+                            }
                         }
 
                         removeServiceFor(modelType)
@@ -502,13 +511,18 @@ class InferenceFactoryImpl
 
             return mutex.withLock {
                 if (activeIdentities[modelType] == requestedIdentity) {
-                    return@withLock activeServices[modelType]!!
+                    return@withLock requireNotNull(activeServices[modelType]) {
+                        "Active service for $modelType was checked present above"
+                    }
                 }
 
                 // Check if ANY other modelType is already using this exact local identity
                 val existingEntry = activeIdentities.entries.find { it.value == requestedIdentity }
                 if (existingEntry != null) {
-                    val existingService = activeServices[existingEntry.key]!!
+                    val existingService =
+                        requireNotNull(activeServices[existingEntry.key]) {
+                            "Active service for the existing identity was checked present above"
+                        }
                     removeServiceFor(modelType)
                     activeServices[modelType] = existingService
                     activeIdentities[modelType] = requestedIdentity

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media
 
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VisualGenerationSettings
@@ -20,12 +21,14 @@ open class FalImageGenerationAdapter(
     private val falService: FalService,
     private val outputSchemaResolver: FalOutputSchemaResolver,
     private val pollDelayMillis: Long,
+    private val loggingPort: LoggingPort,
 ) {
     @Inject
     constructor(
         falService: FalService,
         outputSchemaResolver: FalOutputSchemaResolver,
-    ) : this(falService, outputSchemaResolver, DEFAULT_POLL_DELAY_MILLIS)
+        loggingPort: LoggingPort,
+    ) : this(falService, outputSchemaResolver, DEFAULT_POLL_DELAY_MILLIS, loggingPort)
 
     open suspend fun generateImage(
         prompt: String,
@@ -72,7 +75,7 @@ open class FalImageGenerationAdapter(
                             },
                     )
                 val outputSchema = outputSchemaResolver.resolve(modelId = modelId, apiKey = apiKey, baseUrl = baseUrl)
-                val poller = FalQueuePoller(falService, pollDelayMillis, "fal image generation")
+                val poller = FalQueuePoller(falService, pollDelayMillis, "fal image generation", loggingPort)
                 val result = poller.pollUntilComplete(apiKey = apiKey, request = request)
                 val urls =
                     falService.primaryMediaUrls(result, outputSchema).ifEmpty {

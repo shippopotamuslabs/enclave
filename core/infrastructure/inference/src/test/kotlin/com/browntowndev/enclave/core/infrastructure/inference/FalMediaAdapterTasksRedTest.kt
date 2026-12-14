@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalRequest
@@ -21,6 +23,7 @@ class FalMediaAdapterTasksRedTest {
             falService = falService,
             outputSchemaResolver = outputSchemaResolver,
             pollDelayMillis = 0L,
+            loggingPort = FakeLoggingPort(),
         )
 
     private fun videoAdapter() =
@@ -28,6 +31,7 @@ class FalMediaAdapterTasksRedTest {
             falService = falService,
             outputSchemaResolver = outputSchemaResolver,
             pollDelayMillis = 0L,
+            loggingPort = FakeLoggingPort(),
         )
 
     @Test

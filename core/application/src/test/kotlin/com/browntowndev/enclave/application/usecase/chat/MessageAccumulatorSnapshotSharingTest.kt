@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -47,6 +49,7 @@ class MessageAccumulatorSnapshotSharingTest {
         MessageAccumulator(
             messageId = MessageId("assistant"),
             modelType = ModelType.FAST,
+            clock = SystemClock(),
         ).apply {
             webSearchSources.add(
                 WebSearchSource(

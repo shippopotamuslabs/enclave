@@ -1,12 +1,14 @@
 package com.browntowndev.enclave.core.docgen
 
-import android.util.Log
 import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
+import com.browntowndev.enclave.core.logging.LoggingPort
 import javax.inject.Inject
 
 class LocalDocumentGeneratorAdapter
     @Inject
-    constructor() : DocumentGeneratorPort {
+    constructor(
+        private val loggingPort: LoggingPort,
+    ) : DocumentGeneratorPort {
         override suspend fun generateWordDocument(json: String): Result<ByteArray> =
             try {
                 val bytes =
@@ -14,7 +16,7 @@ class LocalDocumentGeneratorAdapter
                         .generateDocx(json)
                 Result.success(bytes)
             } catch (e: Throwable) {
-                Log.e("DocGenAdapter", "generateWordDocument failed", e)
+                loggingPort.error("DocGenAdapter", "generateWordDocument failed", e)
                 Result.failure(Exception(e.message ?: "Word generation failed", e))
             }
 
@@ -25,7 +27,7 @@ class LocalDocumentGeneratorAdapter
                         .generatePdf(json)
                 Result.success(bytes)
             } catch (e: Throwable) {
-                Log.e("DocGenAdapter", "generatePdfDocument failed", e)
+                loggingPort.error("DocGenAdapter", "generatePdfDocument failed", e)
                 Result.failure(Exception(e.message ?: "PDF generation failed", e))
             }
     }

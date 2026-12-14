@@ -9,9 +9,9 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllElevenRules() {
+    fun provider_registersAllSeventeenRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(11, ruleSet.rules.size)
+        assertEquals(17, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
     }
 
@@ -43,16 +43,7 @@ class EnclaveRulesTest {
     private fun materialChromeFindings(
         relativeDir: String,
         code: String,
-    ): Int {
-        val dir = Files.createTempDirectory("enclave-detekt")
-        val file = dir.resolve("$relativeDir/Probe.kt")
-        Files.createDirectories(file.parent)
-        Files.writeString(file, code)
-        val ktFile = KtCompiler().compile(file.parent, file)
-        val rule = ForbiddenMaterialComposeInFeatures(Config.empty)
-        rule.visitFile(ktFile)
-        return rule.findings.size
-    }
+    ): Int = countFindings(ForbiddenMaterialComposeInFeatures(Config.empty), "$relativeDir/Probe.kt", code)
 
     @Test
     fun materialChromeReads_flagChromeColorAndTypographyInFeatures() {
@@ -262,16 +253,8 @@ class EnclaveRulesTest {
         assertTrue(rule.findings.isEmpty())
     }
 
-    private fun jsonEncodingFindings(code: String): Int {
-        val dir = Files.createTempDirectory("enclave-detekt")
-        val file = dir.resolve("core/application/src/main/kotlin/Encoder.kt")
-        Files.createDirectories(file.parent)
-        Files.writeString(file, code)
-        val ktFile = KtCompiler().compile(file.parent, file)
-        val rule = ForbiddenJsonEncodingInApplication(Config.empty)
-        rule.visitFile(ktFile)
-        return rule.findings.size
-    }
+    private fun jsonEncodingFindings(code: String): Int =
+        countFindings(ForbiddenJsonEncodingInApplication(Config.empty), "core/application/src/main/kotlin/Encoder.kt", code)
 
     @Test
     fun jsonEncoding_flagsJsonObjectConstructorInApplicationMain() {
@@ -378,17 +361,6 @@ class EnclaveRulesTest {
     }
 
     // ---- ENC-651 blind-spot fixes ----
-
-    private fun compileSnippet(
-        relativePath: String,
-        code: String,
-    ): org.jetbrains.kotlin.psi.KtFile {
-        val dir = Files.createTempDirectory("enclave-detekt")
-        val file = dir.resolve(relativePath)
-        Files.createDirectories(file.parent)
-        Files.writeString(file, code)
-        return KtCompiler().compile(file.parent, file)
-    }
 
     @Test
     fun pathFilters_exemptRealCoreUiThemeAndComponentPaths() {
@@ -536,6 +508,462 @@ class EnclaveRulesTest {
         val rule = ForbiddenPortInViewModel(Config.empty)
         rule.visitFile(ktFile)
         assertTrue(rule.findings.isEmpty())
+    }
+
+    // ---- ENC-776: ForbiddenNonNullAssertion ----
+
+    private fun nonNullAssertionFindings(
+        relativePath: String,
+        code: String,
+    ): Int = countFindings(ForbiddenNonNullAssertion(Config.empty), relativePath, code)
+
+    @Test
+    fun nonNullAssertion_flagsBangBangInMainSources() {
+        val findings =
+            nonNullAssertionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                fun f(value: String?): String = value!!
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun nonNullAssertion_flagsEachOccurrence() {
+        val findings =
+            nonNullAssertionFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun f(a: String?, b: String?): String = a!! + b!!
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
+    }
+
+    @Test
+    fun nonNullAssertion_allowsBangBangInTestSources() {
+        val findings =
+            nonNullAssertionFindings(
+                "core/application/src/test/kotlin/ProbeTest.kt",
+                """
+                fun f(value: String?): String = value!!
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun nonNullAssertion_allowsSafeCallsAndElvisInMainSources() {
+        val findings =
+            nonNullAssertionFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                fun f(value: String?): String = value?.trim() ?: "fallback"
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun nonNullAssertion_ignoresExclamationInsideStrings() {
+        val findings =
+            nonNullAssertionFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                fun f(): String = "something is very wrong!!"
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-776: ForbiddenSystemClockInCore ----
+
+    private fun systemClockFindings(
+        relativePath: String,
+        code: String,
+    ): Int = countFindings(ForbiddenSystemClockInCore(Config.empty), relativePath, code)
+
+    @Test
+    fun systemClock_flagsCurrentTimeMillisInDomainMain() {
+        val findings =
+            systemClockFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Long = System.currentTimeMillis()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_flagsCurrentTimeMillisInApplicationMain() {
+        val findings =
+            systemClockFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Long = System.currentTimeMillis()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_flagsInstantNowInApplicationMain() {
+        val findings =
+            systemClockFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                import java.time.Instant
+                fun now(): Instant = Instant.now()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_flagsFullyQualifiedInstantNowInDomainMain() {
+        val findings =
+            systemClockFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Any = java.time.Instant.now()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_flagsLocalDateTimeNowInDomainMain() {
+        val findings =
+            systemClockFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                import java.time.LocalDateTime
+                fun now(): LocalDateTime = LocalDateTime.now()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_allowsSystemClockInInfrastructureMain() {
+        val findings =
+            systemClockFindings(
+                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Long = System.currentTimeMillis()
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun systemClock_allowsSystemClockInFeatureMain() {
+        val findings =
+            systemClockFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Long = System.currentTimeMillis()
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun systemClock_allowsInjectedClockInCoreMain() {
+        val findings =
+            systemClockFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                class Probe(private val clock: Clock) {
+                    fun now(): Long = clock.currentTimeMillis()
+                }
+                interface Clock { fun currentTimeMillis(): Long }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun systemClock_exemptsClockDefinitionFile() {
+        val findings =
+            systemClockFindings(
+                "core/domain/src/main/kotlin/com/browntowndev/enclave/domain/util/Clock.kt",
+                """
+                class SystemClock {
+                    fun currentTimeMillis(): Long = System.currentTimeMillis()
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-777: ForbiddenDirectAndroidLog ----
+
+    private fun directAndroidLogFindings(
+        relativePath: String,
+        code: String,
+    ): Int = countFindings(ForbiddenDirectAndroidLog(Config.empty), relativePath, code)
+
+    @Test
+    fun directAndroidLog_flagsLogImportInMainSource() {
+        val findings =
+            directAndroidLogFindings(
+                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                """
+                import android.util.Log
+                fun f() { Log.d("Tag", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
+    }
+
+    @Test
+    fun directAndroidLog_flagsFullyQualifiedLogCallInMainSource() {
+        val findings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun f() { android.util.Log.w("Tag", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun directAndroidLog_flagsEachLogLevelInMainSource() {
+        val findings =
+            directAndroidLogFindings(
+                "core/infrastructure/inference/src/main/kotlin/Probe.kt",
+                """
+                import android.util.Log
+                fun f(e: Exception) {
+                    Log.v("T", "a")
+                    Log.i("T", "b")
+                    Log.e("T", "c", e)
+                    Log.wtf("T", "d")
+                }
+                """.trimIndent(),
+            )
+        assertEquals(5, findings)
+    }
+
+    @Test
+    fun directAndroidLog_allowsLoggingPortInMainSource() {
+        val findings =
+            directAndroidLogFindings(
+                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                """
+                import com.browntowndev.enclave.core.logging.LoggingPort
+                class Probe(private val loggingPort: LoggingPort) {
+                    fun f() { loggingPort.debug("Tag", "hello") }
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun directAndroidLog_allowsLogInTestSource() {
+        val findings =
+            directAndroidLogFindings(
+                "core/infrastructure/data/src/test/kotlin/ProbeTest.kt",
+                """
+                import android.util.Log
+                fun f() { Log.d("Tag", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun directAndroidLog_allowsAndroidLoggingAdapter() {
+        val findings =
+            directAndroidLogFindings(
+                "core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/" +
+                    "infrastructure/inference/AndroidLoggingAdapter.kt",
+                """
+                import android.util.Log
+                fun f() { Log.d("Tag", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun directAndroidLog_allowsGlobalErrorHandler() {
+        val findings =
+            directAndroidLogFindings(
+                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/error/GlobalErrorHandler.kt",
+                """
+                import android.util.Log
+                fun f(e: Exception) { Log.e("Tag", "hello", e) }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun directAndroidLog_ignoresUnrelatedLogReceiverInMainSource() {
+        val findings =
+            directAndroidLogFindings(
+                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                """
+                class AuditLog { fun d(tag: String, message: String) {} }
+                fun f(log: AuditLog) { log.d("Tag", "hello") }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-778: ForbiddenBlanketSuppression ----
+
+    private fun blanketSuppressionFindings(
+        relativePath: String,
+        code: String,
+    ): Int = countFindings(ForbiddenBlanketSuppression(Config.empty), relativePath, code)
+
+    @Test
+    fun blanketSuppression_flagsFileHeaderWithMoreThanThreeRuleIds() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("MaxLineLength", "MagicNumber", "LongMethod", "LargeClass")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_allowsFileHeaderWithThreeOrFewerRuleIds() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("MaxLineLength", "MagicNumber", "LongMethod")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsSplitFileHeadersExceedingCapInAggregate() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("MaxLineLength", "MagicNumber", "LongMethod")
+                @file:Suppress("LargeClass", "LongParameterList", "TooManyFunctions")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_allowsSplitFileHeadersWithinCapInAggregate() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("MaxLineLength", "MagicNumber")
+                @file:Suppress("LongMethod")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsEnclaveRuleSuppressionInMainSources() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("ForbiddenNonNullAssertion")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsEnclaveRuleSuppressionOnADeclarationInMainSources() {
+        val findings =
+            blanketSuppressionFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                @Suppress("ForbiddenDomainLogging")
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_allowsForbiddenMockKInTestsSuppressionInTestSources() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/infrastructure/data/src/test/kotlin/ProbeTest.kt",
+                """
+                @file:Suppress("ForbiddenMockKInTests")
+
+                package probe
+
+                class ProbeTest
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun blanketSuppression_flagsForbiddenMockKInTestsSuppressionInMainSources() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                """
+                @file:Suppress("ForbiddenMockKInTests")
+
+                package probe
+
+                class Probe
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun blanketSuppression_allowsOrdinarySingleRuleSuppressionOnADeclaration() {
+        val findings =
+            blanketSuppressionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                class Probe {
+                    @Suppress("LongMethod")
+                    fun f() {}
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
     }
 
     @Test

@@ -34,10 +34,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SignalWifiOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,10 +66,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
@@ -789,7 +789,7 @@ internal fun DownloadControls(
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Switch(
+            EnclaveSwitch(
                 checked = wifiOnly,
                 onCheckedChange = null, // Handled by parent toggleable
             )
@@ -1086,7 +1086,6 @@ private val fakeFilesAllComplete =
         ),
     )
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Downloading - Multiple Files")
 @Composable
 private fun PreviewDownloadHeaderDownloading() {
@@ -1120,7 +1119,6 @@ private fun PreviewDownloadHeaderDownloading() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Mixed States")
 @Composable
 private fun PreviewDownloadMixedStates() {
@@ -1158,7 +1156,6 @@ private fun PreviewDownloadMixedStates() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Checking Status")
 @Composable
 private fun PreviewDownloadChecking() {
@@ -1185,7 +1182,6 @@ private fun PreviewDownloadChecking() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Paused")
 @Composable
 private fun PreviewDownloadPaused() {
@@ -1219,7 +1215,6 @@ private fun PreviewDownloadPaused() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Error State")
 @Composable
 private fun PreviewDownloadError() {
@@ -1257,7 +1252,6 @@ private fun PreviewDownloadError() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Complete")
 @Composable
 private fun PreviewDownloadComplete() {
@@ -1291,7 +1285,6 @@ private fun PreviewDownloadComplete() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "File States")
 @Composable
 private fun PreviewFileProgressItems() {
@@ -1367,7 +1360,6 @@ private fun PreviewFileProgressItems() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Long ETA")
 @Composable
 private fun PreviewDownloadLongETA() {
@@ -1394,7 +1386,6 @@ private fun PreviewDownloadLongETA() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Background Notice")
 @Composable
 private fun PreviewBackgroundNotice() {
@@ -1405,14 +1396,13 @@ private fun PreviewBackgroundNotice() {
         ) {
             Text("With Permission", style = EnclaveThemeAccessor.spec.typography.titleMedium)
             BackgroundNotice(hasPermission = true)
-            HorizontalDivider()
+            EnclaveDivider()
             Text("Without Permission", style = EnclaveThemeAccessor.spec.typography.titleMedium)
             BackgroundNotice(hasPermission = false)
         }
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Notification Permission Dialog")
 @Composable
 private fun PreviewNotificationPermissionDialog() {

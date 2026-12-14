@@ -66,7 +66,6 @@ fun EnclaveTextButton(
     )
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveTextButtonTonalLightPreview() {
@@ -75,7 +74,6 @@ private fun EnclaveTextButtonTonalLightPreview() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveTextButtonTonalDarkPreview() {
@@ -84,7 +82,6 @@ private fun EnclaveTextButtonTonalDarkPreview() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveTextButtonNeoLightPreview() {
@@ -93,7 +90,6 @@ private fun EnclaveTextButtonNeoLightPreview() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveTextButtonNeoDarkPreview() {

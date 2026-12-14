@@ -149,8 +149,14 @@ object TelemetrySummaryBuilder {
         when (period) {
             UsagePeriod.LIFETIME -> rows
             UsagePeriod.CURRENT_MONTH -> {
-                val start = periodStartMs(period, now, zoneId)!!
-                val end = periodEndMs(period, now, zoneId)!!
+                val start =
+                    requireNotNull(periodStartMs(period, now, zoneId)) {
+                        "CURRENT_MONTH period always has a start"
+                    }
+                val end =
+                    requireNotNull(periodEndMs(period, now, zoneId)) {
+                        "CURRENT_MONTH period always has an end"
+                    }
                 rows.filter { row ->
                     val completed = row.completedAtMs ?: return@filter false
                     completed in start..end

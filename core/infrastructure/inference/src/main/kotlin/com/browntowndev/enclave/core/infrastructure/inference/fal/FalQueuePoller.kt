@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.fal
 
-import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -12,6 +12,7 @@ class FalQueuePoller(
     private val falService: FalService,
     private val pollDelayMillis: Long,
     private val errorPrefix: String,
+    private val loggingPort: LoggingPort,
 ) {
     suspend fun pollUntilComplete(
         apiKey: String,
@@ -118,6 +119,7 @@ class FalQueuePoller(
             }
         resultOutcome.exceptionOrNull()?.let { error ->
             FalMediaResponseDiagnostics.logResultFetchFailure(
+                loggingPort = loggingPort,
                 modelId = request.requestId ?: "unknown",
                 fetchUrl = fetchUrl,
                 error = error,
@@ -160,7 +162,7 @@ class FalQueuePoller(
         runCatching {
             falService.cancel(apiKey = apiKey, statusUrl = request.cancelUrl ?: request.statusUrl)
         }.onFailure { e ->
-            Log.w("FalQueuePoller", "Failed to cancel fal queue job: ${e.message}")
+            loggingPort.warning("FalQueuePoller", "Failed to cancel fal queue job: ${e.message}")
         }
     }
 

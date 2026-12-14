@@ -52,7 +52,6 @@ fun EnclaveCheckbox(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveCheckboxPreview() {
@@ -64,7 +63,6 @@ private fun EnclaveCheckboxPreview() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveCheckboxDefaultCheckmarkPreview() {

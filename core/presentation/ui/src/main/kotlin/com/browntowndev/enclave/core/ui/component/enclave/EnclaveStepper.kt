@@ -112,7 +112,6 @@ private fun EnclaveStepperSideButton(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveStepperPreview() {

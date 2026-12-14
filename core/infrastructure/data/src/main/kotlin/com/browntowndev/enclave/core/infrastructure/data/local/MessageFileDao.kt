@@ -1,25 +1,3 @@
-@file:Suppress(
-    "MaxLineLength",
-    "MagicNumber",
-    "UnusedPrivateProperty",
-    "UnusedParameter",
-    "TooManyFunctions",
-    "ComplexCondition",
-    "LargeClass",
-    "CyclomaticComplexMethod",
-    "SwallowedException",
-    "InstanceOfCheckForException",
-    "ThrowsCount",
-    "NestedBlockDepth",
-    "ReturnCount",
-    "LoopWithTooManyJumpStatements",
-    "FunctionNaming",
-    "LongMethod",
-    "MatchingDeclarationName",
-    "UnusedPrivateMember",
-    "LongParameterList",
-)
-
 package com.browntowndev.enclave.core.infrastructure.data.local
 
 import androidx.room.Dao
@@ -74,7 +52,12 @@ interface MessageFileDao {
     )
 
     @Query(
-        "UPDATE message_file SET sync_status = 'UPLOADED', remote_url = :remoteUrl, staging_remote_url = NULL, pending_sync = 1, updated_at = :timestamp WHERE id = :id",
+        """
+        UPDATE message_file
+        SET sync_status = 'UPLOADED', remote_url = :remoteUrl, staging_remote_url = NULL,
+            pending_sync = 1, updated_at = :timestamp
+        WHERE id = :id
+        """,
     )
     suspend fun markUploaded(
         id: String,
@@ -86,7 +69,11 @@ interface MessageFileDao {
     suspend fun purgeDeleted(ids: List<String>)
 
     @Query(
-        "UPDATE message_file SET deleted = 1, sync_status = 'PENDING_UPLOAD', updated_at = :timestamp WHERE message_id = :messageId AND deleted = 0",
+        """
+        UPDATE message_file
+        SET deleted = 1, sync_status = 'PENDING_UPLOAD', updated_at = :timestamp
+        WHERE message_id = :messageId AND deleted = 0
+        """,
     )
     suspend fun softDeleteByMessageId(
         messageId: MessageId,
@@ -94,7 +81,11 @@ interface MessageFileDao {
     )
 
     @Query(
-        "UPDATE message_file SET deleted = 1, sync_status = 'PENDING_UPLOAD', updated_at = :timestamp WHERE message_id IN (SELECT id FROM message WHERE chat_id = :chatId) AND deleted = 0",
+        """
+        UPDATE message_file
+        SET deleted = 1, sync_status = 'PENDING_UPLOAD', updated_at = :timestamp
+        WHERE message_id IN (SELECT id FROM message WHERE chat_id = :chatId) AND deleted = 0
+        """,
     )
     suspend fun softDeleteByChatId(
         chatId: ChatId,

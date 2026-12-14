@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.llama
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -18,6 +20,7 @@ class LlamaModelLifecycleTest {
                 compressContext = compress,
                 getState = { null },
                 setState = { true },
+                loggingPort = FakeLoggingPort(),
             )
         lifecycle.loaded.set(true)
         lifecycle.lastPromptTokens = 10
@@ -42,6 +45,7 @@ class LlamaModelLifecycleTest {
                 compressContext = compress,
                 getState = { null },
                 setState = { true },
+                loggingPort = FakeLoggingPort(),
             )
         lifecycle.loaded.set(true)
         lifecycle.lastPromptTokens = 60

@@ -190,7 +190,8 @@ open class GenerateMediaUseCase
             val createdAt =
                 when (request.origin) {
                     MediaGenerationOrigin.CHAT_TOOL -> clock.currentTimeMillis()
-                    MediaGenerationOrigin.STUDIO_FOREGROUND -> baseTime!! + index
+                    MediaGenerationOrigin.STUDIO_FOREGROUND ->
+                        requireNotNull(baseTime) { "Studio foreground generation requires a base time" } + index
                 }
             return GeneratedMediaAsset(
                 id = id,

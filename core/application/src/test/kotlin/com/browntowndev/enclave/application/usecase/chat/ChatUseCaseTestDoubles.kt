@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
@@ -14,7 +16,7 @@ internal class FakeCreateUserMessageUseCase :
         FakeTransactionProvider(),
         FakeMessagePort(),
         FakeChatPort(),
-    ) {
+        clock = SystemClock(),) {
     val calls = mutableListOf<Message>()
     var result: UserPromptResult? = null
 

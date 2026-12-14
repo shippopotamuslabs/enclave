@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
 import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
@@ -153,6 +154,7 @@ object TitleGenHarnessDiagnostics {
             session.use { openSession ->
                 val generation =
                     runTitleGeneration(
+                        loggingPort = LogcatLoggingPort,
                         session = openSession,
                         tokenizer = tokenizer,
                         config = config,
@@ -196,7 +198,7 @@ object TitleGenHarnessDiagnostics {
                 )
             }
         } catch (e: Exception) {
-            Log.w(LOG_TAG, "Harness run failed", e)
+            LogcatLoggingPort.warning(LOG_TAG, "Harness run failed", e)
             Report(
                 userPrompt = userPrompt,
                 encoderPath = resolvedEncoderPath,
@@ -318,4 +320,58 @@ object TitleGenHarnessDiagnostics {
     }
 
     private const val CONFIG_ASSET_PATH = "models/chat_title_generator/model_config.json"
+}
+
+/**
+ * Harness-only [LoggingPort] that forwards straight to logcat (ENC-777).
+ * The title-gen harness runs from debug/instrumentation entry points with no
+ * Hilt graph, so there is no injected port to use; this bridge is the
+ * harness's bootstrap adapter and the reason this file is excluded from
+ * ForbiddenDirectAndroidLog in config/detekt/detekt.yml.
+ */
+internal object LogcatLoggingPort : LoggingPort {
+    override fun debug(
+        tag: String,
+        message: String,
+    ) {
+        Log.d(tag, message)
+    }
+
+    override fun info(
+        tag: String,
+        message: String,
+    ) {
+        Log.i(tag, message)
+    }
+
+    override fun warning(
+        tag: String,
+        message: String,
+    ) {
+        Log.w(tag, message)
+    }
+
+    override fun warning(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+    ) {
+        Log.w(tag, message, throwable)
+    }
+
+    override fun error(
+        tag: String,
+        message: String,
+        throwable: Throwable?,
+    ) {
+        Log.e(tag, message, throwable)
+    }
+
+    override fun recordExceptionalFailure(
+        tag: String,
+        message: String,
+        throwable: Throwable,
+    ) {
+        Log.e(tag, message, throwable)
+    }
 }

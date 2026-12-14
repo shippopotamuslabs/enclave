@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+
 import android.content.Context
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
@@ -251,7 +253,7 @@ class FakeXaiImageGenerationAdapter : XaiImageGenerationAdapter(FakeOpenAiClient
 }
 
 class FakeFalImageGenerationAdapter :
-    FalImageGenerationAdapter(FakeFalService(), FakeFalOutputSchemaResolver(), 0L) {
+    FalImageGenerationAdapter(FakeFalService(), FakeFalOutputSchemaResolver(), 0L, FakeLoggingPort()) {
     data class Call(
         val prompt: String,
         val apiKey: String,
@@ -357,7 +359,7 @@ class FakeXaiVideoGenerationAdapter : XaiVideoGenerationAdapter(OkHttpClient(), 
 }
 
 class FakeFalVideoGenerationAdapter :
-    FalVideoGenerationAdapter(FakeFalService(), FakeFalOutputSchemaResolver(), 0L) {
+    FalVideoGenerationAdapter(FakeFalService(), FakeFalOutputSchemaResolver(), 0L, FakeLoggingPort()) {
     data class Call(
         val prompt: String,
         val apiKey: String,
@@ -410,7 +412,7 @@ class FakeGoogleMusicGenerationAdapter : GoogleMusicGenerationAdapter(FakeGoogle
 }
 
 class FakeFalMusicGenerationAdapter :
-    FalMusicGenerationAdapter(FakeFalService(), FakeFalOutputSchemaResolver(), 0L) {
+    FalMusicGenerationAdapter(FakeFalService(), FakeFalOutputSchemaResolver(), 0L, FakeLoggingPort()) {
     data class Call(
         val prompt: String,
         val apiKey: String,
@@ -512,6 +514,7 @@ class FakeLocalStableDiffusionImageGenerator(
         nativeRuntime = runtime,
         inferenceLockManager = FakeInferenceLockManager(),
         studioRepository = FakeStudioPort(),
+        loggingPort = FakeLoggingPort(),
         dispatcher = Dispatchers.Unconfined,
     ) {
     data class Call(

@@ -99,7 +99,6 @@ fun FullscreenMediaViewer(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Fullscreen media light", showBackground = true)
 @Composable
 private fun FullscreenMediaViewerLightPreview() {
@@ -108,7 +107,6 @@ private fun FullscreenMediaViewerLightPreview() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Fullscreen media dark", showBackground = true)
 @Composable
 private fun FullscreenMediaViewerDarkPreview() {

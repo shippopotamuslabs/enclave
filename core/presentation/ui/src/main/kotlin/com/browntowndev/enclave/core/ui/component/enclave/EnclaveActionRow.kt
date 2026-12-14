@@ -55,7 +55,6 @@ fun EnclaveActionRow(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveActionRowPreview() {

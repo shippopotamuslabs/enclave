@@ -529,8 +529,9 @@ class LlamaInferenceServiceImpl
                     // Stop the native llama.cpp engine if still generating
                     try {
                         sessionManager.stopCurrentGeneration()
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
                         // Best-effort stop; engine may already be idle or shut down
+                        loggingPort.warning(TAG, "Failed to stop current generation", e)
                     }
                     // Clean up temp files created for this prompt
                     if (options.imageUris.isNotEmpty()) {

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.llama
 
-import android.util.Log
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 
 /**
@@ -46,6 +46,7 @@ internal object LlamaGenerationSession {
     }
 
     fun createTokenCallback(
+        loggingPort: LoggingPort,
         emit: (GenerationEvent) -> kotlinx.coroutines.channels.ChannelResult<Unit>,
         onGenerationComplete: (promptTokens: Int, generatedTokens: Int, fullText: String) -> Unit,
         onTerminal: () -> Unit,
@@ -67,7 +68,7 @@ internal object LlamaGenerationSession {
             ) {
                 if (isClosed) return
                 isClosed = true
-                Log.i(TAG, "Generation complete: $generatedTokens tokens generated")
+                loggingPort.info(TAG, "Generation complete: $generatedTokens tokens generated")
                 val fullText = sb.toString()
                 emit(
                     GenerationEvent.Completed(
