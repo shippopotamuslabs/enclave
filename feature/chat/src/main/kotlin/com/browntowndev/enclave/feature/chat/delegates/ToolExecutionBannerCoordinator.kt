@@ -162,7 +162,17 @@ class ToolExecutionBannerCoordinator
             val toolNameAtFinish = (activeToolNames[event.eventId] ?: "").lowercase()
             val sources =
                 event.resultJson?.let { raw ->
-                    WebSearchResultParser.parse(MessageId("temp"), raw)
+                    when (val outcome = WebSearchResultParser.parse(MessageId("temp"), raw)) {
+                        is WebSearchResultParser.WebSearchParseOutcome.Parsed -> outcome.sources
+                        WebSearchResultParser.WebSearchParseOutcome.NotThisFormat -> emptyList()
+                        is WebSearchResultParser.WebSearchParseOutcome.Malformed -> {
+                            loggingPort.warning(
+                                TAG,
+                                "tool result web search parse malformed reason=${outcome.reason}",
+                            )
+                            emptyList()
+                        }
+                    }
                 } ?: emptyList()
             val artifactId = parseArtifactIdFromResult(event.resultJson)
 

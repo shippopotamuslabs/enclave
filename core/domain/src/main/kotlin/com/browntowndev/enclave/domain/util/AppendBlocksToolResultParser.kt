@@ -5,14 +5,18 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.jsonObject
 
 /**
  * Parses [append_blocks] tool JSON returned by [com.browntowndev.enclave.application.port.inference.ToolExecutorPort].
  *
  * Providers sometimes deliver the payload as a **JSON string** (double-encoded) at the root. The
- * [fullDocument] field may be either a nested JSON object or a **string** containing serialized JSON
- * (defensive parsing for alternate encodings).
+ * [AppendBlocksParseOutcome.Parsed] document field may be either a nested JSON object or a
+ * **string** containing serialized JSON (defensive parsing for alternate encodings).
+ *
+ * Outcomes are explicit: a complete payload decodes to [AppendBlocksParseOutcome.Parsed], an
+ * ordinary not-complete or error result is [AppendBlocksParseOutcome.NotThisFormat], and a
+ * payload that claims completeness but cannot be decoded is
+ * [AppendBlocksParseOutcome.Malformed] with a bounded reason (never raw payload content).
  */
 object AppendBlocksToolResultParser {
     private val json = Json { ignoreUnknownKeys = true }
@@ -23,15 +27,41 @@ object AppendBlocksToolResultParser {
         val documentJson: String,
     )
 
+    sealed interface AppendBlocksParseOutcome {
+        data class Parsed(
+            val artifact: CompleteArtifact,
+        ) : AppendBlocksParseOutcome
+
+        data object NotThisFormat : AppendBlocksParseOutcome
+
+        data class Malformed(
+            val reason: String,
+        ) : AppendBlocksParseOutcome
+    }
+
     @Suppress("ReturnCount")
-    fun parseCompleteArtifact(resultJson: String): CompleteArtifact? {
-        val payload = unwrapToJsonObject(resultJson) ?: return null
-        if ((payload["status"] as? JsonPrimitive)?.content == "error") return null
-        if (!isCompleteFlag(payload["isComplete"])) return null
+    fun parseCompleteArtifact(resultJson: String): AppendBlocksParseOutcome {
+        if (resultJson.isBlank()) return AppendBlocksParseOutcome.NotThisFormat
+        val payload =
+            try {
+                unwrapToJsonObject(resultJson)
+            } catch (_: Exception) {
+                return AppendBlocksParseOutcome.Malformed("invalid JSON payload")
+            } ?: return AppendBlocksParseOutcome.NotThisFormat
+        if ((payload["status"] as? JsonPrimitive)?.content == "error") {
+            return AppendBlocksParseOutcome.NotThisFormat
+        }
+        if (!isCompleteFlag(payload["isComplete"])) return AppendBlocksParseOutcome.NotThisFormat
         val title = (payload["title"] as? JsonPrimitive)?.content ?: "Document"
-        val fullDocElement = payload["fullDocument"] ?: return null
-        val fullDocObject = elementToJsonObject(fullDocElement) ?: return null
-        return CompleteArtifact(title = title, documentJson = fullDocObject.toString())
+        val fullDocElement =
+            payload["fullDocument"]
+                ?: return AppendBlocksParseOutcome.Malformed("complete payload missing fullDocument")
+        val fullDocObject =
+            elementToJsonObject(fullDocElement)
+                ?: return AppendBlocksParseOutcome.Malformed("fullDocument is not a JSON object")
+        return AppendBlocksParseOutcome.Parsed(
+            CompleteArtifact(title = title, documentJson = fullDocObject.toString()),
+        )
     }
 
     private fun isCompleteFlag(element: JsonElement?): Boolean =
@@ -43,16 +73,13 @@ object AppendBlocksToolResultParser {
             else -> false
         }
 
-    private fun unwrapToJsonObject(raw: String): JsonObject? =
-        try {
-            var element: JsonElement = json.parseToJsonElement(raw)
-            while (element is JsonPrimitive && element.isString) {
-                element = json.parseToJsonElement(element.content)
-            }
-            element as? JsonObject
-        } catch (_: Exception) {
-            null
+    private fun unwrapToJsonObject(raw: String): JsonObject? {
+        var element: JsonElement = json.parseToJsonElement(raw)
+        while (element is JsonPrimitive && element.isString) {
+            element = json.parseToJsonElement(element.content)
         }
+        return element as? JsonObject
+    }
 
     private fun elementToJsonObject(element: JsonElement): JsonObject? =
         when (element) {
@@ -60,7 +87,7 @@ object AppendBlocksToolResultParser {
             is JsonPrimitive -> {
                 if (!element.isString) return null
                 try {
-                    json.parseToJsonElement(element.content).jsonObject
+                    json.parseToJsonElement(element.content) as? JsonObject
                 } catch (_: Exception) {
                     null
                 }

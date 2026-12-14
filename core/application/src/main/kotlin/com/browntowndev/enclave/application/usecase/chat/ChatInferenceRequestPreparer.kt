@@ -184,8 +184,7 @@ class ChatInferenceRequestPreparer(
                                         assistantMessageId = assistantMessageId,
                                     )
                                 val searchResult = toolExecutor.execute(searchRequest)
-                                val webSources = WebSearchResultParser.parse(assistantMessageId, searchResult.resultJson)
-                                webSources to searchResult.resultJson
+                                webSearchOutcomePair(assistantMessageId, searchResult.resultJson)
                             }.orDegradedPreRetrieval()
                         } else {
                             emptyList<WebSearchSource>() to null
@@ -221,8 +220,7 @@ class ChatInferenceRequestPreparer(
                                         assistantMessageId = assistantMessageId,
                                     )
                                 val threadResult = toolExecutor.execute(threadRequest)
-                                val xSources = WebSearchResultParser.parse(assistantMessageId, threadResult.resultJson)
-                                xSources to threadResult.resultJson
+                                webSearchOutcomePair(assistantMessageId, threadResult.resultJson)
                             }.orDegradedPreRetrieval()
                         } else if (intentDecision.activateSearchX || requiresXSearch) {
                             suspendRunCatching {
@@ -244,8 +242,7 @@ class ChatInferenceRequestPreparer(
                                             assistantMessageId = assistantMessageId,
                                         )
                                     val searchResult = toolExecutor.execute(searchRequest)
-                                    val xSources = WebSearchResultParser.parse(assistantMessageId, searchResult.resultJson)
-                                    xSources to searchResult.resultJson
+                                    webSearchOutcomePair(assistantMessageId, searchResult.resultJson)
                                 } else {
                                     emptyList<WebSearchSource>() to null
                                 }
@@ -622,6 +619,19 @@ class ChatInferenceRequestPreparer(
             }
         return target?.let { ResolvedImageTarget(userMessageId = it.id, imageUris = it.content.imageUris) }
     }
+
+    private fun webSearchOutcomePair(
+        messageId: MessageId,
+        resultJson: String,
+    ): Pair<List<WebSearchSource>, String?> =
+        when (val outcome = WebSearchResultParser.parse(messageId, resultJson)) {
+            is WebSearchResultParser.WebSearchParseOutcome.Parsed -> outcome.sources to resultJson
+            WebSearchResultParser.WebSearchParseOutcome.NotThisFormat ->
+                emptyList<WebSearchSource>() to resultJson
+            is WebSearchResultParser.WebSearchParseOutcome.Malformed ->
+                // Degraded: malformed pre-retrieval payload yields no sources this turn.
+                emptyList<WebSearchSource>() to null
+        }
 
     private fun Result<Pair<List<WebSearchSource>, String?>>.orDegradedPreRetrieval(): Pair<List<WebSearchSource>, String?> =
         getOrElse { error ->

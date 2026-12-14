@@ -90,7 +90,31 @@ object NativeToolResultFormatter {
                 resultJson
             }
         } catch (_: Exception) {
+            degradedTruncate(resultJson, contextWindowTokens, estimatedUsedTokens, bufferTokens)
+        }
+    }
+
+    /**
+     * Last-resort truncation when structured truncation fails: the over-budget
+     * input must never be returned as if truncated, so fall back to a hard
+     * substring within the same character budget (or the input itself when it
+     * already fits, e.g. short invalid JSON).
+     */
+    private fun degradedTruncate(
+        resultJson: String,
+        contextWindowTokens: Int,
+        estimatedUsedTokens: Int,
+        bufferTokens: Int,
+    ): String {
+        val availableTokens = contextWindowTokens - estimatedUsedTokens - bufferTokens
+        if (availableTokens <= 0) {
+            return """{"error": "cannot read page, context window too full"}"""
+        }
+        val maxChars = maxOf(100, availableTokens * 4)
+        return if (resultJson.length <= maxChars) {
             resultJson
+        } else {
+            resultJson.take(maxChars) + "... (truncated for context)"
         }
     }
 

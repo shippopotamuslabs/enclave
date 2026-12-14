@@ -672,15 +672,24 @@ class LiveVoiceCoordinator
                                 }
                             if (generation != sessionGeneration) return@launch
                             taintTracker.recordToolCompleted(event.name)
-                            WebSearchResultParser
-                                .parse(
+                            when (val outcome =
+                                WebSearchResultParser.parse(
                                     messageId = assistantMessageId,
                                     resultJson = result.resultJson,
-                                ).forEach { source ->
-                                    if (turnWebSearchSources.none { it.url == source.url }) {
-                                        turnWebSearchSources.add(source)
+                                )) {
+                                is WebSearchResultParser.WebSearchParseOutcome.Parsed ->
+                                    outcome.sources.forEach { source ->
+                                        if (turnWebSearchSources.none { it.url == source.url }) {
+                                            turnWebSearchSources.add(source)
+                                        }
                                     }
-                                }
+                                WebSearchResultParser.WebSearchParseOutcome.NotThisFormat -> Unit
+                                is WebSearchResultParser.WebSearchParseOutcome.Malformed ->
+                                    loggingPort.warning(
+                                        TAG,
+                                        "Live Voice web search result malformed reason=${outcome.reason}",
+                                    )
+                            }
                             session?.sendToolResult(event.callId, event.name, result.resultJson)
                         } catch (e: CancellationException) {
                             throw e

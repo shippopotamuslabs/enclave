@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
+import kotlinx.coroutines.CancellationException
 
 internal class PersistAccumulatedChatMessagesUseCase(
     private val chatRepository: ChatPort,
@@ -41,10 +42,18 @@ internal class PersistAccumulatedChatMessagesUseCase(
                 telemetry = accumulator.telemetryRows.toList(),
             )
 
-            // Generate and save embedding for the assistant message
+            // Generate and save embedding for the assistant message. Embedding
+            // failure is degraded (message stays saved without an embedding) and
+            // must not be misreported as a persistence failure by callers.
             if (content.isNotBlank()) {
-                val embedding = embeddingEngine.getEmbedding(content)
-                messageRepository.saveEmbedding(accumulator.messageId, embedding)
+                try {
+                    val embedding = embeddingEngine.getEmbedding(content)
+                    messageRepository.saveEmbedding(accumulator.messageId, embedding)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Degraded: assistant message saved without embedding.
+                }
             }
         }
 
@@ -52,7 +61,13 @@ internal class PersistAccumulatedChatMessagesUseCase(
         // The extract tool may have called markExtracted before sources were persisted,
         // so the DAO update was a no-op. Now that sources exist in the DB, apply the flags.
         if (extractedUrls.isNotEmpty()) {
-            chatRepository.markWebSearchSourcesExtracted(extractedUrls.toList())
+            try {
+                chatRepository.markWebSearchSourcesExtracted(extractedUrls.toList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Degraded: messages saved; extracted flags may lag until next persist.
+            }
         }
     }
 

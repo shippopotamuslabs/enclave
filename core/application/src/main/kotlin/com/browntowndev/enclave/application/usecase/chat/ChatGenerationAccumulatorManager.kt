@@ -143,6 +143,19 @@ internal class ChatGenerationAccumulatorManager(
                     currentState = MessageState.COMPLETE
                 }
             }
+
+            is MessageGenerationState.CompletedButNotSaved -> {
+                // Persistence failed for the whole turn, so every accumulated
+                // message is flagged not-saved while keeping its generated content.
+                if (_messages.isEmpty()) {
+                    getOrCreateAccumulator(state.modelType)
+                }
+                _messages.values.forEach { accumulator ->
+                    accumulator.completedButNotSaved = true
+                    accumulator.isComplete = true
+                    accumulator.currentState = MessageState.COMPLETE
+                }
+            }
         }
 
         return toMessagesState()
@@ -170,6 +183,7 @@ internal class ChatGenerationAccumulatorManager(
                         isComplete = messageSnapshot.isComplete
                         currentState = messageSnapshot.messageState
                         failureErrorCategory = messageSnapshot.failureErrorCategory
+                        completedButNotSaved = messageSnapshot.completedButNotSaved
                     }
                 }
 
@@ -288,6 +302,7 @@ internal class MessageAccumulator(
     currentState: MessageState = MessageState.PROCESSING,
     pipelineStep: PipelineStep? = null,
     failureErrorCategory: ChatInferenceErrorCategory? = null,
+    completedButNotSaved: Boolean = false,
     webSearchSources: MutableList<WebSearchSource> = mutableListOf(),
     artifacts: MutableList<ArtifactGenerationRequest> = mutableListOf(),
     generatedMediaUris: MutableList<String> = mutableListOf(),
@@ -366,6 +381,14 @@ internal class MessageAccumulator(
         }
 
     var failureErrorCategory: ChatInferenceErrorCategory? = failureErrorCategory
+        set(value) {
+            if (field != value) {
+                field = value
+                markScalarDirty()
+            }
+        }
+
+    var completedButNotSaved: Boolean = completedButNotSaved
         set(value) {
             if (field != value) {
                 field = value
@@ -638,6 +661,7 @@ internal class MessageAccumulator(
             transcriptSegments = toTranscriptSegments(finalizeOpenThinking = shouldFinalizeOpenThinking),
             telemetryRows = telemetryRows.toList(),
             failureErrorCategory = failureErrorCategory,
+            completedButNotSaved = completedButNotSaved,
         ).also { snapshot ->
             cachedSnapshot = snapshot
             cachedSnapshotVersion = snapshotVersion

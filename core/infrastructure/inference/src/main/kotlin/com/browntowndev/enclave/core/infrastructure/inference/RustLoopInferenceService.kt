@@ -1069,33 +1069,50 @@ class RustLoopInferenceService(
     ) {
         if (toolName == ToolDefinition.WEB_SEARCH.name || toolName == ToolDefinition.X_SEARCH.name) {
             val assistantMessageId = options.assistantMessageId ?: return
-            val sources = WebSearchResultParser.parse(assistantMessageId, resultJson)
-            if (sources.isNotEmpty()) {
-                emit(InferenceEvent.WebSearchResults(sources, modelType))
+            when (val outcome = WebSearchResultParser.parse(assistantMessageId, resultJson)) {
+                is WebSearchResultParser.WebSearchParseOutcome.Parsed -> {
+                    if (outcome.sources.isNotEmpty()) {
+                        emit(InferenceEvent.WebSearchResults(outcome.sources, modelType))
+                    }
+                }
+                WebSearchResultParser.WebSearchParseOutcome.NotThisFormat -> Unit
+                is WebSearchResultParser.WebSearchParseOutcome.Malformed ->
+                    loggingPort.warning(TAG, "web search result malformed reason=${outcome.reason}")
             }
         }
 
         if (toolName == ToolDefinition.APPEND_BLOCKS.name) {
-            AppendBlocksToolResultParser.parseCompleteArtifact(resultJson)?.let { complete ->
-                val artifactId =
-                    runCatching {
-                        val args = Json.parseToJsonElement(argumentsJson).jsonObject
-                        args["artifactId"]?.jsonPrimitive?.content
-                            ?: args["artifact_id"]?.jsonPrimitive?.content
-                    }.getOrNull() ?: return@let
-                emit(
-                    InferenceEvent.Artifacts(
-                        artifacts =
-                            listOf(
-                                ArtifactGenerationRequest(
-                                    artifactId = artifactId,
-                                    title = complete.title,
-                                    content = complete.documentJson,
-                                ),
+            when (val outcome = AppendBlocksToolResultParser.parseCompleteArtifact(resultJson)) {
+                is AppendBlocksToolResultParser.AppendBlocksParseOutcome.Parsed -> {
+                    val artifactId =
+                        try {
+                            val args = Json.parseToJsonElement(argumentsJson).jsonObject
+                            args["artifactId"]?.jsonPrimitive?.content
+                                ?: args["artifact_id"]?.jsonPrimitive?.content
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    if (artifactId != null) {
+                        emit(
+                            InferenceEvent.Artifacts(
+                                artifacts =
+                                    listOf(
+                                        ArtifactGenerationRequest(
+                                            artifactId = artifactId,
+                                            title = outcome.artifact.title,
+                                            content = outcome.artifact.documentJson,
+                                        ),
+                                    ),
+                                modelType = modelType,
                             ),
-                        modelType = modelType,
-                    ),
-                )
+                        )
+                    }
+                }
+                AppendBlocksToolResultParser.AppendBlocksParseOutcome.NotThisFormat -> Unit
+                is AppendBlocksToolResultParser.AppendBlocksParseOutcome.Malformed ->
+                    loggingPort.warning(TAG, "append_blocks result malformed reason=${outcome.reason}")
             }
         }
 
@@ -1103,17 +1120,24 @@ class RustLoopInferenceService(
             toolName == ToolDefinition.GENERATE_VIDEO.name ||
             toolName == ToolDefinition.GENERATE_MUSIC.name
         ) {
-            val mediaResult = MediaResultParser.parse(resultJson)
-            if (mediaResult.uris.isNotEmpty()) {
-                emit(
-                    InferenceEvent.Media(
-                        mediaUris = mediaResult.uris,
-                        mediaIds = mediaResult.ids,
-                        mediaTypes = mediaResult.types,
-                        prompts = mediaResult.prompts,
-                        modelType = modelType,
-                    ),
-                )
+            when (val outcome = MediaResultParser.parse(resultJson)) {
+                is MediaResultParser.MediaParseOutcome.Parsed -> {
+                    val mediaResult = outcome.result
+                    if (mediaResult.uris.isNotEmpty()) {
+                        emit(
+                            InferenceEvent.Media(
+                                mediaUris = mediaResult.uris,
+                                mediaIds = mediaResult.ids,
+                                mediaTypes = mediaResult.types,
+                                prompts = mediaResult.prompts,
+                                modelType = modelType,
+                            ),
+                        )
+                    }
+                }
+                MediaResultParser.MediaParseOutcome.NotThisFormat -> Unit
+                is MediaResultParser.MediaParseOutcome.Malformed ->
+                    loggingPort.warning(TAG, "media result malformed reason=${outcome.reason}")
             }
         }
     }

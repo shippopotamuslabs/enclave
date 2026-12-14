@@ -11,8 +11,9 @@ import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 sealed interface MessageGenerationState {
     /**
      * Returns `true` if this state represents a terminal event that signals
-     * the end of the generation stream. [Finished], [Failed], and [Blocked]
-     * are terminal; all other states (including [StepCompleted]) are not.
+     * the end of the generation stream. [Finished], [Failed], [Blocked], and
+     * [CompletedButNotSaved] are terminal; all other states (including
+     * [StepCompleted]) are not.
      *
      * Pipeline consumers that also treat [StepCompleted] with a terminal
      * [PipelineStep] as a completion signal should use a local extension
@@ -24,6 +25,7 @@ sealed interface MessageGenerationState {
                 is Finished -> true
                 is Failed -> true
                 is Blocked -> true
+                is CompletedButNotSaved -> true
                 else -> false
             }
 
@@ -55,6 +57,16 @@ sealed interface MessageGenerationState {
 
     data class Finished(
         val modelType: ModelType,
+    ) : MessageGenerationState
+
+    /**
+     * Generation completed but final persistence failed, so the turn's
+     * messages were not saved. Distinct from [Failed]: generation itself
+     * succeeded. Terminal; [error] carries the persistence cause.
+     */
+    data class CompletedButNotSaved(
+        val modelType: ModelType,
+        val error: Throwable,
     ) : MessageGenerationState
 
     data class Blocked(
@@ -109,7 +121,7 @@ sealed interface MessageGenerationState {
 /**
  * Pipeline-specific terminal check: treats [MessageGenerationState.StepCompleted] with
  * [PipelineStep.FINAL] as terminal, in addition to the base [MessageGenerationState.isTerminal]
- * states ([Finished], [Failed], [Blocked]).
+ * states ([Finished], [Failed], [Blocked], [CompletedButNotSaved]).
  */
 val MessageGenerationState.isPipelineTerminal: Boolean
     get() =

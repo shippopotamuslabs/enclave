@@ -233,6 +233,9 @@ class FakeChatPort(
     /** Thinking-raw values of each [persistAllMessageData] call, parallel to [persistAllMessageDataCalls] (ENC-28). */
     val persistAllMessageDataThinkingRaw = mutableListOf<String?>()
 
+    /** When set, [persistAllMessageData] records the call then throws this (ENC-274). */
+    var persistAllMessageDataFailure: Throwable? = null
+
     override suspend fun persistAllMessageData(
         messageId: MessageId,
         modelType: ModelType,
@@ -258,6 +261,7 @@ class FakeChatPort(
         persistAllMessageDataTelemetryCalls += telemetry
         persistAllMessageDataModelTypes += modelType
         persistAllMessageDataThinkingRaw += thinkingRaw
+        persistAllMessageDataFailure?.let { throw it }
         updateMessage(messageId) {
             it.copy(
                 content = Content(

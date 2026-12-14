@@ -157,6 +157,33 @@ class ChatGenerationProgressPersisterTest {
             assertTrue(chatRepository.persistAllMessageDataCalls.isEmpty())
         }
 
+    @Test
+    fun `applyState marks completed but not saved when terminal persist fails`() =
+        runTest {
+            val chatRepository =
+                FakeChatPort().apply { persistAllMessageDataFailure = IllegalStateException("db write failed") }
+            val session =
+                ChatGenerationProgressPersister(
+                    chatRepository = chatRepository,
+                    messageRepository = FakeMessagePort(),
+                    embeddingEngine = FakeEmbeddingEngine(),
+                    extractedUrlTracker = FakeExtractedUrlTracker(),
+                ).startSession(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                )
+
+            session.applyState(MessageGenerationState.GeneratingText("hello", ModelType.FAST))
+            val accumulated = session.applyState(MessageGenerationState.Finished(ModelType.FAST))
+
+            val snapshot = accumulated.messages.getValue(MessageId("assistant"))
+            assertTrue(snapshot.completedButNotSaved)
+            assertTrue(snapshot.isComplete)
+            assertEquals("hello", snapshot.content)
+        }
+
     private class FakeExtractedUrlTracker : ExtractedUrlTrackerPort {
         override val urls: Set<String> = emptySet()
 

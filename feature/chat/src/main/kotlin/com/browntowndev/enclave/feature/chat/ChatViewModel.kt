@@ -375,6 +375,12 @@ class ChatViewModel
             }
 
             viewModelScope.launch {
+                inferenceOrchestrator.messageNotSavedFailures.collect {
+                    _chatErrorMessages.send(R.string.chat_response_not_saved)
+                }
+            }
+
+            viewModelScope.launch {
                 combine(
                     dbMessagesFlow,
                     inferenceOrchestrator.optimisticUserMessage,

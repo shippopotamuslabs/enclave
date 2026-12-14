@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
+import kotlinx.coroutines.CancellationException
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
@@ -52,16 +53,20 @@ class ChatGenerationProgressSession internal constructor(
 ) {
     suspend fun applyState(state: MessageGenerationState): AccumulatedMessages {
         markExtractedSources()
-        val accumulatedMessages = accumulatorManager.reduce(state)
+        var accumulatedMessages = accumulatorManager.reduce(state)
         if (state is MessageGenerationState.WebSearchSourcesAttached && state.sources.isNotEmpty()) {
             chatRepository.persistWebSearchSources(
                 messageId = state.sources.first().messageId,
                 sources = state.sources,
             )
         }
-        if (state.isTerminal) {
-            persistAccumulatedMessages()
-            extractedUrlTracker.clear()
+        // CompletedButNotSaved is terminal but already known unsaved: never re-persist it.
+        if (state.isTerminal && state !is MessageGenerationState.CompletedButNotSaved) {
+            if (persistOrMarkNotSaved()) {
+                extractedUrlTracker.clear()
+            } else {
+                accumulatedMessages = accumulatorManager.toMessagesState()
+            }
         }
         return accumulatedMessages
     }
@@ -71,8 +76,9 @@ class ChatGenerationProgressSession internal constructor(
     suspend fun flush(markIncompleteAsCancelled: Boolean) {
         if (markIncompleteAsCancelled) {
             accumulatorManager.markIncompleteAsCancelled()
-            persistAccumulatedMessages()
-            extractedUrlTracker.clear()
+            if (persistOrMarkNotSaved()) {
+                extractedUrlTracker.clear()
+            }
             return
         }
 
@@ -80,8 +86,29 @@ class ChatGenerationProgressSession internal constructor(
         if (accumulatorManager.messages.values.any { accumulator -> !accumulator.isComplete }) return
 
         markExtractedSources()
-        persistAccumulatedMessages()
-        extractedUrlTracker.clear()
+        if (persistOrMarkNotSaved()) {
+            extractedUrlTracker.clear()
+        }
+    }
+
+    /**
+     * Persists accumulated messages. On failure (other than cancellation, which
+     * propagates) marks the turn [MessageGenerationState.CompletedButNotSaved]
+     * instead of losing the failure silently. Returns true when saved.
+     * Embedding-only failures are already degraded inside the persist use case.
+     */
+    private suspend fun persistOrMarkNotSaved(): Boolean {
+        try {
+            persistAccumulatedMessages()
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val modelType =
+                accumulatorManager.messages.values.firstOrNull()?.modelType ?: return false
+            accumulatorManager.reduce(MessageGenerationState.CompletedButNotSaved(modelType, e))
+            return false
+        }
     }
 
     private suspend fun persistAccumulatedMessages() {

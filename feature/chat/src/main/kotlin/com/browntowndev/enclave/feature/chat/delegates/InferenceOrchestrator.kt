@@ -78,6 +78,9 @@ open class InferenceOrchestrator
         private val _promptTooLargeFailures = Channel<PromptTooLargeFailure>(Channel.BUFFERED)
         val promptTooLargeFailures: Flow<PromptTooLargeFailure> = _promptTooLargeFailures.receiveAsFlow()
 
+        private val _messageNotSavedFailures = Channel<MessageNotSavedFailure>(Channel.BUFFERED)
+        val messageNotSavedFailures: Flow<MessageNotSavedFailure> = _messageNotSavedFailures.receiveAsFlow()
+
         open fun clearOptimisticUser() {
             _optimisticUserMessage.value = null
         }
@@ -180,6 +183,7 @@ open class InferenceOrchestrator
                             ),
                         ) {
                             var compactionFailureReported = false
+                            var notSavedFailureReported = false
                             var hasCompletedResponse = false
                             chatUseCases
                                 .generateChatResponse(
@@ -203,6 +207,10 @@ open class InferenceOrchestrator
                                         compactionFailureReported = true
                                         _promptTooLargeFailures.send(PromptTooLargeFailure(prompt = input))
                                     }
+                                    if (!notSavedFailureReported && accumulatedMessages.hasNotSavedMessage()) {
+                                        notSavedFailureReported = true
+                                        _messageNotSavedFailures.send(MessageNotSavedFailure(chatId = userResult.chatId))
+                                    }
                                     hasCompletedResponse =
                                         accumulatedMessages.messages.values.any { it.isComplete }
                                 }
@@ -211,11 +219,15 @@ open class InferenceOrchestrator
                             // after starting the service. The actual response is published via
                             // the snapshot port — observe it for the completed message.
                             if (!hasCompletedResponse && settings.backgroundInferenceEnabled) {
-                                activeChatTurnSnapshotUseCase.observe(turnKey)
-                                    .firstOrNull { snapshot ->
-                                        snapshot?.messages?.values
-                                            ?.any { it.isComplete } == true
-                                    }
+                                val terminalSnapshot =
+                                    activeChatTurnSnapshotUseCase.observe(turnKey)
+                                        .firstOrNull { snapshot ->
+                                            snapshot?.messages?.values
+                                                ?.any { it.isComplete } == true
+                                        }
+                                if (terminalSnapshot?.hasNotSavedMessage() == true) {
+                                    _messageNotSavedFailures.send(MessageNotSavedFailure(chatId = userResult.chatId))
+                                }
                             }
                         }
                 }
@@ -349,6 +361,13 @@ open class InferenceOrchestrator
 data class PromptTooLargeFailure(
     val prompt: String,
 )
+
+data class MessageNotSavedFailure(
+    val chatId: ChatId,
+)
+
+private fun AccumulatedMessages.hasNotSavedMessage(): Boolean =
+    messages.values.any { snapshot -> snapshot.completedButNotSaved }
 
 private fun AccumulatedMessages.hasCompactionFailure(): Boolean =
     messages.values.any { snapshot ->

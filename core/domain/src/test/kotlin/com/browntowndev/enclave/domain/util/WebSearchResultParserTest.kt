@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.util.WebSearchResultParser.WebSearchParseOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -21,7 +22,7 @@ class WebSearchResultParserTest {
             }
             """.trimIndent()
         val messageId = MessageId("msg1")
-        val sources = WebSearchResultParser.parse(messageId, json)
+        val sources = (WebSearchResultParser.parse(messageId, json) as WebSearchParseOutcome.Parsed).sources
 
         assertEquals(1, sources.size)
         assertEquals("Example", sources[0].title)
@@ -45,7 +46,7 @@ class WebSearchResultParserTest {
             ]
             """.trimIndent()
         val messageId = MessageId("msg1")
-        val sources = WebSearchResultParser.parse(messageId, json)
+        val sources = (WebSearchResultParser.parse(messageId, json) as WebSearchParseOutcome.Parsed).sources
 
         assertEquals(1, sources.size)
         assertEquals("Tester", sources[0].title)
@@ -58,16 +59,37 @@ class WebSearchResultParserTest {
     fun `parse handles empty results`() {
         val json = "[]"
         val messageId = MessageId("msg1")
-        val sources = WebSearchResultParser.parse(messageId, json)
+        val sources = (WebSearchResultParser.parse(messageId, json) as WebSearchParseOutcome.Parsed).sources
         assertEquals(0, sources.size)
     }
 
     @Test
-    fun `parse handles invalid json gracefully`() {
-        val json = "invalid"
-        val messageId = MessageId("msg1")
-        val sources = WebSearchResultParser.parse(messageId, json)
-        assertEquals(0, sources.size)
+    fun `parse returns Malformed for invalid json`() {
+        val outcome = WebSearchResultParser.parse(MessageId("msg1"), "{not json")
+        val malformed = outcome as WebSearchParseOutcome.Malformed
+        assertEquals("invalid search result payload", malformed.reason)
+    }
+
+    @Test
+    fun `parse returns NotThisFormat for error shaped object`() {
+        val outcome = WebSearchResultParser.parse(MessageId("msg1"), """{"error":"tool failed"}""")
+        assertEquals(WebSearchParseOutcome.NotThisFormat, outcome)
+    }
+
+    @Test
+    fun `parse returns NotThisFormat for blank payload`() {
+        assertEquals(
+            WebSearchParseOutcome.NotThisFormat,
+            WebSearchResultParser.parse(MessageId("msg1"), ""),
+        )
+    }
+
+    @Test
+    fun `parse returns Malformed when results has unexpected shape`() {
+        val outcome =
+            WebSearchResultParser.parse(MessageId("msg1"), """{"results":{"not":"array"}}""")
+        val malformed = outcome as WebSearchParseOutcome.Malformed
+        assertEquals("invalid search result payload", malformed.reason)
     }
 
     @Test
@@ -115,7 +137,7 @@ class WebSearchResultParserTest {
             }
             """.trimIndent()
         val messageId = MessageId("msg_assistant_1")
-        val sources = WebSearchResultParser.parse(messageId, json)
+        val sources = (WebSearchResultParser.parse(messageId, json) as WebSearchParseOutcome.Parsed).sources
 
         assertEquals(2, sources.size)
         assertEquals("Jane Smith", sources[0].title)

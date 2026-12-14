@@ -27,6 +27,7 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -136,6 +137,7 @@ open class GenerateChatResponseUseCase
                         emit(accumulatedMessages)
                     }
                 } finally {
+                    var notSavedSnapshot: AccumulatedMessages? = null
                     try {
                         withContext(NonCancellable + Dispatchers.IO) {
                             if (!shouldSkipFinalPersistenceForBackgroundCancellation(
@@ -188,24 +190,48 @@ open class GenerateChatResponseUseCase
                                     accumulatorManager.reconcileWithSnapshot(snapshot)
                                 }
 
-                                persistAccumulatedMessages(accumulatorManager)
+                                val persistenceError =
+                                    suspendRunCatching { persistAccumulatedMessages(accumulatorManager) }
+                                        .exceptionOrNull()
 
-                                // Generate and save embedding for the user message
-                                val userMessage = messageRepository.getMessageById(userMessageId)
-                                if (userMessage != null && userMessage.content.text.isNotBlank()) {
-                                    val embedding = embeddingEngine.getEmbedding(userMessage.content.text)
-                                    messageRepository.saveEmbedding(userMessageId, embedding)
+                                if (persistenceError == null) {
+                                    // Messages saved. User-message embedding failure is
+                                    // degraded (tolerated) and is not a persistence failure.
+                                    suspendRunCatching {
+                                        val userMessage = messageRepository.getMessageById(userMessageId)
+                                        if (userMessage != null && userMessage.content.text.isNotBlank()) {
+                                            val embedding = embeddingEngine.getEmbedding(userMessage.content.text)
+                                            messageRepository.saveEmbedding(userMessageId, embedding)
+                                        }
+                                    }
+                                    extractedUrlTracker.clear()
+                                } else {
+                                    val modelType =
+                                        accumulatorManager.messages.values.firstOrNull()?.modelType
+                                            ?: defaultModelTypeForMode(mode)
+                                    notSavedSnapshot =
+                                        accumulatorManager.reduce(
+                                            MessageGenerationState.CompletedButNotSaved(
+                                                modelType = modelType,
+                                                error = persistenceError,
+                                            ),
+                                        )
                                 }
-
-                                extractedUrlTracker.clear()
                             }
                         }
-                    } catch (_: Throwable) {
-                        // Degraded: post-turn persistence/embedding failure is tolerated;
-                        // the terminal outcome was already emitted to the collector.
+                    } finally {
+                        if (!backgroundInferenceEnabled) {
+                            inferenceLockManager.forceReleaseOnDeviceLock()
+                        }
                     }
-                    if (!backgroundInferenceEnabled) {
-                        inferenceLockManager.forceReleaseOnDeviceLock()
+                    notSavedSnapshot?.let { snapshot ->
+                        if (!backgroundInferenceEnabled) {
+                            activeChatTurnSnapshotPort.publish(
+                                key = ActiveChatTurnKey(chatId, assistantMessageId),
+                                snapshot = snapshot,
+                            )
+                        }
+                        emit(snapshot)
                     }
                 }
             }.buffer(FLOW_BUFFER_SIZE).flowOn(Dispatchers.Default)
@@ -421,6 +447,14 @@ open class GenerateChatResponseUseCase
         ) {
             emit(MessageGenerationState.Failed(exception, modelType))
         }
+
+        private fun defaultModelTypeForMode(mode: Mode): ModelType =
+            when (mode) {
+                Mode.FAST -> ModelType.FAST
+                Mode.THINKING -> ModelType.THINKING
+                Mode.COUNCIL -> ModelType.DRAFT_ONE
+                Mode.OTHER -> ModelType.FAST
+            }
 
         private fun shouldSkipFinalPersistenceForBackgroundCancellation(
             mode: Mode,

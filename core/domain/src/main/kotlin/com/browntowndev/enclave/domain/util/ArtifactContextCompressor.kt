@@ -4,6 +4,8 @@ import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -16,12 +18,33 @@ import kotlinx.serialization.json.jsonPrimitive
 object ArtifactContextCompressor {
     private val json = Json { ignoreUnknownKeys = true }
 
+    sealed interface ArtifactCompressionOutcome {
+        /** Compression applied (or no artifact loop was present and history is unchanged). */
+        data class Success(
+            val messages: List<ChatMessage>,
+        ) : ArtifactCompressionOutcome
+
+        /**
+         * A history payload matched the artifact-result pattern but its fields
+         * could not be extracted. Callers keep the original history and record
+         * the failure; [reason] is bounded and carries no payload content.
+         */
+        data class Malformed(
+            val reason: String,
+        ) : ArtifactCompressionOutcome
+    }
+
     /**
      * Compresses the provided history by squashing consecutive APPEND_BLOCKS calls.
      * Retains the literal text of the very last block for continuity.
+     *
+     * History entries that are not JSON artifact results are ordinary chat
+     * content and are skipped silently. A payload that matches the artifact
+     * pattern (success status with a totalBlocks field) but cannot be
+     * extracted yields [ArtifactCompressionOutcome.Malformed] instead.
      */
     @Suppress("NestedBlockDepth")
-    fun compress(history: List<ChatMessage>): List<ChatMessage> {
+    fun compress(history: List<ChatMessage>): ArtifactCompressionOutcome {
         val compressed = mutableListOf<ChatMessage>()
         var appendBlocksFound = false
         var lastBlockText: String? = null
@@ -31,33 +54,39 @@ object ArtifactContextCompressor {
         for (i in history.indices.reversed()) {
             val message = history[i]
             if (message.role == Role.USER) {
-                try {
-                    val payload = json.parseToJsonElement(message.content).jsonObject
-                    if (payload["status"]?.jsonPrimitive?.content == "success" &&
-                        payload.containsKey("totalBlocks")
-                    ) {
-                        if (!appendBlocksFound) {
-                            appendBlocksFound = true
-                            totalBlocks = payload["totalBlocks"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                val payload =
+                    try {
+                        json.parseToJsonElement(message.content) as? JsonObject
+                    } catch (_: Exception) {
+                        // Not JSON: ordinary chat content, plain skip.
+                        null
+                    }
+                if (payload != null &&
+                    (payload["status"] as? JsonPrimitive)?.content == "success" &&
+                    payload.containsKey("totalBlocks")
+                ) {
+                    val parsedTotalBlocks =
+                        (payload["totalBlocks"] as? JsonPrimitive)?.content?.toIntOrNull()
+                            ?: return ArtifactCompressionOutcome.Malformed("totalBlocks is not an integer")
+                    if (!appendBlocksFound) {
+                        appendBlocksFound = true
+                        totalBlocks = parsedTotalBlocks
 
-                            // Try to extract the last block text from the arguments of the matching assistant message
-                            // if it's not in the result itself.
-                            // Actually, let's look at the assistant message BEFORE this result.
-                            if (i > 0) {
-                                val assistantMessage = history[i - 1]
-                                if (assistantMessage.role == Role.ASSISTANT) {
-                                    lastBlockText = extractLastBlockTextFromAssistant(assistantMessage.content)
-                                }
+                        // Try to extract the last block text from the arguments of the matching assistant message
+                        // if it's not in the result itself.
+                        // Actually, let's look at the assistant message BEFORE this result.
+                        if (i > 0) {
+                            val assistantMessage = history[i - 1]
+                            if (assistantMessage.role == Role.ASSISTANT) {
+                                lastBlockText = extractLastBlockTextFromAssistant(assistantMessage.content)
                             }
                         }
                     }
-                } catch (_: Exception) {
-                    // Not a JSON result or doesn't match artifact pattern
                 }
             }
         }
 
-        if (!appendBlocksFound) return history
+        if (!appendBlocksFound) return ArtifactCompressionOutcome.Success(history)
 
         // Build the compressed history
         var inAppendLoop = false
@@ -82,7 +111,7 @@ object ArtifactContextCompressor {
             }
         }
 
-        return compressed
+        return ArtifactCompressionOutcome.Success(compressed)
     }
 
     private fun isAppendBlocksMessage(message: ChatMessage): Boolean {
