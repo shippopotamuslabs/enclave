@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.chat
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -16,6 +15,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -79,7 +79,7 @@ fun ChatRoute(
     val exportSheet = uiState.artifactExportSheet
 
     uiState.cacSession.pendingStartConfirm?.let { confirm ->
-        AlertDialog(
+        EnclaveAlertDialog(
             onDismissRequest = { viewModel.onCacStartDismissed() },
             title = { Text(text = stringResource(R.string.cac_confirm_title)) },
             text = {
@@ -108,7 +108,7 @@ fun ChatRoute(
     }
 
     uiState.pendingOutboundToolConfirmation?.let { pending ->
-        AlertDialog(
+        EnclaveAlertDialog(
             onDismissRequest = { viewModel.onDenyOutboundToolConfirmation(pending.requestId) },
             title = { Text(text = stringResource(R.string.outbound_tool_confirm_title)) },
             text = {
@@ -136,7 +136,7 @@ fun ChatRoute(
             viewModel.onCancelSharedChatImport()
             onSharedChatImportCancelled()
         }
-        AlertDialog(
+        EnclaveAlertDialog(
             onDismissRequest = { if (!pendingImport.isImporting) cancelImport() },
             title = { Text(text = stringResource(R.string.shared_chat_import_confirm_title)) },
             text = {

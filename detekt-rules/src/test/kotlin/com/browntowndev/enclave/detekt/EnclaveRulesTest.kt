@@ -43,16 +43,7 @@ class EnclaveRulesTest {
     private fun materialChromeFindings(
         relativeDir: String,
         code: String,
-    ): Int {
-        val dir = Files.createTempDirectory("enclave-detekt")
-        val file = dir.resolve("$relativeDir/Probe.kt")
-        Files.createDirectories(file.parent)
-        Files.writeString(file, code)
-        val ktFile = KtCompiler().compile(file.parent, file)
-        val rule = ForbiddenMaterialComposeInFeatures(Config.empty)
-        rule.visitFile(ktFile)
-        return rule.findings.size
-    }
+    ): Int = countFindings(ForbiddenMaterialComposeInFeatures(Config.empty), "$relativeDir/Probe.kt", code)
 
     @Test
     fun materialChromeReads_flagChromeColorAndTypographyInFeatures() {
@@ -262,16 +253,8 @@ class EnclaveRulesTest {
         assertTrue(rule.findings.isEmpty())
     }
 
-    private fun jsonEncodingFindings(code: String): Int {
-        val dir = Files.createTempDirectory("enclave-detekt")
-        val file = dir.resolve("core/application/src/main/kotlin/Encoder.kt")
-        Files.createDirectories(file.parent)
-        Files.writeString(file, code)
-        val ktFile = KtCompiler().compile(file.parent, file)
-        val rule = ForbiddenJsonEncodingInApplication(Config.empty)
-        rule.visitFile(ktFile)
-        return rule.findings.size
-    }
+    private fun jsonEncodingFindings(code: String): Int =
+        countFindings(ForbiddenJsonEncodingInApplication(Config.empty), "core/application/src/main/kotlin/Encoder.kt", code)
 
     @Test
     fun jsonEncoding_flagsJsonObjectConstructorInApplicationMain() {
@@ -378,17 +361,6 @@ class EnclaveRulesTest {
     }
 
     // ---- ENC-651 blind-spot fixes ----
-
-    private fun compileSnippet(
-        relativePath: String,
-        code: String,
-    ): org.jetbrains.kotlin.psi.KtFile {
-        val dir = Files.createTempDirectory("enclave-detekt")
-        val file = dir.resolve(relativePath)
-        Files.createDirectories(file.parent)
-        Files.writeString(file, code)
-        return KtCompiler().compile(file.parent, file)
-    }
 
     @Test
     fun pathFilters_exemptRealCoreUiThemeAndComponentPaths() {
@@ -543,12 +515,7 @@ class EnclaveRulesTest {
     private fun nonNullAssertionFindings(
         relativePath: String,
         code: String,
-    ): Int {
-        val ktFile = compileSnippet(relativePath, code)
-        val rule = ForbiddenNonNullAssertion(Config.empty)
-        rule.visitFile(ktFile)
-        return rule.findings.size
-    }
+    ): Int = countFindings(ForbiddenNonNullAssertion(Config.empty), relativePath, code)
 
     @Test
     fun nonNullAssertion_flagsBangBangInMainSources() {
@@ -615,12 +582,7 @@ class EnclaveRulesTest {
     private fun systemClockFindings(
         relativePath: String,
         code: String,
-    ): Int {
-        val ktFile = compileSnippet(relativePath, code)
-        val rule = ForbiddenSystemClockInCore(Config.empty)
-        rule.visitFile(ktFile)
-        return rule.findings.size
-    }
+    ): Int = countFindings(ForbiddenSystemClockInCore(Config.empty), relativePath, code)
 
     @Test
     fun systemClock_flagsCurrentTimeMillisInDomainMain() {
@@ -742,12 +704,7 @@ class EnclaveRulesTest {
     private fun directAndroidLogFindings(
         relativePath: String,
         code: String,
-    ): Int {
-        val ktFile = compileSnippet(relativePath, code)
-        val rule = ForbiddenDirectAndroidLog(Config.empty)
-        rule.visitFile(ktFile)
-        return rule.findings.size
-    }
+    ): Int = countFindings(ForbiddenDirectAndroidLog(Config.empty), relativePath, code)
 
     @Test
     fun directAndroidLog_flagsLogImportInMainSource() {
@@ -865,12 +822,7 @@ class EnclaveRulesTest {
     private fun blanketSuppressionFindings(
         relativePath: String,
         code: String,
-    ): Int {
-        val ktFile = compileSnippet(relativePath, code)
-        val rule = ForbiddenBlanketSuppression(Config.empty)
-        rule.visitFile(ktFile)
-        return rule.findings.size
-    }
+    ): Int = countFindings(ForbiddenBlanketSuppression(Config.empty), relativePath, code)
 
     @Test
     fun blanketSuppression_flagsFileHeaderWithMoreThanThreeRuleIds() {

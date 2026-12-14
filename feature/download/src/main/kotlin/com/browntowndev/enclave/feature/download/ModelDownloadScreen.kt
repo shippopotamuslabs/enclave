@@ -34,10 +34,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SignalWifiOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,10 +66,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.ShimmerText
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
@@ -789,7 +789,7 @@ internal fun DownloadControls(
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Switch(
+            EnclaveSwitch(
                 checked = wifiOnly,
                 onCheckedChange = null, // Handled by parent toggleable
             )
@@ -1396,7 +1396,7 @@ private fun PreviewBackgroundNotice() {
         ) {
             Text("With Permission", style = EnclaveThemeAccessor.spec.typography.titleMedium)
             BackgroundNotice(hasPermission = true)
-            HorizontalDivider()
+            EnclaveDivider()
             Text("Without Permission", style = EnclaveThemeAccessor.spec.typography.titleMedium)
             BackgroundNotice(hasPermission = false)
         }

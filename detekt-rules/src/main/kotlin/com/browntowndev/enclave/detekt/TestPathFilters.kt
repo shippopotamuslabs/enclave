@@ -5,6 +5,7 @@ internal object TestPathFilters {
         listOf(
             "/test/",
             "/androidTest/",
+            "/screenshotTest/",
         )
 
     fun isTestSource(path: String): Boolean =

@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat.components.detailbottomsheet
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -10,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.WebSearchSourceUi
@@ -58,7 +58,7 @@ internal fun DetailBottomSheetSourcesContent(
             onClick = onSourceClick,
         )
         if (index < activeSources.size - 1) {
-            HorizontalDivider(
+            EnclaveDivider(
                 modifier = Modifier.padding(vertical = 4.dp),
                 thickness = 0.5.dp,
                 color = EnclaveThemeAccessor.colors.borderStrong.copy(alpha = 0.5f),
