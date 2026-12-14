@@ -21,14 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
 
-// ENC-782: 15.sp is off-scale (the titleMedium token is 16.sp in both families); preserve-mode, suppressed here only.
-@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 internal fun ThoughtForHeader(
     modifier: Modifier = Modifier,
@@ -67,10 +63,7 @@ internal fun ThoughtForHeader(
         Text(
             text = "Thought for $durationText",
             style =
-                EnclaveThemeAccessor.spec.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                ),
+                EnclaveThemeAccessor.spec.typography.chatIndicator,
             color = EnclaveThemeAccessor.colors.textMuted,
         )
 

@@ -18,7 +18,10 @@ import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
  * `<number>.sp` literals bypass the spec type scale
  * (`EnclaveThemeAccessor.spec.typography.*`), and a hardcoded
  * `RoundedCornerShape(<number>.dp)` bypasses the spec shape scale
- * (`EnclaveThemeAccessor.shapes.*Corner`). Matching is syntax-only:
+ * (`EnclaveThemeAccessor.shapes.*Corner`) — including the fully-qualified
+ * `androidx.compose.foundation.shape.RoundedCornerShape(...)` callee form,
+ * whose receiver is reattached from the parent dot-qualified expression.
+ * Matching is syntax-only:
  * a numeric `.sp` receiver, or a `RoundedCornerShape` call carrying a
  * numeric `.dp` (or bare numeric) argument. Token arguments such as
  * `RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner)` are the
@@ -72,7 +75,11 @@ class ForbiddenRawTypographyAndShapeLiteralsInFeatures(config: Config) : Rule(co
         if (!isEnforcedFeatureSource(expression.containingKtFile.virtualFilePath)) {
             return
         }
-        if (expression.calleeExpression?.text?.trim() != ROUNDED_CORNER_SHAPE) {
+        val callee = qualifiedCallee(expression)
+        if (callee != ROUNDED_CORNER_SHAPE &&
+            callee != ROUNDED_CORNER_SHAPE_FQ_NAME &&
+            callee?.endsWith(ROUNDED_CORNER_SHAPE_QUALIFIED_SUFFIX) != true
+        ) {
             return
         }
         val hasHardcodedCorner =
@@ -104,6 +111,22 @@ class ForbiddenRawTypographyAndShapeLiteralsInFeatures(config: Config) : Rule(co
         )
     }
 
+    /**
+     * The callee name with any dot-qualified receiver reattached: for
+     * `androidx.compose.foundation.shape.RoundedCornerShape(...)` the
+     * call's own callee text is just `RoundedCornerShape`, and the
+     * receiver lives on the parent KtDotQualifiedExpression.
+     */
+    private fun qualifiedCallee(expression: KtCallExpression): String? {
+        val callee = expression.calleeExpression?.text?.trim() ?: return null
+        val parent = expression.parent
+        return if (parent is KtDotQualifiedExpression && parent.selectorExpression == expression) {
+            "${parent.receiverExpression.text.trim()}.$callee"
+        } else {
+            callee
+        }
+    }
+
     private fun isEnforcedFeatureSource(path: String?): Boolean {
         if (path == null) {
             return false
@@ -118,6 +141,8 @@ class ForbiddenRawTypographyAndShapeLiteralsInFeatures(config: Config) : Rule(co
         private const val SP_SELECTOR = "sp"
         private const val DP_SELECTOR = "dp"
         private const val ROUNDED_CORNER_SHAPE = "RoundedCornerShape"
+        private const val ROUNDED_CORNER_SHAPE_FQ_NAME = "androidx.compose.foundation.shape.RoundedCornerShape"
+        private const val ROUNDED_CORNER_SHAPE_QUALIFIED_SUFFIX = ".RoundedCornerShape"
 
         private val NUMERIC_LITERAL = Regex("""\d+(\.\d+)?""")
 

@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveGroupDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
@@ -143,8 +142,6 @@ internal fun CostEstimateStep(
     }
 }
 
-// ENC-782: 0.8.sp letter-spacing is off-scale (the labelSmall token carries 0.sp); preserve-mode, suppressed here only.
-@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 private fun StatRow(
     label: String,
@@ -164,7 +161,7 @@ private fun StatRow(
             style = EnclaveThemeAccessor.spec.typography.labelSmall,
             color = EnclaveThemeAccessor.colors.accent,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = EnclaveThemeAccessor.spec.typography.statLabelLetterSpacing,
         )
         Column(horizontalAlignment = Alignment.End) {
             Text(

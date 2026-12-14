@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
@@ -46,8 +45,6 @@ import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiStat
 import com.browntowndev.enclave.feature.onboarding.ModelChoice
 import androidx.compose.runtime.saveable.rememberSaveable
 
-// ENC-782: the uppercase heading letter-spacing is off-scale (heading tokens carry 0.sp); preserve-mode, suppressed here only.
-@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 fun ModelChoiceStep(
     selectedModelChoice: ModelChoice,
@@ -137,7 +134,7 @@ fun ModelChoiceStep(
                 style =
                     EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 1.sp,
+                        letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
                     ),
                 color = EnclaveThemeAccessor.colors.accent,
             )
@@ -224,7 +221,7 @@ fun ModelChoiceStep(
                     style =
                         EnclaveThemeAccessor.spec.typography.titleSmall.copy(
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 0.5.sp,
+                            letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingSubheadingLetterSpacing,
                         ),
                     color = EnclaveThemeAccessor.colors.accent,
                 )

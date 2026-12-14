@@ -35,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -155,8 +154,6 @@ private fun PreviewCompletedStepRow() {
     }
 }
 
-// ENC-782: the 10.sp badge size is off-scale (the labelSmall token is 11.sp in both families); suppressed here only.
-@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 internal fun ArtifactCard(
     card: ArtifactCardUiModel,
@@ -207,10 +204,7 @@ internal fun ArtifactCard(
                             text = card.badgeLabel,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                             style =
-                                EnclaveThemeAccessor.spec.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 10.sp,
-                                ),
+                                EnclaveThemeAccessor.spec.typography.artifactBadge,
                             color = EnclaveThemeAccessor.colors.onAccent,
                         )
                     }

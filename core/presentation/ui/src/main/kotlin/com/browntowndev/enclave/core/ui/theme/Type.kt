@@ -39,6 +39,13 @@ val LlmBodyTextStyle: TextStyle =
         letterSpacing = 0.sp,
     )
 
+/** Assistant-response reading body (ENC-782): [LlmBodyTextStyle] enlarged to 18/29 for chat replies. */
+val LlmAssistantBodyTextStyle: TextStyle =
+    LlmBodyTextStyle.copy(
+        fontSize = 18.sp,
+        lineHeight = 29.sp,
+    )
+
 /**
  * The former global `Typography` singleton that lived here was removed in
  * ENC-38: `EnclaveTheme` now derives Material typography from the active

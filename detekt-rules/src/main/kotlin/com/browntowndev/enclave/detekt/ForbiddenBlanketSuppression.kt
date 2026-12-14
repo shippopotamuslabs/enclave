@@ -115,59 +115,18 @@ class ForbiddenBlanketSuppression(config: Config) : Rule(config) {
 
         // UI_DESIGN_SPEC.md §1 names the shield red `Color.Red` a semantic
         // exception, so ShieldOverlay may suppress the raw-color rule there.
-        // ENC-782: the typography/shape rule's remaining feature sites are
-        // preserve-mode values with no sanctioned token at the same size
-        // (off-scale 15.sp/10.sp indicator and badge text, deliberate
-        // letter-spacing on uppercase headings, and the 18/29 reading-body
-        // override); each file below may suppress that one rule on the
-        // specific declaration only, exactly as ShieldOverlay does.
         private val PATH_SCOPED_EXEMPTIONS =
             setOf(
                 PathScopedExemption(
                     ruleId = "ForbiddenRawColorLiteralInFeatures",
                     pathSuffix = "/ShieldOverlay.kt",
                 ),
-            ) +
-                listOf(
-                    "EngineLoadingIndicator.kt",
-                    "GeneratingIndicator.kt",
-                    "ProcessingIndicator.kt",
-                    "ThoughtForHeader.kt",
-                    "ThinkingIndicator.kt",
-                    "ToolCallBanner.kt",
-                    "AssistantResponseCards.kt",
-                    "AssistantResponseTypography.kt",
-                    "CompletionStep.kt",
-                    "MediaStep.kt",
-                    "ModelChoiceStep.kt",
-                    "WelcomeAgeGateStep.kt",
-                    "CostEstimateStep.kt",
-                ).map { fileName ->
-                    PathScopedExemption(
-                        ruleId = "ForbiddenRawTypographyAndShapeLiteralsInFeatures",
-                        pathSuffix = "/$fileName",
-                    )
-                }
-
-        private val ENCLAVE_RULE_IDS =
-            setOf(
-                "ForbiddenMaterialComposeInFeatures",
-                "ForbiddenRawColorLiteralInFeatures",
-                "ForbiddenMockKInTests",
-                "ForbiddenVerifyInViewModelTests",
-                "ForbiddenRepositoryInViewModel",
-                "ForbiddenDomainTypeInComposable",
-                "ForbiddenPortInViewModel",
-                "ForbiddenDomainTypeInUiState",
-                "ForbiddenUseCaseInFeatureMapper",
-                "ForbiddenDomainLogging",
-                "ForbiddenJsonEncodingInApplication",
-                "ForbiddenNonNullAssertion",
-                "ForbiddenSystemClockInCore",
-                "ForbiddenDirectAndroidLog",
-                "ForbiddenBlanketSuppression",
-                "ForbiddenInlineJsonCreation",
-                "ForbiddenRawTypographyAndShapeLiteralsInFeatures",
             )
+
+        // Derived from the rule-set provider's registered rules (ENC-782),
+        // never a hand-copied list: a rule added to EnclaveRuleSetProvider
+        // is covered here automatically. Lazy so provider instantiation
+        // (which constructs this rule) never re-enters this initializer.
+        private val ENCLAVE_RULE_IDS: Set<String> by lazy { EnclaveRuleSetProvider.registeredRuleIds() }
     }
 }

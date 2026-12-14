@@ -20,7 +20,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.component.XIcon
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
@@ -49,8 +48,6 @@ fun ToolCallBanner(
     }
 }
 
-// ENC-782: 0.2.sp letter-spacing is off-scale (the bodyMedium token carries 0.sp); preserve-mode, suppressed here only.
-@Suppress("ForbiddenRawTypographyAndShapeLiteralsInFeatures")
 @Composable
 internal fun ToolCallBannerContent(
     banner: ToolCallBannerUi,
@@ -104,7 +101,7 @@ internal fun ToolCallBannerContent(
             style =
                 EnclaveThemeAccessor.spec.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.2.sp,
+                    letterSpacing = EnclaveThemeAccessor.spec.typography.toolCallLetterSpacing,
                 ),
             color = EnclaveThemeAccessor.colors.textMuted,
             maxLines = 1,

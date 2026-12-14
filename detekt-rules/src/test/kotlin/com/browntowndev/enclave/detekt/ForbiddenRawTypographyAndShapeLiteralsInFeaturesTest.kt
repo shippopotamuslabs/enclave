@@ -114,4 +114,29 @@ class ForbiddenRawTypographyAndShapeLiteralsInFeaturesTest {
             )
         assertEquals(0, findings)
     }
+
+    @Test
+    fun rawShape_flagsFullyQualifiedRoundedCornerShapeDpInFeatures() {
+        val findings =
+            typographyShapeFindings(
+                featurePath,
+                """
+                fun f(): Any = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun rawShape_allowsFullyQualifiedTokenRoundedCornerShapeInFeatures() {
+        val findings =
+            typographyShapeFindings(
+                featurePath,
+                """
+                fun f(): Any =
+                    androidx.compose.foundation.shape.RoundedCornerShape(EnclaveThemeAccessor.shapes.smallCorner)
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
 }
