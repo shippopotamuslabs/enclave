@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
 import com.browntowndev.enclave.application.port.repository.SharePort
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.net.URI
 import java.net.URLDecoder
@@ -20,6 +21,8 @@ open class ShareChatUseCase
         open suspend operator fun invoke(option: ShareOption): Result<SharedChat> =
             try {
                 Result.success(shareChat(option))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(Exception(ShareFailureMapper.userMessageFor(e), e))
             }
@@ -31,6 +34,8 @@ open class ShareChatUseCase
             try {
                 val parsed = ShareReference.parse(shareReference, decryptionKey)
                 Result.success(shareRepository.getSharedChat(parsed.shareId, parsed.decryptionKey))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(Exception(ShareFailureMapper.userMessageFor(e), e))
             }

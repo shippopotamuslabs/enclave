@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 
 /**
  * Reads [pendingSync] for allowlisted entity collections during event-feed apply.
@@ -91,7 +92,7 @@ internal class FirestoreSyncPendingSyncLookup(
         }
 
     private suspend fun defaultModelPending(entityId: String): Int? {
-        val modelType = runCatching { ModelType.valueOf(entityId) }.getOrNull() ?: return 0
+        val modelType = suspendRunCatching { ModelType.valueOf(entityId) }.getOrNull() ?: return 0
         return database.defaultModelsDao().getDefault(modelType)?.pendingSync
     }
 }

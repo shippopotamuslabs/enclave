@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,8 @@ class HistoryViewModel
             viewModelScope.launch {
                 try {
                     deleteChatUseCase(id)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     errorHandler.handleError(TAG, "Failed to delete chat with id: $id", e, "Failed to delete chat")
                 }
@@ -111,6 +114,8 @@ class HistoryViewModel
             viewModelScope.launch {
                 try {
                     renameChatUseCase(id, newName)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     errorHandler.handleError(TAG, "Failed to rename chat with id: $id to: $newName", e, "Failed to rename chat")
                 }
@@ -125,6 +130,8 @@ class HistoryViewModel
             viewModelScope.launch {
                 try {
                     togglePinChatUseCase(id)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     errorHandler.handleError(TAG, "Failed to update pin status for chat id: $id", e, "Failed to update pin status")
                 }

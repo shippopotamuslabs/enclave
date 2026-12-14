@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 open class DeleteModelPackUseCase
@@ -23,7 +24,7 @@ open class DeleteModelPackUseCase
             replacementApiConfigId: ApiModelConfigurationId? = null,
             replacementMediaProviderId: MediaProviderId? = null,
         ): Result<Unit> =
-            runCatching {
+            suspendRunCatching {
                 val catalog = resolveModelCatalog().getOrThrow()
                 val pack =
                     catalog.packById(packId)

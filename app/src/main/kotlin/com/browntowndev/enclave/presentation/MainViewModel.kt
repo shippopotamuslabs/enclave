@@ -26,6 +26,7 @@ import com.browntowndev.enclave.application.usecase.update.AppUpdateResult
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
 import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.presentation.navigation.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -124,7 +125,7 @@ class MainViewModel
          */
         private fun checkForAppUpdate() {
             viewModelScope.launch {
-                val result = runCatching { checkForAppUpdateUseCase() }.getOrNull() ?: return@launch
+                val result = suspendRunCatching { checkForAppUpdateUseCase() }.getOrNull() ?: return@launch
                 if (result !is AppUpdateResult.UpdateAvailable) {
                     return@launch
                 }
@@ -157,7 +158,7 @@ class MainViewModel
                 }
             }
             viewModelScope.launch {
-                runCatching { dismissAppUpdateUseCase(release.versionCode) }
+                suspendRunCatching { dismissAppUpdateUseCase(release.versionCode) }
             }
         }
 

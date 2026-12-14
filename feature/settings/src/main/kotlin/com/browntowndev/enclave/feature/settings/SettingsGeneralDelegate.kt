@@ -19,6 +19,7 @@ import com.browntowndev.enclave.application.usecase.security.VaultCryptoUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultMetadataUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -268,7 +269,7 @@ internal class SettingsGeneralDelegate
         }
 
         private suspend fun initializeVaultFromScratch(password: String): Result<Unit> =
-            runCatching {
+            suspendRunCatching {
                 val salt = vaultCryptoUseCase.generateSalt()
                 val saltBase64 =
                     vaultCryptoUseCase.encodeSalt(salt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)

@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.application.port.security.encodeSalt
 import com.browntowndev.enclave.application.port.security.parseSalt
 import com.browntowndev.enclave.application.port.security.unwrapDekWithFallback
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 
 /**
  * ENC-356 slice D KDF upgrade: after a successful unlock whose stored parameters are not yet
@@ -31,7 +32,7 @@ internal suspend fun rewrapVaultIfNeeded(
     saltBase64: String,
     wrappedBase64: String,
 ): Boolean =
-    runCatching {
+    suspendRunCatching {
         val parsed = cryptoManager.parseSalt(saltBase64)
         val wrappedBytes = cryptoManager.decodeBase64(wrappedBase64)
         val currentKek =
@@ -40,7 +41,7 @@ internal suspend fun rewrapVaultIfNeeded(
                 .getOrThrow()
         val currentUnwrap = cryptoManager.unwrapDek(wrappedBytes, currentKek)
         if (parsed.iterations == CryptoManagerPort.CURRENT_KDF_ITERATIONS && currentUnwrap.isSuccess) {
-            return@runCatching false
+            return@suspendRunCatching false
         }
         val dek =
             currentUnwrap.getOrElse {

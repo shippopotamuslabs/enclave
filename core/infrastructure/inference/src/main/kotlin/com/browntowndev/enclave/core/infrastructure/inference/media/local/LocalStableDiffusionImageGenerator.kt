@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.InferenceType
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import kotlinx.coroutines.CancellationException
@@ -58,7 +59,7 @@ open class LocalStableDiffusionImageGenerator
             settings: ImageGenerationSettings,
             onProgress: (ImageGenerationProgress) -> Unit = {},
         ): Result<LocalStableDiffusionGenerationResult> =
-            runCatching {
+            suspendRunCatching {
                 onProgress(ImageGenerationProgress.PreparingModel)
                 val normalized =
                     LocalImageGenerationModelPolicy.normalizeRequest(

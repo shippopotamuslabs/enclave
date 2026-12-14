@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.TransactionProvider
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -36,7 +37,7 @@ class DeleteApiCredentialsUseCaseImpl
             replacementLocalConfigId: LocalModelConfigurationId?,
             replacementApiConfigId: ApiModelConfigurationId?,
         ): Result<Unit> =
-            Result.runCatching {
+            suspendRunCatching {
                 if (isLastModel(id)) {
                     throw IllegalStateException("Cannot delete the last model. At least one local or API model must remain.")
                 }

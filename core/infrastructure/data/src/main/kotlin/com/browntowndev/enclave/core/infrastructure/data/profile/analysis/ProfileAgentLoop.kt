@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -41,7 +42,7 @@ class ProfileAgentLoop(
         loggingPort.debug(TAG, "[$passName] starting loop")
         while (steps < MAX_STEPS) {
             val turnResult =
-                runCatching {
+                suspendRunCatching {
                     inferencePort.completeTurn(
                         configId = configId,
                         messages = messages.toList(),
@@ -99,7 +100,7 @@ class ProfileAgentLoop(
                                 modelType = ModelType.MAIN,
                             )
                         val toolResult =
-                            runCatching { toolExecutor.execute(request) }.getOrElse {
+                            suspendRunCatching { toolExecutor.execute(request) }.getOrElse {
                                 loggingPort.error(TAG, "[$passName] tool execution failed: ${call.name}", it)
                                 ToolExecutionResult(
                                     toolName = call.name,

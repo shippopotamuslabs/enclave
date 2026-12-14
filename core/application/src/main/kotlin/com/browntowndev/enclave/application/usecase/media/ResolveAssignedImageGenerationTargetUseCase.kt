@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 class ResolveAssignedImageGenerationTargetUseCase
@@ -23,7 +24,7 @@ class ResolveAssignedImageGenerationTargetUseCase
             if (resolved != null) {
                 return resolved
             }
-            return runCatching {
+            return suspendRunCatching {
                 require(modelType == ModelType.IMAGE_GENERATION || modelType == ModelType.IMAGE_EDIT) {
                     "Unsupported image model slot: $modelType"
                 }
@@ -49,7 +50,7 @@ class ResolveAssignedImageGenerationTargetUseCase
         private suspend fun resolveOverride(override: StudioModelOverride): Result<ImageGenerationTarget>? =
             when (override) {
                 is StudioModelOverride.Local ->
-                    runCatching {
+                    suspendRunCatching {
                         localStableDiffusionTargetResolver.resolve(override.configId)
                     }
                 is StudioModelOverride.MediaProvider ->

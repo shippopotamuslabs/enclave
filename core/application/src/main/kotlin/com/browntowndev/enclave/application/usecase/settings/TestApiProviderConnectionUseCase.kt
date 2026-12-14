@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.settings
 
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 open class TestApiProviderConnectionUseCase
@@ -15,7 +16,7 @@ open class TestApiProviderConnectionUseCase
             credentialAlias: String?,
             baseUrl: String?,
         ): Result<Unit> =
-            runCatching {
+            suspendRunCatching {
                 fetchApiProviderModelsUseCase(
                     provider = provider,
                     currentApiKey = currentApiKey,

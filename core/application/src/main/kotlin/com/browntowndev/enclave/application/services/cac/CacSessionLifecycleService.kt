@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -283,7 +284,7 @@ class CacSessionLifecycleService
         private suspend fun currentDaemonUrlOrNull(): String? {
             val cacConfig = settingsPort.settingsFlow.first().cacConfig
             if (cacConfig.daemonUrl.isBlank()) return null
-            return runCatching { normalizeCacMcpUrl(cacConfig.daemonUrl) }.getOrNull()
+            return suspendRunCatching { normalizeCacMcpUrl(cacConfig.daemonUrl) }.getOrNull()
         }
 
         private fun outcomeFor(

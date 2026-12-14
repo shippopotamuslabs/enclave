@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
 import com.browntowndev.enclave.application.port.media.AudioPlayerPort
 import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 class PlayTtsAudioUseCase
@@ -17,7 +18,7 @@ class PlayTtsAudioUseCase
     ) {
         @Suppress("ThrowsCount")
         suspend operator fun invoke(text: String): Result<Unit> =
-            Result.runCatching {
+            suspendRunCatching {
                 val selection =
                     resolveAssignedModelSelectionUseCase(ModelType.TTS)
                         ?: throw IllegalStateException("No TTS provider assigned.")

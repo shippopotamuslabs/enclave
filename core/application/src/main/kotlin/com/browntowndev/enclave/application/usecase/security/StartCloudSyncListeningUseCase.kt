@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.sync.CloudSyncReplayProgress
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 /**
@@ -50,7 +51,7 @@ open class StartCloudSyncListeningUseCase
             }
 
             val totalEstimate: Long? =
-                runCatching {
+                suspendRunCatching {
                     cloudSyncPort.getRemainingEventsCount().getOrNull()?.takeIf { it > 0L }
                 }.getOrNull()
 

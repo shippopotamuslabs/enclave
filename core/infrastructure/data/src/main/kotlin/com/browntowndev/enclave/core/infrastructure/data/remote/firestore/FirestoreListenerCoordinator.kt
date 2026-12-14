@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -165,7 +166,7 @@ internal class FirestoreListenerCoordinator(
             val nextSequence = lastApplied + 1
             val event = pendingLiveEvents.remove(nextSequence) ?: break
             val result =
-                runCatching {
+                suspendRunCatching {
                     syncEventApplier.apply(userId, event)
                 }.getOrElse { failure ->
                     if (failure is SyncFeedSequenceGapException) {

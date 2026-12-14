@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.port.download.ExternalFilesDirectory
 import com.browntowndev.enclave.application.port.download.QnnPackInstallProgressListener
 import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -123,7 +124,7 @@ class Sd15QnnPackInstaller
             }
             val totalBytes = estimateUncompressedZipBytes(zipFile).coerceAtLeast(zipFile.length())
             val extracted =
-                runCatching {
+                suspendRunCatching {
                     extractZipToPackDir(
                         zipFile = zipFile,
                         packDir = packDir,

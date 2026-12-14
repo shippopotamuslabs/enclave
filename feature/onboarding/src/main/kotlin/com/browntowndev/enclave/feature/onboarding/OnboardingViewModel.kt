@@ -18,6 +18,7 @@ import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUs
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -285,6 +286,8 @@ class OnboardingViewModel
                             )
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     if (!isStaleDiscovery(_uiState.value, generation, discoveryGeneration, providerUi, apiKeyAtLaunch, baseUrlAtLaunch)) {
                         loggingPort.error(TAG, "Model discovery failed", e)
@@ -385,6 +388,8 @@ class OnboardingViewModel
                                 OpenRouterEndpointsUiState(endpoints = endpoints.map { it.toUi() }),
                         )
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "OpenRouter endpoint fetch failed", e)
                     _uiState.update {
@@ -580,6 +585,8 @@ class OnboardingViewModel
                                 apiConfigId = null,
                                 ttsProviderId = result.getOrThrow(),
                             )
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             loggingPort.error(TAG, "Failed to set default TTS provider during completion", e)
                             _uiState.update {
@@ -598,6 +605,8 @@ class OnboardingViewModel
                 val mediaSlots: Set<ModelType>
                 try {
                     mediaSlots = mediaCoordinator.saveConfiguredMediaProvider(latestState)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     loggingPort.error(TAG, "Failed to save media provider during completion", e)
                     _uiState.update {
@@ -819,6 +828,8 @@ private fun launchFetchTtsModels(
                         ),
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             loggingPort.error(tag, "TTS model discovery failed", e)
             uiState.update { current ->

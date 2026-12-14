@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.security.BiometricPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 
 /**
  * Executes the full local account teardown independently per store so a failure in one
@@ -20,11 +21,11 @@ internal suspend fun clearLocalAccountState(
     biometricPort: BiometricPort,
     vaultMetadataPort: VaultMetadataPort,
 ) {
-    runCatching { cryptoManager.clearKey() }
-    runCatching { biometricPort.clearSecureValue(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY) }
-    runCatching { vaultMetadataPort.clear() }
-    runCatching { cloudSyncPort.stopListeningAndAwait() }
-    runCatching { cleanupRepository.clearAllData() }
-    runCatching { cloudSyncPort.clearLocalPersistence() }
-    runCatching { autoAssignLocalModelsUseCase() }
+    suspendRunCatching { cryptoManager.clearKey() }
+    suspendRunCatching { biometricPort.clearSecureValue(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY) }
+    suspendRunCatching { vaultMetadataPort.clear() }
+    suspendRunCatching { cloudSyncPort.stopListeningAndAwait() }
+    suspendRunCatching { cleanupRepository.clearAllData() }
+    suspendRunCatching { cloudSyncPort.clearLocalPersistence() }
+    suspendRunCatching { autoAssignLocalModelsUseCase() }
 }

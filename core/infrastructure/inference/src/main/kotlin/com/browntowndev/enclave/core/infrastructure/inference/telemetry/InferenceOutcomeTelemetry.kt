@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.math.BigDecimal
 import java.util.UUID
@@ -44,7 +45,7 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
                 }
             if (total > 0) cached.toDouble() / total.toDouble() else 0.0
         }
-    runCatching {
+    suspendRunCatching {
         port.emitInferenceOutcome(
             InferenceOutcome(
                 eventId = UUID.randomUUID().toString(),

@@ -13,6 +13,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGate
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,7 +57,7 @@ class TelemetryEventRepositoryImpl
             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
             }
-            runCatching {
+            suspendRunCatching {
                 dao.insert(entity)
                 val count = dao.getCount()
                 if (count > MAX_ROWS) {

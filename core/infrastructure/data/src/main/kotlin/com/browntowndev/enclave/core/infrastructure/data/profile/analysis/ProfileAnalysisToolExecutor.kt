@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -118,7 +119,7 @@ class ProfileAnalysisToolExecutor(
     override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
         require(request.toolName in analysisToolNames) { "Unsupported tool: ${request.toolName}" }
         val resultJson =
-            runCatching {
+            suspendRunCatching {
                 val params: ToolParameters = ToolArgumentsCodec.decode(request)
                 when (request.toolName) {
                     ProfileAnalysisTools.LIST_CONVERSATIONS.name -> listConversations(params as ListConversationsParams)

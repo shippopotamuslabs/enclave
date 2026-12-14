@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.feature.moa.service.InferenceServiceStarter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -108,6 +109,9 @@ class InferenceServicePipelineExecutor
 
             try {
                 serviceStarter.startServiceResume(chatId, stateJson)
+            } catch (ex: CancellationException) {
+                inferenceEventBus.clearPipelineRequest(chatId)
+                throw ex
             } catch (ex: Exception) {
                 inferenceEventBus.clearPipelineRequest(chatId)
                 throw ex

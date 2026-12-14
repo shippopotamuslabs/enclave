@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
@@ -44,8 +45,7 @@ open class DeleteLocalModelUseCase
             replacementApiConfigId: ApiModelConfigurationId? = null,
             replacementMediaProviderId: MediaProviderId? = null,
         ): Result<Unit> =
-            Result
-                .runCatching {
+            suspendRunCatching {
                     // Step 1: Block deletion if this is the last model
                     if (isLastModel(modelId)) {
                         throw IllegalStateException("Cannot delete the last model. At least one local or API model must remain.")

@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -108,7 +109,7 @@ internal class SettingsDataControlsDelegate
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAllChats.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAllChats.invoke() }
                     .fold(
                         onSuccess = {
                             dataControlsState.update { DataControlsTransientState() }
@@ -135,7 +136,7 @@ internal class SettingsDataControlsDelegate
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAllMedia.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAllMedia.invoke() }
                     .fold(
                         onSuccess = {
                             dataControlsState.update { DataControlsTransientState() }
@@ -162,7 +163,7 @@ internal class SettingsDataControlsDelegate
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAllMemories.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAllMemories.invoke() }
                     .fold(
                         onSuccess = {
                             dataControlsState.update { DataControlsTransientState() }
@@ -189,7 +190,7 @@ internal class SettingsDataControlsDelegate
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAllArtifacts.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAllArtifacts.invoke() }
                     .fold(
                         onSuccess = {
                             dataControlsState.update { DataControlsTransientState() }
@@ -215,7 +216,7 @@ internal class SettingsDataControlsDelegate
         ) {
             dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
             scope.launch {
-                runCatching { dataControlsUseCases.deleteAccount.invoke() }
+                suspendRunCatching { dataControlsUseCases.deleteAccount.invoke() }
                     .fold(
                         onFailure = { e ->
                             reportDeleteFailure(

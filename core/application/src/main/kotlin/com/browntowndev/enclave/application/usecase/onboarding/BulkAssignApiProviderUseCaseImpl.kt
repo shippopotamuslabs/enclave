@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 class BulkAssignApiProviderUseCaseImpl
@@ -25,7 +26,7 @@ class BulkAssignApiProviderUseCaseImpl
             presetDraft: ApiPresetDraft,
             targetSlots: List<ModelType>,
         ): Result<ApiCredentialsId> =
-            runCatching {
+            suspendRunCatching {
                 require(credentials.provider.supportsChat) {
                     "${credentials.provider.displayName} is media-only and cannot be assigned to chat model slots."
                 }

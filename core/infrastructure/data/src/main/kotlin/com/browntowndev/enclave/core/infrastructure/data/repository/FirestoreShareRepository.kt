@@ -326,6 +326,8 @@ class FirestoreShareRepository
                             }
                         val json = String(decryptedBytes, StandardCharsets.UTF_8)
                         Json.decodeFromString<SharedChatDto>(json).toDomain()
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         loggingPort.error(TAG, "Decryption failed", e)
                         null

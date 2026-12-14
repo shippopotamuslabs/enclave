@@ -14,6 +14,7 @@ import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 import com.browntowndev.enclave.application.port.security.encodeSalt
 import com.browntowndev.enclave.application.port.security.parseSalt
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -98,7 +99,7 @@ class VaultSessionInteractor
                 saltBase64 =
                     cryptoManager.encodeSalt(newSalt, CryptoManagerPort.CURRENT_KDF_ITERATIONS)
                 vaultMetadataPort.saveVaultSalt(saltBase64)
-                runCatching { cloudSyncPort.updateVaultSalt(saltBase64) }
+                suspendRunCatching { cloudSyncPort.updateVaultSalt(saltBase64) }
             }
             val salt = cryptoManager.parseSalt(saltBase64).salt
             return saltBase64 to salt
@@ -144,7 +145,7 @@ class VaultSessionInteractor
             salt: String,
         ) {
             vaultMetadataPort.saveWrappedDek(wrappedBase64)
-            runCatching {
+            suspendRunCatching {
                 cloudSyncPort.uploadVaultMetadata(
                     VaultMetadata(
                         salt = salt,

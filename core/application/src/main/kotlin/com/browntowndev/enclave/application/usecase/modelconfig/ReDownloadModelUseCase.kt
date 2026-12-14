@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.util.UUID
 import javax.inject.Inject
 
@@ -34,7 +35,7 @@ open class ReDownloadModelUseCase
          * @return Result containing ScheduledDownload with session metadata for UI tracking
          */
         open suspend operator fun invoke(modelId: LocalModelId): Result<ScheduledDownload> =
-            runCatching {
+            suspendRunCatching {
                 // 1. Get the existing model asset (which is currently soft-deleted)
                 val existingAsset =
                     localModelRepository.getAssetById(modelId)
