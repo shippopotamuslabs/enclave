@@ -57,16 +57,20 @@ internal class GoogleGenAiSdkClientImpl(
     }
 
     // Secondary constructor to maintain compatibility with existing tests
+    // `dummy` only distinguishes this secondary constructor's JVM signature
+    // from the primary constructor's (both erase to a single Function0 param);
+    // the require in the body references it so it is not an unused parameter.
     constructor(
         modelsApiProvider: () -> Models,
         modelType: ModelType,
         loggingPort: LoggingPort,
-        @Suppress("UnusedPrivateParameter", "UnusedPrivateProperty") dummy: Unit = Unit,
+        dummy: Unit = Unit,
     ) : this(
         clientProvider = { throw UnsupportedOperationException("Caches require Client, but only Models provider was supplied") },
         modelType = modelType,
         loggingPort = loggingPort,
     ) {
+        require(dummy == Unit)
         _modelsApiOverride = modelsApiProvider
     }
 

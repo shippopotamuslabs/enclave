@@ -1086,7 +1086,6 @@ private val fakeFilesAllComplete =
         ),
     )
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Downloading - Multiple Files")
 @Composable
 private fun PreviewDownloadHeaderDownloading() {
@@ -1120,7 +1119,6 @@ private fun PreviewDownloadHeaderDownloading() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Mixed States")
 @Composable
 private fun PreviewDownloadMixedStates() {
@@ -1158,7 +1156,6 @@ private fun PreviewDownloadMixedStates() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Checking Status")
 @Composable
 private fun PreviewDownloadChecking() {
@@ -1185,7 +1182,6 @@ private fun PreviewDownloadChecking() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Paused")
 @Composable
 private fun PreviewDownloadPaused() {
@@ -1219,7 +1215,6 @@ private fun PreviewDownloadPaused() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Error State")
 @Composable
 private fun PreviewDownloadError() {
@@ -1257,7 +1252,6 @@ private fun PreviewDownloadError() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Complete")
 @Composable
 private fun PreviewDownloadComplete() {
@@ -1291,7 +1285,6 @@ private fun PreviewDownloadComplete() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "File States")
 @Composable
 private fun PreviewFileProgressItems() {
@@ -1367,7 +1360,6 @@ private fun PreviewFileProgressItems() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Long ETA")
 @Composable
 private fun PreviewDownloadLongETA() {
@@ -1394,7 +1386,6 @@ private fun PreviewDownloadLongETA() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Background Notice")
 @Composable
 private fun PreviewBackgroundNotice() {
@@ -1412,7 +1403,6 @@ private fun PreviewBackgroundNotice() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Notification Permission Dialog")
 @Composable
 private fun PreviewNotificationPermissionDialog() {

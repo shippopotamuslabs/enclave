@@ -1057,7 +1057,6 @@ internal fun DeleteAlbumsDialog(
     )
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun GalleryScreenPopulatedPreview() {

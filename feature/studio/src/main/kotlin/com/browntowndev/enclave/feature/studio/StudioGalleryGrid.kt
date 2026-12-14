@@ -749,7 +749,6 @@ private fun GeneratingPlaceholderItem(modifier: Modifier = Modifier) {
     )
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun GeneratingPlaceholderItemPreview() {

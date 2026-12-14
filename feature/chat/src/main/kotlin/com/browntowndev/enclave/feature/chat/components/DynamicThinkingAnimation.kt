@@ -124,7 +124,6 @@ private fun cellAlpha(
         label = "neoMatrixCell$cellIndex",
     )
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true, backgroundColor = 0xFF18181B, name = "Neo thinking matrix")
 @Composable
 private fun PreviewDynamicThinkingAnimation() {

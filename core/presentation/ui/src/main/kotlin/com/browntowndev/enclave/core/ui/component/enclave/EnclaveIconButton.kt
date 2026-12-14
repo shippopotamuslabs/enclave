@@ -199,7 +199,6 @@ private fun EnclaveIconButtonSurface(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveIconButtonPreview() {

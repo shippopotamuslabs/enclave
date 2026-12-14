@@ -54,7 +54,6 @@ fun EnclaveBackScreenHeader(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveBackScreenHeaderPreview() {

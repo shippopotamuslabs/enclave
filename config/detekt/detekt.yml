@@ -123,8 +123,21 @@ style:
     max: 5
   UnusedPrivateProperty:
     active: true
+  UnusedPrivateMember:
+    active: true
+    # ENC-774: private @Preview composables are only invoked by tooling, so
+    # UnusedPrivateMember cannot see a call site. Detekt 1.23.8 has no
+    # ignoreAnnotated on this rule (that arrived in detekt 2.x under
+    # potential-bugs); the 1.23.8 mechanism is this name regex, which keeps
+    # the default ignore/expected exemptions and adds preview functions.
+    allowedNames: '(_|ignored|expected|serialVersionUID|.*Preview.*)'
   UnusedParameter:
     active: true
+  ForbiddenImport:
+    active: true
+    imports:
+      - 'java.text.SimpleDateFormat'
+      - 'androidx.compose.ui.platform.LocalClipboardManager'
   UseCheckOrError:
     active: false
     # Disabled: Hilt/Dagger modules, Room DAOs, and Android framework code
@@ -194,6 +207,8 @@ empty-blocks:
       - '**/test/**'
       - '**/androidTest/**'
     ignoreOverridden: true
+  EmptyCatchBlock:
+    active: true
 
 exceptions:
   active: true

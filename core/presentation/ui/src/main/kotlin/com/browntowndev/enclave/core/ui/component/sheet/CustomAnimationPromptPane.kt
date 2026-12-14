@@ -120,7 +120,6 @@ fun CustomAnimationPromptPane(
     )
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Custom animation prompt dark", showBackground = true, backgroundColor = 0xFF000000)
 @Composable
 private fun CustomAnimationPromptPaneDarkPreview() {
@@ -131,7 +130,6 @@ private fun CustomAnimationPromptPaneDarkPreview() {
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(name = "Custom animation prompt light", showBackground = true)
 @Composable
 private fun CustomAnimationPromptPaneLightPreview() {

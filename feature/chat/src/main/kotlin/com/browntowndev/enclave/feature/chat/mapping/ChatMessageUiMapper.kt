@@ -17,8 +17,10 @@ import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.toArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.toFileAttachmentUi
 import com.browntowndev.enclave.feature.chat.toUiList
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 
@@ -257,8 +259,10 @@ class ChatMessageUiMapper
 
         private fun formatTimestamp(timestamp: Long?): String {
             if (timestamp == null || timestamp == 0L) return ""
-            val sdf = SimpleDateFormat("h:mm a", Locale.getDefault())
-            return sdf.format(Date(timestamp))
+            val formatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+            return formatter.format(
+                LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault()),
+            )
         }
 
         private fun Message.hasOpenThinkingTranscriptSegment(): Boolean {

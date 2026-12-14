@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
 import java.util.Date
 
 class HistoryMappersTest {
@@ -41,4 +42,48 @@ class HistoryMappersTest {
 
         assertFalse("Expected isSyncing=false to be forwarded", historyChat.isSyncing)
     }
+
+    @Test
+    fun `toHistoryChat todayDate carries Today prefix`() {
+        val formatted = chatWithLastModified(Date()).toHistoryChat().lastMessageDateTime
+
+        assertTrue("Expected Today prefix, was: $formatted", formatted.startsWith("Today, "))
+    }
+
+    @Test
+    fun `toHistoryChat yesterdayDate carries Yesterday prefix`() {
+        val yesterdayNoon =
+            Calendar
+                .getInstance()
+                .apply {
+                    add(Calendar.DAY_OF_YEAR, -1)
+                    set(Calendar.HOUR_OF_DAY, 12)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                }.time
+
+        val formatted = chatWithLastModified(yesterdayNoon).toHistoryChat().lastMessageDateTime
+
+        assertTrue("Expected Yesterday prefix, was: $formatted", formatted.startsWith("Yesterday, "))
+    }
+
+    @Test
+    fun `toHistoryChat epochDate falls back to full date with year`() {
+        val formatted = chatWithLastModified(Date(0)).toHistoryChat().lastMessageDateTime
+
+        assertTrue(
+            "Expected epoch year suffix, was: $formatted",
+            formatted.endsWith(", 1969") || formatted.endsWith(", 1970"),
+        )
+    }
+
+    private fun chatWithLastModified(lastModified: Date) =
+        Chat(
+            id = ChatId("chat-1"),
+            name = "Chat",
+            created = lastModified,
+            lastModified = lastModified,
+            pinned = false,
+            isSyncing = false,
+        )
 }

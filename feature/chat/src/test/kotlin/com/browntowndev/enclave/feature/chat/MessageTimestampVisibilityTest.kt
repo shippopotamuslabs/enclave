@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -62,6 +63,7 @@ class MessageTimestampVisibilityTest {
         val chatMessage = viewModel.mapToChatMessageForTesting(message)
 
         assertEquals(true, chatMessage.formattedTimestamp.isNotEmpty())
+        assertTrue(chatMessage.formattedTimestamp.matches(Regex("\\d{1,2}:\\d{2} .+")))
     }
 
     @Test
