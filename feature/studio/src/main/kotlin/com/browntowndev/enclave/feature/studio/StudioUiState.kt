@@ -47,6 +47,7 @@ data class StudioUiState(
     val isPlayingTts: Boolean = false,
     val groupedGallery: List<StudioGalleryGroup> = emptyList(),
     val activeGenerationRemainingPlaceholderCount: Int = 0,
+    val isImageGenerationConfigured: Boolean = false,
     val hasImageEditModel: Boolean = false,
     val hasImageToVideoModel: Boolean = false,
     val activeModelDisplayName: String? = null,

@@ -1258,4 +1258,88 @@ class MultimodalViewModelTest {
 
             assertEquals(listOf(MediaCapability.MUSIC), setStudioMediaTypeCalls)
         }
+
+    @Test
+    fun `unconfigured image model exposes false isImageGenerationConfigured and generate is a no-op`() =
+        runTest {
+            defaultModelRepository.emitDefaults(emptyList())
+            mediaProviderRepository.emitProviders(emptyList())
+            viewModel = createViewModel()
+            val job =
+                backgroundScope.launch(testDispatcher) {
+                    viewModel.uiState.collect {}
+                }
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isImageGenerationConfigured)
+            assertNull(viewModel.uiState.value.activeModelDisplayName)
+
+            viewModel.onPromptChange("unconfigured prompt")
+            viewModel.generate()
+            advanceUntilIdle()
+
+            assertTrue(startGenerationPrompts.isEmpty())
+            assertFalse(viewModel.uiState.value.isGenerating)
+            assertNull(viewModel.uiState.value.error)
+            job.cancel()
+        }
+
+    @Test
+    fun `reference image with unassigned image edit slot reports unconfigured even when image generation default exists`() =
+        runTest {
+            val job =
+                backgroundScope.launch(testDispatcher) {
+                    viewModel.uiState.collect {}
+                }
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isImageGenerationConfigured)
+
+            viewModel.onUpdateReferenceImage("file://reference.jpg")
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isImageGenerationConfigured)
+
+            viewModel.onPromptChange("edit without edit model")
+            viewModel.generate()
+            advanceUntilIdle()
+
+            assertTrue(startGenerationPrompts.isEmpty())
+            assertFalse(viewModel.uiState.value.isGenerating)
+            assertNull(viewModel.uiState.value.error)
+            job.cancel()
+        }
+
+    @Test
+    fun `local image pack assignment sets isImageGenerationConfigured true`() =
+        runTest {
+            val localAssignment =
+                DefaultModelAssignment(
+                    modelType = ModelType.IMAGE_GENERATION,
+                    localConfigId = LocalModelConfigurationId("sd15-local-config"),
+                )
+            defaultModelRepository.emitDefaults(listOf(localAssignment))
+            mediaProviderRepository.emitProviders(emptyList())
+            viewModel = createViewModel()
+            val job =
+                backgroundScope.launch(testDispatcher) {
+                    viewModel.uiState.collect {}
+                }
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isImageGenerationConfigured)
+            job.cancel()
+        }
+
+    @Test
+    fun `cloud media provider assignment sets isImageGenerationConfigured true`() =
+        runTest {
+            val job =
+                backgroundScope.launch(testDispatcher) {
+                    viewModel.uiState.collect {}
+                }
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isImageGenerationConfigured)
+            job.cancel()
+        }
 }

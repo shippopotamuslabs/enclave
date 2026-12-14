@@ -7,7 +7,6 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
-import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
@@ -150,6 +149,11 @@ class MultimodalViewModel
                         assignment.modelType == ModelType.TTS && assignment.ttsProviderId != null
                     }
                 }.distinctUntilChanged()
+
+        private val isImageGenerationConfiguredFlow =
+            resolvedStudioModelFlow
+                .map { it.isImageGenerationConfigured() }
+                .distinctUntilChanged()
 
         private val hasImageEditModelFlow =
             observeDefaultModelAssignments()
@@ -497,12 +501,12 @@ class MultimodalViewModel
 
         val uiState: StateFlow<StudioUiState> =
             combine(
-                promptInputsFlow,
-                generationInputsFlow,
+                combine(promptInputsFlow, generationInputsFlow, ::Pair),
                 selectionInputsFlow,
                 playbackInputsFlow,
                 overrideInputsFlow,
-            ) { promptInputs, generationInputs, selectionInputs, playbackInputs, overrideInputs ->
+                isImageGenerationConfiguredFlow,
+            ) { (promptInputs, generationInputs), selectionInputs, playbackInputs, overrideInputs, isImageGenerationConfigured ->
                 studioUiStateReducer.reduce(
                     StudioUiStateReducer.ReduceParams(
                         prompt = promptInputs.prompt,
@@ -529,6 +533,7 @@ class MultimodalViewModel
                         speechState = playbackInputs.speechState,
                         isPlayingTts = playbackInputs.isPlayingTts,
                         referenceMediaType = promptInputs.referenceMediaType,
+                        isImageGenerationConfigured = isImageGenerationConfigured,
                         hasImageEditModel = playbackInputs.hasImageEditModel,
                         hasImageToVideoModel = playbackInputs.hasImageToVideoModel,
                         activeModelDisplayName = playbackInputs.activeModelDisplayName,
@@ -601,6 +606,9 @@ class MultimodalViewModel
 
             viewModelScope.launch {
                 try {
+                    if (!isImageGenerationConfiguredFlow.first()) {
+                        return@launch
+                    }
                     val baselineMediaCountForPrompt =
                         uiState.value.groupedGallery
                             .find { group -> group.prompt == submittedPrompt }

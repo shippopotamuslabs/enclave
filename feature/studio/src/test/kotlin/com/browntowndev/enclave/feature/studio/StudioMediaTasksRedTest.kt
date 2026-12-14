@@ -375,6 +375,7 @@ class StudioMediaTasksRedTest {
                     mediaType = mediaType.toUi(),
                     hasImageEditModel = hasImageEditModel,
                     hasImageToVideoModel = hasImageToVideoModel,
+                    isImageGenerationConfigured = true,
                     referenceImageUri = null,
                     referenceMediaType = null,
                     isGenerating = false,
@@ -384,6 +385,7 @@ class StudioMediaTasksRedTest {
                     onClearReferenceImage = {},
                     onMicClick = {},
                     onGenerateClick = {},
+                    onNavigateToSettings = {},
                 )
             }
         }

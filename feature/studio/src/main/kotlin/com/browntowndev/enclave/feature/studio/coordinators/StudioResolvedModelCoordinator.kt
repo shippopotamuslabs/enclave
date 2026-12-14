@@ -25,7 +25,15 @@ data class ResolvedStudioModel(
     val modelType: ModelType,
     val mediaProviderId: MediaProviderId?,
     val localConfigId: LocalModelConfigurationId?,
-)
+) {
+    fun isImageGenerationConfigured(): Boolean =
+        when (modelType) {
+            ModelType.IMAGE_GENERATION,
+            ModelType.IMAGE_EDIT,
+            -> mediaProviderId != null || localConfigId != null
+            else -> true
+        }
+}
 
 class StudioResolvedModelCoordinator
     @Inject

@@ -60,6 +60,7 @@ class StudioUiStateReducerTest {
                     speechState = SpeechState.Idle,
                     isPlayingTts = false,
                     referenceMediaType = null,
+                    isImageGenerationConfigured = false,
                     hasImageEditModel = false,
                     hasImageToVideoModel = false,
                 ),
@@ -207,6 +208,15 @@ class StudioUiStateReducerTest {
         assertEquals(null, state.activeModelDisplayName)
     }
 
+    @Test
+    fun reduce_propagatesIsImageGenerationConfigured() {
+        val unconfiguredState = reducer.reduce(baseParams(isImageGenerationConfigured = false))
+        val configuredState = reducer.reduce(baseParams(isImageGenerationConfigured = true))
+
+        assertFalse(unconfiguredState.isImageGenerationConfigured)
+        assertTrue(configuredState.isImageGenerationConfigured)
+    }
+
     private fun baseParams(
         prompt: String = "",
         isGenerating: Boolean = false,
@@ -218,6 +228,7 @@ class StudioUiStateReducerTest {
         albums: List<GalleryAlbumUi> = emptyList(),
         generationProgressLabel: String? = null,
         activeModelDisplayName: String? = null,
+        isImageGenerationConfigured: Boolean = false,
     ): StudioUiStateReducer.ReduceParams =
         StudioUiStateReducer.ReduceParams(
             prompt = prompt,
@@ -244,6 +255,7 @@ class StudioUiStateReducerTest {
             speechState = SpeechState.Idle,
             isPlayingTts = false,
             referenceMediaType = null,
+            isImageGenerationConfigured = isImageGenerationConfigured,
             hasImageEditModel = false,
             hasImageToVideoModel = false,
             activeModelDisplayName = activeModelDisplayName,
