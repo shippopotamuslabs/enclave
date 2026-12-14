@@ -145,7 +145,8 @@ class ArtifactModelsTest {
                             title = "T",
                             content = "C",
                         ),
-                )
+                
+                    generatedAt = 0L,)
             assertTrue(pdfResult.isPdf)
         }
 
@@ -160,7 +161,8 @@ class ArtifactModelsTest {
                             title = "T",
                             content = "C",
                         ),
-                )
+                
+                    generatedAt = 0L,)
             assertTrue(!wordResult.isPdf)
         }
     }

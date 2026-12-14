@@ -358,8 +358,8 @@ class WorkProgressParser
                 return DownloadProgressUpdate(status = DownloadStatus.CHECKING)
             }
             val now = clock.currentTimeMillis()
-            if (firstEnqueuedTime == null) firstEnqueuedTime = now
-            val elapsed = now - firstEnqueuedTime!!
+            val enqueuedTime = firstEnqueuedTime ?: now.also { firstEnqueuedTime = it }
+            val elapsed = now - enqueuedTime
             val requiresUnmetered = workInfo.requiresUnmeteredNetwork
             return if (requiresUnmetered && elapsed >= WIFI_BLOCKED_THRESHOLD_MS) {
                 DownloadProgressUpdate(status = DownloadStatus.WIFI_BLOCKED, waitingForUnmeteredNetwork = true)

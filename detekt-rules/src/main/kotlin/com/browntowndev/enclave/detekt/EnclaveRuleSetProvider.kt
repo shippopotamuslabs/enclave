@@ -22,6 +22,8 @@ class EnclaveRuleSetProvider : RuleSetProvider {
                 ForbiddenUseCaseInFeatureMapper(config),
                 ForbiddenDomainLogging(config),
                 ForbiddenJsonEncodingInApplication(config),
+                ForbiddenNonNullAssertion(config),
+                ForbiddenSystemClockInCore(config),
             ),
         )
 

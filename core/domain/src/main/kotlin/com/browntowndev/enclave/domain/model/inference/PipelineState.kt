@@ -63,7 +63,9 @@ data class PipelineState(
     val userMessage: String,
     val stepOutputs: Map<PipelineStep, String> = emptyMap(),
     val thinkingSteps: List<String> = emptyList(),
-    val startTimeMs: Long = System.currentTimeMillis(),
+    // Supplied by the caller from its injected Clock (ENC-776): domain
+    // code must not read the system clock directly.
+    val startTimeMs: Long,
     val toolingEnabled: Boolean = false,
 ) {
     /**
@@ -97,22 +99,25 @@ data class PipelineState(
     /**
      * Returns the total duration in seconds since the pipeline started.
      */
-    fun durationSeconds(): Int = ((System.currentTimeMillis() - startTimeMs) / 1000).toInt()
+    fun durationSeconds(nowMs: Long): Int = ((nowMs - startTimeMs) / 1000).toInt()
 
     companion object {
         /**
          * Creates initial pipeline state for starting a Council ChatModeUi conversation.
+         * [nowMs] comes from the caller's injected Clock (ENC-776).
          */
         fun createInitial(
             chatId: String,
             userMessage: String,
             toolingEnabled: Boolean = false,
+            nowMs: Long,
         ): PipelineState =
             PipelineState(
                 chatId = chatId,
                 currentStep = PipelineStep.DRAFT_ONE,
                 userMessage = userMessage,
                 toolingEnabled = toolingEnabled,
+                startTimeMs = nowMs,
             )
     }
 }

@@ -9,9 +9,9 @@ import java.nio.file.Files
 
 class EnclaveRulesTest {
     @Test
-    fun provider_registersAllElevenRules() {
+    fun provider_registersAllThirteenRules() {
         val ruleSet = EnclaveRuleSetProvider().instance(Config.empty)
-        assertEquals(11, ruleSet.rules.size)
+        assertEquals(13, ruleSet.rules.size)
         assertEquals("enclave", ruleSet.id)
     }
 
@@ -536,6 +536,205 @@ class EnclaveRulesTest {
         val rule = ForbiddenPortInViewModel(Config.empty)
         rule.visitFile(ktFile)
         assertTrue(rule.findings.isEmpty())
+    }
+
+    // ---- ENC-776: ForbiddenNonNullAssertion ----
+
+    private fun nonNullAssertionFindings(
+        relativePath: String,
+        code: String,
+    ): Int {
+        val ktFile = compileSnippet(relativePath, code)
+        val rule = ForbiddenNonNullAssertion(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun nonNullAssertion_flagsBangBangInMainSources() {
+        val findings =
+            nonNullAssertionFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                fun f(value: String?): String = value!!
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun nonNullAssertion_flagsEachOccurrence() {
+        val findings =
+            nonNullAssertionFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun f(a: String?, b: String?): String = a!! + b!!
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
+    }
+
+    @Test
+    fun nonNullAssertion_allowsBangBangInTestSources() {
+        val findings =
+            nonNullAssertionFindings(
+                "core/application/src/test/kotlin/ProbeTest.kt",
+                """
+                fun f(value: String?): String = value!!
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun nonNullAssertion_allowsSafeCallsAndElvisInMainSources() {
+        val findings =
+            nonNullAssertionFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                fun f(value: String?): String = value?.trim() ?: "fallback"
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun nonNullAssertion_ignoresExclamationInsideStrings() {
+        val findings =
+            nonNullAssertionFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                fun f(): String = "something is very wrong!!"
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    // ---- ENC-776: ForbiddenSystemClockInCore ----
+
+    private fun systemClockFindings(
+        relativePath: String,
+        code: String,
+    ): Int {
+        val ktFile = compileSnippet(relativePath, code)
+        val rule = ForbiddenSystemClockInCore(Config.empty)
+        rule.visitFile(ktFile)
+        return rule.findings.size
+    }
+
+    @Test
+    fun systemClock_flagsCurrentTimeMillisInDomainMain() {
+        val findings =
+            systemClockFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Long = System.currentTimeMillis()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_flagsCurrentTimeMillisInApplicationMain() {
+        val findings =
+            systemClockFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Long = System.currentTimeMillis()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_flagsInstantNowInApplicationMain() {
+        val findings =
+            systemClockFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                import java.time.Instant
+                fun now(): Instant = Instant.now()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_flagsFullyQualifiedInstantNowInDomainMain() {
+        val findings =
+            systemClockFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Any = java.time.Instant.now()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_flagsLocalDateTimeNowInDomainMain() {
+        val findings =
+            systemClockFindings(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                import java.time.LocalDateTime
+                fun now(): LocalDateTime = LocalDateTime.now()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun systemClock_allowsSystemClockInInfrastructureMain() {
+        val findings =
+            systemClockFindings(
+                "core/infrastructure/data/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Long = System.currentTimeMillis()
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun systemClock_allowsSystemClockInFeatureMain() {
+        val findings =
+            systemClockFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Long = System.currentTimeMillis()
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun systemClock_allowsInjectedClockInCoreMain() {
+        val findings =
+            systemClockFindings(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                class Probe(private val clock: Clock) {
+                    fun now(): Long = clock.currentTimeMillis()
+                }
+                interface Clock { fun currentTimeMillis(): Long }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
+    }
+
+    @Test
+    fun systemClock_exemptsClockDefinitionFile() {
+        val findings =
+            systemClockFindings(
+                "core/domain/src/main/kotlin/com/browntowndev/enclave/domain/util/Clock.kt",
+                """
+                class SystemClock {
+                    fun currentTimeMillis(): Long = System.currentTimeMillis()
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, findings)
     }
 
     @Test

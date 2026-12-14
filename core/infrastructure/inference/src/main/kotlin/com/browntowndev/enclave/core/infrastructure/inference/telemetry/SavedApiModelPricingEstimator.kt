@@ -18,8 +18,9 @@ class SavedApiModelPricingEstimator
             inputTokensExcludeCacheReads: Boolean = false,
         ): BigDecimal? {
             if (!pricing.hasPromptAndCompletionRates()) return null
-            val prompt = pricing.promptUsdPerMillion!!
-            val completion = pricing.completionUsdPerMillion!!
+            // hasPromptAndCompletionRates above guarantees both rates are present.
+            val prompt = requireNotNull(pricing.promptUsdPerMillion)
+            val completion = requireNotNull(pricing.completionUsdPerMillion)
             val inputRatePerToken = prompt / TOKENS_PER_MILLION
             val outputRatePerToken = completion / TOKENS_PER_MILLION
             val cacheReadRatePerToken = (pricing.cachedPromptUsdPerMillion ?: prompt) / TOKENS_PER_MILLION

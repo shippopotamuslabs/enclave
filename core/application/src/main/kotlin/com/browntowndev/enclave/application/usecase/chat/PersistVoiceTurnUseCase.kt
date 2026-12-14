@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -23,6 +24,7 @@ open class PersistVoiceTurnUseCase
         private val messageRepository: MessagePort,
         private val chatRepository: ChatPort,
         private val generateChatTitleUseCase: GenerateChatTitleUseCase,
+        private val clock: Clock,
     ) {
         open suspend operator fun invoke(
             chatId: ChatId?,
@@ -92,7 +94,7 @@ open class PersistVoiceTurnUseCase
             saveAssistantMessage(
                 chatId = chatId,
                 assistantText = assistantText,
-                createdAtMillis = System.currentTimeMillis(),
+                createdAtMillis = clock.currentTimeMillis(),
                 webSearchSources = webSearchSources,
                 assistantMessageId = assistantMessageId,
             )

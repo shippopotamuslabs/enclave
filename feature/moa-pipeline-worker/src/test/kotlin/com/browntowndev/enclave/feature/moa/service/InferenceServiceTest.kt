@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.moa.service
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.usecase.inference.ExecuteCouncilPipelineUseCase
 
 import android.content.Intent
@@ -129,7 +131,7 @@ class InferenceServiceTest {
                 messageRepository = FakeMessagePort(),
                 embeddingEngine = FakeEmbeddingEngine(),
                 extractedUrlTracker = FakeExtractedUrlTracker(),
-            )
+                clock = SystemClock(),)
     }
 
     @AfterEach
@@ -330,7 +332,7 @@ class InferenceServiceTest {
                             PipelineStep.DRAFT_ONE to "draft-one-output",
                             PipelineStep.DRAFT_TWO to "draft-two-output",
                         ),
-                )
+                    startTimeMs = 0L,)
             val intent =
                 Intent().apply {
                     action = InferenceService.ACTION_RESUME

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.usecase.chat.TRANSCRIPT_SEGMENT_SEPARATOR
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -26,7 +28,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             userMessageId = MessageId("user"),
             defaultAssistantMessageId = MessageId("assistant"),
             chatRepository = chatRepository,
-        )
+            clock = SystemClock(),)
 
     private fun persistUseCase(
         chatRepository: FakeChatPort,

@@ -48,7 +48,7 @@ class InferenceServicePipelineExecutor
             toolingEnabled: Boolean,
         ): Flow<MessageGenerationState> =
             flow {
-                val initialState = PipelineState.createInitial(chatId, userMessage, toolingEnabled)
+                val initialState = PipelineState.createInitial(chatId, userMessage, toolingEnabled, nowMs = System.currentTimeMillis())
                 val stateJson = pipelineStateSerializer.toJson(initialState)
                 val stateFlow = inferenceEventBus.openPipelineRequest(chatId)
                 try {

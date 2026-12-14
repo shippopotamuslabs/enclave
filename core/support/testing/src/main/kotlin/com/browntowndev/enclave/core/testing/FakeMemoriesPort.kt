@@ -29,7 +29,15 @@ class FakeMemoriesPort(
 
     override suspend fun insertMemory(category: MemoryCategory, content: String): Memory {
         insertCalls += category to content
-        val memory = Memory(id = UUID.randomUUID().toString(), category = category, content = content)
+        val now = System.currentTimeMillis()
+        val memory =
+            Memory(
+                id = UUID.randomUUID().toString(),
+                category = category,
+                content = content,
+                createdAt = now,
+                updatedAt = now,
+            )
         state.value = state.value + memory
         return memory
     }

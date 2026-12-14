@@ -12,6 +12,8 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.normalizeCacMcpUrl
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -39,10 +41,11 @@ class CacSessionLifecycleService
         private val bindingStore: CacChatBindingStorePort,
         private val settingsPort: SettingsPort,
         private val pendingStopScheduler: CacPendingStopSchedulerPort,
+        private val clock: Clock,
     ) : CacSessionLifecyclePort {
         private var pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
         private var pollTimeoutMs: Long = DEFAULT_POLL_TIMEOUT_MS
-        private var nowMillis: () -> Long = { System.currentTimeMillis() }
+        private var nowMillis: () -> Long = { clock.currentTimeMillis() }
 
         /** Test seam: overrides the provisioning poll cadence and clock. */
         internal constructor(
@@ -53,7 +56,7 @@ class CacSessionLifecycleService
             pollIntervalMs: Long,
             pollTimeoutMs: Long,
             nowMillis: () -> Long,
-        ) : this(cacSessionPort, bindingStore, settingsPort, pendingStopScheduler) {
+        ) : this(cacSessionPort, bindingStore, settingsPort, pendingStopScheduler, SystemClock()) {
             this.pollIntervalMs = pollIntervalMs
             this.pollTimeoutMs = pollTimeoutMs
             this.nowMillis = nowMillis

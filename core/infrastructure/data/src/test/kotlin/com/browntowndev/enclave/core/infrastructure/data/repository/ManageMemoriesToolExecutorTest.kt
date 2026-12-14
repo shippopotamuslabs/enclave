@@ -114,7 +114,7 @@ class ManageMemoriesToolExecutorTest {
             val request = createRequest(action = "search", content = query)
             memoriesRepository.seed(
                 listOf(
-                    Memory(id = "m1", category = MemoryCategory.FACTS, content = "Found it"),
+                    Memory(id = "m1", category = MemoryCategory.FACTS, content = "Found it", createdAt = 0L, updatedAt = 0L),
                 ),
             )
 

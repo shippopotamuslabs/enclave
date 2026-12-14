@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.usecase.FakeTransactionProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
@@ -46,7 +48,7 @@ class CreateUserMessageUseCaseTest {
         transactionProvider = FakeTransactionProvider()
         messageRepository = FakeMessagePort()
         chatRepository = FakeChatPort()
-        createUserMessageUseCase = CreateUserMessageUseCase(transactionProvider, messageRepository, chatRepository)
+        createUserMessageUseCase = CreateUserMessageUseCase(transactionProvider, messageRepository, chatRepository, clock = SystemClock())
     }
 
     // ========================================================================

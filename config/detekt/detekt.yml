@@ -38,6 +38,10 @@ enclave:
     active: true
   ForbiddenJsonEncodingInApplication:
     active: true
+  ForbiddenNonNullAssertion:
+    active: true
+  ForbiddenSystemClockInCore:
+    active: true
 
 potential-bugs:
   active: true

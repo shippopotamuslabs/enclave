@@ -159,7 +159,7 @@ class ProfileAnalysisOrchestratorTest {
     @Test
     fun `PP-117 orchestrator updates existing PSYCH_PROFILE memory instead of inserting duplicate`() =
         runTest {
-            val existing = Memory(id = "existing-mem-id", category = MemoryCategory.PSYCH_PROFILE, content = "Old content")
+            val existing = Memory(id = "existing-mem-id", category = MemoryCategory.PSYCH_PROFILE, content = "Old content", createdAt = 0L, updatedAt = 0L)
             memoriesRepository.seed(listOf(existing))
 
             orchestrator.runAnalysis(runId, configId)
@@ -314,7 +314,7 @@ private class StubMemoriesRepository : MemoriesPort {
     override suspend fun insertMemory(
         category: MemoryCategory,
         content: String,
-    ): Memory = Memory(category = category, content = content)
+    ): Memory = Memory(category = category, content = content, createdAt = 0L, updatedAt = 0L)
 
     override suspend fun updateMemory(
         id: String,

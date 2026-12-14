@@ -84,12 +84,13 @@ internal class SearchToolSettingsSyncHandler(
         if (anyRequiredFieldMissing(searchEnabled, xSearchEnabled, searchProviderName, updatedAt)) {
             return null
         }
-        val provider = parseProvider(searchProviderName!!) ?: return null
+        // anyRequiredFieldMissing above guarantees all four fields are present.
+        val provider = parseProvider(requireNotNull(searchProviderName)) ?: return null
         return SearchToolSettingsRecord(
-            searchEnabled = searchEnabled!!,
-            xSearchEnabled = xSearchEnabled!!,
+            searchEnabled = requireNotNull(searchEnabled),
+            xSearchEnabled = requireNotNull(xSearchEnabled),
             searchProvider = provider,
-            updatedAt = updatedAt!!,
+            updatedAt = requireNotNull(updatedAt),
         )
     }
 
