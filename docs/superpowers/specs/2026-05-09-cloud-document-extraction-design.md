@@ -42,7 +42,7 @@ sequenceDiagram
 - **Libraries:**
     - `pdf-parse`: For PDF extraction.
     - `mammoth`: For Word (DOCX) extraction.
-    - `xlsx`: For Excel (XLSX) extraction.
+    - Excel (XLSX) extraction: No spreadsheet library is vendored today, because `extractDocumentText` is not implemented yet. When it lands, add SheetJS 0.20.x from the upstream CDN tarball (`https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`) as an npm tarball dependency — not the `@e965/xlsx` npm fork or stale `xlsx@0.18.5` — and treat `.xlsx` parsing as untrusted-input handling.
     - `crypto`: For AES-256-GCM decryption.
 - **Protocol:**
     1. Validate Firebase Auth context.
