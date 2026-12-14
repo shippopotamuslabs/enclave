@@ -34,12 +34,6 @@ class XAiStreamingTtsService
         private val apiKey: String,
         private val logger: LoggingPort,
     ) : StreamingTtsServicePort {
-        private val json =
-            Json {
-                ignoreUnknownKeys = true
-                encodeDefaults = true
-            }
-
         @Serializable
         internal data class ClientMessage(
             val type: String,
@@ -220,6 +214,12 @@ class XAiStreamingTtsService
             }
 
         private companion object {
+            // ENC-782: singleton Json (identical config to the former per-instance property).
+            private val json =
+                Json {
+                    ignoreUnknownKeys = true
+                    encodeDefaults = true
+                }
             const val TAG = "XAiStreamingTtsService"
             const val MAX_ERROR_BODY_LENGTH = 200
         }

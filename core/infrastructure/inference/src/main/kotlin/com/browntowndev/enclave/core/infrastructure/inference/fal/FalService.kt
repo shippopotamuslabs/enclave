@@ -25,7 +25,6 @@ open class FalService
     constructor(
         private val okHttpClient: OkHttpClient,
     ) {
-        private val json = Json { ignoreUnknownKeys = true }
         private val queueStatusStream = FalQueueStatusStream(okHttpClient, json)
 
         open fun runSync(
@@ -349,6 +348,8 @@ open class FalService
         private fun String.normalizeMediaUrl(): String = if (startsWith("//")) "https:$this" else this
 
         companion object {
+            // ENC-782: singleton Json (identical config to the former per-instance property).
+            private val json = Json { ignoreUnknownKeys = true }
             const val DEFAULT_SYNC_BASE_URL = "https://fal.run"
             const val DEFAULT_QUEUE_BASE_URL = "https://queue.fal.run"
             private const val DATA_URI_PREFIX = "data:"
