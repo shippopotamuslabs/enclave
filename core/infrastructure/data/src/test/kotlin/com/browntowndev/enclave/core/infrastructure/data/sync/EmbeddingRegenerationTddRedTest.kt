@@ -20,6 +20,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.Messa
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -46,6 +48,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     /** Scope driving worker-test coordinators; settled explicitly per test. */
     private val workerCoordinatorScope = TestScope()
     private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
 
     @BeforeEach
     fun setup() {
@@ -113,6 +116,8 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             ),
             progressManager,
             loggingPort,
+            telemetryEventPort,
+            SystemClock(),
         )
 
     /** [EmbeddingProgressManager] subclass (ENC-28 open seam) recording direct progress calls. */

@@ -13,6 +13,11 @@ import com.browntowndev.enclave.application.usecase.sync.DownloadStudioMediaFrom
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
@@ -37,6 +42,7 @@ class MediaCloudDownloadWorkerTest {
     private val studioRepository = FakeStudioPort()
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
     private val cryptoManager = FakeCryptoManagerPort()
     private val userIdProvider = { "user123" }
 
@@ -94,6 +100,10 @@ class MediaCloudDownloadWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("media.cloud.download", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertArrayEquals(decrypted, studioRepository.mediaBytes[mediaId])
             assertEquals(1, cryptoManager.decryptBytesCalls.size)
         }
@@ -122,6 +132,12 @@ class MediaCloudDownloadWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.failure(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("media.cloud.download", outcome.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
+            assertEquals(true, outcome.isTerminal)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertTrue(studioRepository.mediaBytes.isEmpty())
         }
 
@@ -138,6 +154,11 @@ class MediaCloudDownloadWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("media.cloud.download", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(studioRepository.mediaBytes.isEmpty())
         }
 
@@ -189,6 +210,8 @@ class MediaCloudDownloadWorkerTest {
                 DownloadStudioMediaFromCloudUseCase(studioRepository, FirebaseCloudStorageAdapter(storage, loggingPort), cryptoManager, userIdProvider),
                 loggingPort,
                 userIdProvider,
+                telemetryEventPort,
+                SystemClock(),
             )
     }
 }

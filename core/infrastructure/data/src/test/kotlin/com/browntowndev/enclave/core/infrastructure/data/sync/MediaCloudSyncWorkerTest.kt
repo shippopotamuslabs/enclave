@@ -23,7 +23,12 @@ import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMedia
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
@@ -50,6 +55,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
     private val cryptoManager = FakeCryptoManagerPort()
     private val localEncryption = FakeLocalDataEncryptionService()
     private val userIdProvider = { "user123" }
@@ -114,6 +120,10 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
 
             // Assert
             assertEquals(ListenableWorker.Result.success(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("media.cloud.sync", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // We did NOT try to read the file or encrypt it (the recovered URL is used as-is)
             assertTrue(cryptoManager.encryptBytesCalls.isEmpty())
             // We did NOT try to upload
@@ -154,6 +164,12 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
 
             // Assert: terminal failure, no retry churn.
             assertEquals(ListenableWorker.Result.failure(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("media.cloud.sync", outcome.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
+            assertEquals(true, outcome.isTerminal)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
         }
 
     @Test
@@ -185,6 +201,11 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
 
             // Assert: transient errors keep the retry behavior.
             assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("media.cloud.sync", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -232,6 +253,12 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("media.cloud.sync", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+            assertEquals("vault_locked", outcome.errorMessage)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             verify(exactly = 0) { storage.reference }
         }
 
@@ -366,6 +393,8 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 loggingPort,
                 userIdProvider,
                 syncTrigger,
+                telemetryEventPort,
+                SystemClock(),
             )
     }
 }

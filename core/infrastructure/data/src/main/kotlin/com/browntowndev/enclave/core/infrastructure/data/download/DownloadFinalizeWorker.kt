@@ -14,10 +14,9 @@ import com.browntowndev.enclave.core.infrastructure.data.download.remote.Downloa
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.formatBytes
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -27,7 +26,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.util.UUID
 
 /**
  * Thin driving adapter (ENC-521): foreground promotion, input parsing,
@@ -66,11 +64,11 @@ class DownloadFinalizeWorker
          * invocation so a re-run on the same instance cannot emit stale
          * or duplicate outcomes.
          */
-        private var pendingFailure: DownloadFailureContext? = null
+        private var pendingFailure: WorkerFailureContext? = null
 
         /**
          * Worker-boundary emission wrapper (ENC-834): delegates to
-         * [runWork], then emits exactly one [OperationOutcome] for the
+         * [runWork], then emits exactly one operation outcome for the
          * invocation. Success emits SUCCESS; `Result.retry()` emits an
          * EXPECTED failure (never an exceptional record);
          * `Result.failure` emits an EXCEPTIONAL terminal failure and
@@ -124,7 +122,7 @@ class DownloadFinalizeWorker
                     inputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
                         ?: return failWithError(
                             "Missing required input: ${DownloadWorkKeys.KEY_SESSION_ID}",
-                            failure = DownloadFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_session_id"),
+                            failure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_session_id"),
                         )
 
                 val requestKindStr =
@@ -133,7 +131,7 @@ class DownloadFinalizeWorker
                             "Missing required input: ${DownloadWorkKeys.KEY_REQUEST_KIND}",
                             sessionId,
                             "",
-                            failure = DownloadFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_request_kind"),
+                            failure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_request_kind"),
                         )
 
                 val requestKind =
@@ -146,7 +144,7 @@ class DownloadFinalizeWorker
                                 sessionId,
                                 requestKindStr,
                                 failure =
-                                    DownloadFailureContext(
+                                    WorkerFailureContext(
                                         OperationErrorType.VALIDATION_FAILED,
                                         "unknown_request_kind",
                                     ),
@@ -187,7 +185,7 @@ class DownloadFinalizeWorker
                             outcome.message,
                             sessionId,
                             requestKindStr,
-                            failure = DownloadFailureContext(errorType, errorType.code),
+                            failure = WorkerFailureContext(errorType, errorType.code),
                         )
                     }
                 }
@@ -197,7 +195,7 @@ class DownloadFinalizeWorker
                 logger.error(TAG, "Finalization error: ${e.message}", e)
                 val errorType = DownloadHttpErrors.operationErrorType(e)
                 val failure =
-                    DownloadFailureContext(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", e)
+                    WorkerFailureContext(errorType, "${errorType.code} after ${runAttemptCount + 1} attempts", e)
                 if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
                     failWithError(
                         "Finalization failed after ${runAttemptCount + 1} attempts: ${e.message}",
@@ -283,7 +281,7 @@ class DownloadFinalizeWorker
             errorMessage: String,
             sessionId: String = "",
             requestKind: String = "",
-            failure: DownloadFailureContext? = null,
+            failure: WorkerFailureContext? = null,
         ): Result {
             if (failure != null) recordFailure(failure)
             return Result.failure(
@@ -301,10 +299,10 @@ class DownloadFinalizeWorker
             boundedMessage: String,
             throwable: Throwable? = null,
         ) {
-            recordFailure(DownloadFailureContext(errorType, boundedMessage, throwable))
+            recordFailure(WorkerFailureContext(errorType, boundedMessage, throwable))
         }
 
-        private fun recordFailure(failure: DownloadFailureContext) {
+        private fun recordFailure(failure: WorkerFailureContext) {
             pendingFailure = failure
         }
 
@@ -312,67 +310,18 @@ class DownloadFinalizeWorker
             result: Result,
             startedMs: Long,
         ) {
-            val nowMs = clock.currentTimeMillis()
-            val latencyMs = (nowMs - startedMs).coerceAtLeast(0L)
-            val outcome =
-                when (result) {
-                    is Result.Success ->
-                        OperationOutcome(
-                            eventId = UUID.randomUUID().toString(),
-                            timestampMs = nowMs,
-                            operationName = OPERATION_NAME,
-                            outcome = OperationOutcomeKind.SUCCESS,
-                            latencyMs = latencyMs,
-                            retryAttempt = runAttemptCount,
-                        )
-                    is Result.Retry -> {
-                        val failure =
-                            pendingFailure
-                                ?: DownloadFailureContext(OperationErrorType.UNKNOWN, "finalize_retry")
-                        OperationOutcome(
-                            eventId = UUID.randomUUID().toString(),
-                            timestampMs = nowMs,
-                            operationName = OPERATION_NAME,
-                            outcome = OperationOutcomeKind.FAILURE,
-                            failureClass = FailureClassification.EXPECTED,
-                            errorType = failure.errorType,
-                            errorMessage = failure.boundedMessage,
-                            latencyMs = latencyMs,
-                            retryAttempt = runAttemptCount,
-                            isTerminal = false,
-                        )
-                    }
-                    else -> {
-                        val failure =
-                            pendingFailure
-                                ?: DownloadFailureContext(OperationErrorType.UNKNOWN, "finalize_failed")
-                        OperationOutcome(
-                            eventId = UUID.randomUUID().toString(),
-                            timestampMs = nowMs,
-                            operationName = OPERATION_NAME,
-                            outcome = OperationOutcomeKind.FAILURE,
-                            failureClass = FailureClassification.EXCEPTIONAL,
-                            errorType = failure.errorType,
-                            errorMessage = failure.boundedMessage,
-                            latencyMs = latencyMs,
-                            retryAttempt = runAttemptCount,
-                            isTerminal = true,
-                        )
-                    }
-                }
-            val terminalThrowable =
-                if (result is Result.Failure) {
-                    pendingFailure?.throwable
-                        ?: IllegalStateException(pendingFailure?.boundedMessage ?: "finalize_failed")
-                } else {
-                    null
-                }
-            DownloadWorkerTelemetry.emit(
+            WorkerOperationTelemetry.emitForResult(
                 telemetryEventPort = telemetryEventPort,
                 logger = logger,
                 tag = TAG,
-                outcome = outcome,
-                terminalThrowable = terminalThrowable,
+                operationName = OPERATION_NAME,
+                result = result,
+                startedMs = startedMs,
+                nowMs = clock.currentTimeMillis(),
+                retryAttempt = runAttemptCount,
+                pendingFailure = pendingFailure,
+                retryFallbackMessage = "finalize_retry",
+                failureFallbackMessage = "finalize_failed",
             )
         }
     }

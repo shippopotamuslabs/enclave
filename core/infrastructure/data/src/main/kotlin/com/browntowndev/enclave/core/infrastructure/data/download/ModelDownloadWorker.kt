@@ -11,14 +11,13 @@ import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -30,7 +29,6 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.util.UUID
 
 /**
  * WorkManager worker for downloading model files (ENC-521 thin adapter).
@@ -67,11 +65,11 @@ class ModelDownloadWorker
          * invocation so a re-run on the same instance cannot emit stale
          * or duplicate outcomes.
          */
-        private var pendingFailure: DownloadFailureContext? = null
+        private var pendingFailure: WorkerFailureContext? = null
 
         /**
          * Worker-boundary emission wrapper (ENC-834): delegates to
-         * [runWork], then emits exactly one [OperationOutcome] for the
+         * [runWork], then emits exactly one operation outcome for the
          * invocation. Success emits SUCCESS; `Result.retry()` emits an
          * EXPECTED failure (never an exceptional record);
          * `Result.failure` emits an EXCEPTIONAL terminal failure and
@@ -342,74 +340,25 @@ class ModelDownloadWorker
             boundedMessage: String,
             throwable: Throwable? = null,
         ) {
-            pendingFailure = DownloadFailureContext(errorType, boundedMessage, throwable)
+            pendingFailure = WorkerFailureContext(errorType, boundedMessage, throwable)
         }
 
         private suspend fun emitOutcomeFor(
             result: Result,
             startedMs: Long,
         ) {
-            val nowMs = clock.currentTimeMillis()
-            val latencyMs = (nowMs - startedMs).coerceAtLeast(0L)
-            val outcome =
-                when (result) {
-                    is Result.Success ->
-                        OperationOutcome(
-                            eventId = UUID.randomUUID().toString(),
-                            timestampMs = nowMs,
-                            operationName = OPERATION_NAME,
-                            outcome = OperationOutcomeKind.SUCCESS,
-                            latencyMs = latencyMs,
-                            retryAttempt = runAttemptCount,
-                        )
-                    is Result.Retry -> {
-                        val failure =
-                            pendingFailure
-                                ?: DownloadFailureContext(OperationErrorType.UNKNOWN, "download_retry")
-                        OperationOutcome(
-                            eventId = UUID.randomUUID().toString(),
-                            timestampMs = nowMs,
-                            operationName = OPERATION_NAME,
-                            outcome = OperationOutcomeKind.FAILURE,
-                            failureClass = FailureClassification.EXPECTED,
-                            errorType = failure.errorType,
-                            errorMessage = failure.boundedMessage,
-                            latencyMs = latencyMs,
-                            retryAttempt = runAttemptCount,
-                            isTerminal = false,
-                        )
-                    }
-                    else -> {
-                        val failure =
-                            pendingFailure
-                                ?: DownloadFailureContext(OperationErrorType.UNKNOWN, "download_failed")
-                        OperationOutcome(
-                            eventId = UUID.randomUUID().toString(),
-                            timestampMs = nowMs,
-                            operationName = OPERATION_NAME,
-                            outcome = OperationOutcomeKind.FAILURE,
-                            failureClass = FailureClassification.EXCEPTIONAL,
-                            errorType = failure.errorType,
-                            errorMessage = failure.boundedMessage,
-                            latencyMs = latencyMs,
-                            retryAttempt = runAttemptCount,
-                            isTerminal = true,
-                        )
-                    }
-                }
-            val terminalThrowable =
-                if (result is Result.Failure) {
-                    pendingFailure?.throwable
-                        ?: IllegalStateException(pendingFailure?.boundedMessage ?: "download_failed")
-                } else {
-                    null
-                }
-            DownloadWorkerTelemetry.emit(
+            WorkerOperationTelemetry.emitForResult(
                 telemetryEventPort = telemetryEventPort,
                 logger = logger,
                 tag = TAG,
-                outcome = outcome,
-                terminalThrowable = terminalThrowable,
+                operationName = OPERATION_NAME,
+                result = result,
+                startedMs = startedMs,
+                nowMs = clock.currentTimeMillis(),
+                retryAttempt = runAttemptCount,
+                pendingFailure = pendingFailure,
+                retryFallbackMessage = "download_retry",
+                failureFallbackMessage = "download_failed",
             )
         }
 

@@ -9,6 +9,8 @@ import com.browntowndev.enclave.application.port.repository.SettingsPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 
 /** In-memory [SettingsPort] fake with failure toggle (ENC-17). */
@@ -19,6 +21,9 @@ class FakeSettingsPort(
 
     var shouldFail: Boolean = false
 
+    /** When set, [settingsFlow] throws it instead of emitting (ENC-842 worker-failure tests). */
+    var settingsFlowFailure: Throwable? = null
+
     /** Recorded [updateAllowMemories] values, in call order (ENC-28). */
     val allowMemoriesUpdates = mutableListOf<Boolean>()
 
@@ -28,7 +33,11 @@ class FakeSettingsPort(
     /** Recorded [updateSelectedPromptOption] values, in call order (ENC-28). */
     val selectedPromptOptionUpdates = mutableListOf<SystemPromptOption>()
 
-    override val settingsFlow: Flow<SettingsData> = state.asStateFlow()
+    override val settingsFlow: Flow<SettingsData> =
+        flow {
+            settingsFlowFailure?.let { throw it }
+            emitAll(state.asStateFlow())
+        }
 
     fun seed(data: SettingsData) {
         state.value = data

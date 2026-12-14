@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import androidx.work.ListenableWorker
+import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.storage.StorageException
@@ -39,3 +41,58 @@ internal fun List<Throwable>.toWorkerResult(): ListenableWorker.Result =
         any { it.isPermissionDenied() } -> ListenableWorker.Result.failure()
         else -> ListenableWorker.Result.retry()
     }
+
+/**
+ * The failure that represents a collected sync failure list for telemetry:
+ * the first subscription denial when present (it decides the terminal
+ * mapping in [toWorkerResult]), else the first failure.
+ */
+internal fun List<Throwable>.primarySyncFailure(): Throwable? = firstOrNull { it.isPermissionDenied() } ?: firstOrNull()
+
+/**
+ * Maps a sync failure throwable to the bounded telemetry error type
+ * (ENC-842): typed Firebase signals in the causal chain win (subscription
+ * denial → auth-not-entitled, unauthenticated, not-found, rate-limited,
+ * unavailable/timeout), then the download HTTP/IO mapping covers socket
+ * and storage signals; anything else is [OperationErrorType.UNKNOWN].
+ */
+internal fun Throwable?.syncOperationErrorType(): OperationErrorType {
+    var current = this
+    val seen = mutableSetOf<Throwable>()
+    while (current != null && seen.add(current)) {
+        val typed =
+            when (current) {
+                is FirebaseFirestoreException ->
+                    when (current.code) {
+                        FirebaseFirestoreException.Code.PERMISSION_DENIED -> OperationErrorType.AUTH_NOT_ENTITLED
+                        FirebaseFirestoreException.Code.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
+                        FirebaseFirestoreException.Code.NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
+                        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> OperationErrorType.RATE_LIMITED
+                        FirebaseFirestoreException.Code.UNAVAILABLE -> OperationErrorType.NETWORK_OFFLINE
+                        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> OperationErrorType.NETWORK_TIMEOUT
+                        else -> null
+                    }
+                is FirebaseFunctionsException ->
+                    when (current.code) {
+                        FirebaseFunctionsException.Code.PERMISSION_DENIED -> OperationErrorType.AUTH_NOT_ENTITLED
+                        FirebaseFunctionsException.Code.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
+                        FirebaseFunctionsException.Code.NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
+                        FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED -> OperationErrorType.RATE_LIMITED
+                        FirebaseFunctionsException.Code.UNAVAILABLE -> OperationErrorType.NETWORK_OFFLINE
+                        FirebaseFunctionsException.Code.DEADLINE_EXCEEDED -> OperationErrorType.NETWORK_TIMEOUT
+                        else -> null
+                    }
+                is StorageException ->
+                    when (current.errorCode) {
+                        StorageException.ERROR_NOT_AUTHORIZED -> OperationErrorType.AUTH_NOT_ENTITLED
+                        StorageException.ERROR_OBJECT_NOT_FOUND -> OperationErrorType.RESOURCE_NOT_FOUND
+                        StorageException.ERROR_QUOTA_EXCEEDED -> OperationErrorType.RATE_LIMITED
+                        else -> null
+                    }
+                else -> null
+            }
+        if (typed != null) return typed
+        current = current.cause
+    }
+    return DownloadHttpErrors.operationErrorType(this)
+}

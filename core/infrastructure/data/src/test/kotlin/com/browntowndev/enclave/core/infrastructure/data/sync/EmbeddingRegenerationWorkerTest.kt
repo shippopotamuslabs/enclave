@@ -19,6 +19,10 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -53,6 +57,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
     private val documentDao = FakeDocumentDao()
     private val embeddingDao = FakeEmbeddingDao()
     private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
 
     @BeforeEach
     fun setup() {
@@ -107,6 +112,10 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("embedding.regeneration", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // The worker consumed the queue: nothing remains pending afterwards.
             assertTrue(coordinator.consumePending().isEmpty())
         }
@@ -146,8 +155,32 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("embedding.regeneration", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // markFailed put the failed items back into the coordinator's pending queue.
             assertTrue(coordinator.consumePending().messageIds.contains("msg1"))
+        }
+
+    @Test
+    fun `cancellation propagates and emits no outcome or exceptional record`() =
+        runTest {
+            embeddingEngine.failure = kotlinx.coroutines.CancellationException("cancelled")
+            coordinator.enqueueMessage("msg1")
+            settleCoordinator()
+
+            var thrown: kotlinx.coroutines.CancellationException? = null
+            try {
+                createWorker().doWork()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                thrown = e
+            }
+
+            assertTrue(thrown != null)
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     private fun createWorker(): EmbeddingRegenerationWorker =
@@ -180,6 +213,8 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                 ),
                 progressManager,
                 loggingPort,
+                telemetryEventPort,
+                SystemClock(),
             )
     }
 }

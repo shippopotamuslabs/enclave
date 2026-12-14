@@ -12,8 +12,13 @@ import androidx.work.workDataOf
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -31,6 +36,7 @@ class InitialSyncWorkerTest {
     private lateinit var workManager: WorkManager
     private val cloudSyncPort = FakeCloudSyncPort()
     private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
     private lateinit var startCloudSyncListeningUseCase: StartCloudSyncListeningUseCase
     private lateinit var cloudSyncTrigger: CloudSyncTrigger
     private var currentUid: String? = "user-1"
@@ -159,6 +165,77 @@ class InitialSyncWorkerTest {
 
     private var workerUseCase: StartCloudSyncListeningUseCase? = null
 
+    @Test
+    fun `success emits one SUCCESS initial sync outcome and records no exceptional failure`() =
+        runTest {
+            cloudSyncPort.syncAllResult = Result.success(Unit)
+
+            val worker =
+                TestListenableWorkerBuilder<InitialSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"))
+                    .setWorkerFactory(InitialSyncWorkerFactory())
+                    .build()
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cloud.sync.initial", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+        }
+
+    @Test
+    fun `subscription required returns success but emits EXPECTED auth outcome without exceptional record`() =
+        runTest {
+            workerUseCase =
+                StartCloudSyncListeningUseCase(
+                    cloudSyncPort,
+                    FakeEntitlementPort(EntitlementState.NotEntitled),
+                )
+
+            val worker =
+                TestListenableWorkerBuilder<InitialSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"))
+                    .setWorkerFactory(InitialSyncWorkerFactory())
+                    .build()
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cloud.sync.initial", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
+            assertEquals("subscription_required", outcome.errorMessage)
+            assertEquals(false, outcome.isTerminal)
+            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+        }
+
+    @Test
+    fun `failed sync emits EXCEPTIONAL outcome and records exceptional failure exactly once`() =
+        runTest {
+            cloudSyncPort.syncAllResult = Result.failure(RuntimeException("Sync error"))
+
+            val worker =
+                TestListenableWorkerBuilder<InitialSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"))
+                    .setWorkerFactory(InitialSyncWorkerFactory())
+                    .build()
+
+            val result = worker.doWork()
+
+            assertTrue(result is ListenableWorker.Result.Failure)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("cloud.sync.initial", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(true, outcome.isTerminal)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
+            assertEquals("InitialSyncWorker", loggingPort.exceptionalCalls.single().tag)
+        }
+
     private inner class InitialSyncWorkerFactory : androidx.work.WorkerFactory() {
         override fun createWorker(
             appContext: Context,
@@ -171,6 +248,9 @@ class InitialSyncWorkerTest {
                 workerUseCase ?: startCloudSyncListeningUseCase,
                 loggingPort,
                 cloudSyncTrigger,
-            ) { currentUid }
+                { currentUid },
+                telemetryEventPort,
+                SystemClock(),
+            )
     }
 }
