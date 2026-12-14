@@ -35,6 +35,7 @@ import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecry
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -74,6 +75,7 @@ open class DirectChatInferenceExecutor
             NoopOnDeviceInferenceCancellationPort,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
         private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
+        private val clock: Clock,
     ) : ChatInferenceExecutorPort {
         private val historyRehydrator =
             ChatHistoryRehydrator(
@@ -98,6 +100,7 @@ open class DirectChatInferenceExecutor
                 monotonicToolActivation = monotonicToolActivation,
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                 allowedExtractUrlStore = allowedExtractUrlStore,
+                clock = clock,
             )
 
         override fun execute(

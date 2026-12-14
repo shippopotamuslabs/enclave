@@ -119,7 +119,8 @@ fun SearchSkillBottomSheet(
     }
 
     if (showSwitchConfirm != null) {
-        val targetProvider = showSwitchConfirm!!
+        val targetProvider =
+            requireNotNull(showSwitchConfirm) { "Switch confirmation requires a target provider" }
         val currentProvider = if (targetProvider == SearchProviderUi.TAVILY) SearchProviderUi.EXA else SearchProviderUi.TAVILY
         var dontShowAgain by remember { mutableStateOf(false) }
 

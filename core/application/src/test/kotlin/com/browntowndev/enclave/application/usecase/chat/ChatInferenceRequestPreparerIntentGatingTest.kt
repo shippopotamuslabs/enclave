@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -478,7 +480,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
             getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
             searchIntentClassifier = classifier,
             toolExecutor = toolExecutor,
-        )
+            clock = SystemClock(),)
 
     private fun fastTextConfig(): ActiveModelConfiguration =
         ActiveModelConfiguration(

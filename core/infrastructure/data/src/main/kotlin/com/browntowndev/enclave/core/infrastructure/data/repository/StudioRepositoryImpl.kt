@@ -214,7 +214,9 @@ class StudioRepositoryImpl
                     )
                 studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
                 triggerSync()
-                getMediaById(newId)!!
+                requireNotNull(getMediaById(newId)) {
+                    "Inserted media $newId could not be reloaded"
+                }
             }
 
         override suspend fun saveMedia(

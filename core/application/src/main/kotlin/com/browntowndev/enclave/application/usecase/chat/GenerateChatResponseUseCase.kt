@@ -20,6 +20,7 @@ import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryCostSource
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryCostStatus
@@ -60,6 +61,7 @@ open class GenerateChatResponseUseCase
         private val embeddingEngine: EmbeddingEnginePort,
         private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort = NoOpActiveChatTurnSnapshotPort,
         private val inferenceLockManager: InferenceLockManager,
+        private val clock: Clock,
     ) {
         private val persistAccumulatedMessages =
             PersistAccumulatedChatMessagesUseCase(
@@ -102,6 +104,7 @@ open class GenerateChatResponseUseCase
                         userMessageId = userMessageId,
                         defaultAssistantMessageId = assistantMessageId,
                         chatRepository = chatRepository,
+                        clock = clock,
                     )
                 var terminalSeen = false
 

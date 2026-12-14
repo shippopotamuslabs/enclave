@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -29,7 +31,7 @@ class PersistVoiceTurnUseCaseTest {
             messageRepository = messageRepository,
             chatRepository = chatRepository,
             generateChatTitleUseCase = generateChatTitleUseCase,
-        )
+            clock = SystemClock(),)
 
     private fun FakeMessagePort.savedAssistant(): Message = messages().single { it.role == Role.ASSISTANT }
 

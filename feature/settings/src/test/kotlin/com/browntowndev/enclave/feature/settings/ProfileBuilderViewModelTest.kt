@@ -203,7 +203,7 @@ class ProfileBuilderViewModelTest {
             assertTrue(viewModel.uiState.value.saved)
 
             // 2. Test Update
-            val existing = Memory(id = "mem-123", category = MemoryCategory.PSYCH_PROFILE, content = "Old content")
+            val existing = Memory(id = "mem-123", category = MemoryCategory.PSYCH_PROFILE, content = "Old content", createdAt = 0L, updatedAt = 0L)
             memoriesRepository.seed(listOf(existing))
 
             viewModel.saveProfile()

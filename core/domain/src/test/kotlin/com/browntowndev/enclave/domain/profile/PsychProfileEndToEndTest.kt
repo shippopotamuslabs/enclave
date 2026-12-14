@@ -29,8 +29,8 @@ class PsychProfileEndToEndTest {
 
         val coreMemories =
             listOf(
-                Memory(category = MemoryCategory.CORE_IDENTITY, content = "Software engineer, 10 years experience."),
-                Memory(category = MemoryCategory.PSYCH_PROFILE, content = profileText),
+                Memory(category = MemoryCategory.CORE_IDENTITY, content = "Software engineer, 10 years experience.", createdAt = 0L, updatedAt = 0L),
+                Memory(category = MemoryCategory.PSYCH_PROFILE, content = profileText, createdAt = 0L, updatedAt = 0L),
             )
 
         val composed =
@@ -51,8 +51,8 @@ class PsychProfileEndToEndTest {
     fun `PP-141 PSYCH_PROFILE section appears after ABOUT THE USER section`() {
         val coreMemories =
             listOf(
-                Memory(category = MemoryCategory.CORE_IDENTITY, content = "Developer."),
-                Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Tends toward perfectionism."),
+                Memory(category = MemoryCategory.CORE_IDENTITY, content = "Developer.", createdAt = 0L, updatedAt = 0L),
+                Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Tends toward perfectionism.", createdAt = 0L, updatedAt = 0L),
             )
 
         val composed =
@@ -86,7 +86,7 @@ class PsychProfileEndToEndTest {
                 baseSystemPrompt = null,
                 toolCatalog = emptyList(),
                 activeTools = emptyList(),
-                coreMemories = listOf(Memory(category = MemoryCategory.PSYCH_PROFILE, content = originalContent)),
+                coreMemories = listOf(Memory(category = MemoryCategory.PSYCH_PROFILE, content = originalContent, createdAt = 0L, updatedAt = 0L)),
             )
         assertFalse(withOriginal.contains("active therapy work"))
 
@@ -95,7 +95,7 @@ class PsychProfileEndToEndTest {
                 baseSystemPrompt = null,
                 toolCatalog = emptyList(),
                 activeTools = emptyList(),
-                coreMemories = listOf(Memory(category = MemoryCategory.PSYCH_PROFILE, content = editedContent)),
+                coreMemories = listOf(Memory(category = MemoryCategory.PSYCH_PROFILE, content = editedContent, createdAt = 0L, updatedAt = 0L)),
             )
         assertTrue(withEdited.contains("active therapy work"))
     }
@@ -107,14 +107,14 @@ class PsychProfileEndToEndTest {
                 baseSystemPrompt = "Be helpful.",
                 toolCatalog = emptyList(),
                 activeTools = emptyList(),
-                coreMemories = listOf(Memory(category = MemoryCategory.CORE_IDENTITY, content = "Developer.")),
+                coreMemories = listOf(Memory(category = MemoryCategory.CORE_IDENTITY, content = "Developer.", createdAt = 0L, updatedAt = 0L)),
             )
         assertFalse(composed.contains("# PSYCHOLOGICAL PROFILE:"))
     }
 
     @Test
     fun `PP-145 PSYCH_PROFILE memory category exists and can be created`() {
-        val m = Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Test profile.")
+        val m = Memory(category = MemoryCategory.PSYCH_PROFILE, content = "Test profile.", createdAt = 0L, updatedAt = 0L)
         assertTrue(m.category == MemoryCategory.PSYCH_PROFILE)
         assertTrue(m.content == "Test profile.")
     }

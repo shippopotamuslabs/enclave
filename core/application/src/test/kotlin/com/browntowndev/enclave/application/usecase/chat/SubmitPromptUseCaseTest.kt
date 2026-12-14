@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.usecase.FakeChatPort
 import com.browntowndev.enclave.application.usecase.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
@@ -179,7 +181,7 @@ class SubmitPromptUseCaseTest {
             val chatRepository = FakeChatPort()
             val transactionProvider = FakeTransactionProvider()
             val realCreateUser =
-                CreateUserMessageUseCase(transactionProvider, messageRepository, chatRepository)
+                CreateUserMessageUseCase(transactionProvider, messageRepository, chatRepository, clock = SystemClock())
             val realPlaceholder = CreateAssistantPlaceholderUseCase(messageRepository, chatRepository)
             val submitUseCase =
                 SubmitPromptUseCase(

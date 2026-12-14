@@ -14,6 +14,8 @@ data class Memory(
     val id: String = UUID.randomUUID().toString(),
     val category: MemoryCategory,
     val content: String,
-    val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis(),
+    // Timestamps are supplied by the caller from its injected Clock
+    // (ENC-776): domain code must not read the system clock directly.
+    val createdAt: Long,
+    val updatedAt: Long,
 )

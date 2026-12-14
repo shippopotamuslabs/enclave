@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.util.SystemClock
+
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -113,7 +115,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             searchIntentClassifier = searchIntentClassifier,
             toolExecutor = toolExecutor,
             toolArgumentsCodecPort = toolArgumentsCodecPort,
-        )
+            clock = SystemClock(),)
 
     @Test
     fun `XPRE-01 Parseable X status URL triggers deterministic thread retrieval, bypassing classifier`() =
