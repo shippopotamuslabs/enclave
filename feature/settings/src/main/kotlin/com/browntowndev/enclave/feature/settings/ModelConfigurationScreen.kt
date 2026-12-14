@@ -62,13 +62,13 @@ internal fun ModelConfigurationRoute(
     val mediaSheetState by viewModel.mediaProvidersSheetState.collectAsStateWithLifecycle()
     // ENC-880 stitch: this destination renders assignments plus the provider lists.
     val uiState =
-        SettingsUiState(
-            localModelsSheet = localModelsSheetState,
-            apiProvidersSheet = apiSheetState,
-            ttsProvidersSheet = ttsSheetState,
-            liveVoiceProvidersSheet = liveVoiceSheetState,
-            mediaProvidersSheet = mediaSheetState,
-            assignments = assignments,
+        SettingsUiState().withSettingsSlices(
+            localModelsSheetState = localModelsSheetState,
+            apiProvidersSheetState = apiSheetState,
+            ttsProvidersSheetState = ttsSheetState,
+            liveVoiceProvidersSheetState = liveVoiceSheetState,
+            mediaProvidersSheetState = mediaSheetState,
+            assignmentsState = assignments,
         )
 
     ModelConfigurationScreen(

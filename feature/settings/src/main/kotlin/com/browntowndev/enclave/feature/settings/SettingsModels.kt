@@ -349,6 +349,89 @@ data class SearchEditorsUiState(
     val isSheetOpen: Boolean = false,
 )
 
+/** Assembles the bundled search-editor slice from its four homes in [SettingsUiState]. */
+internal fun SettingsUiState.toSearchEditorsUiState(): SearchEditorsUiState =
+    SearchEditorsUiState(
+        searchSkill = searchSkillEditor,
+        xSearch = xSearchEditor,
+        tabIndex = home.searchSkillTabIndex,
+        isSheetOpen = home.isSearchSkillSheetOpen,
+    )
+
+/** Inverse of [toSearchEditorsUiState]: writes the bundle back to its four homes. */
+internal fun SettingsUiState.withSearchEditors(editors: SearchEditorsUiState): SettingsUiState =
+    copy(
+        searchSkillEditor = editors.searchSkill,
+        xSearchEditor = editors.xSearch,
+        home =
+            home.copy(
+                searchSkillTabIndex = editors.tabIndex,
+                isSearchSkillSheetOpen = editors.isSheetOpen,
+            ),
+    )
+
+/**
+ * Single-owner stitch (ENC-880): overlays the split slices onto this state and mirrors
+ * each slice's visibility into the matching home sheet-open flag. Omitted slices keep
+ * the receiver's values, so routes pass only the slices they render.
+ */
+@Suppress("LongParameterList")
+internal fun SettingsUiState.withSettingsSlices(
+    customizationState: CustomizationUiState = customization,
+    dataControlsState: DataControlsUiState = dataControls,
+    memoriesState: MemoriesUiState = memories,
+    feedbackState: FeedbackUiState = feedback,
+    usageSpendState: UsageSpendSheetUiState = usageSpend,
+    localModelsSheetState: LocalModelsSheetUiState = localModelsSheet,
+    localModelEditorState: LocalModelEditorUiState = localModelEditor,
+    apiProvidersSheetState: ApiProvidersSheetUiState = apiProvidersSheet,
+    apiProviderEditorState: ApiProviderEditorUiState = apiProviderEditor,
+    searchEditorsState: SearchEditorsUiState = toSearchEditorsUiState(),
+    ttsProvidersSheetState: TtsProvidersSheetUiState = ttsProvidersSheet,
+    ttsProviderEditorState: TtsProviderEditorUiState = ttsProviderEditor,
+    liveVoiceProvidersSheetState: LiveVoiceProvidersSheetUiState = liveVoiceProvidersSheet,
+    liveVoiceProviderEditorState: LiveVoiceProviderEditorUiState = liveVoiceProviderEditor,
+    mediaProvidersSheetState: MediaProvidersSheetUiState = mediaProvidersSheet,
+    mediaProviderEditorState: MediaProviderEditorUiState = mediaProviderEditor,
+    assignmentsState: ModelAssignmentsUiState = assignments,
+    deletionState: DeletionFlowUiState = deletion,
+    vaultReauthState: VaultReauthSheetState = vaultReauthSheet,
+    currentApiKeyState: String = currentApiKey,
+): SettingsUiState =
+    copy(
+        customization = customizationState,
+        dataControls = dataControlsState,
+        memories = memoriesState,
+        feedback = feedbackState,
+        usageSpend = usageSpendState,
+        localModelsSheet = localModelsSheetState,
+        localModelEditor = localModelEditorState,
+        apiProvidersSheet = apiProvidersSheetState,
+        apiProviderEditor = apiProviderEditorState,
+        ttsProvidersSheet = ttsProvidersSheetState,
+        ttsProviderEditor = ttsProviderEditorState,
+        liveVoiceProvidersSheet = liveVoiceProvidersSheetState,
+        liveVoiceProviderEditor = liveVoiceProviderEditorState,
+        mediaProvidersSheet = mediaProvidersSheetState,
+        mediaProviderEditor = mediaProviderEditorState,
+        assignments = assignmentsState,
+        deletion = deletionState,
+        vaultReauthSheet = vaultReauthState,
+        currentApiKey = currentApiKeyState,
+        home =
+            home.copy(
+                isLocalModelsSheetOpen = localModelsSheetState.isVisible,
+                isApiProvidersSheetOpen = apiProvidersSheetState.isVisible,
+                isDataControlsSheetOpen = dataControlsState.isSheetOpen,
+                isMemoriesSheetOpen = memoriesState.isSheetOpen,
+                isFeedbackSheetOpen = feedbackState.isSheetOpen,
+                isUsageSpendSheetOpen = usageSpendState.isVisible,
+                isTtsProvidersSheetOpen = ttsProvidersSheetState.isVisible,
+                isLiveVoiceProvidersSheetOpen = liveVoiceProvidersSheetState.isVisible,
+                isMediaProvidersSheetOpen = mediaProvidersSheetState.isVisible,
+            ),
+    ).withSearchEditors(searchEditorsState)
+
 /**
  * CAC remote-coding configure-screen editor state (ENC-380/381).
  * [url], [defaultEnvironment], and [defaultProject] are the effective values

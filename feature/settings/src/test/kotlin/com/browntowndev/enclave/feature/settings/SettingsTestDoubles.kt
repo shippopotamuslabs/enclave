@@ -141,8 +141,13 @@ import com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchPro
 import com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Recording [ViewModelErrorHandler] fake for settings tests (ENC-28): the
@@ -1236,3 +1241,41 @@ class FakeSettingsUseCases(
     override val memories: FakeSettingsMemoriesUseCases = FakeSettingsMemoriesUseCases(),
     override val dataControls: FakeSettingsDataControlsUseCases = FakeSettingsDataControlsUseCases(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
+
+/**
+ * Shared ENC-880 test harness: public states are `WhileSubscribed`, so tests
+ * collect every state to keep synchronous `.value` reads warm, mirroring the
+ * UI sub-trees. Returns the collection scope; cancel it in tear-down via
+ * [cancelForTest].
+ */
+internal fun SettingsViewModel.subscribeAllStatesForTest(): CoroutineScope {
+    val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    scope.launch { uiState.collect { } }
+    scope.launch { customizationState.collect { } }
+    scope.launch { dataControlsState.collect { } }
+    scope.launch { memoriesState.collect { } }
+    scope.launch { feedbackState.collect { } }
+    scope.launch { usageSpendState.collect { } }
+    scope.launch { localModelsSheetState.collect { } }
+    scope.launch { localModelEditorState.collect { } }
+    scope.launch { apiProvidersSheetState.collect { } }
+    scope.launch { apiProviderEditorState.collect { } }
+    scope.launch { searchEditorsState.collect { } }
+    scope.launch { ttsProvidersSheetState.collect { } }
+    scope.launch { ttsProviderEditorState.collect { } }
+    scope.launch { liveVoiceProvidersSheetState.collect { } }
+    scope.launch { liveVoiceProviderEditorState.collect { } }
+    scope.launch { mediaProvidersSheetState.collect { } }
+    scope.launch { mediaProviderEditorState.collect { } }
+    scope.launch { assignmentsState.collect { } }
+    scope.launch { deletionState.collect { } }
+    scope.launch { vaultReauthState.collect { } }
+    scope.launch { cacEditorState.collect { } }
+    scope.launch { currentApiKeyState.collect { } }
+    return scope
+}
+
+/** Cancels a scope returned by [subscribeAllStatesForTest]; null-safe for tear-down. */
+internal fun CoroutineScope?.cancelForTest() {
+    this?.cancel()
+}

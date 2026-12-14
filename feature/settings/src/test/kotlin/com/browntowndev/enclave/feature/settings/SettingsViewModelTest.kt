@@ -51,10 +51,7 @@ import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import app.cash.turbine.test
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -399,43 +396,14 @@ class SettingsViewModelTest {
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
             )
-        subscribeToAllStates()
+        stateCollectionScope = viewModel.subscribeAllStatesForTest()
     }
 
-    // ENC-880: public states are WhileSubscribed; mirror the UI sub-trees by collecting
-    // every state so synchronous .value reads stay warm in tests.
     private var stateCollectionScope: CoroutineScope? = null
-
-    private fun subscribeToAllStates() {
-        val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-        stateCollectionScope = scope
-        scope.launch { viewModel.uiState.collect { } }
-        scope.launch { viewModel.customizationState.collect { } }
-        scope.launch { viewModel.dataControlsState.collect { } }
-        scope.launch { viewModel.memoriesState.collect { } }
-        scope.launch { viewModel.feedbackState.collect { } }
-        scope.launch { viewModel.usageSpendState.collect { } }
-        scope.launch { viewModel.localModelsSheetState.collect { } }
-        scope.launch { viewModel.localModelEditorState.collect { } }
-        scope.launch { viewModel.apiProvidersSheetState.collect { } }
-        scope.launch { viewModel.apiProviderEditorState.collect { } }
-        scope.launch { viewModel.searchEditorsState.collect { } }
-        scope.launch { viewModel.ttsProvidersSheetState.collect { } }
-        scope.launch { viewModel.ttsProviderEditorState.collect { } }
-        scope.launch { viewModel.liveVoiceProvidersSheetState.collect { } }
-        scope.launch { viewModel.liveVoiceProviderEditorState.collect { } }
-        scope.launch { viewModel.mediaProvidersSheetState.collect { } }
-        scope.launch { viewModel.mediaProviderEditorState.collect { } }
-        scope.launch { viewModel.assignmentsState.collect { } }
-        scope.launch { viewModel.deletionState.collect { } }
-        scope.launch { viewModel.vaultReauthState.collect { } }
-        scope.launch { viewModel.cacEditorState.collect { } }
-        scope.launch { viewModel.currentApiKeyState.collect { } }
-    }
 
     @AfterEach
     fun tearDown() {
-        stateCollectionScope?.cancel()
+        stateCollectionScope.cancelForTest()
     }
 
     @Test
@@ -682,18 +650,79 @@ class SettingsViewModelTest {
     @Test
     fun `split cac slice change does not re-emit primary uiState`() =
         runTest {
-            val primaryEmissions = mutableListOf<SettingsUiState>()
-            backgroundScope.launch { viewModel.uiState.collect { primaryEmissions.add(it) } }
-            runCurrent()
-            val emissionsBefore = primaryEmissions.size
-            assertTrue(emissionsBefore >= 1)
+            viewModel.uiState.test {
+                // Drain the initial primary snapshot before acting.
+                val initial = awaitItem()
+                assertEquals(CacEditorUiState(), initial.cacEditor)
 
+                viewModel.onCacPasswordChange("secret")
+                runCurrent()
+
+                assertEquals("secret", viewModel.cacEditorState.value.currentPassword)
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    // ENC-880 guard: no field lives in two states. Split slices must stay at
+    // their defaults (and split sheet-open flags false) in the primary
+    // projection while home core fields pass through untouched.
+    @Test
+    fun `primary uiState strips every split slice while home core passes through`() =
+        runTest {
+            viewModel.onShowDataControlsSheet(true)
+            viewModel.onShowMemoriesSheet(true)
+            viewModel.onShowSearchSkillSheet(true)
+            viewModel.onShowOssLicensesSheet(true)
             viewModel.onCacPasswordChange("secret")
             runCurrent()
 
+            // Split slices really advanced in their own states.
+            assertTrue(viewModel.dataControlsState.value.isSheetOpen)
+            assertTrue(viewModel.memoriesState.value.isSheetOpen)
+            assertTrue(viewModel.searchEditorsState.value.isSheetOpen)
             assertEquals("secret", viewModel.cacEditorState.value.currentPassword)
-            assertEquals(emissionsBefore, primaryEmissions.size)
-            assertEquals(CacEditorUiState(), primaryEmissions.last().cacEditor)
+
+            val primary = viewModel.uiState.value
+            assertEquals(CustomizationUiState(), primary.customization)
+            assertEquals(DataControlsUiState(), primary.dataControls)
+            assertEquals(MemoriesUiState(), primary.memories)
+            assertEquals(FeedbackUiState(), primary.feedback)
+            assertEquals(UsageSpendSheetUiState(), primary.usageSpend)
+            assertEquals(LocalModelsSheetUiState(), primary.localModelsSheet)
+            assertEquals(LocalModelEditorUiState(), primary.localModelEditor)
+            assertEquals(ApiProvidersSheetUiState(), primary.apiProvidersSheet)
+            assertEquals(ApiProviderEditorUiState(), primary.apiProviderEditor)
+            assertEquals(SearchSkillEditorUiState(), primary.searchSkillEditor)
+            assertEquals(XSearchEditorUiState(), primary.xSearchEditor)
+            assertEquals(TtsProvidersSheetUiState(), primary.ttsProvidersSheet)
+            assertEquals(TtsProviderEditorUiState(), primary.ttsProviderEditor)
+            assertEquals(LiveVoiceProvidersSheetUiState(), primary.liveVoiceProvidersSheet)
+            assertEquals(LiveVoiceProviderEditorUiState(), primary.liveVoiceProviderEditor)
+            assertEquals(MediaProvidersSheetUiState(), primary.mediaProvidersSheet)
+            assertEquals(MediaProviderEditorUiState(), primary.mediaProviderEditor)
+            assertEquals(ModelAssignmentsUiState(), primary.assignments)
+            assertEquals(DeletionFlowUiState(), primary.deletion)
+            assertEquals(VaultReauthSheetState.Hidden, primary.vaultReauthSheet)
+            assertEquals(CacEditorUiState(), primary.cacEditor)
+
+            // Split sheet-open flags are stripped in primary home...
+            assertFalse(primary.home.isDataControlsSheetOpen)
+            assertFalse(primary.home.isMemoriesSheetOpen)
+            assertFalse(primary.home.isSearchSkillSheetOpen)
+            assertFalse(primary.home.isLocalModelsSheetOpen)
+            assertFalse(primary.home.isApiProvidersSheetOpen)
+            assertFalse(primary.home.isFeedbackSheetOpen)
+            assertFalse(primary.home.isUsageSpendSheetOpen)
+            assertFalse(primary.home.isTtsProvidersSheetOpen)
+            assertFalse(primary.home.isLiveVoiceProvidersSheetOpen)
+            assertFalse(primary.home.isMediaProvidersSheetOpen)
+            assertEquals(0, primary.home.searchSkillTabIndex)
+
+            // ...while primary-owned home core fields pass through.
+            assertTrue(primary.home.isOssLicensesSheetOpen)
+            assertEquals(AppThemeUi.SYSTEM, primary.home.theme)
+            assertTrue(primary.home.hapticResponse)
         }
 
     @Test

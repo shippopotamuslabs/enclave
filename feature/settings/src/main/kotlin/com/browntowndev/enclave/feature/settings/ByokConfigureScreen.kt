@@ -35,13 +35,13 @@ internal fun LiveVoiceConfigureRoute(
     val apiKey by viewModel.currentApiKeyState.collectAsStateWithLifecycle()
     // ENC-880 stitch: this destination renders only these slices.
     val uiState =
-        SettingsUiState(
-            apiProvidersSheet = apiSheetState,
-            ttsProvidersSheet = ttsSheetState,
-            liveVoiceProvidersSheet = liveVoiceSheetState,
-            liveVoiceProviderEditor = editorState,
-            mediaProvidersSheet = mediaSheetState,
-            currentApiKey = apiKey,
+        SettingsUiState().withSettingsSlices(
+            apiProvidersSheetState = apiSheetState,
+            ttsProvidersSheetState = ttsSheetState,
+            liveVoiceProvidersSheetState = liveVoiceSheetState,
+            liveVoiceProviderEditorState = editorState,
+            mediaProvidersSheetState = mediaSheetState,
+            currentApiKeyState = apiKey,
         )
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -90,12 +90,12 @@ internal fun TtsConfigureRoute(
     val apiKey by viewModel.currentApiKeyState.collectAsStateWithLifecycle()
     // ENC-880 stitch: this destination renders only these slices.
     val uiState =
-        SettingsUiState(
-            apiProvidersSheet = apiSheetState,
-            ttsProvidersSheet = ttsSheetState,
-            ttsProviderEditor = editorState,
-            mediaProvidersSheet = mediaSheetState,
-            currentApiKey = apiKey,
+        SettingsUiState().withSettingsSlices(
+            apiProvidersSheetState = apiSheetState,
+            ttsProvidersSheetState = ttsSheetState,
+            ttsProviderEditorState = editorState,
+            mediaProvidersSheetState = mediaSheetState,
+            currentApiKeyState = apiKey,
         )
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -146,13 +146,13 @@ internal fun ByokConfigureRoute(
     val apiKey by viewModel.currentApiKeyState.collectAsStateWithLifecycle()
     // ENC-880 stitch: this destination renders only these slices.
     val uiState =
-        SettingsUiState(
-            apiProvidersSheet = apiSheetState,
-            apiProviderEditor = editorState,
-            searchSkillEditor = searchEditors.searchSkill,
-            ttsProvidersSheet = ttsSheetState,
-            mediaProvidersSheet = mediaSheetState,
-            currentApiKey = apiKey,
+        SettingsUiState().withSettingsSlices(
+            apiProvidersSheetState = apiSheetState,
+            apiProviderEditorState = editorState,
+            searchEditorsState = searchEditors,
+            ttsProvidersSheetState = ttsSheetState,
+            mediaProvidersSheetState = mediaSheetState,
+            currentApiKeyState = apiKey,
         )
     val snackbarHostState = remember { SnackbarHostState() }
 

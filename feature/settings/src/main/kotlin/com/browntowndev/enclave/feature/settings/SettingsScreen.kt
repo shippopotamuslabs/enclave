@@ -90,13 +90,7 @@ fun SettingsScreen(
     localModelEditorState: LocalModelEditorUiState = uiState.localModelEditor,
     apiProvidersSheetState: ApiProvidersSheetUiState = uiState.apiProvidersSheet,
     apiProviderEditorState: ApiProviderEditorUiState = uiState.apiProviderEditor,
-    searchEditorsState: SearchEditorsUiState =
-        SearchEditorsUiState(
-            searchSkill = uiState.searchSkillEditor,
-            xSearch = uiState.xSearchEditor,
-            tabIndex = uiState.home.searchSkillTabIndex,
-            isSheetOpen = uiState.home.isSearchSkillSheetOpen,
-        ),
+    searchEditorsState: SearchEditorsUiState = uiState.toSearchEditorsUiState(),
     ttsProvidersSheetState: TtsProvidersSheetUiState = uiState.ttsProvidersSheet,
     ttsProviderEditorState: TtsProviderEditorUiState = uiState.ttsProviderEditor,
     liveVoiceProvidersSheetState: LiveVoiceProvidersSheetUiState = uiState.liveVoiceProvidersSheet,
@@ -572,65 +566,6 @@ fun SettingsScreen(
     }
 }
 
-
-@Suppress("LongParameterList")
-private fun SettingsUiState.withSettingsSlices(
-    customizationState: CustomizationUiState,
-    dataControlsState: DataControlsUiState,
-    memoriesState: MemoriesUiState,
-    feedbackState: FeedbackUiState,
-    usageSpendState: UsageSpendSheetUiState,
-    localModelsSheetState: LocalModelsSheetUiState,
-    localModelEditorState: LocalModelEditorUiState,
-    apiProvidersSheetState: ApiProvidersSheetUiState,
-    apiProviderEditorState: ApiProviderEditorUiState,
-    searchEditorsState: SearchEditorsUiState,
-    ttsProvidersSheetState: TtsProvidersSheetUiState,
-    ttsProviderEditorState: TtsProviderEditorUiState,
-    liveVoiceProvidersSheetState: LiveVoiceProvidersSheetUiState,
-    liveVoiceProviderEditorState: LiveVoiceProviderEditorUiState,
-    mediaProvidersSheetState: MediaProvidersSheetUiState,
-    mediaProviderEditorState: MediaProviderEditorUiState,
-    assignmentsState: ModelAssignmentsUiState,
-    deletionState: DeletionFlowUiState,
-    vaultReauthState: VaultReauthSheetState,
-): SettingsUiState =
-    copy(
-        customization = customizationState,
-        dataControls = dataControlsState,
-        memories = memoriesState,
-        feedback = feedbackState,
-        usageSpend = usageSpendState,
-        localModelsSheet = localModelsSheetState,
-        localModelEditor = localModelEditorState,
-        apiProvidersSheet = apiProvidersSheetState,
-        apiProviderEditor = apiProviderEditorState,
-        searchSkillEditor = searchEditorsState.searchSkill,
-        xSearchEditor = searchEditorsState.xSearch,
-        ttsProvidersSheet = ttsProvidersSheetState,
-        ttsProviderEditor = ttsProviderEditorState,
-        liveVoiceProvidersSheet = liveVoiceProvidersSheetState,
-        liveVoiceProviderEditor = liveVoiceProviderEditorState,
-        mediaProvidersSheet = mediaProvidersSheetState,
-        mediaProviderEditor = mediaProviderEditorState,
-        assignments = assignmentsState,
-        deletion = deletionState,
-        vaultReauthSheet = vaultReauthState,
-        home =
-            home.copy(
-                isLocalModelsSheetOpen = localModelsSheetState.isVisible,
-                isApiProvidersSheetOpen = apiProvidersSheetState.isVisible,
-                isDataControlsSheetOpen = dataControlsState.isSheetOpen,
-                isMemoriesSheetOpen = memoriesState.isSheetOpen,
-                isFeedbackSheetOpen = feedbackState.isSheetOpen,
-                isUsageSpendSheetOpen = usageSpendState.isVisible,
-                isTtsProvidersSheetOpen = ttsProvidersSheetState.isVisible,
-                isLiveVoiceProvidersSheetOpen = liveVoiceProvidersSheetState.isVisible,
-                isMediaProvidersSheetOpen = mediaProvidersSheetState.isVisible,
-                isSearchSkillSheetOpen = searchEditorsState.isSheetOpen,
-                searchSkillTabIndex = searchEditorsState.tabIndex,
-            ),
-    )
 
 private fun AuthStateUi.toVaultAuthUiState(): VaultAuthUiState =
     when (this) {

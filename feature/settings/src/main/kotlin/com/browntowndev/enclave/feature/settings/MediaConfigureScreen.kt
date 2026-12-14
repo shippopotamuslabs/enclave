@@ -63,12 +63,12 @@ internal fun MediaConfigureRoute(
     val apiKey by viewModel.currentApiKeyState.collectAsStateWithLifecycle()
     // ENC-880 stitch: this destination renders only these slices.
     val uiState =
-        SettingsUiState(
-            apiProvidersSheet = apiSheetState,
-            ttsProvidersSheet = ttsSheetState,
-            mediaProvidersSheet = mediaSheetState,
-            mediaProviderEditor = editorState,
-            currentApiKey = apiKey,
+        SettingsUiState().withSettingsSlices(
+            apiProvidersSheetState = apiSheetState,
+            ttsProvidersSheetState = ttsSheetState,
+            mediaProvidersSheetState = mediaSheetState,
+            mediaProviderEditorState = editorState,
+            currentApiKeyState = apiKey,
         )
     val snackbarHostState = remember { SnackbarHostState() }
 

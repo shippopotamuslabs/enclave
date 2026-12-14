@@ -295,14 +295,7 @@ internal class SettingsViewModel
         val apiProviderEditorState: StateFlow<ApiProviderEditorUiState> =
             sliceState(ApiProviderEditorUiState()) { it.apiProviderEditor }
         val searchEditorsState: StateFlow<SearchEditorsUiState> =
-            sliceState(SearchEditorsUiState()) { state ->
-                SearchEditorsUiState(
-                    searchSkill = state.searchSkillEditor,
-                    xSearch = state.xSearchEditor,
-                    tabIndex = state.home.searchSkillTabIndex,
-                    isSheetOpen = state.home.isSearchSkillSheetOpen,
-                )
-            }
+            sliceState(SearchEditorsUiState()) { it.toSearchEditorsUiState() }
         val ttsProvidersSheetState: StateFlow<TtsProvidersSheetUiState> =
             sliceState(TtsProvidersSheetUiState()) { it.ttsProvidersSheet }
         val ttsProviderEditorState: StateFlow<TtsProviderEditorUiState> =

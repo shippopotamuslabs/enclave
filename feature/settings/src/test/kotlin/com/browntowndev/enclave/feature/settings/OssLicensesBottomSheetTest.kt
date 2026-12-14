@@ -13,11 +13,7 @@ import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -146,16 +142,12 @@ class OssLicensesBottomSheetTest {
         @BeforeEach
         fun setup() {
             viewModel = buildMinimalViewModel()
-            // ENC-880: WhileSubscribed states need a subscriber to stay warm.
-            val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-            stateCollectionScope = scope
-            scope.launch { viewModel.uiState.collect { } }
-            scope.launch { viewModel.feedbackState.collect { } }
+            stateCollectionScope = viewModel.subscribeAllStatesForTest()
         }
 
         @AfterEach
         fun tearDown() {
-            stateCollectionScope?.cancel()
+            stateCollectionScope.cancelForTest()
         }
 
         // S3-01

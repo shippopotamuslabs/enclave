@@ -57,7 +57,7 @@ internal fun LocalModelConfigureRoute(
 ) {
     val editorState by viewModel.localModelEditorState.collectAsStateWithLifecycle()
     // ENC-880 stitch: this destination renders only the local-model editor slice.
-    val uiState = SettingsUiState(localModelEditor = editorState)
+    val uiState = SettingsUiState().withSettingsSlices(localModelEditorState = editorState)
 
     val handleBack: () -> Unit = {
         viewModel.onClearSelectedLocalModel()

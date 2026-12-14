@@ -15,10 +15,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMa
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -201,43 +197,14 @@ class SettingsViewModelEventTest {
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
             )
-        subscribeToAllStates()
+        stateCollectionScope = viewModel.subscribeAllStatesForTest()
     }
 
-    // ENC-880: public states are WhileSubscribed; mirror the UI sub-trees by collecting
-    // every state so synchronous .value reads stay warm in tests.
     private var stateCollectionScope: CoroutineScope? = null
-
-    private fun subscribeToAllStates() {
-        val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-        stateCollectionScope = scope
-        scope.launch { viewModel.uiState.collect { } }
-        scope.launch { viewModel.customizationState.collect { } }
-        scope.launch { viewModel.dataControlsState.collect { } }
-        scope.launch { viewModel.memoriesState.collect { } }
-        scope.launch { viewModel.feedbackState.collect { } }
-        scope.launch { viewModel.usageSpendState.collect { } }
-        scope.launch { viewModel.localModelsSheetState.collect { } }
-        scope.launch { viewModel.localModelEditorState.collect { } }
-        scope.launch { viewModel.apiProvidersSheetState.collect { } }
-        scope.launch { viewModel.apiProviderEditorState.collect { } }
-        scope.launch { viewModel.searchEditorsState.collect { } }
-        scope.launch { viewModel.ttsProvidersSheetState.collect { } }
-        scope.launch { viewModel.ttsProviderEditorState.collect { } }
-        scope.launch { viewModel.liveVoiceProvidersSheetState.collect { } }
-        scope.launch { viewModel.liveVoiceProviderEditorState.collect { } }
-        scope.launch { viewModel.mediaProvidersSheetState.collect { } }
-        scope.launch { viewModel.mediaProviderEditorState.collect { } }
-        scope.launch { viewModel.assignmentsState.collect { } }
-        scope.launch { viewModel.deletionState.collect { } }
-        scope.launch { viewModel.vaultReauthState.collect { } }
-        scope.launch { viewModel.cacEditorState.collect { } }
-        scope.launch { viewModel.currentApiKeyState.collect { } }
-    }
 
     @AfterEach
     fun tearDown() {
-        stateCollectionScope?.cancel()
+        stateCollectionScope.cancelForTest()
     }
 
     @Test
