@@ -10,8 +10,8 @@ class SdxlQnnPackCatalogTest {
     fun `defaultVariant returns correct metadata`() {
         val variant = SdxlQnnPackCatalog.defaultVariant()
         assertEquals("realvis_xl_v5_dmd2_qnn2.28_8gen3.zip", variant.zipFileName)
-        assertEquals("5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83", variant.sha256)
-        assertEquals(3_504_485_672L, variant.sizeInBytes)
+        assertEquals("c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c", variant.sha256)
+        assertEquals(3_504_486_107L, variant.sizeInBytes)
     }
 
     @Test
@@ -23,7 +23,7 @@ class SdxlQnnPackCatalogTest {
 
     @Test
     fun `findBySha256 resolves correctly`() {
-        val resolved = SdxlQnnPackCatalog.findBySha256("5250591bc45e58490c2fd3c0e0e7d4d166ba1aa6f443d5ebdb962c95a9e99f83")
+        val resolved = SdxlQnnPackCatalog.findBySha256("c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c")
         assertNotNull(resolved)
         assertEquals("realvis_xl_v5_dmd2_qnn2.28_8gen3.zip", resolved?.zipFileName)
 
