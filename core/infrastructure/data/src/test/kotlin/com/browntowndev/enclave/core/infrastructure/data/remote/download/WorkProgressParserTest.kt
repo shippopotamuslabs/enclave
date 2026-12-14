@@ -292,6 +292,77 @@ class WorkProgressParserTest {
     }
 
     @Test
+    fun `parse returns ERROR for ENQUEUED downloader when a current file is FAILED`() {
+        // Given: WorkManager re-enqueued the work for retry backoff after attempt 1
+        // marked the file FAILED. ENQUEUED must not clear the ERROR state, or the
+        // Retry action disappears between attempts (ENC-835).
+        val workInfo =
+            workInfo(
+                state = ObservedDownloadState.ENQUEUED,
+                tags = setOf(ModelDownloadWorker::class.java.name),
+                requiresUnmeteredNetwork = true,
+            )
+        val currentDownloads =
+            listOf(
+                FileProgress(
+                    filename = "juggernaut_qnn2.28_8gen3.zip",
+                    sha256 = "sha-juggernaut",
+                    modelTypes = listOf(ModelType.IMAGE_EDIT),
+                    bytesDownloaded = 100L,
+                    totalBytes = 200L,
+                    status = FileStatus.FAILED,
+                    speedMBs = null,
+                ),
+            )
+        testClock.setTime(10_000L)
+
+        val result = parser.parse(workInfo, currentDownloads)
+
+        assertNotNull(result)
+        assertEquals(DownloadStatus.ERROR, result!!.status)
+        assertEquals("Failed to download juggernaut_qnn2.28_8gen3.zip", result.errorMessage)
+        assertEquals(currentDownloads, result.currentDownloads)
+    }
+
+    @Test
+    fun `parseRunning with null FILES_PROGRESS preserves ERROR when a current file is FAILED`() {
+        // Given: RUNNING (retry attempt starting) without per-file progress data,
+        // while the preserved file list still carries a FAILED file (ENC-835).
+        val workInfo =
+            workInfo(
+                state = ObservedDownloadState.RUNNING,
+                progress =
+                    progressData(
+                        overallProgress = 0.0f,
+                        modelsComplete = 0,
+                        modelsTotal = 1,
+                        speedMbps = 0.0,
+                        etaSeconds = -1L,
+                        filesProgress = null,
+                    ),
+            )
+        val currentDownloads =
+            listOf(
+                FileProgress(
+                    filename = "juggernaut_qnn2.28_8gen3.zip",
+                    sha256 = "sha-juggernaut",
+                    modelTypes = listOf(ModelType.IMAGE_EDIT),
+                    bytesDownloaded = 100L,
+                    totalBytes = 200L,
+                    status = FileStatus.FAILED,
+                    speedMBs = null,
+                ),
+            )
+
+        val result = parser.parse(workInfo, currentDownloads)
+
+        assertNotNull(result)
+        assertEquals(DownloadStatus.ERROR, result!!.status)
+        assertEquals("Failed to download juggernaut_qnn2.28_8gen3.zip", result.errorMessage)
+        assertEquals(currentDownloads, result.currentDownloads)
+    }
+
+    @Test
     fun `parse returns WIFI_BLOCKED for ENQUEUED downloader after debounce with UNMETERED constraint`() {
         val workInfo =
             workInfo(
