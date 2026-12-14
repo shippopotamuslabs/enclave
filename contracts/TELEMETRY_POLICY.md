@@ -111,6 +111,7 @@ record the provisioned values on ENC-281 as they are completed.
    the phase-2 proof window (BigQuery panels + alerts verified against
    live traffic) completes; only then retire the Crashlytics alert
    rules.
+Dashboard + alert specs (ENC-844): `docs/observability/grafana/` (import runbook, panels, ruler rules).
 
 ## Operation outcomes and correlation (ENC-840)
 

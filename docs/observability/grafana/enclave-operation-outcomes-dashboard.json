@@ -1,0 +1,435 @@
+{
+  "title": "Enclave \u2014 Operation Outcomes (ENC-844)",
+  "uid": "enclave-operation-outcomes",
+  "description": "Operation-outcome failure ratios/rates, exceptional rate, volume, and Loki support lookup (correlation.id / session.id). ENC-844 import artifact; datasource UIDs are placeholders ${DS_PROMETHEUS} / ${DS_LOKI} to substitute at import. See docs/observability/grafana/README.md.",
+  "tags": [
+    "enclave",
+    "telemetry",
+    "enc-844"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "label": "Prometheus (Mimir) \u2014 PLACEHOLDER, pick at import",
+        "type": "datasource",
+        "query": "prometheus",
+        "regex": "",
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "skipUrlSync": false,
+        "options": [],
+        "current": {
+          "selected": false,
+          "text": "PLACEHOLDER_PROMETHEUS",
+          "value": "PLACEHOLDER_PROMETHEUS"
+        }
+      },
+      {
+        "name": "DS_LOKI",
+        "label": "Loki \u2014 PLACEHOLDER, pick at import",
+        "type": "datasource",
+        "query": "loki",
+        "regex": "",
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "skipUrlSync": false,
+        "options": [],
+        "current": {
+          "selected": false,
+          "text": "PLACEHOLDER_LOKI",
+          "value": "PLACEHOLDER_LOKI"
+        }
+      },
+      {
+        "name": "operation_name",
+        "label": "operation.name regex",
+        "type": "textbox",
+        "query": ".*",
+        "hide": 0,
+        "skipUrlSync": false,
+        "current": {
+          "selected": true,
+          "text": ".*",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "correlation_id",
+        "label": "correlation.id (Ref code, e.g. AB3D-EFGH)",
+        "type": "textbox",
+        "query": "",
+        "hide": 0,
+        "skipUrlSync": false,
+        "current": {
+          "selected": true,
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "session_id",
+        "label": "session.id",
+        "type": "textbox",
+        "query": "",
+        "hide": 0,
+        "skipUrlSync": false,
+        "current": {
+          "selected": true,
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 96, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 100,
+      "type": "text",
+      "title": "How to read this dashboard (ENC-844)",
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "description": "Operation outcomes only: never mix expected and exceptional classes.",
+      "targets": [],
+      "options": {
+        "mode": "markdown",
+        "content": "## Enclave operation outcomes (ENC-844)\n\nSource instrument (OTLP): `enclave.operation.outcomes` counter, attrs `operation.name`, `operation.outcome`, `enclave.failure.class`, `error.type` only (`OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT`). Successes carry no failure labels.\n\n**Assumed Mimir name (VERIFY on import, see README):** `enclave_operation_outcomes_total` with labels `operation_name`, `operation_outcome`, `enclave_failure_class`, `error_type` (dots to underscores, `_total` suffix on the counter). If Explore shows the series without `_total`, find-and-replace in every panel and alert before saving.\n\n- **Expected** ratio/rate = handled failure outcomes. Regression signal: route to a Linear issue, do not page unless the ratio is extreme.\n- **Exceptional** rate (`enclave_failure_class=\"exceptional\"` only) = paging-grade signal, kept in its own panel on purpose.\n- Loki panels are support lookup by `correlation.id` (Ref code) or `session.id`; they assume OTLP log attributes arrive as Loki structured metadata with dots sanitized to underscores, and stream selector `{service_name=\"enclave\"}`. Adjust the selector if Explore shows different stream labels.\n\nThresholds shown (5% yellow / 20% red) mirror the alert defaults and are TUNABLE, not measured SLOs."
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Expected failure RATIO by operation (regression detection)",
+      "description": "Expected failures / all outcomes per operation.name over $__rate_interval. Numerator filters operation_outcome=\"failure\" AND enclave_failure_class=\"expected\" explicitly. Ratio is meaningless at near-zero volume: read with the Volume panel. Thresholds 0.05/0.20 are TUNABLE alert defaults, not measured SLOs.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation_name) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"expected\", operation_name=~\"${operation_name}\"}[$__rate_interval])) / sum by (operation_name) (rate(enclave_operation_outcomes_total{operation_name=~\"${operation_name}\"}[$__rate_interval]))",
+          "legendFormat": "{{operation_name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.05
+              },
+              {
+                "color": "red",
+                "value": 0.2
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Expected failure rate by operation + error.type",
+      "description": "rate() of expected-failure outcomes only (operation_outcome=\"failure\", enclave_failure_class=\"expected\"), grouped by operation_name + error_type. error_type is absent on failures emitted without one, so a blank error_type row is possible. Instant table query.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation_name, error_type) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"expected\", operation_name=~\"${operation_name}\"}[$__rate_interval]))",
+          "legendFormat": "{{operation_name}} {{error_type}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Exceptional rate by operation + error.type \u2014 PAGING-GRADE (separate from expected)",
+      "description": "Only enclave_failure_class=\"exceptional\" series match this panel. Expected failures must never appear here: the class filter is explicit in the query. This is the paging-grade signal (subject to ENC-281 sequencing: Crashlytics alerts stay live until the phase-2 proof completes).",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation_name, error_type) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"exceptional\", operation_name=~\"${operation_name}\"}[$__rate_interval]))",
+          "legendFormat": "{{operation_name}} {{error_type}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "reqps",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.01
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Volume \u2014 total outcomes by operation (denominators)",
+      "description": "All outcomes (success + failure) per operation.name. Use as the denominator/context for the ratio panel and to spot export gaps. Absent volume is not proof of an outage: traffic is opt-in only and sparse.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation_name, operation_outcome) (rate(enclave_operation_outcomes_total{operation_name=~\"${operation_name}\"}[$__rate_interval]))",
+          "legendFormat": "{{operation_name}} {{operation_outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "Support lookup \u2014 Loki logs by correlation.id (Ref code)",
+      "description": "Paste a Ref code (XXXX-XXXX) into the correlation_id variable. Assumes OTLP attributes are Loki structured metadata with dots sanitized to underscores (correlation_id, enclave_event_type) and stream selector {service_name=\"enclave\"}. Fallback if structured metadata is unavailable: {service_name=\"enclave\"} |= \"OPERATION_OUTCOME\" |= \"${correlation_id}\" (payload text match). See README.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 36
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"enclave\"} | enclave_event_type=\"OPERATION_OUTCOME\" | correlation_id=\"${correlation_id}\"",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyJSON": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "Support lookup \u2014 Loki logs by session.id",
+      "description": "Paste a session.id into the session_id variable. Same structured-metadata and selector assumptions as the correlation panel. A session spans all log kinds from one app launch, so results are not limited to OPERATION_OUTCOME when session_id alone is used... note: this panel keeps the enclave_event_type filter; remove it in the panel editor to widen to the whole session.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 36
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"enclave\"} | enclave_event_type=\"OPERATION_OUTCOME\" | session_id=\"${session_id}\"",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyJSON": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    }
+  ],
+  "links": [],
+  "editable": true,
+  "graphTooltip": 0
+}

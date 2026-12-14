@@ -1,0 +1,85 @@
+{
+  "_meta": {
+    "ticket": "ENC-844 (ENC-839 chunk 5)",
+    "format": "Prometheus ruler groups+rules JSON. Import via the Grafana ruler API using the .groups array only (see README); this _meta block is documentation and is not sent to Grafana.",
+    "metric_name_assumption": "enclave_operation_outcomes_total = OTLP enclave.operation.outcomes sanitized by Grafana Cloud Mimir ingestion (dots to underscores) with _total suffix for the monotonic counter. Labels operation_name / operation_outcome / enclave_failure_class / error_type. NOT established by the ENC-310 audit, which predates the OTel metrics signal; verify in Explore before enabling (README).",
+    "loki_alerts": "None. The ENC-310 audit establishes no Loki ruler/Loki alerting setup, so this file is PromQL-only. Loki is dashboard lookup only.",
+    "phantom_instrument": "No separate exceptional-occurrence counter instrument exists or is queried. Exceptional alerting uses enclave.operation.outcomes{enclave_failure_class=\"exceptional\"} only (TELEMETRY_POLICY bare-counter clarification).",
+    "thresholds_are_defaults": "All thresholds/durations are TUNABLE starting defaults, not measured SLOs. Each rule repeats this in its tunable annotation."
+  },
+  "groups": [
+    {
+      "name": "enclave-operation-outcomes",
+      "interval": "1m",
+      "rules": [
+        {
+          "alert": "EnclaveExpectedFailureRatioBurnWarning",
+          "expr": "(sum by (operation_name) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"expected\"}[5m])) / sum by (operation_name) (rate(enclave_operation_outcomes_total[5m]))) > 0.05\nand on (operation_name) sum by (operation_name) (increase(enclave_operation_outcomes_total[5m])) > 20",
+          "for": "15m",
+          "labels": {
+            "severity": "warning",
+            "routing": "issue",
+            "component": "enclave-operation-outcomes",
+            "failure_class": "expected"
+          },
+          "annotations": {
+            "summary": "Expected failure ratio above 5% for {{ $labels.operation_name }} (ENC-844, TUNABLE)",
+            "description": "Expected-failure ratio (expected failures / all outcomes, 5m window, min 20 outcomes/5m) exceeded the TUNABLE 0.05 threshold for 15m. Expected failures are handled outcomes, not crashes: route to a Linear issue (regression signal), do not page. See docs/observability/grafana/README.md in the enclave repo.",
+            "tunable": "TUNABLE: ratio threshold 0.05, window 5m, min volume 20 outcomes/5m, for 15m. Defaults are starting points, not measured SLOs; retune from the dashboard ratio/volume panels once baseline traffic exists.",
+            "routing": "issue-not-page: create/track a Linear issue. Page only on the companion extreme-ratio rule or the exceptional rule."
+          }
+        },
+        {
+          "alert": "EnclaveExpectedFailureRatioBurnCritical",
+          "expr": "(sum by (operation_name) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"expected\"}[5m])) / sum by (operation_name) (rate(enclave_operation_outcomes_total[5m]))) > 0.20\nand on (operation_name) sum by (operation_name) (increase(enclave_operation_outcomes_total[5m])) > 20",
+          "for": "5m",
+          "labels": {
+            "severity": "critical",
+            "routing": "page-if-extreme-confirmed",
+            "component": "enclave-operation-outcomes",
+            "failure_class": "expected"
+          },
+          "annotations": {
+            "summary": "Expected failure ratio above 20% for {{ $labels.operation_name }} \u2014 extreme tier (ENC-844, TUNABLE)",
+            "description": "Expected-failure ratio exceeded the TUNABLE 0.20 extreme threshold for 5m (5m window, min 20 outcomes/5m). This is the only expected-failure tier that may page, and only after confirming volume is real (Volume panel) rather than a tiny-denominator artifact. See docs/observability/grafana/README.md in the enclave repo.",
+            "tunable": "TUNABLE: ratio threshold 0.20, window 5m, min volume 20 outcomes/5m, for 5m. Defaults are starting points, not measured SLOs.",
+            "routing": "page-if-extreme-confirmed: verify denominator on the dashboard first; otherwise downgrade to issue. Until a baseline exists, treating this as issue-only is acceptable."
+          }
+        },
+        {
+          "alert": "EnclaveExceptionalOperationFailureRate",
+          "expr": "sum by (operation_name, error_type) (rate(enclave_operation_outcomes_total{operation_outcome=\"failure\", enclave_failure_class=\"exceptional\"}[5m])) > 0",
+          "for": "5m",
+          "labels": {
+            "severity": "critical",
+            "routing": "page",
+            "component": "enclave-operation-outcomes",
+            "failure_class": "exceptional"
+          },
+          "annotations": {
+            "summary": "Exceptional operation failures occurring for {{ $labels.operation_name }} (ENC-844, TUNABLE)",
+            "description": "rate(enclave.operation.outcomes{operation.outcome=\"failure\", enclave.failure.class=\"exceptional\"}[5m]) > 0 sustained 5m, grouped by operation_name+error_type. Paging-grade signal. The expression filters enclave_failure_class=\"exceptional\" explicitly: expected failures must NEVER match this alert. No separate exceptional-occurrence counter exists; this class-filtered counter series is the sanctioned bare counter. ENC-281 sequencing: keep Crashlytics alerts live until the phase-2 proof window completes. See docs/observability/grafana/README.md in the enclave repo.",
+            "tunable": "TUNABLE: rate threshold > 0 (any exceptional outcome in the 5m window), window 5m, for 5m. Defaults are starting points, not measured SLOs; raise the rate floor if a single known-benign exceptional class proves noisy.",
+            "routing": "page: exceptional failures are alert-eligible by classification (a missing classification defaults to exceptional). Cross-check Crashlytics/BigQuery panels while both systems are live."
+          }
+        },
+        {
+          "alert": "EnclaveOperationOutcomesExportAbsent",
+          "expr": "absent(enclave_operation_outcomes_total) == 1",
+          "for": "6h",
+          "labels": {
+            "severity": "warning",
+            "routing": "issue",
+            "component": "enclave-operation-outcomes-export-health"
+          },
+          "annotations": {
+            "summary": "No enclave.operation.outcomes series at all \u2014 possible export outage (ENC-844, TUNABLE)",
+            "description": "absent(enclave.operation.outcomes) for 6h: the counter series has disappeared entirely. This is the data-absence signature of an export-path outage (e.g. the ENC-834 otelProxy 401 mode, where entitled exports are rejected and nothing lands). CAVEAT: traffic is opt-in only and sparse, and this signal cannot tell 'app inactive' from 'export broken' \u2014 expect false positives during inactivity until a traffic baseline exists. Consider leaving this rule disabled until baseline volume is known. See docs/observability/grafana/README.md in the enclave repo.",
+            "tunable": "TUNABLE: absence duration 6h. Defaults are starting points, not measured SLOs. Revisit against observed upload cadence (periodic upload batches) before enabling notification routing.",
+            "routing": "issue-not-page: investigate otelProxy auth/entitlement/export health (401 = unauthenticated, 403 = not entitled per TELEMETRY_POLICY) before assuming app-side failure."
+          }
+        }
+      ]
+    }
+  ]
+}
