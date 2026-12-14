@@ -142,9 +142,12 @@ class ShareChatUseCaseTest {
             // When
             val result = shareChatUseCase(option)
 
-            // Then
+            // Then: typed kind only, no user copy in the failure (ENC-275).
             assertTrue(result.isFailure)
-            assertEquals(ShareFailureMapper.DEFAULT_SHARE_MESSAGE, result.exceptionOrNull()?.message)
+            val failure = result.exceptionOrNull() as ShareFailureException
+            assertEquals(ShareFailureKind.GENERIC, failure.kind)
+            assertEquals("GENERIC", failure.message)
+            assertEquals("encryptedPayload and iv must be provided.", failure.cause?.message)
         }
 
     @Test

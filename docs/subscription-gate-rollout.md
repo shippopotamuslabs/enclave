@@ -131,7 +131,7 @@ Superseded — no steps remain. Originally this step set the `R2_ACCESS_KEY_ID` 
   Callable probe: call `backfillSyncFeedCallable` as non-subscriber -> `permission-denied` (`assertUserEntitled` throws it, `assertEntitled.ts:80-86`). Anonymous R2 model GET (a former `.gguf`/`.onnx` object URL) -> 404 (objects deleted, ENC-328 — not 401/403; no flip ever landed). Anonymous `resolveGemmaDownloadUrl` probe -> 401 `UNAUTHENTICATED`. Config JSON still 200: `curl -o /dev/null -w "%{http_code}" https://config.enclave-app.com/model_config.json`.
 - [ ] Subscriber in-app model download works (Gemma via `resolveGemmaDownloadUrl` HF proxy; chat title HF-direct).
 - [ ] Share flow as subscriber: create a share link, open it in a logged-out browser — page renders (public `shared_chats` read carve-out) and encrypted media loads (public `shared_chat_media` read carve-out).
-- [ ] Non-subscriber share attempt: creating a share fails cleanly in-app (callable `permission-denied` mapped by `ShareFailureMapper`), no crash, no retry loop.
+- [ ] Non-subscriber share attempt: creating a share fails cleanly in-app (callable `permission-denied` mapped by `ShareErrorCopyMapper` from the typed `ShareFailureKind`), no crash, no retry loop.
 - [ ] Non-subscriber Storage probe: direct `https://firebasestorage.googleapis.com` read of another user's object path with a non-subscriber token -> 403.
 - [ ] Purge path still works for non-subscribers: delete own cloud data in-app succeeds (delete carve-outs in both rules files) — verify the `users/{uid}` collections empty out in console.
 - [ ] Moderation report path unaffected: submitting a false-positive/negative report succeeds without subscription (write-only `moderation` create carve-out).

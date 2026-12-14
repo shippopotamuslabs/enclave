@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
-import com.browntowndev.enclave.domain.model.chat.ChatInferenceUserErrorMapper
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -532,7 +532,7 @@ class ChatGenerationAccumulatorManagerTest {
         }
 
     @Test
-    fun `failed busy state writes user facing lock message`() =
+    fun `failed busy state records typed classification without baking copy`() =
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -552,12 +552,19 @@ class ChatGenerationAccumulatorManagerTest {
                 )
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
-            assertTrue(snapshot.content.contains("Another message is in progress"))
+            assertEquals(ChatInferenceErrorCategory.BUSY, snapshot.failureErrorCategory)
+            assertEquals(ChatInferenceFailureKind.BUSY, snapshot.failureKind)
+            assertFalse(snapshot.content.contains("in progress"))
+            assertTrue(
+                snapshot.transcriptSegments
+                    .filterIsInstance<MessageTranscriptSegment.AssistantText>()
+                    .none { it.text.contains("in progress") },
+            )
             assertEquals(MessageState.COMPLETE, snapshot.messageState)
         }
 
     @Test
-    fun `failed state surfaces underlying error detail to the user`() =
+    fun `failed state records typed classification and keeps partial content clean`() =
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -580,14 +587,16 @@ class ChatGenerationAccumulatorManagerTest {
                 )
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
-            assertTrue(snapshot.content.contains("temporarily unavailable"))
+            assertFalse(snapshot.content.contains("temporarily unavailable"))
             assertFalse(snapshot.content.contains("attempts=3"))
             assertEquals(ChatInferenceErrorCategory.TRANSPORT_FAILURE, snapshot.failureErrorCategory)
+            assertEquals(ChatInferenceFailureKind.TRANSPORT_FAILURE, snapshot.failureKind)
+            assertNull(snapshot.failureProviderDetail)
             assertEquals(MessageState.COMPLETE, snapshot.messageState)
         }
 
     @Test
-    fun `failed guardrail retry exhaustion surfaces provider reset detail`() =
+    fun `failed guardrail retry exhaustion records provider reset detail as data`() =
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -613,9 +622,11 @@ class ChatGenerationAccumulatorManagerTest {
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
             assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, snapshot.failureErrorCategory)
-            assertTrue(snapshot.content.contains("Weekly/Monthly Limit Exhausted"))
-            assertTrue(snapshot.content.contains("2026-06-21 05:51:46"))
-            assertFalse(snapshot.content.contains("model_api_retries_exhausted"))
+            assertEquals(ChatInferenceFailureKind.RATE_LIMITED, snapshot.failureKind)
+            assertTrue(snapshot.failureProviderDetail.orEmpty().contains("Weekly/Monthly Limit Exhausted"))
+            assertTrue(snapshot.failureProviderDetail.orEmpty().contains("2026-06-21 05:51:46"))
+            assertFalse(snapshot.failureProviderDetail.orEmpty().contains("model_api_retries_exhausted"))
+            assertFalse(snapshot.content.contains("Weekly/Monthly Limit Exhausted"))
             assertEquals(MessageState.COMPLETE, snapshot.messageState)
         }
 
@@ -645,11 +656,12 @@ class ChatGenerationAccumulatorManagerTest {
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
             assertEquals(ChatInferenceErrorCategory.PROMPT_TOO_LARGE, snapshot.failureErrorCategory)
-            assertTrue(snapshot.content.contains(ChatInferenceUserErrorMapper.PROMPT_TOO_LARGE_TITLE))
+            assertEquals(ChatInferenceFailureKind.PROMPT_TOO_LARGE, snapshot.failureKind)
+            assertFalse(snapshot.content.contains("too large for this model"))
         }
 
     @Test
-    fun `failed state without error message keeps generic copy`() =
+    fun `failed state without error message classifies generic and bakes nothing`() =
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -669,9 +681,39 @@ class ChatGenerationAccumulatorManagerTest {
                 )
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
-            assertEquals(
-                "Something went wrong.\n\nPlease try again. If you use a cloud provider, check your API key and settings.",
-                snapshot.content,
+            assertEquals(ChatInferenceErrorCategory.GENERIC, snapshot.failureErrorCategory)
+            assertEquals(ChatInferenceFailureKind.GENERIC, snapshot.failureKind)
+            assertEquals("", snapshot.content)
+        }
+
+    @Test
+    fun `failed state after partial generation keeps only the partial content`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.FAST,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                )
+
+            manager.reduce(MessageGenerationState.GeneratingText("partial answer", ModelType.FAST))
+            val result =
+                manager.reduce(
+                    MessageGenerationState.Failed(
+                        error = RuntimeException(),
+                        modelType = ModelType.FAST,
+                    ),
+                )
+
+            val snapshot = result.messages.getValue(MessageId("assistant"))
+            assertEquals("partial answer", snapshot.content)
+            assertEquals(ChatInferenceFailureKind.GENERIC, snapshot.failureKind)
+            assertTrue(
+                snapshot.transcriptSegments
+                    .filterIsInstance<MessageTranscriptSegment.AssistantText>()
+                    .all { it.text == "partial answer" },
             )
         }
 

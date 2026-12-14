@@ -1,8 +1,10 @@
-package com.browntowndev.enclave.domain.model.chat
+package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -12,7 +14,12 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 
-class ChatInferenceUserErrorMapperTest {
+/**
+ * Classification rules ported from the former domain mapper test (ENC-275).
+ * Copy assertions for these classifications live in feature/chat's
+ * `ChatInferenceErrorCopyMapperTest`.
+ */
+class ChatInferenceErrorClassifierTest {
     @Test
     fun `maps rate limit sdk dump with provider reset detail`() {
         val error =
@@ -31,19 +38,19 @@ class ChatInferenceUserErrorMapperTest {
                 ),
             )
 
-        val mapped = ChatInferenceUserErrorMapper.map(error)
+        val classified = ChatInferenceErrorClassifier.classify(error)
 
-        assertTrue(mapped.title.contains("Weekly/Monthly Limit Exhausted"))
-        assertTrue(mapped.title.contains("2026-06-21 05:51:46"))
-        assertNull(mapped.detail)
-        assertTrue(mapped.hint.orEmpty().contains("subscription plan"))
-        assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, mapped.category)
+        assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, classified.category)
+        assertEquals(ChatInferenceFailureKind.RATE_LIMITED, classified.kind)
+        assertTrue(classified.providerDetail.orEmpty().contains("Weekly/Monthly Limit Exhausted"))
+        assertTrue(classified.providerDetail.orEmpty().contains("2026-06-21 05:51:46"))
+        assertFalse(classified.providerDetail.orEmpty().contains("exception="))
     }
 
     @Test
-    fun `maps guardrail retry exhaustion with embedded provider message as title`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+    fun `maps guardrail retry exhaustion with embedded provider message as detail`() {
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException(
                     "Agent loop failed: Guardrail exceeded: model_api_retries_exhausted: " +
                         "RateLimitException: 429: Weekly/Monthly Limit Exhausted. " +
@@ -51,17 +58,17 @@ class ChatInferenceUserErrorMapperTest {
                 ),
             )
 
-        assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, mapped.category)
-        assertTrue(mapped.title.contains("Weekly/Monthly Limit Exhausted"))
-        assertTrue(mapped.title.contains("2026-06-21 05:51:46"))
-        assertTrue(mapped.hint.orEmpty().contains("subscription plan"))
-        assertFalse(mapped.formatForMessage().contains("model_api_retries_exhausted"))
+        assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, classified.category)
+        assertEquals(ChatInferenceFailureKind.RATE_LIMITED, classified.kind)
+        assertTrue(classified.providerDetail.orEmpty().contains("Weekly/Monthly Limit Exhausted"))
+        assertTrue(classified.providerDetail.orEmpty().contains("2026-06-21 05:51:46"))
+        assertFalse(classified.providerDetail.orEmpty().contains("model_api_retries_exhausted"))
     }
 
     @Test
     fun `maps completeSingleTurn failed sdk dump with provider reset detail`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException(
                     "completeSingleTurn failed: exception=RateLimitException " +
                         "message=429: Weekly/Monthly Limit Exhausted. " +
@@ -71,153 +78,160 @@ class ChatInferenceUserErrorMapperTest {
                 ),
             )
 
-        assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, mapped.category)
-        assertTrue(mapped.title.contains("Weekly/Monthly Limit Exhausted"))
-        assertTrue(mapped.title.contains("2026-06-21 05:51:46"))
+        assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, classified.category)
+        assertTrue(classified.providerDetail.orEmpty().contains("Weekly/Monthly Limit Exhausted"))
+        assertTrue(classified.providerDetail.orEmpty().contains("2026-06-21 05:51:46"))
     }
 
     @Test
     fun `maps model api retries exhausted without internal kind jargon`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException("Agent loop failed: Guardrail exceeded: model_api_retries_exhausted"),
             )
 
-        assertEquals("The model provider failed after several retry attempts.", mapped.title)
-        assertTrue(mapped.hint.orEmpty().contains("API key"))
-        assertEquals(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, mapped.category)
-        assertFalse(mapped.formatForMessage().contains("model_api_retries_exhausted"))
+        assertEquals(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, classified.category)
+        assertEquals(ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED, classified.kind)
+        assertNull(classified.providerDetail)
     }
 
     @ParameterizedTest
     @MethodSource("httpStatusCases")
     fun `maps http status codes to actionable categories`(
         rawMessage: String,
-        expectedTitle: String,
+        expectedProviderDetail: String,
         expectedCategory: ChatInferenceErrorCategory,
     ) {
-        val mapped = ChatInferenceUserErrorMapper.map(RuntimeException(rawMessage))
-        assertEquals(expectedTitle, mapped.title)
-        assertEquals(expectedCategory, mapped.category)
+        val classified = ChatInferenceErrorClassifier.classify(RuntimeException(rawMessage))
+        assertEquals(expectedProviderDetail, classified.providerDetail)
+        assertEquals(expectedCategory, classified.category)
     }
 
     @Test
     fun `maps auth failure when status only appears in metadata`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException("exception=AuthException message=Unauthorized status=401 body={}"),
             )
 
-        assertEquals("Unauthorized", mapped.title)
-        assertEquals(ChatInferenceErrorCategory.AUTH_FAILURE, mapped.category)
+        assertEquals("Unauthorized", classified.providerDetail)
+        assertEquals(ChatInferenceErrorCategory.AUTH_FAILURE, classified.category)
+        assertEquals(ChatInferenceFailureKind.AUTH_FAILURE, classified.kind)
     }
 
     @Test
     fun `redacts api key material from provider detail`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException(
-                    "HTTP 401: Incorrect API key provided: sk-proj-abcdefghijklmnopqrstuvwxyz123456",
+                    "HTTP 401: Incorrect API key provided: sk-proj-1234567890abcdef",
                 ),
             )
 
-        assertEquals(ChatInferenceErrorCategory.AUTH_FAILURE, mapped.category)
-        assertNull(mapped.detail)
-        assertFalse(mapped.formatForMessage().contains("sk-proj"))
+        assertEquals(ChatInferenceErrorCategory.AUTH_FAILURE, classified.category)
+        assertNull(classified.providerDetail)
     }
 
     @Test
     fun `maps model api unavailable stream termination`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException(
                     "Agent loop failed: Model API unavailable: stream ended unexpectedly (attempts=3)",
                 ),
             )
 
-        assertEquals("Your model provider is temporarily unavailable.", mapped.title)
-        assertEquals(ChatInferenceErrorCategory.TRANSPORT_FAILURE, mapped.category)
-        assertTrue(mapped.hint.orEmpty().contains("Try again"))
-        assertFalse(mapped.formatForMessage().contains("attempts=3"))
+        assertEquals(ChatInferenceErrorCategory.TRANSPORT_FAILURE, classified.category)
+        assertEquals(ChatInferenceFailureKind.TRANSPORT_FAILURE, classified.kind)
+        assertNull(classified.providerDetail)
     }
 
     @Test
     fun `maps bare model stream termination without provider names`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException(
                     "Model stream ended unexpectedly without finish signal (provider=openai model=gpt-4)",
                 ),
             )
 
-        assertEquals(ChatInferenceErrorCategory.TRANSPORT_FAILURE, mapped.category)
-        assertFalse(mapped.formatForMessage().contains("provider="))
-        assertFalse(mapped.formatForMessage().contains("gpt-4"))
+        assertEquals(ChatInferenceErrorCategory.TRANSPORT_FAILURE, classified.category)
+        assertNull(classified.providerDetail)
     }
 
     @Test
     fun `maps pipeline compaction ceiling to prompt too large category`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException(
                     "Agent loop failed: Compaction failed (tier=pipeline): " +
                         "Projected prompt 120000 tokens exceeds hard ceiling 100000 tokens after compaction",
                 ),
             )
 
-        assertEquals(ChatInferenceUserErrorMapper.PROMPT_TOO_LARGE_TITLE, mapped.title)
-        assertEquals(ChatInferenceErrorCategory.PROMPT_TOO_LARGE, mapped.category)
-        assertTrue(ChatInferenceUserErrorMapper.isPromptTooLarge(mapped.formatForMessage()))
+        assertEquals(ChatInferenceErrorCategory.PROMPT_TOO_LARGE, classified.category)
+        assertEquals(ChatInferenceFailureKind.PROMPT_TOO_LARGE, classified.kind)
+        assertNull(classified.providerDetail)
     }
 
     @Test
-    fun `maps agent internal errors without leaking implementation detail`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+    fun `maps agent internal errors to agent internal kind without leaking detail`() {
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException(
                     "Agent loop failed: Invalid state transition from 'AwaitingModel' to 'ExecuteTools'",
                 ),
             )
 
-        assertEquals(ChatInferenceUserErrorMapper.GENERIC_TITLE, mapped.title)
-        assertEquals(ChatInferenceErrorCategory.AGENT_INTERNAL, mapped.category)
-        assertNull(mapped.detail)
-        assertFalse(mapped.formatForMessage().contains("AwaitingModel"))
+        assertEquals(ChatInferenceErrorCategory.AGENT_INTERNAL, classified.category)
+        assertEquals(ChatInferenceFailureKind.AGENT_INTERNAL, classified.kind)
+        assertNull(classified.providerDetail)
     }
 
     @Test
     fun `maps max tokens stop to token limit category`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException("Model stopped before completion: max_tokens"),
             )
 
-        assertEquals("The response hit the model token limit.", mapped.title)
-        assertEquals(ChatInferenceErrorCategory.TOKEN_LIMIT, mapped.category)
+        assertEquals(ChatInferenceErrorCategory.TOKEN_LIMIT, classified.category)
+        assertEquals(ChatInferenceFailureKind.TOKEN_LIMIT, classified.kind)
+    }
+
+    @Test
+    fun `maps model stopped without token limit to model stopped kind`() {
+        val classified =
+            ChatInferenceErrorClassifier.classify(
+                RuntimeException("Model stopped before completion: stream closed"),
+            )
+
+        assertEquals(ChatInferenceErrorCategory.GENERIC, classified.category)
+        assertEquals(ChatInferenceFailureKind.MODEL_STOPPED, classified.kind)
+        assertNull(classified.providerDetail)
     }
 
     @Test
     fun `maps bare compaction failed to agent internal category`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException("Agent loop failed: Compaction failed"),
             )
 
-        assertEquals(ChatInferenceErrorCategory.AGENT_INTERNAL, mapped.category)
-        assertEquals(ChatInferenceUserErrorMapper.GENERIC_TITLE, mapped.title)
+        assertEquals(ChatInferenceErrorCategory.AGENT_INTERNAL, classified.category)
     }
 
     @Test
     fun `maps unrecognized guardrail with rate limit status`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException(
                     "Guardrail exceeded: custom_policy status=429 message=429: Too many requests",
                 ),
             )
 
-        assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, mapped.category)
-        assertTrue(mapped.title.contains("Too many requests"))
+        assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, classified.category)
+        assertTrue(classified.providerDetail.orEmpty().contains("Too many requests"))
     }
 
     @Test
@@ -226,67 +240,73 @@ class ChatInferenceUserErrorMapperTest {
         val errorB = RuntimeException("secondary", errorA)
         errorA.initCause(errorB)
 
-        val mapped = ChatInferenceUserErrorMapper.map(errorA)
+        val classified = ChatInferenceErrorClassifier.classify(errorA)
 
-        assertTrue(mapped.title.contains("limit reset at tomorrow"))
+        assertEquals(ChatInferenceErrorCategory.GENERIC, classified.category)
+        assertTrue(classified.providerDetail.orEmpty().contains("limit reset at tomorrow"))
     }
 
     @Test
     fun `maps max tool turns guardrail`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException("Guardrail exceeded: max_tool_turns"),
             )
 
-        assertEquals(ChatInferenceErrorCategory.AGENT_LIMIT, mapped.category)
-        assertTrue(mapped.hint.orEmpty().contains("smaller steps"))
+        assertEquals(ChatInferenceErrorCategory.AGENT_LIMIT, classified.category)
+        assertEquals(ChatInferenceFailureKind.AGENT_LIMIT, classified.kind)
+        assertNull(classified.providerDetail)
     }
 
     @Test
     fun `maps busy and decrypt failures via typed exceptions`() {
-        val busy = ChatInferenceUserErrorMapper.map(InferenceBusyException())
+        val busy = ChatInferenceErrorClassifier.classify(InferenceBusyException())
         assertEquals(ChatInferenceErrorCategory.BUSY, busy.category)
-        assertTrue(busy.title.contains("in progress"))
+        assertEquals(ChatInferenceFailureKind.BUSY, busy.kind)
+        assertTrue(busy.providerDetail.orEmpty().contains("in progress"))
 
         val decrypt =
-            ChatInferenceUserErrorMapper.map(
+            ChatInferenceErrorClassifier.classify(
                 ActiveModelConfigurationDecryptException(
                     modelType = ModelType.FAST,
                 ),
             )
         assertEquals(ChatInferenceErrorCategory.DECRYPT_FAILURE, decrypt.category)
-        assertEquals(ActiveModelConfigurationDecryptException.USER_MESSAGE, decrypt.title)
+        assertEquals(ChatInferenceFailureKind.DECRYPT_FAILURE, decrypt.kind)
+        assertNull(decrypt.providerDetail)
     }
 
     @Test
     fun `sanitizes custom busy exception messages`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 InferenceBusyException("response was killed by Android due to thermal shutdown"),
             )
 
-        assertEquals(ChatInferenceErrorCategory.BUSY, mapped.category)
-        assertTrue(mapped.title.contains("thermal shutdown"))
+        assertEquals(ChatInferenceErrorCategory.BUSY, classified.category)
+        assertTrue(classified.providerDetail.orEmpty().contains("thermal shutdown"))
     }
 
     @Test
-    fun `unknown errors avoid raw exception class names`() {
-        val mapped = ChatInferenceUserErrorMapper.map(RuntimeException())
+    fun `unknown errors classify generic without raw exception class names`() {
+        val classified = ChatInferenceErrorClassifier.classify(RuntimeException())
 
-        assertEquals(ChatInferenceUserErrorMapper.GENERIC_TITLE, mapped.title)
-        assertFalse(mapped.formatForMessage().contains("RuntimeException"))
+        assertEquals(ChatInferenceErrorCategory.GENERIC, classified.category)
+        assertEquals(ChatInferenceFailureKind.GENERIC, classified.kind)
+        assertNull(classified.providerDetail)
     }
 
     @Test
-    fun `blank message maps to generic error`() {
-        val mapped = ChatInferenceUserErrorMapper.mapFromMessage("   ")
-        assertEquals(ChatInferenceUserErrorMapper.GENERIC_TITLE, mapped.title)
+    fun `blank message maps to generic failure`() {
+        val classified = ChatInferenceErrorClassifier.classifyMessage("   ")
+        assertEquals(ChatInferenceErrorCategory.GENERIC, classified.category)
+        assertEquals(ChatInferenceFailureKind.GENERIC, classified.kind)
     }
 
     @Test
-    fun `stack trace content is not surfaced to users`() {
-        val mapped =
-            ChatInferenceUserErrorMapper.map(
+    fun `stack trace content is not carried as provider detail`() {
+        val classified =
+            ChatInferenceErrorClassifier.classify(
                 RuntimeException(
                     "Agent loop failed: Guardrail exceeded: model_api_retries_exhausted\n" +
                         "\tat com.example.Service.stream(Service.kt:973)\n" +
@@ -294,8 +314,9 @@ class ChatInferenceUserErrorMapperTest {
                 ),
             )
 
-        assertFalse(mapped.formatForMessage().contains("Service.kt"))
-        assertFalse(mapped.formatForMessage().contains("IllegalStateException"))
+        assertEquals(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, classified.category)
+        assertEquals(ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED, classified.kind)
+        assertNull(classified.providerDetail)
     }
 
     @Test
@@ -305,7 +326,9 @@ class ChatInferenceUserErrorMapperTest {
                 "Error: Agent loop failed: tier=pipeline, " +
                 "reason=Projected prompt exceeds hard ceiling"
 
-        assertTrue(ChatInferenceUserErrorMapper.isPromptTooLarge(legacy))
+        val classified = ChatInferenceErrorClassifier.classifyMessage(legacy)
+
+        assertEquals(ChatInferenceErrorCategory.PROMPT_TOO_LARGE, classified.category)
     }
 
     @ParameterizedTest
@@ -314,8 +337,8 @@ class ChatInferenceUserErrorMapperTest {
         producerMessage: String,
         expectedCategory: ChatInferenceErrorCategory,
     ) {
-        val mapped = ChatInferenceUserErrorMapper.map(RuntimeException(producerMessage))
-        assertEquals(expectedCategory, mapped.category)
+        val classified = ChatInferenceErrorClassifier.classify(RuntimeException(producerMessage))
+        assertEquals(expectedCategory, classified.category)
     }
 
     companion object {

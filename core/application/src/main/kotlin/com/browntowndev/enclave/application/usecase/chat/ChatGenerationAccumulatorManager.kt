@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationReq
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
-import com.browntowndev.enclave.domain.model.chat.ChatInferenceUserErrorMapper
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
@@ -128,17 +128,14 @@ internal class ChatGenerationAccumulatorManager(
 
             is MessageGenerationState.Failed -> {
                 getOrCreateAccumulator(state.modelType).apply {
-                    val userError = ChatInferenceUserErrorMapper.map(state.error)
-                    failureErrorCategory = userError.category
-                    val errorText = userError.formatForMessage()
-                    // Append as a transcript segment so the error is visible in the
-                    // rendered message, not just in the copied content. Partial streamed
-                    // text stays in place above it.
-                    if (content.isBlank()) {
-                        appendContent(errorText)
-                    } else {
-                        appendContent("\n\n$errorText")
-                    }
+                    // Record the typed classification only (ENC-275): rendered
+                    // copy is presentation's job, derived from these fields at
+                    // the display boundary. Accumulated content keeps whatever
+                    // partial streamed text was generated before the failure.
+                    val failure = ChatInferenceErrorClassifier.classify(state.error)
+                    failureErrorCategory = failure.category
+                    failureKind = failure.kind
+                    failureProviderDetail = failure.providerDetail
                     isComplete = true
                     currentState = MessageState.COMPLETE
                 }
@@ -183,6 +180,8 @@ internal class ChatGenerationAccumulatorManager(
                         isComplete = messageSnapshot.isComplete
                         currentState = messageSnapshot.messageState
                         failureErrorCategory = messageSnapshot.failureErrorCategory
+                        failureKind = messageSnapshot.failureKind
+                        failureProviderDetail = messageSnapshot.failureProviderDetail
                         completedButNotSaved = messageSnapshot.completedButNotSaved
                     }
                 }
@@ -381,6 +380,22 @@ internal class MessageAccumulator(
         }
 
     var failureErrorCategory: ChatInferenceErrorCategory? = failureErrorCategory
+        set(value) {
+            if (field != value) {
+                field = value
+                markScalarDirty()
+            }
+        }
+
+    var failureKind: ChatInferenceFailureKind? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                markScalarDirty()
+            }
+        }
+
+    var failureProviderDetail: String? = null
         set(value) {
             if (field != value) {
                 field = value
@@ -661,6 +676,8 @@ internal class MessageAccumulator(
             transcriptSegments = toTranscriptSegments(finalizeOpenThinking = shouldFinalizeOpenThinking),
             telemetryRows = telemetryRows.toList(),
             failureErrorCategory = failureErrorCategory,
+            failureKind = failureKind,
+            failureProviderDetail = failureProviderDetail,
             completedButNotSaved = completedButNotSaved,
         ).also { snapshot ->
             cachedSnapshot = snapshot

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.mapping
 
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -15,7 +16,11 @@ import org.junit.jupiter.api.Test
 
 class ChatMessageUiMapperCompleteIndicatorsTest {
     private val mapper = ChatMessageUiMapper()
-    private val displayNames = mapOf(ModelType.FAST to "Fast")
+    private val displayNames =
+        mapOf(
+            ModelType.FAST to
+                ModelDisplayNameResult.Resolved("Fast"),
+        )
 
     private val sampleArtifact =
         ArtifactGenerationRequest(

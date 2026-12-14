@@ -29,6 +29,9 @@ data class MessageSnapshot(
     val transcriptSegments: List<MessageTranscriptSegment> = emptyList(),
     val telemetryRows: List<TurnTelemetry> = emptyList(),
     val failureErrorCategory: ChatInferenceErrorCategory? = null,
+    val failureKind: ChatInferenceFailureKind? = null,
+    /** Sanitized provider detail behind a failed turn; never app-authored copy. */
+    val failureProviderDetail: String? = null,
     /** True when generation completed but final persistence failed (messages not saved). */
     val completedButNotSaved: Boolean = false,
 )

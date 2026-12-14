@@ -638,7 +638,7 @@ class DirectChatInferenceExecutorTest {
 
             val failed = states.filterIsInstance<MessageGenerationState.Failed>().single()
             assertTrue(failed.error is ActiveModelConfigurationDecryptException)
-            assertEquals(ActiveModelConfigurationDecryptException.USER_MESSAGE, failed.error.message)
+            assertEquals("Failed to decrypt model configuration", failed.error.message)
         }
 
     // No (String)/(Throwable) constructor, so coroutines stacktrace recovery

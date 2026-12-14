@@ -68,6 +68,7 @@ import com.browntowndev.enclave.application.usecase.chat.GenerateChatTitleUseCas
 import com.browntowndev.enclave.application.usecase.chat.GetChatCapablePresetsUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetChatUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.application.usecase.chat.ListenToSpeechUseCase
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionUseCase
@@ -463,10 +464,10 @@ class FakeStageImageAttachmentUseCase : StageImageAttachmentUseCase(FakeImageAtt
 
 /** Recording [GetModelDisplayNameUseCase] fake (ENC-28). */
 class FakeGetModelDisplayNameUseCase : GetModelDisplayNameUseCase(FakeActiveModelProvider()) {
-    var result: String = "Test Model"
+    var result: ModelDisplayNameResult = ModelDisplayNameResult.Resolved("Test Model")
     val calls = mutableListOf<ModelType>()
 
-    override suspend fun invoke(modelType: ModelType): String {
+    override suspend fun invoke(modelType: ModelType): ModelDisplayNameResult {
         calls += modelType
         return result
     }

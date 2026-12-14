@@ -126,7 +126,7 @@ class ChatViewModelShareTest {
         }
 
     @Test
-    fun `onLoadSharedChat should set error state when getSharedChat fails`() =
+    fun `onLoadSharedChat should set generic error state when getSharedChat fails`() =
         runTest {
             shareChatUseCase.getSharedChatResult =
                 Result.failure(Exception("Chat not found"))
@@ -141,7 +141,12 @@ class ChatViewModelShareTest {
                 while (lastState !is ShareState.Error) {
                     lastState = awaitItem().shareState
                 }
-                assertEquals("Chat not found", (lastState as ShareState.Error).message)
+                // ENC-275: raw exception text never surfaces as copy; untyped
+                // failures map to the generic kind's presentation string.
+                assertEquals(
+                    "Couldn't share this conversation. Please try again.",
+                    (lastState as ShareState.Error).message,
+                )
             }
         }
 

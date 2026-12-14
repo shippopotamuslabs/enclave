@@ -226,7 +226,7 @@ class ChatInferenceService : Service() {
                         val failedError = (state as? MessageGenerationState.Failed)?.error
                         val mappedState =
                             if (failedError is ActiveModelConfigurationDecryptException) {
-                                ChatInferenceDecryptFailureMapper.toFailedState(failedError, effectiveModelType)
+                                ChatInferenceDecryptFailureMapper.toFailedState(effectiveModelType)
                             } else {
                                 state
                             }

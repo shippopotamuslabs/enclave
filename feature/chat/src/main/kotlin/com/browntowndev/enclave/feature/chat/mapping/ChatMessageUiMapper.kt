@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.mapping
 
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -29,7 +30,7 @@ class ChatMessageUiMapper
 
         private data class CachedChatMessage(
             val sourceMessage: Message,
-            val modelDisplayNames: Map<ModelType, String>,
+            val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
             val chatMessage: ChatMessage,
         )
 
@@ -44,7 +45,7 @@ class ChatMessageUiMapper
 
         fun map(
             message: Message,
-            modelDisplayNames: Map<ModelType, String>,
+            modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
         ): ChatMessage {
             cache[message.id]?.let { entry ->
                 if (entry.sourceMessage == message && entry.modelDisplayNames === modelDisplayNames) {
@@ -59,7 +60,12 @@ class ChatMessageUiMapper
                     Role.SYSTEM -> MessageRole.Assistant
                 }
             val modelDisplayName =
-                message.modelType?.let { modelType -> modelDisplayNames[modelType] } ?: "Agent"
+                when (val result = message.modelType?.let { modelType -> modelDisplayNames[modelType] }) {
+                    null -> "Agent"
+                    is ModelDisplayNameResult.Resolved -> result.name
+                    ModelDisplayNameResult.DecryptFailed ->
+                        ChatInferenceErrorCopyMapper.MODEL_SETTINGS_DECRYPT_MESSAGE
+                }
 
             val chatMessage =
                 ChatMessage(

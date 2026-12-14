@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.mapping
 
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -7,6 +8,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -15,7 +17,7 @@ import org.junit.jupiter.api.Test
 
 class ChatMessageUiMapperTranscriptTest {
     private val mapper = ChatMessageUiMapper()
-    private val displayNames = emptyMap<com.browntowndev.enclave.domain.model.inference.ModelType, String>()
+    private val displayNames = emptyMap<ModelType, ModelDisplayNameResult>()
 
     @Test
     fun `empty generating state maps to processing indicator`() {

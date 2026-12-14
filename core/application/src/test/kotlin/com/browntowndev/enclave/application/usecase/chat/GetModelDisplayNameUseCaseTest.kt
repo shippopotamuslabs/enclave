@@ -33,7 +33,10 @@ class GetModelDisplayNameUseCaseTest {
                     thinkingEnabled = false,
                 )
 
-            assertEquals("Gemma 4 E4B", useCase(ModelType.FAST))
+            assertEquals(
+                ModelDisplayNameResult.Resolved("Gemma 4 E4B"),
+                useCase(ModelType.FAST),
+            )
         }
 
     @Test
@@ -41,15 +44,18 @@ class GetModelDisplayNameUseCaseTest {
         runTest {
             activeModelProvider.configuration = null
 
-            assertEquals("", useCase(ModelType.FAST))
+            assertEquals(
+                ModelDisplayNameResult.Resolved(""),
+                useCase(ModelType.FAST),
+            )
         }
 
     @Test
-    fun `returns decrypt user message instead of propagating exception`() =
+    fun `returns decrypt failed branch instead of propagating exception`() =
         runTest {
             activeModelProvider.failure =
                 ActiveModelConfigurationDecryptException(ModelType.FAST)
 
-            assertEquals(ActiveModelConfigurationDecryptException.USER_MESSAGE, useCase(ModelType.FAST))
+            assertEquals(ModelDisplayNameResult.DecryptFailed, useCase(ModelType.FAST))
         }
 }

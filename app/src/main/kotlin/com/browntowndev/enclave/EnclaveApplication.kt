@@ -6,7 +6,9 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import com.browntowndev.enclave.app.telemetry.AutomaticErrorTrackingCoordinator
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
+import com.browntowndev.enclave.core.ui.error.GlobalErrorHandler
 import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.docgen.RustDocGenSchemaProvider
@@ -69,6 +71,9 @@ class EnclaveApplication :
     @Inject
     lateinit var automaticErrorTrackingCoordinator: AutomaticErrorTrackingCoordinator
 
+    @Inject
+    lateinit var viewModelErrorHandler: ViewModelErrorHandler
+
     override fun newImageLoader(context: android.content.Context): ImageLoader = imageLoader
 
     override fun onCreate() {
@@ -80,6 +85,11 @@ class EnclaveApplication :
         UncaughtExceptionBoundary.install { tag, message, throwable ->
             loggingPort.recordExceptionalFailure(tag, message, throwable)
         }
+        // ENC-275: route uncaught coroutine failures through the shell error
+        // handler (records once, shows generic copy with Ref code). The sink
+        // is shared across handler instances, so the ServiceLoader-created
+        // GlobalErrorHandler receives it too.
+        GlobalErrorHandler.attach(viewModelErrorHandler)
         otelSdkInitializer.initialize()
         telemetryUploadScheduler.schedule()
         cacIdleSessionScheduler.schedulePeriodicCheck()

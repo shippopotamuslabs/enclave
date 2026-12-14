@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.util.Log
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -35,6 +36,30 @@ fun interface ExceptionalFailureRecorder {
 class GlobalErrorHandler : CoroutineExceptionHandler {
     override val key = CoroutineExceptionHandler.Key
 
+    companion object {
+        /**
+         * Attachable sink for uncaught coroutine failures (ENC-275).
+         *
+         * Coroutine infrastructure instantiates this handler itself through
+         * ServiceLoader, so the instance that fires is not reachable from DI.
+         * The sink therefore lives here, shared by every instance: attaching
+         * once at app startup routes failures from whichever instance the
+         * ServiceLoader created to the singleton [ViewModelErrorHandler],
+         * which records the failure exactly once (crash sink + outcome) and
+         * shows the generic message with its Ref code.
+         */
+        @Volatile
+        private var attachedErrorHandler: ViewModelErrorHandler? = null
+
+        fun attach(errorHandler: ViewModelErrorHandler) {
+            attachedErrorHandler = errorHandler
+        }
+
+        internal fun detach() {
+            attachedErrorHandler = null
+        }
+    }
+
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface ErrorHandlerEntryPoint {
@@ -47,6 +72,25 @@ class GlobalErrorHandler : CoroutineExceptionHandler {
     ) {
         // Cancellation is not a failure (canon section 11): record nothing.
         if (exception is CancellationException) return
+
+        // Attached sink (ENC-275): the shell handler records the failure
+        // exactly once and shows generic copy with its Ref code. Return here
+        // so the recorder fallback below never records a second time.
+        attachedErrorHandler?.let { errorHandler ->
+            try {
+                errorHandler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "app.uncaught",
+                        classification = FailureClassification.EXCEPTIONAL,
+                        userMessage = "",
+                        cause = exception,
+                    ),
+                )
+            } catch (e: Exception) {
+                logFallback("Failed to route global exception to error handler", e)
+            }
+            return
+        }
 
         val app = ErrorHandlerContextProvider.application
         if (app == null) {

@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
+import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase
 import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.chat.dbMessagesFingerprint
@@ -287,7 +288,7 @@ class ChatViewModel
                     isReadOnly = args[7] as Boolean,
                     sharedMessages = args[8] as List<Message>,
                     artifactExportSheet = args[9] as ArtifactExportSheetState,
-                    modelDisplayNames = args[10] as Map<ModelType, String>,
+                    modelDisplayNames = args[10] as Map<ModelType, ModelDisplayNameResult>,
                     chatId = args[11] as ChatId?,
                     hasLiveVoiceProviderAssigned = args[12] as Boolean,
                     liveVoiceState = args[13] as LiveVoiceUiState,
@@ -859,7 +860,7 @@ private data class ChatUiCombineInputs(
     val isReadOnly: Boolean,
     val sharedMessages: List<Message>,
     val artifactExportSheet: ArtifactExportSheetState,
-    val modelDisplayNames: Map<ModelType, String>,
+    val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
     val chatId: ChatId?,
     val hasLiveVoiceProviderAssigned: Boolean,
     val liveVoiceState: LiveVoiceUiState,

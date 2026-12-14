@@ -226,7 +226,11 @@ object ChatViewModelTestSupport {
                 loggingPort = loggingPort,
             )
         val chatShareCoordinator =
-            ChatShareCoordinator(shareChatUseCase = shareChatUseCase, importSharedChatUseCase = importSharedChatUseCase)
+            ChatShareCoordinator(
+                shareChatUseCase = shareChatUseCase,
+                importSharedChatUseCase = importSharedChatUseCase,
+                errorHandler = errorHandler,
+            )
         val chatTelemetryCoordinator =
             ChatTelemetryCoordinator(
                 observeMessageTelemetryUseCase =

@@ -24,7 +24,7 @@ open class ShareChatUseCase
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Result.failure(Exception(ShareFailureMapper.userMessageFor(e), e))
+                Result.failure(ShareFailureException(ShareFailureClassifier.kindFor(e), e))
             }
 
         open suspend fun getSharedChat(
@@ -37,7 +37,7 @@ open class ShareChatUseCase
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Result.failure(Exception(ShareFailureMapper.userMessageFor(e), e))
+                Result.failure(ShareFailureException(ShareFailureClassifier.kindFor(e), e))
             }
 
         private suspend fun shareChat(option: ShareOption): SharedChat {

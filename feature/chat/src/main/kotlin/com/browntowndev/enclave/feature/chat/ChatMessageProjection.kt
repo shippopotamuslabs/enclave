@@ -7,8 +7,10 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import java.util.LinkedHashMap
 
 internal data class ChatMessageProjectionResult(
@@ -36,6 +38,11 @@ internal class ChatMessageProjector {
 
     private val messageCache = HashMap<MessageId, Pair<MessageInputKey, Message>>()
 
+    // Last rendered failure copy per message, remembered from live snapshots so
+    // the copy stays visible after the snapshot hands off to the persisted row
+    // (persisted content no longer carries error text, ENC-275).
+    private val failureCopyCache = HashMap<MessageId, String>()
+
     private var memoDbMessages: List<Message>? = null
     private var memoSnapshot: AccumulatedMessages? = null
     private var memoKey: ActiveChatTurnKey? = null
@@ -50,6 +57,7 @@ internal class ChatMessageProjector {
 
     fun clear() {
         messageCache.clear()
+        failureCopyCache.clear()
         memoDbMessages = null
         memoSnapshot = null
         memoKey = null
@@ -90,6 +98,9 @@ internal class ChatMessageProjector {
         activeKey: ActiveChatTurnKey?,
     ): ChatMessageProjectionResult {
         val activeMessagesMap: Map<MessageId, MessageSnapshot> = activeSnapshot?.messages.orEmpty()
+        activeMessagesMap.forEach { (messageId, snapshot) ->
+            snapshot.failureCopyText()?.let { failureCopyCache[messageId] = it }
+        }
         val chatId: ChatId? = activeKey?.chatId ?: dbMessages.firstOrNull()?.chatId
         val dbMessagesMap: Map<MessageId, Message> = dbMessages.associateBy { it.id }
 
@@ -146,8 +157,20 @@ internal class ChatMessageProjector {
                 snapshot.toMessage(chatId = chatId, createdAt = dbMessage.createdAt)
             snapshot != null && dbMessage.messageState != MessageState.COMPLETE ->
                 snapshot.toMessage(chatId = chatId, createdAt = dbMessage.createdAt)
-            else -> dbMessage.mergeWebSearchSourcesFrom(snapshot)
+            else -> withCachedFailureCopy(dbMessage, snapshot).mergeWebSearchSourcesFrom(snapshot)
         }
+
+    /**
+     * Re-renders remembered failure copy onto a persisted row once the live
+     * snapshot has handed off (or been dropped after acknowledgement).
+     */
+    private fun withCachedFailureCopy(
+        message: Message,
+        snapshot: MessageSnapshot?,
+    ): Message {
+        val copy = failureCopyCache[message.id] ?: snapshot?.failureCopyText() ?: return message
+        return message.appendFailureCopy(copy)
+    }
 }
 
 private fun Message.mergeWebSearchSourcesFrom(snapshot: MessageSnapshot?): Message {
@@ -187,6 +210,15 @@ private fun MessageSnapshot.toOrphanLiveMessage(chatId: ChatId?): Message {
     }
 }
 
+/** Rendered failure copy for this snapshot, or null when the turn did not fail. */
+private fun MessageSnapshot.failureCopyText(): String? {
+    val kind =
+        failureKind
+            ?: failureErrorCategory?.let(ChatInferenceErrorCopyMapper::kindForCategory)
+            ?: return null
+    return ChatInferenceErrorCopyMapper.formatForMessage(kind, failureProviderDetail)
+}
+
 private fun MessageSnapshot.toMessage(
     chatId: ChatId?,
     createdAt: Long? = null,
@@ -210,4 +242,39 @@ private fun MessageSnapshot.toMessage(
         modelType = modelType,
         webSearchSources = webSearchSources,
         transcriptSegments = transcriptSegments,
+    ).let { message ->
+        // Display boundary (ENC-275): failed-turn copy renders here from the
+        // typed classification, below any partial streamed text.
+        failureCopyText()?.let { message.appendFailureCopy(it) } ?: message
+    }
+
+/**
+ * Appends rendered failure [copy] below the message text and into the trailing
+ * assistant transcript segment, mirroring how the former accumulator baked the
+ * error into content. No-ops when the copy is already the trailing text (rows
+ * persisted by older builds carried the baked copy in their content).
+ */
+private fun Message.appendFailureCopy(copy: String): Message {
+    if (content.text.endsWith(copy)) return this
+    val chunk = if (content.text.isBlank()) copy else "\n\n$copy"
+    val segments = transcriptSegments.toMutableList()
+    val lastAssistantIndex =
+        segments.indexOfLast { it is MessageTranscriptSegment.AssistantText }
+    if (lastAssistantIndex == segments.lastIndex && lastAssistantIndex >= 0) {
+        val segment = segments[lastAssistantIndex] as MessageTranscriptSegment.AssistantText
+        segments[lastAssistantIndex] = segment.copy(text = segment.text + chunk)
+    } else {
+        segments.add(
+            MessageTranscriptSegment.AssistantText(
+                ordinal = segments.size,
+                text = chunk,
+            ),
+        )
+    }
+    return copy(
+        content = content.copy(text = content.text + chunk),
+        transcriptSegments = segments,
     )
+}
+
+

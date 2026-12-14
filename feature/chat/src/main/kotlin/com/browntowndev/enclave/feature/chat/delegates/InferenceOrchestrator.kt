@@ -6,8 +6,8 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
+import com.browntowndev.enclave.application.usecase.chat.ChatInferenceErrorClassifier
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
-import com.browntowndev.enclave.domain.model.chat.ChatInferenceUserErrorMapper
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -29,6 +29,7 @@ import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCas
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -203,8 +204,7 @@ open class InferenceOrchestrator
                                 ).catch { cause ->
                                     val userMessage =
                                         if (cause is ActiveModelConfigurationDecryptException) {
-                                            cause.message
-                                                ?: ActiveModelConfigurationDecryptException.USER_MESSAGE
+                                            ChatInferenceErrorCopyMapper.MODEL_SETTINGS_DECRYPT_MESSAGE
                                         } else {
                                             "Failed to generate response. Please try again."
                                         }
@@ -387,6 +387,8 @@ private fun AccumulatedMessages.hasCompactionFailure(): Boolean =
         snapshot.isComplete &&
             (
                 snapshot.failureErrorCategory == ChatInferenceErrorCategory.PROMPT_TOO_LARGE ||
-                    ChatInferenceUserErrorMapper.isPromptTooLarge(snapshot.content)
+                    snapshot.content.contains(ChatInferenceErrorCopyMapper.PROMPT_TOO_LARGE_TITLE) ||
+                    ChatInferenceErrorClassifier.classifyMessage(snapshot.content).category ==
+                    ChatInferenceErrorCategory.PROMPT_TOO_LARGE
             )
     }
