@@ -74,13 +74,73 @@ types in APIs; data/inference import no Compose UI.
 
 ## Presentation contract
 
-Single `StateFlow<UiState>` per ViewModel; one-shot events via
-`Channel<Event>` + `LaunchedEffect` (never `SharedFlow`); domain →
-presentation mapping only in ViewModels/mappers; ViewModels depend on use
-cases only. Detekt `enclave` rules enforce this (`ForbiddenRepositoryInViewModel`,
-`ForbiddenPortInViewModel`, `ForbiddenDomainTypeInComposable`,
-`ForbiddenDomainTypeInUiState`, `ForbiddenUseCaseInFeatureMapper`) at
-`maxIssues: 0` — fix debt, don't suppress it.
+One-shot events via `Channel<Event>` + `LaunchedEffect` (never `SharedFlow`);
+domain → presentation mapping only in ViewModels/mappers; ViewModels depend
+on use cases only. Detekt `enclave` rules enforce this
+(`ForbiddenRepositoryInViewModel`, `ForbiddenPortInViewModel`,
+`ForbiddenDomainTypeInComposable`, `ForbiddenDomainTypeInUiState`,
+`ForbiddenUseCaseInFeatureMapper`) at `maxIssues: 0` — fix debt, don't
+suppress it.
+
+### Independent state (replaces the single-StateFlow count rule, ENC-880)
+
+A *state* is a discrete independent unit that a distinct UI part renders
+from. A ViewModel exposes **multiple** public `StateFlow`s when slices are
+independent; the number of states is not the rule — independence is. Keep
+exactly one primary state for home/core content that must render from a
+consistent snapshot.
+
+Split a slice into its own public state when **any** holds (the PR that
+splits names which clauses):
+
+1. different change rate (e.g. per-keystroke drafts vs. repository-backed
+   lists);
+2. different consumer sub-tree/section/sheet/destination;
+3. different lifecycle/loading/failure (own period input, own in-flight
+   test, own error surface);
+4. no atomic-consistency need with the primary snapshot.
+
+A slice stays in the primary state when the UI needs it consistent with the
+primary content in the same snapshot (clause 4 fails).
+
+Flow-management rules:
+
+- State types are immutable data classes updated with `copy()`; no mutable,
+  Android, or domain types in state (existing mapping/`ForbiddenDomainTypeInUiState`
+  rules unchanged).
+- **No field lives in two states.** A fact owned by a split state is removed
+  (or defaulted and never populated) in the primary state.
+- Every public state is `stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)`.
+  No manual collect-and-update into UI state via `viewModelScope.launch`;
+  an exception (e.g. `Eagerly` for a state that must be warm before first
+  frame) is named and justified in code at the declaration.
+- Upstreams are `distinctUntilChanged()` (or `distinctUntilChangedBy` with a
+  named fingerprint) **before** `combine`.
+- Expensive intermediates are shared once (`stateIn`/`shareIn(replay = 1)`);
+  never collect the same upstream separately per downstream state. The final
+  stitch into each public state is cheap `copy()` only — heavy mapping stays
+  upstream behind the shared flow (positive example: Download's
+  `activeOptionalPackPromptFlow` with its own `stateIn`, final `combine`
+  only copies).
+- Multi-source composition over repositories stays in an application-layer
+  use case/interactor returning one domain read model (unchanged); the
+  presentation layer only maps that read model.
+
+### Delegate/coordinator sorting
+
+Test: *would this logic still exist if the screen were replaced by a
+different UI?*
+
+- **Yes → application logic.** Move it to the application layer as a use
+  case/interactor: combining repositories, durable/session facts, business
+  rules (e.g. vault-reconciliation sequencing, last-model deletion guard).
+- **No → presentation logic.** Stays as a feature coordinator/delegate:
+  drafts, sheet visibility, wizard steps.
+
+Enforcement note: Detekt dependency rules (`ForbiddenRepositoryInViewModel`,
+`ForbiddenPortInViewModel`) apply to coordinators/delegates a ViewModel
+injects, not only to `*ViewModel` classes (path-wide enforcement in
+`/feature/` and `/app/`).
 
 ## Navigation and Scaffold
 

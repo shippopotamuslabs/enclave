@@ -54,7 +54,22 @@ internal fun ModelConfigurationRoute(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val assignments by viewModel.assignmentsState.collectAsStateWithLifecycle()
+    val localModelsSheetState by viewModel.localModelsSheetState.collectAsStateWithLifecycle()
+    val apiSheetState by viewModel.apiProvidersSheetState.collectAsStateWithLifecycle()
+    val ttsSheetState by viewModel.ttsProvidersSheetState.collectAsStateWithLifecycle()
+    val liveVoiceSheetState by viewModel.liveVoiceProvidersSheetState.collectAsStateWithLifecycle()
+    val mediaSheetState by viewModel.mediaProvidersSheetState.collectAsStateWithLifecycle()
+    // ENC-880 stitch: this destination renders assignments plus the provider lists.
+    val uiState =
+        SettingsUiState(
+            localModelsSheet = localModelsSheetState,
+            apiProvidersSheet = apiSheetState,
+            ttsProvidersSheet = ttsSheetState,
+            liveVoiceProvidersSheet = liveVoiceSheetState,
+            mediaProvidersSheet = mediaSheetState,
+            assignments = assignments,
+        )
 
     ModelConfigurationScreen(
         uiState = uiState,

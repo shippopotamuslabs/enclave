@@ -56,7 +56,20 @@ internal fun MediaConfigureRoute(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val editorState by viewModel.mediaProviderEditorState.collectAsStateWithLifecycle()
+    val apiSheetState by viewModel.apiProvidersSheetState.collectAsStateWithLifecycle()
+    val mediaSheetState by viewModel.mediaProvidersSheetState.collectAsStateWithLifecycle()
+    val ttsSheetState by viewModel.ttsProvidersSheetState.collectAsStateWithLifecycle()
+    val apiKey by viewModel.currentApiKeyState.collectAsStateWithLifecycle()
+    // ENC-880 stitch: this destination renders only these slices.
+    val uiState =
+        SettingsUiState(
+            apiProvidersSheet = apiSheetState,
+            ttsProvidersSheet = ttsSheetState,
+            mediaProvidersSheet = mediaSheetState,
+            mediaProviderEditor = editorState,
+            currentApiKey = apiKey,
+        )
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -72,7 +85,7 @@ internal fun MediaConfigureRoute(
 
     MediaConfigureScreen(
         uiState = uiState,
-        apiKey = uiState.currentApiKey,
+        apiKey = apiKey,
         onNavigateBack = handleBack,
         onMediaAssetFieldChange = viewModel::onMediaAssetFieldChange,
         onApiKeyChange = viewModel::onApiKeyChange,

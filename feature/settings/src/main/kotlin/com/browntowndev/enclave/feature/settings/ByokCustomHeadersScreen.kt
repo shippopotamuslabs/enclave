@@ -19,14 +19,14 @@ internal fun ByokCustomHeadersRoute(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val editorState by viewModel.apiProviderEditorState.collectAsStateWithLifecycle()
 
     val handleBack: () -> Unit = {
         viewModel.onCleanupCustomHeaders()
         onNavigateBack()
     }
 
-    val headers = uiState.apiProviderEditor.presetDraft?.customHeaders ?: emptyList()
+    val headers = editorState.presetDraft?.customHeaders ?: emptyList()
     val isDoneEnabled = headers.all { it.key.isNotBlank() && it.value.isNotBlank() }
 
     ByokCustomHeadersScreen(

@@ -337,6 +337,19 @@ data class XSearchEditorUiState(
 )
 
 /**
+ * Bundled search-editor state (ENC-880): the web-search and X-search editors plus the
+ * sheet tab index render together in the single search-skill sheet sub-tree, so they
+ * share one independent state instead of three coupled ones.
+ */
+@Immutable
+data class SearchEditorsUiState(
+    val searchSkill: SearchSkillEditorUiState = SearchSkillEditorUiState(),
+    val xSearch: XSearchEditorUiState = XSearchEditorUiState(),
+    val tabIndex: Int = 0,
+    val isSheetOpen: Boolean = false,
+)
+
+/**
  * CAC remote-coding configure-screen editor state (ENC-380/381).
  * [url], [defaultEnvironment], and [defaultProject] are the effective values
  * (transient edits overlaid on the persisted config); [currentPassword] is the

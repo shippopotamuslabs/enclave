@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -50,6 +51,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
 @Suppress("TooManyFunctions", "LargeClass")
 @HiltViewModel
@@ -139,16 +142,33 @@ internal class SettingsViewModel
         private val cacEditorFlow =
             combine(persistedSettingsFlow, _cacState, _currentCacPassword) { persisted, transient, password ->
                 cacDelegate.buildCacEditorUiState(persisted, transient, password)
-            }
+            }.distinctUntilChanged()
 
         private val usageSpendSummaryFlow =
             _usageSpendPeriod.flatMapLatest { period ->
                 observeUsageSpendSummaryUseCase(period.toDomain())
-            }
+            }.distinctUntilChanged()
 
-        private val _themeFamily = MutableStateFlow(ThemeFamilyUi.Tonal)
+        private val themeFamilyFlow =
+            observeThemePreferencesUseCase().map { prefs ->
+                when (prefs.family) {
+                    ThemeFamily.Tonal -> ThemeFamilyUi.Tonal
+                    ThemeFamily.NeoBrutalist -> ThemeFamilyUi.NeoBrutalist
+                }
+            }.distinctUntilChanged()
 
-        val uiState: StateFlow<SettingsUiState> =
+        private val _themeFamily: StateFlow<ThemeFamilyUi> =
+            themeFamilyFlow.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STATE_SHARING_TIMEOUT_MS),
+                initialValue = ThemeFamilyUi.Tonal,
+            )
+
+        // Shared assembled upstream (ENC-880): the factory's heavy mapping runs once behind
+        // this flow; every public state below is a cheap `copy()`/slice stitch over it, so a
+        // change to a split-out slice never re-emits the primary state (StateFlow conflates
+        // the stripped primary when only a split slice moved).
+        private val assembledUiState: StateFlow<SettingsUiState> =
             combine(
                 settingsUiStateFactory.observeUiState(
                     SettingsUiStateSources(
@@ -187,27 +207,131 @@ internal class SettingsViewModel
                 ),
                 _themeFamily,
                 _currentApiKey,
-                cacEditorFlow,
-            ) { state, family, apiKey, cacEditor ->
-                state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey, cacEditor = cacEditor)
+            ) { state, family, apiKey ->
+                state.copy(home = state.home.copy(themeFamily = family), currentApiKey = apiKey)
             }.stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.Eagerly,
+                started = SharingStarted.WhileSubscribed(STATE_SHARING_TIMEOUT_MS),
                 initialValue = SettingsUiState(),
             )
 
-        init {
-            localModelsDelegate.observeActiveLocalModels(viewModelScope, localModelAssetsFlow, _localModelsState)
-            viewModelScope.launch {
-                observeThemePreferencesUseCase().collect { prefs ->
-                    _themeFamily.value =
-                        when (prefs.family) {
-                            ThemeFamily.Tonal -> ThemeFamilyUi.Tonal
-                            ThemeFamily.NeoBrutalist -> ThemeFamilyUi.NeoBrutalist
-                        }
-                }
+        private fun <T> sliceState(
+            initialValue: T,
+            slice: (SettingsUiState) -> T,
+        ): StateFlow<T> =
+            assembledUiState
+                .map(slice)
+                .distinctUntilChanged()
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(STATE_SHARING_TIMEOUT_MS),
+                    initialValue = initialValue,
+                )
+
+        /**
+         * Primary state: home/core content needing one consistent snapshot (ENC-880).
+         * Split slices are stripped to defaults here (no field in two states); sheet-open
+         * flags for split sheets live in their slice states. Vision/OSS/TOS visibility has
+         * no slice of its own, so those flags stay primary.
+         */
+        val uiState: StateFlow<SettingsUiState> =
+            sliceState(SettingsUiState()) { state ->
+                state.copy(
+                    customization = CustomizationUiState(),
+                    dataControls = DataControlsUiState(),
+                    memories = MemoriesUiState(),
+                    feedback = FeedbackUiState(),
+                    usageSpend = UsageSpendSheetUiState(),
+                    localModelsSheet = LocalModelsSheetUiState(),
+                    localModelEditor = LocalModelEditorUiState(),
+                    apiProvidersSheet = ApiProvidersSheetUiState(),
+                    apiProviderEditor = ApiProviderEditorUiState(),
+                    searchSkillEditor = SearchSkillEditorUiState(),
+                    xSearchEditor = XSearchEditorUiState(),
+                    ttsProvidersSheet = TtsProvidersSheetUiState(),
+                    ttsProviderEditor = TtsProviderEditorUiState(),
+                    liveVoiceProvidersSheet = LiveVoiceProvidersSheetUiState(),
+                    liveVoiceProviderEditor = LiveVoiceProviderEditorUiState(),
+                    mediaProvidersSheet = MediaProvidersSheetUiState(),
+                    mediaProviderEditor = MediaProviderEditorUiState(),
+                    assignments = ModelAssignmentsUiState(),
+                    deletion = DeletionFlowUiState(),
+                    vaultReauthSheet = VaultReauthSheetState.Hidden,
+                    currentApiKey = "",
+                    cacEditor = CacEditorUiState(),
+                    home =
+                        state.home.copy(
+                            isLocalModelsSheetOpen = false,
+                            isApiProvidersSheetOpen = false,
+                            isDataControlsSheetOpen = false,
+                            isMemoriesSheetOpen = false,
+                            isFeedbackSheetOpen = false,
+                            isUsageSpendSheetOpen = false,
+                            isTtsProvidersSheetOpen = false,
+                            isLiveVoiceProvidersSheetOpen = false,
+                            isMediaProvidersSheetOpen = false,
+                            isSearchSkillSheetOpen = false,
+                            searchSkillTabIndex = 0,
+                        ),
+                )
             }
-        }
+
+        val customizationState: StateFlow<CustomizationUiState> =
+            sliceState(CustomizationUiState()) { it.customization }
+        val dataControlsState: StateFlow<DataControlsUiState> =
+            sliceState(DataControlsUiState()) { it.dataControls }
+        val memoriesState: StateFlow<MemoriesUiState> =
+            sliceState(MemoriesUiState()) { it.memories }
+        val feedbackState: StateFlow<FeedbackUiState> =
+            sliceState(FeedbackUiState()) { it.feedback }
+        val usageSpendState: StateFlow<UsageSpendSheetUiState> =
+            sliceState(UsageSpendSheetUiState()) { it.usageSpend }
+        val localModelsSheetState: StateFlow<LocalModelsSheetUiState> =
+            sliceState(LocalModelsSheetUiState()) { it.localModelsSheet }
+        val localModelEditorState: StateFlow<LocalModelEditorUiState> =
+            sliceState(LocalModelEditorUiState()) { it.localModelEditor }
+        val apiProvidersSheetState: StateFlow<ApiProvidersSheetUiState> =
+            sliceState(ApiProvidersSheetUiState()) { it.apiProvidersSheet }
+        val apiProviderEditorState: StateFlow<ApiProviderEditorUiState> =
+            sliceState(ApiProviderEditorUiState()) { it.apiProviderEditor }
+        val searchEditorsState: StateFlow<SearchEditorsUiState> =
+            sliceState(SearchEditorsUiState()) { state ->
+                SearchEditorsUiState(
+                    searchSkill = state.searchSkillEditor,
+                    xSearch = state.xSearchEditor,
+                    tabIndex = state.home.searchSkillTabIndex,
+                    isSheetOpen = state.home.isSearchSkillSheetOpen,
+                )
+            }
+        val ttsProvidersSheetState: StateFlow<TtsProvidersSheetUiState> =
+            sliceState(TtsProvidersSheetUiState()) { it.ttsProvidersSheet }
+        val ttsProviderEditorState: StateFlow<TtsProviderEditorUiState> =
+            sliceState(TtsProviderEditorUiState()) { it.ttsProviderEditor }
+        val liveVoiceProvidersSheetState: StateFlow<LiveVoiceProvidersSheetUiState> =
+            sliceState(LiveVoiceProvidersSheetUiState()) { it.liveVoiceProvidersSheet }
+        val liveVoiceProviderEditorState: StateFlow<LiveVoiceProviderEditorUiState> =
+            sliceState(LiveVoiceProviderEditorUiState()) { it.liveVoiceProviderEditor }
+        val mediaProvidersSheetState: StateFlow<MediaProvidersSheetUiState> =
+            sliceState(MediaProvidersSheetUiState()) { it.mediaProvidersSheet }
+        val mediaProviderEditorState: StateFlow<MediaProviderEditorUiState> =
+            sliceState(MediaProviderEditorUiState()) { it.mediaProviderEditor }
+        val assignmentsState: StateFlow<ModelAssignmentsUiState> =
+            sliceState(ModelAssignmentsUiState()) { it.assignments }
+        val deletionState: StateFlow<DeletionFlowUiState> =
+            sliceState(DeletionFlowUiState()) { it.deletion }
+        val vaultReauthState: StateFlow<VaultReauthSheetState> =
+            sliceState(VaultReauthSheetState.Hidden) { it.vaultReauthSheet }
+
+        /** CAC editor (clauses 1/2/4): own URL/password keystrokes, own configure destination. */
+        val cacEditorState: StateFlow<CacEditorUiState> =
+            cacEditorFlow.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STATE_SHARING_TIMEOUT_MS),
+                initialValue = CacEditorUiState(),
+            )
+
+        /** Shared editor secret (clause 1): per-keystroke, consumed only by configure routes. */
+        val currentApiKeyState: StateFlow<String> = _currentApiKey.asStateFlow()
 
         fun onThemeFamilyChange(family: ThemeFamilyUi) {
             viewModelScope.launch {
@@ -615,13 +739,12 @@ internal class SettingsViewModel
             excludeLiveVoiceProviderId: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId? = null,
         ): ReusableApiCredentialUi? {
             if (credentialAlias.isNullOrBlank()) return null
-            val state = uiState.value
             return reusableCredentialsForProvider(
                 provider = provider.toAssignmentUi(),
-                apiAssets = state.apiProvidersSheet.assets,
-                mediaAssets = state.mediaProvidersSheet.assets,
-                ttsAssets = state.ttsProvidersSheet.assets,
-                liveVoiceAssets = state.liveVoiceProvidersSheet.assets,
+                apiAssets = apiProvidersSheetState.value.assets,
+                mediaAssets = mediaProvidersSheetState.value.assets,
+                ttsAssets = ttsProvidersSheetState.value.assets,
+                liveVoiceAssets = liveVoiceProvidersSheetState.value.assets,
                 excludeApiCredentialsId = excludeApiCredentialsId?.value,
                 excludeMediaProviderId = excludeMediaProviderId?.value,
                 excludeTtsProviderId = excludeTtsProviderId?.value,
@@ -765,14 +888,14 @@ internal class SettingsViewModel
             searchDelegate.onTavilyApiKeyChange(
                 _currentTavilyApiKey,
                 _searchSkillState,
-                uiState.value.searchSkillEditor.tavilyKeyPresent,
+                searchEditorsState.value.searchSkill.tavilyKeyPresent,
                 key,
             )
 
         fun onClearTavilyApiKey() = searchDelegate.onClearTavilyApiKey(viewModelScope, _currentTavilyApiKey)
 
         fun onExaApiKeyChange(key: String) =
-            searchDelegate.onExaApiKeyChange(_currentExaApiKey, _searchSkillState, uiState.value.searchSkillEditor.exaKeyPresent, key)
+            searchDelegate.onExaApiKeyChange(_currentExaApiKey, _searchSkillState, searchEditorsState.value.searchSkill.exaKeyPresent, key)
 
         fun onClearExaApiKey() = searchDelegate.onClearExaApiKey(viewModelScope, _currentExaApiKey)
 
@@ -784,7 +907,7 @@ internal class SettingsViewModel
         fun onSaveSearchSkillSettings(onSuccess: () -> Unit) =
             searchDelegate.onSaveSearchSkillSettings(
                 viewModelScope,
-                uiState.value.searchSkillEditor,
+                searchEditorsState.value.searchSkill,
                 _searchSkillState,
                 _currentTavilyApiKey,
                 _currentExaApiKey,
@@ -800,17 +923,17 @@ internal class SettingsViewModel
         fun onSaveXSearchSettings(onSuccess: () -> Unit) =
             searchDelegate.onSaveXSearchSettings(
                 viewModelScope,
-                uiState.value.xSearchEditor,
+                searchEditorsState.value.xSearch,
                 _xSearchState,
                 _currentXApiKey,
                 onSuccess,
             )
 
         // --- CAC Remote Coding (ENC-381) ---
-        fun onCacUrlChange(url: String) = cacDelegate.onCacUrlChange(_cacState, _currentCacPassword, uiState.value.cacEditor, url)
+        fun onCacUrlChange(url: String) = cacDelegate.onCacUrlChange(_cacState, _currentCacPassword, cacEditorState.value, url)
 
         fun onCacPasswordChange(password: String) =
-            cacDelegate.onCacPasswordChange(_cacState, _currentCacPassword, uiState.value.cacEditor, password)
+            cacDelegate.onCacPasswordChange(_cacState, _currentCacPassword, cacEditorState.value, password)
 
         fun onCacDefaultEnvironmentChange(environment: String) = cacDelegate.onCacDefaultEnvironmentChange(_cacState, environment)
 
@@ -824,7 +947,7 @@ internal class SettingsViewModel
         ) = cacDelegate.onCacConnectionTestSucceeded(
             _cacState,
             _currentCacPassword,
-            uiState.value.cacEditor,
+            cacEditorState.value,
             environments,
             diagnostic,
         )
@@ -837,11 +960,11 @@ internal class SettingsViewModel
                 viewModelScope,
                 _cacState,
                 _currentCacPassword,
-                uiState.value.cacEditor,
+                cacEditorState.value,
             ) { message -> _snackbarMessages.trySend(message) }
 
         fun onSaveCacSettings(onSuccess: () -> Unit) =
-            cacDelegate.onSaveCacSettings(viewModelScope, uiState.value.cacEditor, _currentCacPassword, onSuccess)
+            cacDelegate.onSaveCacSettings(viewModelScope, cacEditorState.value, _currentCacPassword, onSuccess)
 
         fun onClearCacMcpPassword() = cacDelegate.onClearCacMcpPassword(viewModelScope, _cacState, _currentCacPassword)
 

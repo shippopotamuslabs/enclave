@@ -14,11 +14,17 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -195,6 +201,43 @@ class SettingsViewModelEventTest {
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
             )
+        subscribeToAllStates()
+    }
+
+    // ENC-880: public states are WhileSubscribed; mirror the UI sub-trees by collecting
+    // every state so synchronous .value reads stay warm in tests.
+    private var stateCollectionScope: CoroutineScope? = null
+
+    private fun subscribeToAllStates() {
+        val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+        stateCollectionScope = scope
+        scope.launch { viewModel.uiState.collect { } }
+        scope.launch { viewModel.customizationState.collect { } }
+        scope.launch { viewModel.dataControlsState.collect { } }
+        scope.launch { viewModel.memoriesState.collect { } }
+        scope.launch { viewModel.feedbackState.collect { } }
+        scope.launch { viewModel.usageSpendState.collect { } }
+        scope.launch { viewModel.localModelsSheetState.collect { } }
+        scope.launch { viewModel.localModelEditorState.collect { } }
+        scope.launch { viewModel.apiProvidersSheetState.collect { } }
+        scope.launch { viewModel.apiProviderEditorState.collect { } }
+        scope.launch { viewModel.searchEditorsState.collect { } }
+        scope.launch { viewModel.ttsProvidersSheetState.collect { } }
+        scope.launch { viewModel.ttsProviderEditorState.collect { } }
+        scope.launch { viewModel.liveVoiceProvidersSheetState.collect { } }
+        scope.launch { viewModel.liveVoiceProviderEditorState.collect { } }
+        scope.launch { viewModel.mediaProvidersSheetState.collect { } }
+        scope.launch { viewModel.mediaProviderEditorState.collect { } }
+        scope.launch { viewModel.assignmentsState.collect { } }
+        scope.launch { viewModel.deletionState.collect { } }
+        scope.launch { viewModel.vaultReauthState.collect { } }
+        scope.launch { viewModel.cacEditorState.collect { } }
+        scope.launch { viewModel.currentApiKeyState.collect { } }
+    }
+
+    @AfterEach
+    fun tearDown() {
+        stateCollectionScope?.cancel()
     }
 
     @Test
@@ -202,11 +245,11 @@ class SettingsViewModelEventTest {
         runTest {
             viewModel.onShowDataControlsSheet(true)
             runCurrent()
-            assertTrue(viewModel.uiState.value.dataControls.isSheetOpen)
+            assertTrue(viewModel.dataControlsState.value.isSheetOpen)
 
             viewModel.onShowDataControlsSheet(false)
             runCurrent()
-            assertFalse(viewModel.uiState.value.dataControls.isSheetOpen)
+            assertFalse(viewModel.dataControlsState.value.isSheetOpen)
         }
 
     @Test
@@ -214,11 +257,11 @@ class SettingsViewModelEventTest {
         runTest {
             viewModel.onShowMemoriesSheet(true)
             runCurrent()
-            assertTrue(viewModel.uiState.value.memories.isSheetOpen)
+            assertTrue(viewModel.memoriesState.value.isSheetOpen)
 
             viewModel.onShowMemoriesSheet(false)
             runCurrent()
-            assertFalse(viewModel.uiState.value.memories.isSheetOpen)
+            assertFalse(viewModel.memoriesState.value.isSheetOpen)
         }
 
     @Test
@@ -227,7 +270,7 @@ class SettingsViewModelEventTest {
             viewModel.onAddMemory()
             runCurrent()
 
-            val state = viewModel.uiState.value.memories
+            val state = viewModel.memoriesState.value
             assertTrue(state.isEditing)
             assertEquals(MemoryCategoryUi.PREFERENCES, state.memoryDraft?.category)
         }
@@ -239,7 +282,7 @@ class SettingsViewModelEventTest {
             viewModel.onUpdateMemoryDraft("Test memory", MemoryCategoryUi.FACTS)
             runCurrent()
 
-            val state = viewModel.uiState.value.memories
+            val state = viewModel.memoriesState.value
             assertEquals("Test memory", state.memoryDraft?.text)
             assertEquals(MemoryCategoryUi.FACTS, state.memoryDraft?.category)
         }
@@ -249,11 +292,11 @@ class SettingsViewModelEventTest {
         runTest {
             viewModel.onShowCustomizationSheet(true)
             runCurrent()
-            assertTrue(viewModel.uiState.value.customization.isSheetOpen)
+            assertTrue(viewModel.customizationState.value.isSheetOpen)
 
             viewModel.onSaveCustomization()
             runCurrent()
-            assertFalse(viewModel.uiState.value.customization.isSheetOpen)
+            assertFalse(viewModel.customizationState.value.isSheetOpen)
         }
 
     @Test
@@ -261,8 +304,8 @@ class SettingsViewModelEventTest {
         runTest {
             viewModel.onTavilyApiKeyChange("test-key")
             runCurrent()
-            assertEquals("test-key", viewModel.uiState.value.searchSkillEditor.currentTavilyApiKey)
-            assertEquals("test-key", viewModel.uiState.value.searchSkillEditor.currentTavilyApiKey)
+            assertEquals("test-key", viewModel.searchEditorsState.value.searchSkill.currentTavilyApiKey)
+            assertEquals("test-key", viewModel.searchEditorsState.value.searchSkill.currentTavilyApiKey)
         }
 
     @Test
@@ -270,7 +313,7 @@ class SettingsViewModelEventTest {
         runTest {
             viewModel.onSearchEnabledChange(true)
             runCurrent()
-            assertTrue(viewModel.uiState.value.searchSkillEditor.enabled)
+            assertTrue(viewModel.searchEditorsState.value.searchSkill.enabled)
         }
 
     @Test
@@ -282,7 +325,7 @@ class SettingsViewModelEventTest {
             viewModel.onSaveMemory()
             runCurrent()
 
-            val state = viewModel.uiState.value.memories
+            val state = viewModel.memoriesState.value
             assertFalse(state.isEditing)
             assertEquals(null, state.memoryDraft)
         }
@@ -293,6 +336,6 @@ class SettingsViewModelEventTest {
             // Default provider is TAVILY; switching to EXA must be reflected.
             viewModel.onSearchProviderChange(SearchProviderUi.EXA)
             runCurrent()
-            assertEquals(SearchProviderUi.EXA, viewModel.uiState.value.searchSkillEditor.selectedProvider)
+            assertEquals(SearchProviderUi.EXA, viewModel.searchEditorsState.value.searchSkill.selectedProvider)
         }
 }

@@ -81,6 +81,31 @@ import com.browntowndev.enclave.feature.settings.usage.UsageSpendBottomSheet
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
+    customizationState: CustomizationUiState = uiState.customization,
+    dataControlsState: DataControlsUiState = uiState.dataControls,
+    memoriesState: MemoriesUiState = uiState.memories,
+    feedbackState: FeedbackUiState = uiState.feedback,
+    usageSpendState: UsageSpendSheetUiState = uiState.usageSpend,
+    localModelsSheetState: LocalModelsSheetUiState = uiState.localModelsSheet,
+    localModelEditorState: LocalModelEditorUiState = uiState.localModelEditor,
+    apiProvidersSheetState: ApiProvidersSheetUiState = uiState.apiProvidersSheet,
+    apiProviderEditorState: ApiProviderEditorUiState = uiState.apiProviderEditor,
+    searchEditorsState: SearchEditorsUiState =
+        SearchEditorsUiState(
+            searchSkill = uiState.searchSkillEditor,
+            xSearch = uiState.xSearchEditor,
+            tabIndex = uiState.home.searchSkillTabIndex,
+            isSheetOpen = uiState.home.isSearchSkillSheetOpen,
+        ),
+    ttsProvidersSheetState: TtsProvidersSheetUiState = uiState.ttsProvidersSheet,
+    ttsProviderEditorState: TtsProviderEditorUiState = uiState.ttsProviderEditor,
+    liveVoiceProvidersSheetState: LiveVoiceProvidersSheetUiState = uiState.liveVoiceProvidersSheet,
+    liveVoiceProviderEditorState: LiveVoiceProviderEditorUiState = uiState.liveVoiceProviderEditor,
+    mediaProvidersSheetState: MediaProvidersSheetUiState = uiState.mediaProvidersSheet,
+    mediaProviderEditorState: MediaProviderEditorUiState = uiState.mediaProviderEditor,
+    assignmentsState: ModelAssignmentsUiState = uiState.assignments,
+    deletionState: DeletionFlowUiState = uiState.deletion,
+    vaultReauthState: VaultReauthSheetState = uiState.vaultReauthSheet,
     onCloseClick: () -> Unit,
     onNavigateToProfileBuilder: () -> Unit = {},
     onLoginClick: () -> Unit,
@@ -176,6 +201,28 @@ fun SettingsScreen(
     onCancelVaultReauth: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
+    val sheetUiState =
+        uiState.withSettingsSlices(
+            customizationState = customizationState,
+            dataControlsState = dataControlsState,
+            memoriesState = memoriesState,
+            feedbackState = feedbackState,
+            usageSpendState = usageSpendState,
+            localModelsSheetState = localModelsSheetState,
+            localModelEditorState = localModelEditorState,
+            apiProvidersSheetState = apiProvidersSheetState,
+            apiProviderEditorState = apiProviderEditorState,
+            searchEditorsState = searchEditorsState,
+            ttsProvidersSheetState = ttsProvidersSheetState,
+            ttsProviderEditorState = ttsProviderEditorState,
+            liveVoiceProvidersSheetState = liveVoiceProvidersSheetState,
+            liveVoiceProviderEditorState = liveVoiceProviderEditorState,
+            mediaProvidersSheetState = mediaProvidersSheetState,
+            mediaProviderEditorState = mediaProviderEditorState,
+            assignmentsState = assignmentsState,
+            deletionState = deletionState,
+            vaultReauthState = vaultReauthState,
+        )
     // Glass-host route (ENC-430, ENC-421/425 seam): with an EnclaveGlassHost
     // above and the Tonal family, the content column is the haze source and
     // this top bar glazes over the list scrolling beneath it; without a host
@@ -299,8 +346,8 @@ fun SettingsScreen(
 
             item {
                 SettingsToolsSection(
-                    searchSkillEnabled = uiState.searchSkillEditor.enabled,
-                    xSearchEnabled = uiState.xSearchEditor.enabled,
+                    searchSkillEnabled = searchEditorsState.searchSkill.enabled,
+                    xSearchEnabled = searchEditorsState.xSearch.enabled,
                     onShowSearchSkillSheet = onShowSearchSkillSheet,
                     onShowVisionSettingsSheet = onShowVisionSettingsSheet,
                     onNavigateToProfileBuilder = onNavigateToProfileBuilder,
@@ -354,15 +401,15 @@ fun SettingsScreen(
 
         if (uiState.home.isVisionSettingsSheetOpen) {
             VisionSettingsBottomSheet(
-                uiState = uiState,
+                uiState = sheetUiState,
                 onDismiss = { onShowVisionSettingsSheet(false) },
                 onSetDefaultModel = onSetDefaultModel,
             )
         }
 
-        if (uiState.home.isApiProvidersSheetOpen) {
+        if (apiProvidersSheetState.isVisible) {
             ByokBottomSheet(
-                uiState = uiState,
+                uiState = sheetUiState,
                 onDismiss = { onShowByokSheet(false) },
                 onNavigateToByokConfigure = onNavigateToByokConfigure,
                 onStartCreateApiModelAsset = onStartCreateApiModelAsset,
@@ -375,9 +422,9 @@ fun SettingsScreen(
             )
         }
 
-        if (uiState.home.isTtsProvidersSheetOpen) {
+        if (ttsProvidersSheetState.isVisible) {
             TtsProvidersBottomSheet(
-                uiState = uiState,
+                uiState = sheetUiState,
                 onDismiss = { onShowTtsProvidersSheet(false) },
                 onNavigateToTtsConfigure = onNavigateToTtsConfigure,
                 onStartCreateTtsProviderAsset = onStartCreateTtsProviderAsset,
@@ -386,9 +433,9 @@ fun SettingsScreen(
             )
         }
 
-        if (uiState.home.isLiveVoiceProvidersSheetOpen) {
+        if (liveVoiceProvidersSheetState.isVisible) {
             LiveVoiceProvidersBottomSheet(
-                uiState = uiState,
+                uiState = sheetUiState,
                 onDismiss = { onShowLiveVoiceProvidersSheet(false) },
                 onNavigateToLiveVoiceConfigure = onNavigateToLiveVoiceConfigure,
                 onStartCreateLiveVoiceProviderAsset = onStartCreateLiveVoiceProviderAsset,
@@ -397,9 +444,9 @@ fun SettingsScreen(
             )
         }
 
-        if (uiState.home.isDataControlsSheetOpen) {
+        if (dataControlsState.isSheetOpen) {
             DataControlsBottomSheet(
-                uiState = uiState,
+                uiState = sheetUiState,
                 actions =
                     DataControlsActions(
                         onDismiss = { onShowDataControlsSheet(false) }, onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
@@ -414,9 +461,9 @@ fun SettingsScreen(
             )
         }
 
-        if (uiState.home.isMemoriesSheetOpen) {
+        if (memoriesState.isSheetOpen) {
             MemoriesBottomSheet(
-                uiState = uiState,
+                uiState = sheetUiState,
                 onDismiss = { onShowMemoriesSheet(false) },
                 onAddMemory = onAddMemory,
                 onEditMemory = onEditMemory,
@@ -427,9 +474,9 @@ fun SettingsScreen(
             )
         }
 
-        if (uiState.home.isLocalModelsSheetOpen) {
+        if (localModelsSheetState.isVisible) {
             LocalModelsBottomSheet(
-                uiState = uiState,
+                uiState = sheetUiState,
                 onDismiss = { onShowLocalModelsSheet(false) },
                 onNavigateToLocalModelConfigure = onNavigateToLocalModelConfigure,
                 onSelectLocalModelAsset = onSelectLocalModelAsset,
@@ -442,9 +489,9 @@ fun SettingsScreen(
             )
         }
 
-        if (uiState.home.isMediaProvidersSheetOpen) {
+        if (mediaProvidersSheetState.isVisible) {
             MediaProvidersBottomSheet(
-                uiState = uiState,
+                uiState = sheetUiState,
                 onDismiss = { onShowMediaProvidersSheet(false) },
                 onNavigateToMediaConfigure = onNavigateToMediaConfigure,
                 onStartCreateMediaProviderAsset = onStartCreateMediaProviderAsset,
@@ -453,9 +500,9 @@ fun SettingsScreen(
             )
         }
 
-        if (uiState.home.isSearchSkillSheetOpen) {
+        if (searchEditorsState.isSheetOpen) {
             SearchSkillBottomSheet(
-                uiState = uiState,
+                uiState = sheetUiState,
                 onDismiss = { onShowSearchSkillSheet(false) },
                 onTabChange = onSearchSkillTabChange,
                 onSearchEnabledChange = onSearchEnabledChange,
@@ -488,12 +535,12 @@ fun SettingsScreen(
         }
 
         UsageSpendBottomSheet(
-            state = uiState.usageSpend,
+            state = usageSpendState,
             onDismiss = { onShowUsageSpendSheet(false) },
             onPeriodChange = onUsageSpendPeriodChange,
         )
 
-        when (val sheet = uiState.vaultReauthSheet) {
+        when (val sheet = vaultReauthState) {
             VaultReauthSheetState.Hidden -> Unit
             is VaultReauthSheetState.EnterPassword -> {
                 VaultReauthBottomSheet(
@@ -524,6 +571,66 @@ fun SettingsScreen(
         }
     }
 }
+
+
+@Suppress("LongParameterList")
+private fun SettingsUiState.withSettingsSlices(
+    customizationState: CustomizationUiState,
+    dataControlsState: DataControlsUiState,
+    memoriesState: MemoriesUiState,
+    feedbackState: FeedbackUiState,
+    usageSpendState: UsageSpendSheetUiState,
+    localModelsSheetState: LocalModelsSheetUiState,
+    localModelEditorState: LocalModelEditorUiState,
+    apiProvidersSheetState: ApiProvidersSheetUiState,
+    apiProviderEditorState: ApiProviderEditorUiState,
+    searchEditorsState: SearchEditorsUiState,
+    ttsProvidersSheetState: TtsProvidersSheetUiState,
+    ttsProviderEditorState: TtsProviderEditorUiState,
+    liveVoiceProvidersSheetState: LiveVoiceProvidersSheetUiState,
+    liveVoiceProviderEditorState: LiveVoiceProviderEditorUiState,
+    mediaProvidersSheetState: MediaProvidersSheetUiState,
+    mediaProviderEditorState: MediaProviderEditorUiState,
+    assignmentsState: ModelAssignmentsUiState,
+    deletionState: DeletionFlowUiState,
+    vaultReauthState: VaultReauthSheetState,
+): SettingsUiState =
+    copy(
+        customization = customizationState,
+        dataControls = dataControlsState,
+        memories = memoriesState,
+        feedback = feedbackState,
+        usageSpend = usageSpendState,
+        localModelsSheet = localModelsSheetState,
+        localModelEditor = localModelEditorState,
+        apiProvidersSheet = apiProvidersSheetState,
+        apiProviderEditor = apiProviderEditorState,
+        searchSkillEditor = searchEditorsState.searchSkill,
+        xSearchEditor = searchEditorsState.xSearch,
+        ttsProvidersSheet = ttsProvidersSheetState,
+        ttsProviderEditor = ttsProviderEditorState,
+        liveVoiceProvidersSheet = liveVoiceProvidersSheetState,
+        liveVoiceProviderEditor = liveVoiceProviderEditorState,
+        mediaProvidersSheet = mediaProvidersSheetState,
+        mediaProviderEditor = mediaProviderEditorState,
+        assignments = assignmentsState,
+        deletion = deletionState,
+        vaultReauthSheet = vaultReauthState,
+        home =
+            home.copy(
+                isLocalModelsSheetOpen = localModelsSheetState.isVisible,
+                isApiProvidersSheetOpen = apiProvidersSheetState.isVisible,
+                isDataControlsSheetOpen = dataControlsState.isSheetOpen,
+                isMemoriesSheetOpen = memoriesState.isSheetOpen,
+                isFeedbackSheetOpen = feedbackState.isSheetOpen,
+                isUsageSpendSheetOpen = usageSpendState.isVisible,
+                isTtsProvidersSheetOpen = ttsProvidersSheetState.isVisible,
+                isLiveVoiceProvidersSheetOpen = liveVoiceProvidersSheetState.isVisible,
+                isMediaProvidersSheetOpen = mediaProvidersSheetState.isVisible,
+                isSearchSkillSheetOpen = searchEditorsState.isSheetOpen,
+                searchSkillTabIndex = searchEditorsState.tabIndex,
+            ),
+    )
 
 private fun AuthStateUi.toVaultAuthUiState(): VaultAuthUiState =
     when (this) {

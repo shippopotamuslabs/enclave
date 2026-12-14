@@ -12,11 +12,17 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -135,9 +141,21 @@ class OssLicensesBottomSheetTest {
     inner class ViewModelEndToEnd {
         private lateinit var viewModel: SettingsViewModel
 
+        private var stateCollectionScope: CoroutineScope? = null
+
         @BeforeEach
         fun setup() {
             viewModel = buildMinimalViewModel()
+            // ENC-880: WhileSubscribed states need a subscriber to stay warm.
+            val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+            stateCollectionScope = scope
+            scope.launch { viewModel.uiState.collect { } }
+            scope.launch { viewModel.feedbackState.collect { } }
+        }
+
+        @AfterEach
+        fun tearDown() {
+            stateCollectionScope?.cancel()
         }
 
         // S3-01
@@ -163,7 +181,7 @@ class OssLicensesBottomSheetTest {
             runTest {
                 viewModel.onShowFeedbackSheet(true)
                 viewModel.onShowOssLicensesSheet(true)
-                assertEquals(true, viewModel.uiState.value.home.isFeedbackSheetOpen)
+                assertEquals(true, viewModel.feedbackState.value.isSheetOpen)
                 assertEquals(true, viewModel.uiState.value.home.isOssLicensesSheetOpen)
             }
     }

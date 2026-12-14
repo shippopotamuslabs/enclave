@@ -50,6 +50,11 @@ import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -58,6 +63,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -393,6 +399,43 @@ class SettingsViewModelTest {
                 observeThemePreferencesUseCase = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
                 setThemeFamilyUseCase = SetThemeFamilyUseCase(FakeThemePreferencesPort()),
             )
+        subscribeToAllStates()
+    }
+
+    // ENC-880: public states are WhileSubscribed; mirror the UI sub-trees by collecting
+    // every state so synchronous .value reads stay warm in tests.
+    private var stateCollectionScope: CoroutineScope? = null
+
+    private fun subscribeToAllStates() {
+        val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+        stateCollectionScope = scope
+        scope.launch { viewModel.uiState.collect { } }
+        scope.launch { viewModel.customizationState.collect { } }
+        scope.launch { viewModel.dataControlsState.collect { } }
+        scope.launch { viewModel.memoriesState.collect { } }
+        scope.launch { viewModel.feedbackState.collect { } }
+        scope.launch { viewModel.usageSpendState.collect { } }
+        scope.launch { viewModel.localModelsSheetState.collect { } }
+        scope.launch { viewModel.localModelEditorState.collect { } }
+        scope.launch { viewModel.apiProvidersSheetState.collect { } }
+        scope.launch { viewModel.apiProviderEditorState.collect { } }
+        scope.launch { viewModel.searchEditorsState.collect { } }
+        scope.launch { viewModel.ttsProvidersSheetState.collect { } }
+        scope.launch { viewModel.ttsProviderEditorState.collect { } }
+        scope.launch { viewModel.liveVoiceProvidersSheetState.collect { } }
+        scope.launch { viewModel.liveVoiceProviderEditorState.collect { } }
+        scope.launch { viewModel.mediaProvidersSheetState.collect { } }
+        scope.launch { viewModel.mediaProviderEditorState.collect { } }
+        scope.launch { viewModel.assignmentsState.collect { } }
+        scope.launch { viewModel.deletionState.collect { } }
+        scope.launch { viewModel.vaultReauthState.collect { } }
+        scope.launch { viewModel.cacEditorState.collect { } }
+        scope.launch { viewModel.currentApiKeyState.collect { } }
+    }
+
+    @AfterEach
+    fun tearDown() {
+        stateCollectionScope?.cancel()
     }
 
     @Test
@@ -404,7 +447,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, loginWithGoogleCallCount)
-            assertTrue(viewModel.uiState.value.vaultReauthSheet is VaultReauthSheetState.EnterPassword)
+            assertTrue(viewModel.vaultReauthState.value is VaultReauthSheetState.EnterPassword)
         }
 
     @Test
@@ -449,7 +492,7 @@ class SettingsViewModelTest {
     fun `model assignments include unassigned TTS slot`() =
         runTest {
             val ttsAssignment =
-                viewModel.uiState.value.assignments.assignments
+                viewModel.assignmentsState.value.assignments
                     .single { it.modelType == ModelTypeUi.TTS }
 
             assertEquals("Text-to-Speech", ttsAssignment.displayLabel)
@@ -495,7 +538,7 @@ class SettingsViewModelTest {
             assertEquals(null, discoverModelsCalls.single().selectedModelId)
             assertEquals(
                 listOf("gemini-2.5-flash-preview-tts"),
-                viewModel.uiState.value.ttsProviderEditor.discovery.models
+                viewModel.ttsProviderEditorState.value.discovery.models
                     .map { it.modelId },
             )
         }
@@ -553,7 +596,7 @@ class SettingsViewModelTest {
             )
             assertEquals(
                 true,
-                viewModel.uiState.value.ttsProviderEditor.assetDraft
+                viewModel.ttsProviderEditorState.value.assetDraft
                     ?.useAsDefault,
             )
         }
@@ -579,7 +622,7 @@ class SettingsViewModelTest {
             assertEquals(listOf(ModelType.TTS), clearDefaultModelCalls)
             assertEquals(
                 false,
-                viewModel.uiState.value.ttsProviderEditor.assetDraft
+                viewModel.ttsProviderEditorState.value.assetDraft
                     ?.useAsDefault,
             )
         }
@@ -588,14 +631,14 @@ class SettingsViewModelTest {
     fun `onXSearchEnabledChange updates state`() =
         runTest {
             viewModel.onXSearchEnabledChange(true)
-            assertEquals(true, viewModel.uiState.value.xSearchEditor.enabled)
+            assertEquals(true, viewModel.searchEditorsState.value.xSearch.enabled)
         }
 
     @Test
     fun `onXApiKeyChange updates current key`() =
         runTest {
             viewModel.onXApiKeyChange("new-x-key")
-            assertEquals("new-x-key", viewModel.uiState.value.xSearchEditor.currentApiKey)
+            assertEquals("new-x-key", viewModel.searchEditorsState.value.xSearch.currentApiKey)
         }
 
     @Test
@@ -606,7 +649,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, clearXApiKeyCallCount)
-            assertEquals("", viewModel.uiState.value.xSearchEditor.currentApiKey)
+            assertEquals("", viewModel.searchEditorsState.value.xSearch.currentApiKey)
         }
 
     @Test
@@ -620,18 +663,37 @@ class SettingsViewModelTest {
 
             assertEquals(listOf(true), updateXSearchEnabledCalls)
             assertEquals(listOf("x-api-key"), saveXApiKeyCalls)
-            assertEquals("", viewModel.uiState.value.xSearchEditor.currentApiKey)
-            assertEquals(false, viewModel.uiState.value.xSearchEditor.enabled)
+            assertEquals("", viewModel.searchEditorsState.value.xSearch.currentApiKey)
+            assertEquals(false, viewModel.searchEditorsState.value.xSearch.enabled)
         }
 
     @Test
     fun `cac editor defaults empty and cannot save`() =
         runTest {
-            val editor = viewModel.uiState.value.cacEditor
+            val editor = viewModel.cacEditorState.value
 
             assertEquals(CacEditorUiState(), editor)
             assertFalse(editor.canSave)
             assertFalse(editor.hasPassword)
+        }
+
+    // ENC-880: a change to a split-out slice (cacEditor, clauses 1/2/4) must not
+    // re-emit the primary uiState; only cacEditorState advances.
+    @Test
+    fun `split cac slice change does not re-emit primary uiState`() =
+        runTest {
+            val primaryEmissions = mutableListOf<SettingsUiState>()
+            backgroundScope.launch { viewModel.uiState.collect { primaryEmissions.add(it) } }
+            runCurrent()
+            val emissionsBefore = primaryEmissions.size
+            assertTrue(emissionsBefore >= 1)
+
+            viewModel.onCacPasswordChange("secret")
+            runCurrent()
+
+            assertEquals("secret", viewModel.cacEditorState.value.currentPassword)
+            assertEquals(emissionsBefore, primaryEmissions.size)
+            assertEquals(CacEditorUiState(), primaryEmissions.last().cacEditor)
         }
 
     @Test
@@ -649,7 +711,7 @@ class SettingsViewModelTest {
                 )
             runCurrent()
 
-            val editor = viewModel.uiState.value.cacEditor
+            val editor = viewModel.cacEditorState.value
             assertEquals("https://stored.example.com", editor.url)
             assertEquals("stratum", editor.defaultEnvironment)
             assertEquals("cac-live-test", editor.defaultProject)
@@ -662,10 +724,10 @@ class SettingsViewModelTest {
     fun `cac editor save enablement follows entered url and password`() =
         runTest {
             viewModel.onCacUrlChange("https://daemon.example.com")
-            assertFalse(viewModel.uiState.value.cacEditor.canSave)
+            assertFalse(viewModel.cacEditorState.value.canSave)
 
             viewModel.onCacPasswordChange("secret")
-            val editor = viewModel.uiState.value.cacEditor
+            val editor = viewModel.cacEditorState.value
             assertEquals("secret", editor.currentPassword)
             assertTrue(editor.canSave)
         }
@@ -677,23 +739,23 @@ class SettingsViewModelTest {
             viewModel.onCacPasswordChange("secret")
             viewModel.onCacConnectionTestSucceeded(listOf("stratum", "default"))
 
-            var editor = viewModel.uiState.value.cacEditor
+            var editor = viewModel.cacEditorState.value
             assertEquals(CacConnectionTestStatus.SUCCESS, editor.connectionTestStatus)
             assertNotNull(editor.connectionTestFingerprint)
             assertEquals(listOf("stratum", "default"), editor.environments)
 
             // Re-entering the same value keeps the successful result.
             viewModel.onCacUrlChange("https://daemon.example.com")
-            assertEquals(CacConnectionTestStatus.SUCCESS, viewModel.uiState.value.cacEditor.connectionTestStatus)
+            assertEquals(CacConnectionTestStatus.SUCCESS, viewModel.cacEditorState.value.connectionTestStatus)
 
             viewModel.onCacUrlChange("https://other.example.com")
-            editor = viewModel.uiState.value.cacEditor
+            editor = viewModel.cacEditorState.value
             assertEquals(CacConnectionTestStatus.IDLE, editor.connectionTestStatus)
             assertEquals(null, editor.connectionTestFingerprint)
 
             viewModel.onCacConnectionTestSucceeded(listOf("stratum"))
             viewModel.onCacPasswordChange("different")
-            editor = viewModel.uiState.value.cacEditor
+            editor = viewModel.cacEditorState.value
             assertEquals(CacConnectionTestStatus.IDLE, editor.connectionTestStatus)
             assertEquals(null, editor.connectionTestFingerprint)
         }
@@ -721,7 +783,7 @@ class SettingsViewModelTest {
                 saveCacConfigUseCase.calls,
             )
             assertEquals(listOf("secret"), saveCacMcpPasswordUseCase.calls)
-            assertEquals("", viewModel.uiState.value.cacEditor.currentPassword)
+            assertEquals("", viewModel.cacEditorState.value.currentPassword)
             assertTrue(succeeded)
         }
 
@@ -734,7 +796,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, clearCacMcpPasswordUseCase.callCount)
-            assertEquals("", viewModel.uiState.value.cacEditor.currentPassword)
+            assertEquals("", viewModel.cacEditorState.value.currentPassword)
         }
 
     @Test
@@ -751,7 +813,7 @@ class SettingsViewModelTest {
 
             assertEquals(1, clearCacMcpPasswordUseCase.callCount)
             assertEquals(1, clearCacConfigUseCase.callCount)
-            assertEquals(CacEditorUiState(), viewModel.uiState.value.cacEditor)
+            assertEquals(CacEditorUiState(), viewModel.cacEditorState.value)
             assertTrue(succeeded)
         }
 
@@ -766,8 +828,8 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(draft.category.toDomain() to draft.text), insertMemoryCalls)
-            assertFalse(viewModel.uiState.value.memories.isEditing)
-            assertEquals(null, viewModel.uiState.value.memories.memoryDraft)
+            assertFalse(viewModel.memoriesState.value.isEditing)
+            assertEquals(null, viewModel.memoriesState.value.memoryDraft)
         }
 
     @Test
@@ -782,8 +844,8 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(Triple(updatedDraft.id, updatedDraft.text, updatedDraft.category.toDomain())), updateMemoryCalls)
-            assertFalse(viewModel.uiState.value.memories.isEditing)
-            assertEquals(null, viewModel.uiState.value.memories.memoryDraft)
+            assertFalse(viewModel.memoriesState.value.isEditing)
+            assertEquals(null, viewModel.memoriesState.value.memoryDraft)
         }
 
     @Test
@@ -846,7 +908,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             org.junit.jupiter.api.Assertions
-                .assertNotNull(viewModel.uiState.value.localModelEditor.configDraft)
+                .assertNotNull(viewModel.localModelEditorState.value.configDraft)
         }
 
     @Test
@@ -866,7 +928,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             org.junit.jupiter.api.Assertions.assertTrue(
-                viewModel.uiState.value.localModelEditor.configDraft
+                viewModel.localModelEditorState.value.configDraft
                     ?.isSystemPreset == true,
             )
         }
@@ -889,7 +951,7 @@ class SettingsViewModelTest {
             viewModel.onShowModelConfigSheet(false)
             advanceUntilIdle()
 
-            val draft = viewModel.uiState.value.localModelEditor.configDraft
+            val draft = viewModel.localModelEditorState.value.configDraft
             org.junit.jupiter.api.Assertions
                 .assertEquals("Creative", draft?.displayName)
             org.junit.jupiter.api.Assertions
@@ -961,7 +1023,7 @@ class SettingsViewModelTest {
             assertEquals("new-key", saveApiProviderDraftCalls.single().apiKey)
             assertEquals(
                 "OpenAI",
-                viewModel.uiState.value.apiProviderEditor.assetDraft
+                viewModel.apiProviderEditorState.value.assetDraft
                     ?.displayName,
             )
         }
@@ -985,7 +1047,7 @@ class SettingsViewModelTest {
             // Trigger deletion prep
             viewModel.onDeleteLocalModelAsset(target.id)
             advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.deletion.pendingTarget != null)
+            assertTrue(viewModel.deletionState.value.pendingTarget != null)
 
             // Confirm deletion
             val replacementConfigId =
@@ -1007,7 +1069,7 @@ class SettingsViewModelTest {
                 executeDeletionCalls,
             )
             // The deletion flow is complete: no pending target remains.
-            assertEquals(null, viewModel.uiState.value.deletion.pendingTarget)
+            assertEquals(null, viewModel.deletionState.value.pendingTarget)
         }
 
     @Test
@@ -1040,10 +1102,10 @@ class SettingsViewModelTest {
             assertEquals("secret", discoverApiModelsUseCase.calls.single().currentApiKey)
             assertEquals(asset.credentialAlias, discoverApiModelsUseCase.calls.single().credentialAlias)
             assertEquals(preset.modelId, discoverApiModelsUseCase.calls.single().selectedModelId)
-            assertEquals(2, viewModel.uiState.value.apiProviderEditor.discovery.models.size)
+            assertEquals(2, viewModel.apiProviderEditorState.value.discovery.models.size)
             assertEquals(
                 "gpt-4o",
-                viewModel.uiState.value.apiProviderEditor.discovery.models[0]
+                viewModel.apiProviderEditorState.value.discovery.models[0]
                     .modelId,
             )
         }
@@ -1085,7 +1147,7 @@ class SettingsViewModelTest {
             viewModel.onFetchMediaModels()
             advanceUntilIdle()
 
-            val discoveredModels = viewModel.uiState.value.mediaProviderEditor.discovery.models
+            val discoveredModels = viewModel.mediaProviderEditorState.value.discovery.models
 
             assertTrue(
                 discoveredModels.any { it.modelId.contains("grok") },
@@ -1104,7 +1166,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             assertEquals(
                 asset1.credentialsId,
-                viewModel.uiState.value.apiProvidersSheet.selectedAsset
+                viewModel.apiProvidersSheetState.value.selectedAsset
                     ?.credentialsId,
             )
 
@@ -1112,10 +1174,10 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             assertEquals(
                 asset2.credentialsId,
-                viewModel.uiState.value.apiProvidersSheet.selectedAsset
+                viewModel.apiProvidersSheetState.value.selectedAsset
                     ?.credentialsId,
             )
-            assertEquals(0, viewModel.uiState.value.apiProviderEditor.discovery.models.size)
+            assertEquals(0, viewModel.apiProviderEditorState.value.discovery.models.size)
         }
 
     @Test
@@ -1129,10 +1191,10 @@ class SettingsViewModelTest {
             viewModel.onApiModelAssetFieldChange(changedAsset)
             advanceUntilIdle()
 
-            assertEquals(0, viewModel.uiState.value.apiProviderEditor.discovery.models.size)
+            assertEquals(0, viewModel.apiProviderEditorState.value.discovery.models.size)
             assertEquals(
                 ApiProvider.ANTHROPIC.toAssignmentUi(),
-                viewModel.uiState.value.apiProviderEditor.assetDraft
+                viewModel.apiProviderEditorState.value.assetDraft
                     ?.provider,
             )
         }
@@ -1170,7 +1232,7 @@ class SettingsViewModelTest {
 
             assertEquals(
                 asset.credentials.id.value,
-                viewModel.uiState.value.apiProvidersSheet.selectedAsset
+                viewModel.apiProvidersSheetState.value.selectedAsset
                     ?.credentialsId,
             )
         }
@@ -1213,7 +1275,7 @@ class SettingsViewModelTest {
             // Only the image-capable model survives the media discovery filter.
             assertEquals(
                 listOf("dall-e-3"),
-                viewModel.uiState.value.mediaProviderEditor.discovery.models
+                viewModel.mediaProviderEditorState.value.discovery.models
                     .map { it.modelId },
             )
         }
@@ -1221,12 +1283,12 @@ class SettingsViewModelTest {
     @Test
     fun `onShowByokSheet toggles api providers sheet visibility`() =
         runTest {
-            assertFalse(viewModel.uiState.value.home.isApiProvidersSheetOpen)
+            assertFalse(viewModel.apiProvidersSheetState.value.isVisible)
 
             viewModel.onShowByokSheet(show = true)
 
-            assertTrue(viewModel.uiState.value.home.isApiProvidersSheetOpen)
-            assertTrue(viewModel.uiState.value.apiProvidersSheet.isVisible)
+            assertTrue(viewModel.apiProvidersSheetState.value.isVisible)
+            assertTrue(viewModel.apiProvidersSheetState.value.isVisible)
         }
 
     @Test
@@ -1302,8 +1364,8 @@ class SettingsViewModelTest {
             val assignmentOptions =
                 selectableLocalAssetsForSlot(
                     modelType = ModelTypeUi.IMAGE_EDIT,
-                    assets = viewModel.uiState.value.localModelsSheet.models,
-                    modelPacks = viewModel.uiState.value.localModelsSheet.modelPacks,
+                    assets = viewModel.localModelsSheetState.value.models,
+                    modelPacks = viewModel.localModelsSheetState.value.modelPacks,
                 )
             assertTrue(
                 assignmentOptions.none { asset ->
@@ -1312,7 +1374,7 @@ class SettingsViewModelTest {
             )
             assertEquals(
                 "Requires Snapdragon 8 Gen 3+ with QNN.",
-                viewModel.uiState.value.localModelsSheet.modelPacks
+                viewModel.localModelsSheetState.value.modelPacks
                     .single()
                     .disabledReason,
             )
@@ -1387,12 +1449,12 @@ class SettingsViewModelTest {
             viewModel.onShowModelConfigSheet(show = true)
             advanceUntilIdle()
 
-            val state = viewModel.uiState.value
+            val state = viewModel.localModelsSheetState.value
             val assignmentOptions =
                 selectableLocalAssetsForSlot(
                     modelType = ModelTypeUi.IMAGE_GENERATION,
-                    assets = state.localModelsSheet.models,
-                    modelPacks = state.localModelsSheet.modelPacks,
+                    assets = state.models,
+                    modelPacks = state.modelPacks,
                 )
             assertTrue(
                 assignmentOptions.none { asset ->
@@ -1400,7 +1462,7 @@ class SettingsViewModelTest {
                 },
             )
             // The pack row must still surface with the exact Gen2 disabled reason and be ineligible.
-            val mappedPack = state.localModelsSheet.modelPacks.firstOrNull { it.packId == "sdxl-t2i" }
+            val mappedPack = state.modelPacks.firstOrNull { it.packId == "sdxl-t2i" }
             assertNotNull(mappedPack)
             assertEquals("Requires Snapdragon 8 Gen 3+ with QNN.", mappedPack!!.disabledReason)
             assertFalse(mappedPack.isEligible)
@@ -1435,7 +1497,7 @@ class SettingsViewModelTest {
             viewModel.onShowModelConfigSheet(show = true)
             advanceUntilIdle()
 
-            val initialPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
+            val initialPack = viewModel.localModelsSheetState.value.modelPacks.single()
             assertEquals(OptionalPackStatusUi.DECLINED, initialPack.status)
             assertEquals("Declined", initialPack.statusLabel)
             assertTrue(initialPack.showDownloadAction)
@@ -1456,7 +1518,7 @@ class SettingsViewModelTest {
             optionalPackDecisionPort.setDecision(ModelPackTestFixtures.SDXL_PACK_ID, OptionalPackDecision.CHOSEN)
             advanceUntilIdle()
 
-            val updatedPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
+            val updatedPack = viewModel.localModelsSheetState.value.modelPacks.single()
             assertEquals(OptionalPackStatusUi.DOWNLOADED, updatedPack.status)
             assertEquals("Downloaded", updatedPack.statusLabel)
             assertFalse(updatedPack.showDownloadAction)
@@ -1511,7 +1573,7 @@ class SettingsViewModelTest {
                 setOf(ModelPackTestFixtures.SDXL_DIFFUSION_SHA.lowercase()),
                 getModelPacksForSettingsUseCase.lastFailedDownloadShas,
             )
-            val updatedPack = viewModel.uiState.value.localModelsSheet.modelPacks.single()
+            val updatedPack = viewModel.localModelsSheetState.value.modelPacks.single()
             assertEquals(OptionalPackStatusUi.FAILED, updatedPack.status)
             assertEquals("Download failed", updatedPack.statusLabel)
         }

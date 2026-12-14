@@ -57,7 +57,7 @@ internal fun CacConfigureRoute(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val cacEditor by viewModel.cacEditorState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -67,7 +67,7 @@ internal fun CacConfigureRoute(
     }
 
     CacConfigureScreen(
-        editorState = uiState.cacEditor,
+        editorState = cacEditor,
         onNavigateBack = onNavigateBack,
         onCacUrlChange = viewModel::onCacUrlChange,
         onCacPasswordChange = viewModel::onCacPasswordChange,

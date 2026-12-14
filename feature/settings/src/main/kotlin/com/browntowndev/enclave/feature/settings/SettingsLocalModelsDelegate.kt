@@ -21,17 +21,9 @@ internal class SettingsLocalModelsDelegate
         private val deletionHelper: SettingsDeletionHelper,
         private val errorHandler: ViewModelErrorHandler,
     ) {
-        fun observeActiveLocalModels(
-            scope: CoroutineScope,
-            localModelAssetsFlow: kotlinx.coroutines.flow.Flow<List<com.browntowndev.enclave.domain.model.config.LocalModelAsset>>,
-            localModelsState: MutableStateFlow<LocalModelsTransientState>,
-        ) {
-            scope.launch {
-                localModelAssetsFlow.collect { assets ->
-                    localModelsState.update { it.copy(availableToDownloadModels = assets) }
-                }
-            }
-        }
+        // ENC-880: the former observeActiveLocalModels collect-and-update loop was removed;
+        // it only mirrored assets into an unused transient field. Asset lists reach the
+        // local-models sheet/editor through the shared assembled flow instead.
 
         fun onShowModelConfigSheet(
             localModelsState: MutableStateFlow<LocalModelsTransientState>,

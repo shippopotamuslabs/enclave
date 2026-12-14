@@ -27,7 +27,22 @@ internal fun LiveVoiceConfigureRoute(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val editorState by viewModel.liveVoiceProviderEditorState.collectAsStateWithLifecycle()
+    val apiSheetState by viewModel.apiProvidersSheetState.collectAsStateWithLifecycle()
+    val mediaSheetState by viewModel.mediaProvidersSheetState.collectAsStateWithLifecycle()
+    val ttsSheetState by viewModel.ttsProvidersSheetState.collectAsStateWithLifecycle()
+    val liveVoiceSheetState by viewModel.liveVoiceProvidersSheetState.collectAsStateWithLifecycle()
+    val apiKey by viewModel.currentApiKeyState.collectAsStateWithLifecycle()
+    // ENC-880 stitch: this destination renders only these slices.
+    val uiState =
+        SettingsUiState(
+            apiProvidersSheet = apiSheetState,
+            ttsProvidersSheet = ttsSheetState,
+            liveVoiceProvidersSheet = liveVoiceSheetState,
+            liveVoiceProviderEditor = editorState,
+            mediaProvidersSheet = mediaSheetState,
+            currentApiKey = apiKey,
+        )
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -43,7 +58,7 @@ internal fun LiveVoiceConfigureRoute(
 
     LiveVoiceConfigureScreen(
         uiState = uiState,
-        apiKey = uiState.currentApiKey,
+        apiKey = apiKey,
         onNavigateBack = handleBack,
         onLiveVoiceAssetFieldChange = viewModel::onLiveVoiceAssetFieldChange,
         onApiKeyChange = viewModel::onApiKeyChange,
@@ -68,7 +83,20 @@ internal fun TtsConfigureRoute(
     onNavigateBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val editorState by viewModel.ttsProviderEditorState.collectAsStateWithLifecycle()
+    val apiSheetState by viewModel.apiProvidersSheetState.collectAsStateWithLifecycle()
+    val mediaSheetState by viewModel.mediaProvidersSheetState.collectAsStateWithLifecycle()
+    val ttsSheetState by viewModel.ttsProvidersSheetState.collectAsStateWithLifecycle()
+    val apiKey by viewModel.currentApiKeyState.collectAsStateWithLifecycle()
+    // ENC-880 stitch: this destination renders only these slices.
+    val uiState =
+        SettingsUiState(
+            apiProvidersSheet = apiSheetState,
+            ttsProvidersSheet = ttsSheetState,
+            ttsProviderEditor = editorState,
+            mediaProvidersSheet = mediaSheetState,
+            currentApiKey = apiKey,
+        )
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -84,7 +112,7 @@ internal fun TtsConfigureRoute(
 
     TtsConfigureScreen(
         uiState = uiState,
-        apiKey = uiState.currentApiKey,
+        apiKey = apiKey,
         onNavigateBack = handleBack,
         onTtsAssetFieldChange = viewModel::onTtsAssetFieldChange,
         onApiKeyChange = viewModel::onApiKeyChange,
@@ -110,7 +138,22 @@ internal fun ByokConfigureRoute(
     onNavigateToCustomHeaders: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val editorState by viewModel.apiProviderEditorState.collectAsStateWithLifecycle()
+    val apiSheetState by viewModel.apiProvidersSheetState.collectAsStateWithLifecycle()
+    val mediaSheetState by viewModel.mediaProvidersSheetState.collectAsStateWithLifecycle()
+    val ttsSheetState by viewModel.ttsProvidersSheetState.collectAsStateWithLifecycle()
+    val searchEditors by viewModel.searchEditorsState.collectAsStateWithLifecycle()
+    val apiKey by viewModel.currentApiKeyState.collectAsStateWithLifecycle()
+    // ENC-880 stitch: this destination renders only these slices.
+    val uiState =
+        SettingsUiState(
+            apiProvidersSheet = apiSheetState,
+            apiProviderEditor = editorState,
+            searchSkillEditor = searchEditors.searchSkill,
+            ttsProvidersSheet = ttsSheetState,
+            mediaProvidersSheet = mediaSheetState,
+            currentApiKey = apiKey,
+        )
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {

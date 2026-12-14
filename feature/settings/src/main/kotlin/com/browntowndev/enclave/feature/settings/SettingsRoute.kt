@@ -35,6 +35,22 @@ internal fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // ENC-880: each split slice is collected only by this main-settings sub-tree
+    // (editor/configure destinations collect their own slice in their route).
+    val customizationState by viewModel.customizationState.collectAsStateWithLifecycle()
+    val dataControlsState by viewModel.dataControlsState.collectAsStateWithLifecycle()
+    val memoriesState by viewModel.memoriesState.collectAsStateWithLifecycle()
+    val feedbackState by viewModel.feedbackState.collectAsStateWithLifecycle()
+    val usageSpendState by viewModel.usageSpendState.collectAsStateWithLifecycle()
+    val localModelsSheetState by viewModel.localModelsSheetState.collectAsStateWithLifecycle()
+    val apiProvidersSheetState by viewModel.apiProvidersSheetState.collectAsStateWithLifecycle()
+    val searchEditorsState by viewModel.searchEditorsState.collectAsStateWithLifecycle()
+    val ttsProvidersSheetState by viewModel.ttsProvidersSheetState.collectAsStateWithLifecycle()
+    val liveVoiceProvidersSheetState by viewModel.liveVoiceProvidersSheetState.collectAsStateWithLifecycle()
+    val mediaProvidersSheetState by viewModel.mediaProvidersSheetState.collectAsStateWithLifecycle()
+    val assignmentsState by viewModel.assignmentsState.collectAsStateWithLifecycle()
+    val deletionState by viewModel.deletionState.collectAsStateWithLifecycle()
+    val vaultReauthState by viewModel.vaultReauthState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val openSubscription =
@@ -50,6 +66,20 @@ internal fun SettingsRoute(
 
     SettingsScreen(
         uiState = uiState,
+        customizationState = customizationState,
+        dataControlsState = dataControlsState,
+        memoriesState = memoriesState,
+        feedbackState = feedbackState,
+        usageSpendState = usageSpendState,
+        localModelsSheetState = localModelsSheetState,
+        apiProvidersSheetState = apiProvidersSheetState,
+        searchEditorsState = searchEditorsState,
+        ttsProvidersSheetState = ttsProvidersSheetState,
+        liveVoiceProvidersSheetState = liveVoiceProvidersSheetState,
+        mediaProvidersSheetState = mediaProvidersSheetState,
+        assignmentsState = assignmentsState,
+        deletionState = deletionState,
+        vaultReauthState = vaultReauthState,
         onCloseClick = onCloseClick,
         onNavigateToProfileBuilder = onNavigateToProfileBuilder,
         onLoginClick = viewModel::onLoginWithGoogle,

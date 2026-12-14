@@ -31,6 +31,12 @@ classification). This file keeps Enclave examples and enforcement only.
 - Tests: JUnit 5 + Turbine + fakes from `:core:support:testing`
   (`UNIT_TESTING.md`). MockK only at third-party SDK boundaries with
   `@Suppress` + one-line justification; never `verify` in ViewModel tests.
+- ViewModel public states: `stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue)`;
+  any other sharing start (e.g. `Eagerly`) is named and justified in a code
+  comment at the declaration. Never maintain UI state by manually collecting
+  a flow in `viewModelScope.launch` and updating a `MutableStateFlow` — derive
+  it (`map`/`combine` + `stateIn`) instead. Independence test and flow rules:
+  `ARCHITECTURE_RULES.md` (Presentation contract).
 - Coverage mandate and exemptions: `AGENTS.md` §3.
 - Formatting (ktlint) is advisory, not a CI gate — fix what it reports in
   touched code; the CI gate composition lives in `contracts/WORKFLOW.md`.
