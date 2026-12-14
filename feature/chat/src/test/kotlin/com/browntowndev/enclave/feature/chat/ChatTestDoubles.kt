@@ -511,6 +511,7 @@ class FakePersistVoiceTurnUseCase :
         FakeMessagePort(),
         FakeChatPort(),
         FakeGenerateChatTitleUseCase(),
+        clock = SystemClock(),
     ) {
     data class Args(
         val chatId: ChatId?,

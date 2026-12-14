@@ -220,7 +220,7 @@ open class InitializeModelsUseCase
                     .map { asset ->
                         val remoteAsset =
                             requireNotNull(remoteShaMap[asset.metadata.sha256]) {
-                                "Soft-deleted asset ${asset.metadata.sha256} was filtered to remote assets but is missing from the remote map"
+                                "Soft-deleted asset ${asset.metadata.sha256} is missing from the remote map"
                             }
                         asset.copy(
                             metadata =

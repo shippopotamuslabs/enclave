@@ -534,6 +534,8 @@ class ChatInferenceRequestPreparerTest {
                     com.browntowndev.enclave.domain.model.memory.Memory(
                         category = com.browntowndev.enclave.domain.model.memory.MemoryCategory.PSYCH_PROFILE,
                         content = "Avoids vulnerability.",
+                        createdAt = 0L,
+                        updatedAt = 0L,
                     ),
                 )
             val preparer =
