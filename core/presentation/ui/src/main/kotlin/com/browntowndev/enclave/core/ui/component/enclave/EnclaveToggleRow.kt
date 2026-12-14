@@ -85,7 +85,6 @@ fun EnclaveToggleRow(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveToggleRowPreview() {

@@ -25,7 +25,7 @@ class OnDeviceInferenceCancellationImpl
             applicationScope.launch(Dispatchers.Default) {
                 try {
                     llamaChatSessionManagerProvider.get().stopCurrentGeneration()
-                } catch (_: Exception) {
+                } catch (ignored: Exception) {
                     // Best-effort stop; engine may already be idle or shut down.
                 }
             }

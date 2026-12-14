@@ -86,7 +86,7 @@ open class InferenceServiceStarter
             val intent = createStopIntent()
             try {
                 context.startService(intent)
-            } catch (_: IllegalStateException) {
+            } catch (ignored: IllegalStateException) {
                 // Service already stopped while app is backgrounded.
             }
         }

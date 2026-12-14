@@ -141,7 +141,6 @@ internal fun CompletedStepRow(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true, backgroundColor = 0xFF18181B, name = "Council step result card")
 @Composable
 private fun PreviewCompletedStepRow() {

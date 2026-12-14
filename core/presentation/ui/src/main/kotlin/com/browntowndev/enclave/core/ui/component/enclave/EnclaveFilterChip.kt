@@ -77,7 +77,6 @@ fun EnclaveFilterChip(
     }
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true)
 @Composable
 private fun EnclaveFilterChipPreview() {

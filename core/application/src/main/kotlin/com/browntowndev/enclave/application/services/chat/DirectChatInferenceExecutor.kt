@@ -301,7 +301,7 @@ open class DirectChatInferenceExecutor
                         service = service,
                         historyMessages = historySnapshot,
                     )
-                } catch (_: Exception) {
+                } catch (ignored: Exception) {
                     // Degraded: proceed without rehydrated history (canon section 10;
                     // the failure surfaces as the turn's own outcome downstream).
                 }

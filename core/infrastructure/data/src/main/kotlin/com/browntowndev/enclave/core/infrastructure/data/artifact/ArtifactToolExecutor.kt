@@ -257,8 +257,8 @@ open class ArtifactToolExecutor
                             ),
                         )
                         embeddingDao.insertEmbeddingMetadata(EmbeddingEntity(compositeId, hash))
-                    } catch (_: Exception) {
-                        // Log error but don't fail tool execution
+                    } catch (ignored: Exception) {
+                        // Embedding persistence is best-effort; don't fail tool execution
                     }
                 }
             }

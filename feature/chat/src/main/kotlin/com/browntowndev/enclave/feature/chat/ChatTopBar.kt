@@ -225,7 +225,6 @@ internal fun ChatTopBarOverflowMenuContent(
     )
 }
 
-@Suppress("UnusedPrivateMember")
 @Preview(showBackground = true, name = "Chat Top Bar — collapsed")
 @Composable
 private fun ChatTopBarPreview() {

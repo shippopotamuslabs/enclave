@@ -51,7 +51,7 @@ object ArtifactContextCompressor {
                             }
                         }
                     }
-                } catch (_: Exception) {
+                } catch (ignored: Exception) {
                     // Not a JSON result or doesn't match artifact pattern
                 }
             }
