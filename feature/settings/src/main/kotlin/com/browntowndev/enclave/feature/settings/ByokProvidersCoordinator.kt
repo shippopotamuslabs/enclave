@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -14,6 +15,11 @@ import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -24,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 internal class ByokProvidersCoordinator
     @Inject
@@ -33,6 +40,8 @@ internal class ByokProvidersCoordinator
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
         private val errorHandler: ViewModelErrorHandler,
         private val loggingPort: LoggingPort,
+        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val clock: Clock,
     ) {
         fun onShowByokSheet(
             apiState: MutableStateFlow<ApiProvidersTransientState>,
@@ -69,6 +78,7 @@ internal class ByokProvidersCoordinator
             }
 
             scope.launch {
+                val startedMs = clock.currentTimeMillis()
                 try {
                     val endpoints =
                         apiProviderUseCases.fetchOpenRouterModelEndpoints(
@@ -77,6 +87,7 @@ internal class ByokProvidersCoordinator
                             credentialAlias = credentialAlias,
                             baseUrl = baseUrl,
                         )
+                    emitEndpointsFetchOutcome(startedMs, success = true)
                     apiState.update {
                         it.copy(
                             isLoadingEndpoints = false,
@@ -87,6 +98,7 @@ internal class ByokProvidersCoordinator
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    emitEndpointsFetchOutcome(startedMs, success = false)
                     loggingPort.error(COORDINATOR_TAG, "Failed to fetch OpenRouter model endpoints", e)
                     apiState.update {
                         it.copy(
@@ -592,7 +604,51 @@ internal class ByokProvidersCoordinator
                 connectionTestStatus
             }
 
+        /**
+         * Emits the single operation outcome for one OpenRouter endpoints
+         * fetch (ENC-843). This launch has no error-handler above it (the
+         * failure is already surfaced as sheet state), so the outcome is
+         * emitted here exactly once per attempt; emission failure
+         * degrades to a local warning and never breaks the sheet flow.
+         */
+        private suspend fun emitEndpointsFetchOutcome(
+            startedMs: Long,
+            success: Boolean,
+        ) {
+            val nowMs = clock.currentTimeMillis()
+            val outcome =
+                if (success) {
+                    OperationOutcome(
+                        eventId = UUID.randomUUID().toString(),
+                        timestampMs = nowMs,
+                        operationName = OPERATION_NAME,
+                        outcome = OperationOutcomeKind.SUCCESS,
+                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
+                    )
+                } else {
+                    OperationOutcome(
+                        eventId = UUID.randomUUID().toString(),
+                        timestampMs = nowMs,
+                        operationName = OPERATION_NAME,
+                        outcome = OperationOutcomeKind.FAILURE,
+                        failureClass = FailureClassification.EXPECTED,
+                        errorType = OperationErrorType.UNKNOWN,
+                        errorMessage = "openrouter_endpoints_failed",
+                        latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
+                    )
+                }
+            suspendRunCatching {
+                emitOperationOutcomeUseCase(outcome)
+            }.exceptionOrNull()?.let { failure ->
+                loggingPort.warning(
+                    COORDINATOR_TAG,
+                    "Failed to emit OpenRouter endpoints outcome: ${failure::class.simpleName}",
+                )
+            }
+        }
+
         private companion object {
             const val COORDINATOR_TAG = "ByokProvidersCoordinator"
+            const val OPERATION_NAME = "settings.provider.openrouter.endpoints"
         }
     }

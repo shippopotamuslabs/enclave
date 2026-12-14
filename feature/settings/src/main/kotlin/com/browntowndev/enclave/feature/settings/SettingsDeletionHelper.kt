@@ -31,7 +31,17 @@ internal class SettingsDeletionHelper
             userMessage: String,
             onImmediateSuccess: (() -> Unit)? = null,
         ) {
-            scope.launch {
+            // The prepare step itself is handler-covered (ENC-843): a failure
+            // here never reaches the handled execute launches below, so the
+            // outer launch carries the same handler as the inner delete.
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.model.delete",
+                    failureMessage,
+                    userMessage,
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
                 when (val preparedDeletion = deletionUseCases.prepareModelDeletion(target)) {
                     PreparedModelDeletion.BlockedLastModel -> {
                         deletionState.update { it.copy(showLastModelAlert = true) }

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -32,6 +33,25 @@ class ToolOutcomeTelemetryTest {
                     .second
                     .contains("db exploded"),
             )
+        }
+
+    // ENC-843: the caller's typed error signal reaches the emitted outcome.
+    @Test
+    fun `error type passes through to the emitted tool outcome`() =
+        runTest {
+            val telemetryPort = FakeTelemetryEventPort()
+
+            telemetryPort.emitToolExecutionOutcome(
+                startedAtMs = 0L,
+                toolName = "web_search",
+                success = false,
+                errorMessage = "offline",
+                errorType = OperationErrorType.NETWORK_OFFLINE,
+            )
+
+            val outcome = telemetryPort.emittedToolOutcomes.single()
+            assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
+            assertEquals(null, outcome.failureClass)
         }
 
     @Test

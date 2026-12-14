@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -34,5 +35,25 @@ class InferenceOutcomeTelemetryTest {
                     .second
                     .contains("db exploded"),
             )
+        }
+
+    // ENC-843: the caller's typed error signal reaches the emitted outcome.
+    @Test
+    fun `error type passes through to the emitted inference outcome`() =
+        runTest {
+            val telemetryPort = FakeTelemetryEventPort()
+
+            telemetryPort.emitInferenceExecutionOutcome(
+                startedAtMs = 0L,
+                provider = "OpenAI",
+                modelId = "gpt-test",
+                success = false,
+                errorMessage = "offline",
+                errorType = OperationErrorType.NETWORK_OFFLINE,
+            )
+
+            val outcome = telemetryPort.emittedInferenceOutcomes.single()
+            assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
+            assertEquals(null, outcome.failureClass)
         }
 }

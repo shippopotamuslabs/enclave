@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
@@ -26,6 +27,9 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
     // the emit source. Expected provider failures are WARNING; only an
     // unclassified/unexpected failure (generic catch at the call site) is ERROR.
     severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
+    // ENC-843: bounded error taxonomy from the caller's typed failure signal;
+    // null leaves the emitter default (unknown).
+    errorType: OperationErrorType? = null,
     // ENC-315: emit failures are surfaced once at this boundary via the caller's
     // logging port instead of being swallowed (canon section 10/E4).
     loggingPort: LoggingPort? = null,
@@ -58,6 +62,7 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
                 success = success,
                 errorMessage = errorMessage,
                 severity = severity,
+                errorType = errorType,
             ),
         )
         emitProviderExecutionMetrics(

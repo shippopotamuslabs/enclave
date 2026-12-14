@@ -566,6 +566,134 @@ class OtelTelemetryEmitterTest {
         }
 
     @Test
+    fun `inference failure without failure fields stamps expected and unknown defaults`() =
+        runTest {
+            val outcome =
+                InferenceOutcome(
+                    eventId = "evt-inf-defaults",
+                    timestampMs = 110L,
+                    provider = "OpenAI",
+                    modelId = "gpt-test",
+                    latencyMs = 10L,
+                    tokenCount = null,
+                    costUsd = null,
+                    success = false,
+                    errorMessage = "boom",
+                    severity = TelemetrySeverity.WARNING,
+                )
+
+            val result = emitter().emitBatch(listOf(outcome.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals("expected", stringAttr(log.attributes, "enclave.failure.class"))
+            assertEquals("unknown", stringAttr(log.attributes, "error.type"))
+            assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
+            assertEquals(
+                "install-hash-test-1",
+                stringAttr(log.attributes, "enclave.install.id_hash"),
+            )
+            assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
+            assertFalse(attributeKeys(log.attributes).contains("correlation.id"))
+        }
+
+    @Test
+    fun `inference failure stamps its declared failure fields`() =
+        runTest {
+            val outcome =
+                InferenceOutcome(
+                    eventId = "evt-inf-fields",
+                    timestampMs = 120L,
+                    provider = "OpenAI",
+                    modelId = "gpt-test",
+                    latencyMs = 10L,
+                    tokenCount = null,
+                    costUsd = null,
+                    success = false,
+                    errorMessage = "boom",
+                    severity = TelemetrySeverity.ERROR,
+                    failureClass = FailureClassification.EXCEPTIONAL,
+                    errorType = OperationErrorType.NETWORK_TIMEOUT,
+                )
+
+            val result = emitter().emitBatch(listOf(outcome.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals("exceptional", stringAttr(log.attributes, "enclave.failure.class"))
+            assertEquals("network_timeout", stringAttr(log.attributes, "error.type"))
+            assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
+        }
+
+    @Test
+    fun `inference and tool successes omit failure attributes but carry correlation`() =
+        runTest {
+            val inference =
+                InferenceOutcome(
+                    eventId = "evt-inf-ok",
+                    timestampMs = 130L,
+                    provider = "OpenAI",
+                    modelId = "gpt-test",
+                    latencyMs = 10L,
+                    tokenCount = 1,
+                    costUsd = null,
+                    success = true,
+                    errorMessage = null,
+                    severity = TelemetrySeverity.INFO,
+                )
+            val tool =
+                ToolOutcome(
+                    eventId = "evt-tool-ok",
+                    timestampMs = 140L,
+                    toolName = "web_search",
+                    latencyMs = 5L,
+                    success = true,
+                    errorMessage = null,
+                    severity = TelemetrySeverity.INFO,
+                )
+
+            val result = emitter().emitBatch(listOf(inference.toEntity(), tool.toEntity()))
+
+            assertTrue(result.isSuccess)
+            assertEquals(2, capturedLogs.size)
+            capturedLogs.forEach { log ->
+                val keys = attributeKeys(log.attributes)
+                assertFalse(keys.contains("enclave.failure.class"))
+                assertFalse(keys.contains("error.type"))
+                assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
+                assertEquals(
+                    "install-hash-test-1",
+                    stringAttr(log.attributes, "enclave.install.id_hash"),
+                )
+                assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
+            }
+        }
+
+    @Test
+    fun `tool failure stamps expected and unknown defaults with correlation`() =
+        runTest {
+            val tool =
+                ToolOutcome(
+                    eventId = "evt-tool-defaults",
+                    timestampMs = 150L,
+                    toolName = "web_search",
+                    latencyMs = 5L,
+                    success = false,
+                    errorMessage = "down",
+                    severity = TelemetrySeverity.WARNING,
+                )
+
+            val result = emitter().emitBatch(listOf(tool.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals("expected", stringAttr(log.attributes, "enclave.failure.class"))
+            assertEquals("unknown", stringAttr(log.attributes, "error.type"))
+            assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
+            assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
+        }
+
+    @Test
     fun `proxy base url derives from project id`() {
         assertEquals(
             "https://us-central1-enclave-497101.cloudfunctions.net/otelProxy",

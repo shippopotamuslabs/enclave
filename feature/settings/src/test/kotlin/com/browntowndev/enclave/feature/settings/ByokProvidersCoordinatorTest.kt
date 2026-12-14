@@ -33,6 +33,7 @@ class ByokProvidersCoordinatorTest {
     private val loggingPort =
         com.browntowndev.enclave.core.testing
             .FakeLoggingPort()
+    private val telemetryEventPort = com.browntowndev.enclave.core.testing.FakeTelemetryEventPort()
 
     private lateinit var coordinator: ByokProvidersCoordinator
 
@@ -45,6 +46,9 @@ class ByokProvidersCoordinatorTest {
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
+                emitOperationOutcomeUseCase =
+                    com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase(telemetryEventPort),
+                clock = com.browntowndev.enclave.domain.util.SystemClock(),
             )
     }
 
@@ -295,6 +299,17 @@ class ByokProvidersCoordinatorTest {
             assertFalse(apiState.value.isLoadingEndpoints)
             assertEquals(mockEndpoints, apiState.value.openRouterEndpoints)
             assertFalse(apiState.value.endpointFetchError)
+
+            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            assertEquals(1, outcomes.size)
+            val outcome = outcomes.single()
+            assertEquals("settings.provider.openrouter.endpoints", outcome.operationName)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind.SUCCESS,
+                outcome.outcome,
+            )
+            assertEquals(null, outcome.failureClass)
+            assertEquals(null, outcome.errorType)
         }
 
     @Test
@@ -328,6 +343,24 @@ class ByokProvidersCoordinatorTest {
             assertEquals("ByokProvidersCoordinator", loggingPort.errorCalls.single().tag)
             assertEquals("Failed to fetch OpenRouter model endpoints", loggingPort.errorCalls.single().message)
             assertTrue(loggingPort.errorCalls.single().throwable is java.io.IOException)
+
+            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            assertEquals(1, outcomes.size)
+            val outcome = outcomes.single()
+            assertEquals("settings.provider.openrouter.endpoints", outcome.operationName)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind.FAILURE,
+                outcome.outcome,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.telemetry.FailureClassification.EXPECTED,
+                outcome.failureClass,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.UNKNOWN,
+                outcome.errorType,
+            )
+            assertEquals("openrouter_endpoints_failed", outcome.errorMessage)
         }
 
     @Test

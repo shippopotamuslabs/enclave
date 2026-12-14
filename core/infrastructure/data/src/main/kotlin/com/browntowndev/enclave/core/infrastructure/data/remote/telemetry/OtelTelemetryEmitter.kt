@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationP
 import com.browntowndev.enclave.domain.model.telemetry.ExceptionRecord
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
@@ -124,6 +125,16 @@ class OtelTelemetryEmitter(
                 outcome.errorMessage?.let {
                     put(AttributeKey.stringKey("error.message"), scrub(it))
                 }
+                if (!outcome.success) {
+                    put(
+                        AttributeKey.stringKey("enclave.failure.class"),
+                        outcomeFailureClassCode(outcome.failureClass),
+                    )
+                    put(
+                        AttributeKey.stringKey("error.type"),
+                        (outcome.errorType ?: OperationErrorType.UNKNOWN).code,
+                    )
+                }
             }
         emitLog(entity, outcome.severity, logger, attributes.build())
     }
@@ -142,6 +153,16 @@ class OtelTelemetryEmitter(
                 put(AttributeKey.booleanKey("success"), outcome.success)
                 outcome.errorMessage?.let {
                     put(AttributeKey.stringKey("error.message"), scrub(it))
+                }
+                if (!outcome.success) {
+                    put(
+                        AttributeKey.stringKey("enclave.failure.class"),
+                        outcomeFailureClassCode(outcome.failureClass),
+                    )
+                    put(
+                        AttributeKey.stringKey("error.type"),
+                        (outcome.errorType ?: OperationErrorType.UNKNOWN).code,
+                    )
                 }
             }
         emitLog(entity, outcome.severity, logger, attributes.build())
@@ -163,7 +184,6 @@ class OtelTelemetryEmitter(
         counter: LongCounter,
     ) {
         val isFailure = outcome.outcome == OperationOutcomeKind.FAILURE
-        val correlation = correlationProvider.correlationContext()
         val attributes =
             baseAttributes(entity).apply {
                 put(AttributeKey.stringKey("operation.name"), scrub(outcome.operationName))
@@ -185,12 +205,6 @@ class OtelTelemetryEmitter(
                     put(AttributeKey.longKey("retry.attempt"), it.toLong())
                 }
                 outcome.isTerminal?.let { put(AttributeKey.booleanKey("is.terminal"), it) }
-                put(AttributeKey.stringKey("session.id"), scrub(correlation.sessionId))
-                put(
-                    AttributeKey.stringKey("enclave.install.id_hash"),
-                    scrub(correlation.installIdHash),
-                )
-                put(AttributeKey.stringKey("app.version"), scrub(correlation.appVersion))
                 outcome.correlationId?.let {
                     put(AttributeKey.stringKey("correlation.id"), scrub(it))
                 }
@@ -219,6 +233,16 @@ class OtelTelemetryEmitter(
         when (outcome.effectiveFailureClass) {
             FailureClassification.EXPECTED -> "expected"
             else -> "exceptional"
+        }
+
+    /**
+     * Inference/tool failures are expected outcome values (ENC-843): a
+     * missing classification defaults to expected, never exceptional.
+     */
+    private fun outcomeFailureClassCode(failureClass: FailureClassification?): String =
+        when (failureClass) {
+            FailureClassification.EXCEPTIONAL -> "exceptional"
+            else -> "expected"
         }
 
     private fun emitExceptionRecord(
@@ -282,12 +306,19 @@ class OtelTelemetryEmitter(
             .emit()
     }
 
-    private fun baseAttributes(entity: TelemetryEventEntity): AttributesBuilder =
-        Attributes
+    private fun baseAttributes(entity: TelemetryEventEntity): AttributesBuilder {
+        val correlation = correlationProvider.correlationContext()
+        return Attributes
             .builder()
             .put(AttributeKey.stringKey("enclave.event.id"), entity.id)
             .put(AttributeKey.stringKey("enclave.event.type"), entity.eventType)
             .put(AttributeKey.stringKey("enclave.event.payload"), scrub(entity.payloadJson))
+            .put(AttributeKey.stringKey("session.id"), scrub(correlation.sessionId))
+            .put(
+                AttributeKey.stringKey("enclave.install.id_hash"),
+                scrub(correlation.installIdHash),
+            ).put(AttributeKey.stringKey("app.version"), scrub(correlation.appVersion))
+    }
 
     @Suppress("MagicNumber")
     private fun severityNumber(severity: TelemetrySeverity): Severity =

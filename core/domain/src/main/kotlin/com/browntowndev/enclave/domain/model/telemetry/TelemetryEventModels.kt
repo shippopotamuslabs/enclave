@@ -13,6 +13,8 @@ data class InferenceOutcome(
     val success: Boolean,
     val errorMessage: String?,
     val severity: TelemetrySeverity,
+    val failureClass: FailureClassification? = null,
+    val errorType: OperationErrorType? = null,
 )
 
 data class ToolOutcome(
@@ -25,6 +27,8 @@ data class ToolOutcome(
     val severity: TelemetrySeverity,
     val provider: String? = null,
     val modelId: String? = null,
+    val failureClass: FailureClassification? = null,
+    val errorType: OperationErrorType? = null,
 )
 
 data class ExceptionRecord(

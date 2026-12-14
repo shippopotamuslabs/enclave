@@ -49,6 +49,11 @@ class ByokModelOnPresetSettingsRedTest {
                 loggingPort =
                     com.browntowndev.enclave.core.testing
                         .FakeLoggingPort(),
+                emitOperationOutcomeUseCase =
+                    com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase(
+                        com.browntowndev.enclave.core.testing.FakeTelemetryEventPort(),
+                    ),
+                clock = com.browntowndev.enclave.domain.util.SystemClock(),
             )
         mapper = ApiModelAssetUiMapper()
         uiStateFactory =

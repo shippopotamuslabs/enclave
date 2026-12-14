@@ -126,6 +126,8 @@ private fun encodeInferenceOutcome(outcome: InferenceOutcome): String =
         put("success", JsonPrimitive(outcome.success))
         outcome.errorMessage?.let { put("errorMessage", JsonPrimitive(it)) }
         put("severity", JsonPrimitive(outcome.severity.name))
+        outcome.failureClass?.let { put("failureClass", JsonPrimitive(it.name)) }
+        outcome.errorType?.let { put("errorType", JsonPrimitive(it.code)) }
     }.toString()
 
 private fun encodeToolOutcome(outcome: ToolOutcome): String =
@@ -139,6 +141,8 @@ private fun encodeToolOutcome(outcome: ToolOutcome): String =
         put("severity", JsonPrimitive(outcome.severity.name))
         outcome.provider?.let { put("provider", JsonPrimitive(it)) }
         outcome.modelId?.let { put("modelId", JsonPrimitive(it)) }
+        outcome.failureClass?.let { put("failureClass", JsonPrimitive(it.name)) }
+        outcome.errorType?.let { put("errorType", JsonPrimitive(it.code)) }
     }.toString()
 
 private fun encodeOperationOutcome(outcome: OperationOutcome): String =
@@ -192,6 +196,11 @@ private fun decodeInferenceOutcome(payloadJson: String): InferenceOutcome {
         success = json.boolean("success"),
         errorMessage = json.stringOrNull("errorMessage"),
         severity = TelemetrySeverity.valueOf(json.string("severity")),
+        failureClass =
+            json.stringOrNull("failureClass")?.let {
+                runCatching { FailureClassification.valueOf(it) }.getOrNull()
+            },
+        errorType = json.stringOrNull("errorType")?.let { OperationErrorType.fromCode(it) },
     )
 }
 
@@ -207,6 +216,11 @@ private fun decodeToolOutcome(payloadJson: String): ToolOutcome {
         severity = TelemetrySeverity.valueOf(json.string("severity")),
         provider = json.stringOrNull("provider"),
         modelId = json.stringOrNull("modelId"),
+        failureClass =
+            json.stringOrNull("failureClass")?.let {
+                runCatching { FailureClassification.valueOf(it) }.getOrNull()
+            },
+        errorType = json.stringOrNull("errorType")?.let { OperationErrorType.fromCode(it) },
     )
 }
 
